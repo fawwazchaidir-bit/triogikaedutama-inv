@@ -5,7 +5,7 @@ import { issueInvoice, createDraft } from "@/server/services/invoices";
 import { recordPayment, reversePayment } from "@/server/services/payments";
 import { createCashAccount, listCashAccountOptions, listCashAccounts, updateCashAccount } from "@/server/services/cash-accounts";
 import { approveEntry, createEntry, createTransfer, listEntries, reverseEntry, reverseTransfer, rejectEntry, cancelPendingEntry } from "@/server/services/cash-entries";
-import { getAccountLedger, getCashFlow, getIncomeStatement, runStatement } from "@/server/services/finance-statements";
+import { getAccountLedger, getCashFlow, getFinanceWarnings, getIncomeStatement, runStatement } from "@/server/services/finance-statements";
 import { toCsv, toXlsx } from "@/server/export";
 import { todayIso } from "@/lib/format";
 import { AppError } from "@/server/errors";
@@ -46,6 +46,16 @@ describe("alokasi pembayaran invoice ke akun kas/bank", () => {
     expect(rev.amount).toBe(-5_000_000);
     // bank: 10jt + 4jt + 5jt − 5jt = 14jt ; kas: 1jt + 1jt + 2jt = 4jt
     expect(await bal()).toEqual({ "Bank Mandiri": 14_000_000, "Kas Kecil": 4_000_000 });
+  });
+
+  it("peringatan 'belum dialokasikan' hilang setelah pembayaran itu dibalikkan (tidak menghitung yang sudah dibalik)", async () => {
+    const inv = await marchInvoice();
+    await prisma.cashAccount.update({ where: { id: fx.bankAcctId }, data: { isDefault: false } }); // tidak ada bank default
+    const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-05", amount: 1_000_000, method: "Transfer" });
+    expect(p.cashAccountId).toBeNull();
+    expect((await getFinanceWarnings(fx.finance)).unallocatedPayments).toBe(1);
+    await reversePayment(fx.finance, p.id, { reason: "Dicatat ulang ke akun yang benar" });
+    expect((await getFinanceWarnings(fx.finance)).unallocatedPayments).toBe(0);
   });
 
   it("pilihan akun untuk form dapat dibaca pencatat pembayaran & pengeluaran (tanpa saldo)", async () => {

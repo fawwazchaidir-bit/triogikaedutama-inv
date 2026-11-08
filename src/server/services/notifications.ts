@@ -36,7 +36,7 @@ export async function getNotifications(actor: Actor): Promise<NotificationItem[]
   }
   if (actorCan(actor, "finance:view")) {
     add(async () => {
-      const n = await prisma.payment.count({ where: { entryType: "PAYMENT", cashAccountId: null } });
+      const n = await prisma.payment.count({ where: { entryType: "PAYMENT", cashAccountId: null, reversal: { is: null } } });
       return n ? { id: "payment-unallocated", label: "pembayaran belum dialokasikan ke kas/bank", count: n, href: "/cash", tone: "amber" } : null;
     });
     add(async () => {

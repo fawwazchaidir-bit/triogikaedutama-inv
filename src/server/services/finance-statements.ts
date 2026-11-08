@@ -54,7 +54,7 @@ export async function getFinanceWarnings(actor: Actor): Promise<FinanceWarnings>
   const today = todayIso(env().APP_TIMEZONE);
   const [data, unallocated, pending] = await Promise.all([
     loadStmtData(today),
-    prisma.payment.count({ where: { cashAccountId: null, entryType: "PAYMENT" } }),
+    prisma.payment.count({ where: { cashAccountId: null, entryType: "PAYMENT", reversal: { is: null } } }) /* pembayaran yang sudah dibalikkan tidak lagi dihitung */,
     prisma.cashEntry.count({ where: { status: "PENDING" } }),
   ]);
   const negativeAccounts = data.accounts
