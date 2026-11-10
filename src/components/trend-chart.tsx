@@ -109,8 +109,9 @@ export function TrendChart({ data }: { data: TrendPoint[] }) {
           </table>
         </div>
       ) : (
-        <div ref={wrap} className="relative">
-          <svg width={width} height={H} role="img" aria-label={`Grafik garis nilai invoice terbit dan penerimaan kas per bulan, ${data.length} bulan`} onPointerLeave={() => setActive(null)}>
+        // overflow-hidden + max-w-full: lebar awal 720 px (sebelum ResizeObserver) tidak boleh melebarkan halaman di ponsel.
+        <div ref={wrap} className="relative w-full min-w-0 max-w-full overflow-hidden">
+          <svg width={width} height={H} style={{ maxWidth: "100%" }} role="img" aria-label={`Grafik garis nilai invoice terbit dan penerimaan kas per bulan, ${data.length} bulan`} onPointerLeave={() => setActive(null)}>
             <defs>
               {SERIES.map((s) => (
                 <linearGradient key={s.key} id={`${gid}-${s.key}`} x1="0" y1="0" x2="0" y2="1">
