@@ -1,4 +1,4 @@
-import { shot, BASE } from "../lib.mjs";
+import { shot, BASE, notaPng } from "../lib.mjs";
 
 const PDF = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
 
@@ -25,7 +25,7 @@ export async function run({ S, F }) {
   await d(s).getByRole("button", { name: "Simpan" }).click();
   await d(s).getByText(/wajib/i).first().waitFor();
   await shot(s, "exp-proof-required", { title: "Bukti wajib untuk pengeluaran di atas Rp1 juta", caption: "Pengeluaran lebih dari Rp1.000.000 tidak dapat disimpan tanpa bukti (nota/kuitansi). Di bawah itu bukti opsional tetapi dianjurkan.", dialog: true, marks: [{ at: d(s).getByText(/wajib/i).first(), text: "Pesan: bukti wajib." }] });
-  await d(s).locator('input[type="file"]').setInputFiles({ name: "nota-katering-0457.pdf", mimeType: "application/pdf", buffer: PDF });
+  await d(s).locator('input[type="file"]').setInputFiles({ name: "nota-katering-0457.png", mimeType: "image/png", buffer: await notaPng("NOTA KATERING BU SRI", ["No. nota : NOTA-0457", "Tanggal  : 06/11/2026", "Konsumsi pelatihan Barista angkatan 3", "Total    : Rp 1.500.000"]) });
   await s.waitForTimeout(300);
   await shot(s, "exp-new", { title: "Formulir pengeluaran", caption: "Isi semua kolom bertanda *, lampirkan bukti, lalu simpan.", dialog: true, marks: [
     { at: d(s).getByLabel(/^Dibayar dari/), text: "Akun kas/bank yang membayar." },
@@ -33,13 +33,23 @@ export async function run({ S, F }) {
     { at: d(s).getByLabel(/^Nominal/), text: "Jumlah uang keluar." },
     { at: d(s).getByLabel(/^Penerima/), text: "Penerima/pemasok (opsional, membantu pelacakan)." },
     { at: d(s).getByLabel(/^No\. bukti/), text: "Nomor nota/kuitansi." },
-    { at: d(s).locator('input[type="file"]'), text: "Unggah bukti (PDF/JPG/PNG)." },
+    { at: d(s).locator('input[type="file"]'), text: "Unggah bukti (PDF/JPG/PNG): klik tombol “Choose file” lalu pilih berkas. Batal memilih berkas tidak menutup formulir." },
     { at: d(s).getByRole("button", { name: "Simpan" }), text: "Simpan → status “Menunggu persetujuan”. Belum mengurangi saldo sampai disetujui." },
   ] });
   await d(s).getByRole("button", { name: "Simpan" }).click();
   await s.getByText("Konsumsi pelatihan Barista angkatan 3").first().waitFor();
   await s.waitForLoadState("networkidle");
-  await shot(s, "exp-pending", { title: "Pengeluaran menunggu persetujuan", caption: "Entri tersimpan berstatus “Menunggu persetujuan”. Finance Manager menerima pemberitahuan di lonceng.", fit: true, marks: [{ at: s.getByRole("row", { name: /Konsumsi pelatihan Barista angkatan 3/ }), text: "Pengeluaran yang baru diajukan." }] });
+  const bukti = s.getByRole("row", { name: /Konsumsi pelatihan Barista angkatan 3/ });
+  await shot(s, "exp-pending", { title: "Pengeluaran menunggu persetujuan", caption: "Entri tersimpan berstatus “Menunggu persetujuan”. Finance Manager menerima pemberitahuan di lonceng. Bukti yang dilampirkan dapat dibuka dengan Lihat atau disimpan dengan Unduh.", fit: true, marks: [
+    { at: bukti, text: "Pengeluaran yang baru diajukan." },
+    { at: bukti.getByRole("link", { name: "Lihat" }), text: "Lihat: membuka bukti di tab baru tanpa mengunduh." },
+    { at: bukti.getByRole("link", { name: "Unduh" }), text: "Unduh: menyimpan berkas bukti ke komputer." },
+  ] });
+  const tab = await s.context().newPage();
+  await tab.goto(`${BASE}${await bukti.getByRole("link", { name: "Lihat" }).getAttribute("href")}`);
+  await tab.waitForLoadState("networkidle");
+  await shot(tab, "exp-proof-view", { title: "Bukti dibuka lewat tombol Lihat", caption: "Lihat membuka bukti di tab baru peramban (PDF tampil di penampil PDF peramban, gambar tampil langsung). Tutup tab untuk kembali ke aplikasi.", h: 520, w: 760 });
+  await tab.close();
 
   // ── Finance Manager ──
   await f.goto(`${BASE}/expenses?status=PENDING`);

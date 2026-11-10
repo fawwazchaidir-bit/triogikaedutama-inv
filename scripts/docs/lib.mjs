@@ -132,3 +132,15 @@ export function pdfShot(pdfPath, id, { title, caption = "", marks = [] } = {}) {
   saveFigures();
   console.log(`  ✔ ${id} (pdf)`);
 }
+
+/** PNG "nota/bukti transfer" fiktif untuk dilampirkan pada contoh (agar tampil nyata saat dibuka lewat tautan Lihat). */
+export async function notaPng(judul, baris) {
+  const { default: sharp } = await import("sharp");
+  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="460"><rect width="720" height="460" fill="#fffdf7" stroke="#d6d3d1" stroke-width="3"/>
+<text x="40" y="70" font-family="DejaVu Sans, Arial" font-size="30" font-weight="bold" fill="#292524">${esc(judul)}</text>
+<line x1="40" y1="92" x2="680" y2="92" stroke="#a8a29e"/>
+${baris.map((b, i) => `<text x="40" y="${140 + i * 44}" font-family="DejaVu Sans, Arial" font-size="22" fill="#44403c">${esc(b)}</text>`).join("")}
+<text x="40" y="420" font-family="DejaVu Sans, Arial" font-size="16" fill="#a8a29e">Contoh bukti fiktif untuk panduan pengguna</text></svg>`;
+  return sharp(Buffer.from(svg)).png().toBuffer();
+}

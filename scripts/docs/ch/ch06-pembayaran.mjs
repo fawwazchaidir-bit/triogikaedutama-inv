@@ -1,8 +1,10 @@
-import { shot, pdfShot, BASE } from "../lib.mjs";
+import { shot, pdfShot, BASE, notaPng } from "../lib.mjs";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 
-const TMP = "/tmp/claude-0/-home-user-triogikaedutama/6b6e38d7-3bfa-5d64-87be-6b4b3772d943/scratchpad";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+const TMP = mkdtempSync(path.join(tmpdir(), "guide-"));
 
 export async function run({ S, F }) {
   const s = S.page, f = F.page;
@@ -19,6 +21,7 @@ export async function run({ S, F }) {
   await d(s).getByLabel(/^Nominal/).fill("5000000");
   await d(s).getByLabel(/^Referensi transfer/).fill("TRX-2026-0501");
   await d(s).getByLabel(/^Catatan/).fill("Pembayaran termin 1");
+  await d(s).getByLabel(/^Bukti pembayaran/).setInputFiles({ name: "bukti-transfer-0501.png", mimeType: "image/png", buffer: await notaPng("BUKTI TRANSFER", ["Ref      : TRX-2026-0501", "Tanggal  : 06/11/2026", "Berita   : Pembayaran termin 1", "Status   : BERHASIL"]) });
   await shot(s, "pay-dialog", {
     title: "Mencatat pembayaran", caption: "Dari halaman invoice terbit → Catat pembayaran. Satu invoice dapat dibayar bertahap (DP, termin, pelunasan).", dialog: true,
     marks: [
@@ -28,7 +31,7 @@ export async function run({ S, F }) {
       { at: d(s).getByLabel(/^Diterima di/), text: "Akun kas/bank penerima. “Otomatis” = bank default untuk Transfer/QRIS/VA, kas untuk Tunai." },
       { at: d(s).getByLabel(/^PPh dipotong pelanggan/), text: "Isi bila pelanggan memotong PPh (mis. PPh 23) — lihat contoh berikutnya." },
       { at: d(s).getByLabel(/^Referensi transfer/), text: "Nomor referensi transfer/bukti — mempermudah pencocokan dengan rekening koran." },
-      { at: d(s).getByLabel(/^Bukti pembayaran/), text: "Unggah bukti transfer (PDF/JPG/PNG, opsional)." },
+      { at: d(s).getByLabel(/^Bukti pembayaran/), text: "Unggah bukti transfer (PDF/JPG/PNG, opsional) lewat tombol “Choose file”. Batal memilih berkas tidak menutup formulir." },
       { at: d(s).getByRole("button", { name: "Simpan pembayaran" }), text: "Simpan. Pembayaran tidak dapat diubah/dihapus; koreksi hanya lewat pembalikan oleh Finance Manager." },
     ],
   });
@@ -39,6 +42,7 @@ export async function run({ S, F }) {
     { at: s.getByText("Dibayar Sebagian").first(), text: "Status pembayaran." },
     { at: s.locator("section").filter({ has: s.getByRole("heading", { name: "Pembayaran" }) }), text: "Daftar pembayaran (termasuk DP) beserta pencatatnya." },
     { at: s.getByText("Sisa tagihan").first(), text: "Sisa tagihan terkini." },
+    { at: s.getByRole("link", { name: "Lihat" }).first(), text: "Bukti pembayaran: Lihat membuka di tab baru, Unduh menyimpan berkas." },
   ] });
 
   // ── Pembayaran dengan PPh dipotong pelanggan ──
@@ -72,7 +76,7 @@ export async function run({ S, F }) {
   await s.waitForLoadState("networkidle");
   await shot(s, "pay-paid", { title: "Invoice lunas", caption: "Sisa tagihan nol → status Lunas. PDF-nya otomatis berjudul KWITANSI.", fit: true, marks: [
     { at: s.getByText("Lunas").first(), text: "Status Lunas." },
-    { at: s.getByRole("link", { name: /^Unduh/ }), text: "Unduh PDF (kini berupa kwitansi)." },
+    { at: s.getByRole("link", { name: /^Unduh (PDF|Kwitansi)/ }), text: "Unduh PDF (kini berupa kwitansi)." },
   ] });
   const id = invUrl.split("/").pop();
   const pdf = await s.request.get(`${BASE}/api/invoices/${id}/pdf`);

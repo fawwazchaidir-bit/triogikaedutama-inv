@@ -113,7 +113,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 6 Nov 2026",
+    "1 Jan 2026 – 10 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -156,7 +156,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 6 Nov 2026",
+    "1 Jan 2026 – 10 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -211,7 +211,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 6 Nov 2026",
+    "1 Jan 2026 – 10 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -689,7 +689,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 6 Nov 2026",
+    "1 Jan 2026 – 10 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -744,7 +744,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 6 Nov 2026",
+    "1 Jan 2026 – 10 Nov 2026",
     "Bulan ini",
     "30 hari terakhir",
     "Tahun ini",
@@ -799,7 +799,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 6 Nov 2026",
+    "1 Jan 2026 – 10 Nov 2026",
     "Tampilkan grafik",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -856,7 +856,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 6 Nov 2026",
+    "1 Jan 2026 – 10 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -2348,7 +2348,7 @@
    },
    {
     "n": 7,
-    "text": "Unggah bukti transfer (PDF/JPG/PNG, opsional)."
+    "text": "Unggah bukti transfer (PDF/JPG/PNG, opsional) lewat tombol “Choose file”. Batal memilih berkas tidak menutup formulir."
    },
    {
     "n": 8,
@@ -2396,6 +2396,10 @@
    {
     "n": 3,
     "text": "Sisa tagihan terkini."
+   },
+   {
+    "n": 4,
+    "text": "Bukti pembayaran: Lihat membuka di tab baru, Unduh menyimpan berkas."
    }
   ],
   "ui": {
@@ -2830,7 +2834,7 @@
    },
    {
     "n": 6,
-    "text": "Unggah bukti (PDF/JPG/PNG)."
+    "text": "Unggah bukti (PDF/JPG/PNG): klik tombol “Choose file” lalu pilih berkas. Batal memilih berkas tidak menutup formulir."
    },
    {
     "n": 7,
@@ -2865,11 +2869,19 @@
  },
  "exp-pending": {
   "title": "Pengeluaran menunggu persetujuan",
-  "caption": "Entri tersimpan berstatus “Menunggu persetujuan”. Finance Manager menerima pemberitahuan di lonceng.",
+  "caption": "Entri tersimpan berstatus “Menunggu persetujuan”. Finance Manager menerima pemberitahuan di lonceng. Bukti yang dilampirkan dapat dibuka dengan Lihat atau disimpan dengan Unduh.",
   "marks": [
    {
     "n": 1,
     "text": "Pengeluaran yang baru diajukan."
+   },
+   {
+    "n": 2,
+    "text": "Lihat: membuka bukti di tab baru tanpa mengunduh."
+   },
+   {
+    "n": 3,
+    "text": "Unduh: menyimpan berkas bukti ke komputer."
    }
   ],
   "ui": {
@@ -2902,6 +2914,18 @@
     "status: Semua | Menunggu persetujuan | Berlaku | Ditolak",
     "kind: Semua entri kas | Pengeluaran | Penerimaan lain / non-operasional"
    ]
+  }
+ },
+ "exp-proof-view": {
+  "title": "Bukti dibuka lewat tombol Lihat",
+  "caption": "Lihat membuka bukti di tab baru peramban (PDF tampil di penampil PDF peramban, gambar tampil langsung). Tutup tab untuk kembali ke aplikasi.",
+  "marks": [],
+  "ui": {
+   "judul": [],
+   "tombol": [],
+   "isian": [],
+   "kolom": [],
+   "pilihan": []
   }
  },
  "exp-list-fm": {
@@ -4033,8 +4057,8 @@
     "Cocokkan"
    ],
    "isian": [
-    "22/09/2026 Sewa kantor bulanan -Rp 2.500.000",
-    "06/11/2026 Pembalikan transfer Bank Mandiri IDR → Kas Kecil -Rp 2.000.000"
+    "26/09/2026 Sewa kantor bulanan -Rp 2.500.000",
+    "10/11/2026 Pembalikan transfer Bank Mandiri IDR → Kas Kecil -Rp 2.000.000"
    ],
    "kolom": [],
    "pilihan": []

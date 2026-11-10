@@ -161,6 +161,10 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 
 **Bisakah saya menghapus pelanggan?** Tidak; arsipkan. Riwayat tetap utuh.
 
+**Bagaimana melihat bukti tanpa mengunduh?** Klik **Lihat** pada baris pengeluaran atau pembayaran; bukti terbuka di tab baru. **Unduh** untuk menyimpannya.
+
+**Formulir tertutup sendiri saat saya membatalkan pilih berkas?** Tidak lagi. Membatalkan jendela pilih berkas tidak menutup formulir; hanya tombol Batal, tanda silang, atau tombol Esc yang menutupnya.
+
 **Apakah gambar di panduan sama persis dengan layar saya?** Tata letak sama; data pada gambar adalah data contoh, dan menu/tombol mengikuti peran Anda.
 
 ---

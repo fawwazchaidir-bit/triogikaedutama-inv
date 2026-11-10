@@ -16,6 +16,12 @@ Setelah dicatat, status pembayaran berubah otomatis dan uang masuk ke buku kas a
 
 {{fig:pay-recorded}}
 
+### Bukti pembayaran: Lihat atau Unduh
+
+Bukti yang dilampirkan tampil di daftar pembayaran sebagai dua tautan: **Lihat** (membuka bukti di tab baru tanpa mengunduh) dan **Unduh** (menyimpan berkasnya). Berkas bukti hanya dapat dibuka oleh pengguna yang berhak melihat pembayaran, dan setiap pembukaan tercatat di audit log.
+
+Untuk melampirkan bukti, klik tombol **Choose file** (berborder) pada kolom *Bukti pembayaran*. Bila Anda membatalkan pemilihan berkas, formulir **tidak tertutup**; isian Anda tetap aman.
+
 ## 6.2 Pembayaran dengan PPh dipotong pelanggan
 
 Bila pelanggan (mis. instansi) memotong PPh 23, uang yang masuk lebih kecil dari tagihan. Isi **nominal uang yang diterima** dan **PPh yang dipotong**; keduanya mengurangi sisa tagihan. Nomor bukti potong dapat diisi kemudian di menu Pajak (Bab 13).
