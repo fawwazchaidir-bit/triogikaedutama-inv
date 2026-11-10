@@ -27,7 +27,9 @@ export function Dialog({
     <dialog
       ref={ref}
       onClose={onClose}
-      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      // Event "cancel" dari <input type=file> (pengguna menutup pemilih berkas) ikut menggelembung ke <dialog>;
+      // hanya "cancel" milik <dialog> sendiri (tombol Esc) yang boleh menutup dialog.
+      onCancel={(e) => { e.preventDefault(); if (e.target === e.currentTarget) onClose(); }}
       onClick={(e) => { if (e.target === ref.current) onClose(); }}
       className={cn("w-[calc(100%-2rem)] rounded-xl border border-line bg-surface p-0 text-left shadow-2xl", widths[size])}
       aria-labelledby="dlg-title"

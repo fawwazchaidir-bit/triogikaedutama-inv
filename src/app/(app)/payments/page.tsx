@@ -16,6 +16,7 @@ import { formatRupiah } from "@/lib/finance/money";
 import { formatDateShort } from "@/lib/format";
 import { isoDate } from "@/lib/validation/common";
 import { cn } from "@/lib/cn";
+import { ProofLinks } from "@/components/proof-links";
 
 export const metadata: Metadata = { title: "Pembayaran" };
 export const dynamic = "force-dynamic";
@@ -57,7 +58,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                     <Td align="right">{p.withholdingAmount ? <>{formatRupiah(p.withholdingAmount, "PLAIN")}{p.withholdingRef && <span className="block text-xs text-muted">{p.withholdingRef}</span>}</> : "—"}</Td>
                     <Td align="right">{p.vatAmount ? formatRupiah(p.vatAmount, "PLAIN") : "—"}</Td>
                     <Td>{p.recordedByName}</Td>
-                    <Td>{p.proofFileId ? <a className="text-brand-700 underline" href={`/api/files/${p.proofFileId}`}>Unduh</a> : "—"}</Td>
+                    <Td>{p.proofFileId ? <ProofLinks fileId={p.proofFileId} /> : "—"}</Td>
                     {canReverse && <Td align="right">{p.entryType === "PAYMENT" && !p.reversedByPaymentId ? <PaymentReverseButton paymentId={p.id} amount={p.amount} invoiceNumber={p.invoiceNumber} /> : null}</Td>}
                   </tr>
                 ))}

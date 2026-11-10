@@ -18,6 +18,7 @@ import { formatDateShort } from "@/lib/format";
 import { isoDate } from "@/lib/validation/common";
 import { cn } from "@/lib/cn";
 import type { CashEntryDto } from "@/lib/finance-types";
+import { ProofLinks } from "@/components/proof-links";
 
 export const metadata: Metadata = { title: "Pengeluaran" };
 export const dynamic = "force-dynamic";
@@ -80,7 +81,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
                         {(e.payee || e.reference) && <span className="block text-xs text-muted">{[e.payee, e.reference].filter(Boolean).join(" · ")}</span>}
                         {e.reason && <span className="block text-xs text-muted">Alasan: {e.reason}</span>}
                         {e.rejectionReason && <span className="block text-xs text-brand-700">Ditolak: {e.rejectionReason}</span>}
-                        {e.proofFileId && <a className="block text-xs text-brand-700 underline" href={`/api/files/${e.proofFileId}`}>Unduh bukti</a>}
+                        {e.proofFileId && <span className="mt-0.5 block text-xs"><span className="text-muted">Bukti: </span><ProofLinks fileId={e.proofFileId} /></span>}
                       </Td>
                       <Td>{e.cashAccountName}</Td>
                       <Td align="right" className={cn("tabular", e.direction === "IN" ? "text-emerald-700" : "")}>{e.direction === "IN" ? "+" : "−"}{formatRupiah(e.amount, "PLAIN")}</Td>

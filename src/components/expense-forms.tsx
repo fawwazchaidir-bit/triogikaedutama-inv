@@ -1,5 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
+import { FILE_INPUT } from "@/components/ui/styles";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -101,7 +102,7 @@ function EntryDialog({ mode, incomeOnly, accounts, categories, onClose }: { mode
         <TextAreaField label="Keterangan" required rows={2} className="sm:col-span-2" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} error={fe.description} placeholder="mis. Honor asesor uji kompetensi Demi Chef" />
         <div className="sm:col-span-2">
           <label className="block text-sm font-medium text-ink-soft" htmlFor="expense-proof">{proofRequired ? "Bukti transaksi" : "Bukti (opsional)"}{proofRequired && <span className="text-brand-600" aria-hidden> *</span>}</label>
-          <input id="expense-proof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => setProof(e.target.files?.[0] ?? null)} className="mt-1.5 block w-full text-sm" />
+          <input id="expense-proof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => setProof(e.target.files?.[0] ?? null)} className={`mt-1.5 ${FILE_INPUT}`} />
           {fe.proofFileId && <p role="alert" className="mt-1 text-xs font-medium text-brand-700">{fe.proofFileId}</p>}
           <p className="mt-1 text-xs text-muted">PNG, JPEG, atau PDF. <strong>Wajib</strong> untuk pengeluaran di atas {formatRupiah(PROOF_REQUIRED_ABOVE, "PLAIN")}.</p>
         </div>

@@ -18,6 +18,7 @@ import { formatDateLong, formatDateShort, formatDateTime } from "@/lib/format";
 import { uuid } from "@/lib/validation/common";
 import { AppError } from "@/server/errors";
 import { cn } from "@/lib/cn";
+import { ProofLinks } from "@/components/proof-links";
 
 export const metadata: Metadata = { title: "Detail Invoice" };
 export const dynamic = "force-dynamic";
@@ -131,7 +132,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
                           <Td align="right" className={cn(p.amount < 0 && "text-brand-700")}>{R(p.amount)}</Td>
                           <Td align="right">{p.withholdingAmount ? <>{R(p.withholdingAmount)}{p.withholdingRef && <span className="block text-xs text-muted">{p.withholdingRef}</span>}</> : "—"}</Td>
                           <Td>{p.recordedByName}</Td>
-                          <Td>{p.proofFileId ? <a className="text-brand-700 underline" href={`/api/files/${p.proofFileId}`}>Unduh</a> : "—"}</Td>
+                          <Td>{p.proofFileId ? <ProofLinks fileId={p.proofFileId} /> : "—"}</Td>
                           <Td align="right">{canReverse && p.entryType === "PAYMENT" && !p.reversedByPaymentId ? <PaymentReverseButton paymentId={p.id} amount={p.amount} invoiceNumber={inv.number} /> : null}</Td>
                         </tr>
                       ))}

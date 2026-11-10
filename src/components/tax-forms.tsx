@@ -1,5 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
+import { FILE_INPUT } from "@/components/ui/styles";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
@@ -148,7 +149,7 @@ function TaxPaymentDialog({ onClose }: { onClose: () => void }) {
         <TextField label="NTPN / ID billing" required value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} error={a.fe.reference} />
         <div className="sm:col-span-2">
           <label htmlFor="taxproof" className="mb-1.5 block text-sm font-medium text-ink-soft">Bukti setor (wajib di atas Rp 1.000.000)</label>
-          <input id="taxproof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => setProof(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
+          <input id="taxproof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => setProof(e.target.files?.[0] ?? null)} className={FILE_INPUT} />
           {a.fe.proofFileId && <p role="alert" className="mt-1 text-xs font-medium text-brand-700">{a.fe.proofFileId}</p>}
         </div>
       </div>

@@ -1,5 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
+import { FILE_INPUT } from "@/components/ui/styles";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
@@ -94,7 +95,7 @@ function ImportDialog({ accounts, onClose }: { accounts: AccountReconOverview[];
         </div>
         <div>
           <label htmlFor="csvfile" className="mb-1.5 block text-sm font-medium text-ink-soft">Berkas CSV</label>
-          <input id="csvfile" type="file" accept=".csv,text/csv,text/plain" onChange={(e) => void readFile(e.target.files?.[0])} className="block w-full text-sm" />
+          <input id="csvfile" type="file" accept=".csv,text/csv,text/plain" onChange={(e) => void readFile(e.target.files?.[0])} className={FILE_INPUT} />
           <TextAreaField label="atau tempel isi CSV" rows={4} value={text} onChange={(e) => { setText(e.target.value); setPreview(null); }} error={a.fe.csv} />
         </div>
         {preview && mapping && (
@@ -233,7 +234,7 @@ function EntryDialog({ line, remaining, categories, approvalRequired, onClose }:
         <TextField label="Uraian" value={description} onChange={(e) => setDescription(e.target.value)} error={a.fe.description} />
         {!inflow && Math.abs(remaining) > 1_000_000 && (
           <div><label htmlFor="eproof" className="mb-1.5 block text-sm font-medium text-ink-soft">Bukti transaksi (wajib di atas Rp 1.000.000)</label>
-            <input id="eproof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => setProof(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
+            <input id="eproof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => setProof(e.target.files?.[0] ?? null)} className={FILE_INPUT} />
             {a.fe.proofFileId && <p role="alert" className="mt-1 text-xs font-medium text-brand-700">{a.fe.proofFileId}</p>}</div>
         )}
       </div>

@@ -135,7 +135,8 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     await dlg.getByRole("button", { name: "Simpan" }).click();
     const row = page.getByRole("row", { name: /Honor besar E2E/ });
     await expect(row).toContainText("Menunggu persetujuan");
-    await expect(row.getByRole("link", { name: "Unduh bukti" })).toBeVisible();
+    await expect(row.getByRole("link", { name: "Lihat" })).toBeVisible();
+    await expect(row.getByRole("link", { name: "Unduh" })).toBeVisible();
 
     // API langsung tanpa bukti juga ditolak server (bukan hanya UI)
     const cats = (await (await page.request.get("/api/finance/coa")).json()).data as { id: string; code: string }[];
