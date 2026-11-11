@@ -132,6 +132,15 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 | “Baris ini sudah punya pengajuan yang menunggu persetujuan” (Catat dari mutasi) | Baris mutasi itu sudah diajukan (oleh Anda atau rekan) | Tunggu keputusan Finance Manager; jangan mengajukan lagi. Bila salah, batalkan pengajuannya di menu Pengeluaran |
 | “Baris ini sudah punya entri kas yang berlaku … belum dicocokkan” | Entri dari mutasi sudah berlaku tetapi pencocokannya dilepas | Klik **Cocokkan** untuk menautkannya (jangan mencatat ulang) atau minta pembalikan |
 | Finalisasi ditahan: “entri kas yang dibuat dari mutasi … belum dicocokkan” | Ada entri berlaku dari mutasi yang belum tertaut ke barisnya | Cocokkan ke barisnya, atau Finance Manager membalikkan entri itu |
+| “Ada transaksi buku serupa yang belum dicocokkan” (Catat dari mutasi) | Ada transaksi bernominal sama, tanggal ± 7 hari, belum tercocok | Periksa kandidat; bila sama, **Cocokkan baris ini ke transaksi tersebut**; bila memang berbeda, **Tetap catat…** dengan alasan |
+| “Baris ini punya pengajuan yang menunggu persetujuan … Selesaikan dulu” (Cocokkan) | Pengajuan dari mutasi pada baris itu belum diputuskan | Finance Manager menyetujui/menolak, atau pencatat membatalkan; baru cocokkan baris dengan transaksi lain |
+| Finalisasi ditahan: “… pengajuan dari mutasi … masih menunggu persetujuan” | Ada pengajuan menunggu pada baris rekening koran ini | Putuskan pengajuannya (setujui/tolak/batalkan) |
+| “Pengajuan belum dapat disetujui karena … Periksa rekonsiliasi atau tolak pengajuan ini.” | Saat persetujuan, baris tidak dapat dicocokkan (sudah dicocokkan transaksi lain, rekening koran sudah final, atau barisnya sudah tidak ada) | Persetujuan **dibatalkan** dan pengajuan tetap menunggu: periksa rekonsiliasi lalu setujui ulang, atau **tolak** pengajuan |
+| “Entri ini dibuat dari baris mutasi … dan hanya dapat dicocokkan ke baris asalnya” | Mencoba mencocokkan entri dari mutasi ke baris lain | Cocokkan ke baris asalnya |
+| “Entri ini sudah dicocokkan pada rekening koran DRAFT … gunakan Koreksi …” (Balikkan) | Membalik entri yang masih tercocok di draft | Salah kategori → **Koreksi** di baris mutasinya; uang dikembalikan → catat refund sebagai transaksi baru; entri manual keliru → **Lepas** dulu, lalu balikkan |
+| “Draft tidak dapat dihapus … Arsipkan draft” | Ada entri kas terikat ke barisnya | Klik **Arsipkan draft**, isi alasan |
+| “Koreksi atomik hanya untuk rekening koran yang periodenya mencakup hari ini” | Periode rekening koran lampau | Finance Manager menangani sesuai kebijakan koreksi (tanggal & periode tidak diubah otomatis) |
+| “Koreksi tidak dapat dilakukan: Buku sudah ditutup …” | Tanggal entri/pembalikan jatuh pada periode tertutup | Tidak ada yang berubah. Buka kembali periode di Tutup Buku bila memang perlu, lalu ulangi |
 | “Koneksi terputus” saat menyimpan | Jaringan putus; pembayaran mungkin sudah tersimpan | Klik **Periksa status**, atau Simpan lagi (aman) |
 | Bukti wajib | Pengeluaran > Rp 1.000.000 | Lampirkan nota |
 | “Anda tidak dapat menyetujui entri yang Anda catat sendiri” | Pemisahan tugas | Minta Finance Manager lain |

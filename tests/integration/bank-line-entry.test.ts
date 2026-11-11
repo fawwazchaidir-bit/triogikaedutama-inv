@@ -125,26 +125,25 @@ describe("persetujuan → dicocokkan otomatis", () => {
     await finalizeStatement(fx.finance, st.id);
   });
 
-  it("rekening koran dihapus sebelum disetujui: persetujuan tetap berhasil (tanpa pencocokan, tanpa galat)", async () => {
+  it("hapus draft diblokir selama ada pengajuan terikat (bukan lagi 'tetap disetujui tanpa pencocokan')", async () => {
     const { st, line } = await oneLine();
     await createEntryForLine(fx.staff, line, BIAYA());
-    await deleteStatement(fx.finance, st.id);
-    const [e] = await entries();
-    expect((await approveEntry(fx.finance, e!.id)).status).toBe("APPROVED");
-    expect(await matchCount()).toBe(0);
+    const e = await err(deleteStatement(fx.finance, st.id));
+    expect(e?.code).toBe("CONFLICT");
+    expect(e?.extra).toMatchObject({ reason: "STATEMENT_HAS_PENDING_ENTRIES" });
+    expect((await ws(st.id)).statement.status).toBe("DRAFT");
+    const [pending] = await entries();
+    expect((await approveEntry(fx.finance, pending!.id)).status).toBe("APPROVED"); // draft utuh → disetujui dan otomatis cocok
+    expect(await matchCount()).toBe(1);
   });
 
-  it("baris sudah dicocokkan dengan transaksi lain sebelum persetujuan: persetujuan berhasil, entri ditandai sebagai masalah (bukan transaksi beredar biasa)", async () => {
-    const { st, line } = await oneLine();
+  it("baris tidak dapat dicocokkan manual ke transaksi lain selama pengajuan menunggu (jalur API pun ditolak)", async () => {
+    const { line } = await oneLine();
     await createEntryForLine(fx.staff, line, BIAYA());
     const other = await createEntry(fx.finance, { entryDate: `${YEAR}-01-31`, cashAccountId: fx.bankAcctId, counterAccountId: fx.coa["6-1800"]!, amount: 15_000, description: "Biaya adm dicatat manual" });
-    await matchLine(fx.finance, line, { items: [{ type: "CASH_ENTRY", id: other.id }] });
-    const staffEntry = (await entries()).find((x) => x.createdById === fx.staff.userId)!;
-    await approveEntry(fx.finance, staffEntry.id);
-    const w = await ws(st.id);
-    expect(w.summary.problems.join(" ")).toMatch(/1 entri kas yang dibuat dari mutasi \(baris 1\) belum dicocokkan/);
-    expect(w.summary.canFinalize).toBe(false);
-    expect(w.outstanding.find((i) => i.id === staffEntry.id)?.fromLineNo).toBe(1);
+    const e = await err(matchLine(fx.finance, line, { items: [{ type: "CASH_ENTRY", id: other.id }] }));
+    expect(e?.code).toBe("CONFLICT");
+    expect(e?.extra).toMatchObject({ reason: "LINE_HAS_PENDING_CLAIM" });
   });
 });
 

@@ -37,6 +37,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
       <PageHeader title={`Rekonsiliasi ${s.accountName}`} description={`${formatDateShort(s.periodStart)} – ${formatDateShort(s.periodEnd)}${s.label ? ` · ${s.label}` : ""}`}
         actions={<><ExportLinks base={`/api/finance/bank/statements/${s.id}`} /><Link href="/reconciliation" className="inline-flex h-10 items-center rounded-md border border-line bg-surface px-3 text-sm hover:bg-canvas">Kembali</Link><StatusBadge status={s.status} /></>} />
       {s.reopenReason && draft && <div className="mb-3"><Notice tone="info">Dibuka kembali: {s.reopenReason}</Notice></div>}
+      {s.status === "ARCHIVED" && <div className="mb-3"><Notice tone="warn"><strong>Rekening koran diarsipkan</strong>{s.archivedAt ? ` pada ${formatDateShort(s.archivedAt.slice(0, 10))}` : ""}: {s.archiveReason}. Hanya riwayat; pencocokannya sudah dilepas dan entri kas yang berlaku tetap utuh. Impor ulang periode ini bila perlu.</Notice></div>}
       <Card className="mb-4">
         <dl className="grid gap-3 px-5 py-4 text-sm sm:grid-cols-2 lg:grid-cols-5">
           <div><dt className="text-muted">Saldo akhir bank</dt><dd className="tabular text-lg font-semibold">{R(sum.closing)}</dd></div>
@@ -65,7 +66,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
                     <Td>{l.matches.length === 0 ? <Badge tone="amber">Belum cocok</Badge> : (
                       <ul className="space-y-0.5 text-xs">{l.matches.map((m) => <li key={m.id}>{m.label} <span className="text-muted">({m.method === "AUTO" ? "otomatis" : "manual"})</span></li>)}{!full && <li className="text-brand-700">Sisa {R(l.amount - l.matched)}</li>}</ul>
                     )}</Td>
-                    <Td align="right"><LineActions line={l} outstanding={ws.outstanding} categories={categories} locked={!canAct || !draft} approvalRequired={approvalRequired} /></Td>
+                    <Td align="right"><LineActions line={l} outstanding={ws.outstanding} categories={categories} locked={!canAct || !draft} approvalRequired={approvalRequired} canCorrect={can(user.role, "expense:void")} /></Td>
                   </tr>
                 );
               })}

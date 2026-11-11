@@ -70,6 +70,15 @@ Dipakai bersama [STAGING.md](STAGING.md) §8–§9. **P0** = wajib lulus untuk g
 | E5 | Finance | Setujui pengajuan E4 | Baris otomatis dicocokkan; selisih 0; dapat difinalisasi | |
 | E6 | Finance | "Catat dari mutasi" sebagai Finance Manager lalu "Lepas" pencocokan barisnya | Rekonsiliasi menandai masalah "entri kas dari mutasi belum dicocokkan"; finalisasi ditolak sampai dicocokkan/dibalikkan | |
 | E7 | Staf | Pengajuan E4 ditolak Finance Manager | Baris bebas; dapat diajukan lagi | |
+| E8 | Staf + Finance | Biaya sudah ada di buku (Finance). Staf "Catat dari mutasi" untuk biaya yang sama | Peringatan **transaksi serupa** menampilkan kandidat; belum ada entri baru. "Cocokkan baris ini ke transaksi tersebut" → baris tercocok, **tidak ada biaya ganda** | |
+| E9 | Staf | Pada peringatan E8 pilih "Tetap catat sebagai transaksi berbeda" tanpa/dengan alasan | Tanpa alasan: tombol nonaktif. Dengan alasan: pengajuan masuk; alasan tercatat di Audit Log | |
+| E10 | Staf + Finance | **Skenario Rp100.000:** transaksi lama Rp100.000 ada; Staf mengajukan dari mutasi; Finance klik "Pencocokan otomatis", lalu coba cocokkan manual dan finalisasi | Baris **dilewati** otomatis; tombol Cocokkan hilang / API menolak; Finalisasi nonaktif dengan alasan "menunggu persetujuan". Setelah **tolak** pengajuan → cocokkan transaksi lama → finalisasi → di buku hanya **satu** biaya Rp100.000 | |
+| E11 | **Dua pengguna bersamaan** | Dua Staf (dua peramban) menekan "Catat dari mutasi" pada baris yang sama pada detik yang sama; juga dua Finance menekan "Koreksi" bersamaan | Tepat **satu** berhasil; yang lain mendapat pesan jelas; daftar Pengeluaran hanya memuat satu entri; Koreksi hanya satu pembalik | |
+| E12 | Finance | Entri dari mutasi sudah tercocok (kategori salah) → klik **Koreksi** (kategori benar + alasan). Lalu coba "Balikkan" langsung pada entri lain yang tercocok | Entri dibalik + pengganti + cocok ulang sekaligus; selisih tetap 0; dapat difinalisasi. Pembalikan langsung ditolak dengan arahan memakai Koreksi. Staf tidak melihat tombol Koreksi | |
+| E13 | Finance | Draft dengan entri berlaku terikat: coba hapus; lalu **Arsipkan draft** (alasan) dan impor ulang periode yang sama → Pencocokan otomatis | Hapus ditolak (tombol diganti Arsipkan). Setelah arsip: status "Diarsipkan", entri kas tetap ada, pencocokan lepas. Rekening koran baru: entri lama otomatis cocok; **tidak ada biaya ganda** | |
+| E14 | Finance | Koreksi pada rekening koran periode lampau / pada tanggal yang sudah ditutup bukunya | Ditolak dengan arahan; **tidak ada** pembalik/pengganti yang tersisa; periode tidak dibuka otomatis | |
+| E15 | Finance | Setoran gabungan: satu mutasi masuk = dua pembayaran invoice; cocokkan keduanya sekaligus | Baris tercocok, selisih 0 | |
+| E16 | Finance | Persetujuan yang gagal dicocokkan (mis. rekening koran asal sudah final): setujui pengajuan | Persetujuan **dibatalkan**, pengajuan tetap menunggu, pesan "Pengajuan belum dapat disetujui karena …"; saldo kas tidak berubah | |
 
 ## F. Laporan & pajak — P1
 

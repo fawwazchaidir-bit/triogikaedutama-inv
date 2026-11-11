@@ -83,6 +83,31 @@ export async function run({ S, F }) {
   await d(s).getByRole("button", { name: "Cocokkan", exact: true }).click();
   await s.waitForTimeout(1200);
 
+  // transaksi serupa: Finance Manager lebih dulu mencatat bea materai secara manual; Pelaksana tidak tahu lalu mencatat dari mutasi
+  {
+    const opts = (await (await f.request.get(`${BASE}/api/finance/cash-accounts/options`)).json()).data;
+    const coa = (await (await f.request.get(`${BASE}/api/finance/coa`)).json()).data;
+    const made = await f.request.post(`${BASE}/api/finance/entries`, { headers: { Origin: BASE }, data: {
+      entryDate: meta.end, cashAccountId: opts.find((a) => a.name === "Bank Mandiri IDR").id, counterAccountId: coa.find((c) => c.code === "6-1800").id, amount: 10000, description: "Bea materai (dicatat lebih dulu)",
+    } });
+    if (made.status() !== 201) throw new Error(`transaksi serupa gagal dibuat: ${made.status()} ${await made.text()}`);
+    await s.reload();
+    await s.waitForLoadState("networkidle");
+    await line(s, /BEA MATERAI/).getByRole("button", { name: "Catat dari mutasi" }).click();
+    await s.waitForTimeout(400);
+    await d(s).getByLabel(/^Kategori/).selectOption({ label: "6-1800 — Administrasi & Biaya Bank" });
+    await d(s).getByRole("button", { name: /^Catat/ }).click();
+    await d(s).getByTestId("similar-panel").waitFor();
+    await shot(s, "rec-similar-warning", { title: "Peringatan transaksi serupa", caption: "Sebelum membuat entri baru, sistem mencari transaksi buku yang belum dicocokkan dengan nominal sama dan tanggal berdekatan. Bila ada, entri belum dibuat: cocokkan baris ke transaksi itu (jalur yang benar bila memang sudah tercatat), lihat dulu di Kas & Bank, atau tetap catat dengan alasan.", dialog: true, marks: [
+      { at: d(s).getByTestId("similar-panel"), text: "Kandidat transaksi buku yang mungkin sudah mencatat biaya yang sama." },
+      { at: d(s).getByRole("button", { name: "Cocokkan baris ini ke transaksi tersebut" }), text: "Jalur yang benar: tautkan baris ke transaksi lama, tanpa entri ganda." },
+      { at: d(s).getByRole("button", { name: "Tetap catat sebagai transaksi berbeda" }), text: "Hanya bila memang transaksi terpisah; alasan wajib dan tercatat di Audit Log." },
+    ] });
+    await d(s).getByRole("button", { name: "Cocokkan baris ini ke transaksi tersebut" }).click();
+    await s.waitForTimeout(1500);
+    await s.waitForLoadState("networkidle");
+  }
+
   // catat dari mutasi (Pelaksana → menunggu persetujuan)
   await line(s, /BIAYA ADM/).getByRole("button", { name: "Catat dari mutasi" }).click();
   await s.waitForTimeout(400);
@@ -145,6 +170,26 @@ export async function run({ S, F }) {
   await d(f).getByRole("button", { name: "Buka kembali" }).click();
   await f.waitForTimeout(1200);
   await f.waitForLoadState("networkidle");
+  // Koreksi atomik & arsip draft (hanya ditampilkan, tidak dijalankan)
+  await line(f, /BUNGA TABUNGAN/).getByRole("button", { name: "Koreksi" }).click();
+  await f.waitForTimeout(400);
+  await d(f).getByLabel(/^Kategori yang benar/).selectOption({ label: "4-2100 — Pendapatan Lain-lain" });
+  await d(f).getByLabel(/^Alasan koreksi/).fill("Jasa giro ini seharusnya dicatat sebagai pendapatan lain-lain.");
+  await shot(f, "rec-correct-dialog", { title: "Koreksi entri dari mutasi", caption: "Untuk entri dari mutasi yang sudah tercocok tetapi kategorinya keliru. Satu klik: entri lama dibalik, entri pengganti dibuat, dan baris dicocokkan ulang — semuanya atau tidak sama sekali. Hanya Finance Manager, dan hanya untuk periode yang mencakup hari ini.", dialog: true, marks: [
+    { at: d(f).getByLabel(/^Kategori yang benar/), text: "Kategori yang benar (harus berbeda dari yang sekarang)." },
+    { at: d(f).getByLabel(/^Alasan koreksi/), text: "Alasan wajib; tercatat di Audit Log bersama pelakunya." },
+  ] });
+  await d(f).getByRole("button", { name: "Batal" }).click();
+  await f.waitForTimeout(400);
+  await f.getByRole("button", { name: "Arsipkan draft" }).click();
+  await f.waitForTimeout(400);
+  await d(f).getByLabel(/^Alasan pengarsipan/).fill("Salah mengunggah berkas bulan lain.");
+  await shot(f, "rec-archive-dialog", { title: "Arsipkan draft", caption: "Draft yang sudah punya entri kas terikat tidak dapat dihapus; gantinya diarsipkan. Pencocokan dilepas, entri kas tidak disentuh, dan periode yang sama dapat diimpor ulang.", dialog: true, marks: [
+    { at: d(f).getByLabel(/^Alasan pengarsipan/), text: "Alasan wajib." },
+    { at: d(f).getByRole("button", { name: "Arsipkan draft" }), text: "Konfirmasi pengarsipan (tidak dijalankan pada contoh ini)." },
+  ] });
+  await d(f).getByRole("button", { name: "Batal" }).click();
+  await f.waitForTimeout(400);
   await f.getByRole("button", { name: "Finalisasi" }).click();
   await f.waitForTimeout(300);
   await d(f).getByRole("button", { name: "Ya, finalisasi" }).click();

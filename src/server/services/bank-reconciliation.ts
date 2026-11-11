@@ -8,7 +8,8 @@ import { parseInput } from "../validate";
 import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
-import { createEntryTx, parseEntryInput } from "./cash-entries";
+import { createEntryTx, parseEntryInput, reverseEntryTx } from "./cash-entries";
+import { getBooksLock } from "./books-lock";
 import type { ReportTable } from "../export";
 import {
   CSV_MAX_CHARS, detectMapping, parseCsv, parseStatementLines, type CsvMapping, type ParsedLine,
@@ -36,6 +37,9 @@ export interface BookItemDto extends BookItem {
   matchedIn: "THIS" | "EARLIER" | "LATER" | null;
   /** Entri kas yang dibuat dari baris mutasi ini (nomor baris) tetapi belum dicocokkan ke barisnya — perlu ditindaklanjuti sebelum finalisasi. */
   fromLineNo?: number;
+  /** Entri kas yang dibuat dari sebuah baris mutasi AKTIF (bukan arsip): hanya boleh dicocokkan ke baris asalnya. */
+  originLineId?: string;
+  originLineNo?: number;
 }
 export interface StatementLineDto {
   id: string; lineNo: number; txDate: string; description: string; reference: string | null; amount: number; matched: number;
@@ -45,14 +49,14 @@ export interface StatementLineDto {
 }
 export interface StatementSummaryDto {
   id: string; cashAccountId: string; accountName: string; periodStart: string; periodEnd: string; openingBalance: number; closingBalance: number;
-  label: string | null; status: "DRAFT" | "FINALIZED"; lineCount: number; unmatchedLines: number; finalizedAt: string | null; finalizedByName: string | null; reopenReason: string | null; createdAt: string;
+  label: string | null; status: "DRAFT" | "FINALIZED" | "ARCHIVED"; archivedAt: string | null; archiveReason: string | null; lineCount: number; unmatchedLines: number; finalizedAt: string | null; finalizedByName: string | null; reopenReason: string | null; createdAt: string;
 }
 export interface StatementWorkspace {
   statement: StatementSummaryDto;
   lines: StatementLineDto[];
   /** Transaksi buku (≤ akhir periode) yang belum dicocokkan pada rekening koran ini maupun sebelumnya. */
   outstanding: BookItemDto[];
-  summary: ReconSummary & { unmatchedLines: number; canFinalize: boolean; problems: string[] };
+  summary: ReconSummary & { unmatchedLines: number; canFinalize: boolean; problems: string[]; bound: { pending: number; approved: number } };
 }
 
 // ───────────────────────────── Transaksi buku sebuah akun ─────────────────────────────
@@ -132,7 +136,7 @@ function toSummary(s: Prisma.BankStatementGetPayload<{ include: { cashAccount: {
     id: s.id, cashAccountId: s.cashAccountId, accountName: s.cashAccount.name, periodStart: dateToIso(s.periodStart), periodEnd: dateToIso(s.periodEnd),
     openingBalance: Number(s.openingBalance), closingBalance: Number(s.closingBalance), label: s.label, status: s.status, lineCount: s.lines.length,
     unmatchedLines: s.lines.filter((l) => (matchedByLine.get(l.id) ?? 0) !== Number(l.amount)).length,
-    finalizedAt: s.finalizedAt?.toISOString() ?? null, finalizedByName: s.finalizedBy?.name ?? null, reopenReason: s.reopenReason, createdAt: s.createdAt.toISOString(),
+    finalizedAt: s.finalizedAt?.toISOString() ?? null, finalizedByName: s.finalizedBy?.name ?? null, reopenReason: s.reopenReason, archivedAt: s.archivedAt?.toISOString() ?? null, archiveReason: s.archiveReason, createdAt: s.createdAt.toISOString(),
   };
 }
 const summaryInclude = { cashAccount: { select: { name: true } }, finalizedBy: { select: { name: true } }, lines: { select: { id: true, amount: true } } } as const;
@@ -158,7 +162,7 @@ export interface AccountReconOverview {
 export async function getReconOverview(actor: Actor): Promise<AccountReconOverview[]> {
   assertCan(actor, "finance:view");
   const accounts = await prisma.cashAccount.findMany({ where: { isActive: true }, orderBy: [{ kind: "asc" }, { name: "asc" }] });
-  const sts = await prisma.bankStatement.findMany({ select: { cashAccountId: true, status: true, periodStart: true, periodEnd: true, closingBalance: true }, orderBy: { periodEnd: "asc" } });
+  const sts = await prisma.bankStatement.findMany({ where: { status: { not: "ARCHIVED" } }, select: { cashAccountId: true, status: true, periodStart: true, periodEnd: true, closingBalance: true }, orderBy: { periodEnd: "asc" } });
   const addDay = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   return accounts.map((a) => {
     const mine = sts.filter((s) => s.cashAccountId === a.id);
@@ -204,9 +208,9 @@ export async function createStatement(actor: Actor, raw: unknown): Promise<State
     const acct = await tx.cashAccount.findUnique({ where: { id: input.cashAccountId } });
     if (!acct) throw Errors.notFound("Akun kas/bank");
     if (input.periodStart < dateToIso(acct.openingDate)) throw Errors.validation(`Periode mendahului tanggal saldo awal akun (${dateToIso(acct.openingDate)}).`, { periodStart: `Minimal ${dateToIso(acct.openingDate)}` });
-    const overlap = await tx.bankStatement.findFirst({ where: { cashAccountId: acct.id, periodStart: { lte: isoToDate(input.periodEnd) }, periodEnd: { gte: isoToDate(input.periodStart) } } });
+    const overlap = await tx.bankStatement.findFirst({ where: { cashAccountId: acct.id, status: { not: "ARCHIVED" }, periodStart: { lte: isoToDate(input.periodEnd) }, periodEnd: { gte: isoToDate(input.periodStart) } } });
     if (overlap) throw Errors.conflict(`Periode tumpang tindih dengan rekening koran ${dateToIso(overlap.periodStart)} s.d. ${dateToIso(overlap.periodEnd)}.`);
-    const prev = await tx.bankStatement.findFirst({ where: { cashAccountId: acct.id, periodEnd: isoToDate(new Date(Date.parse(`${input.periodStart}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)) } });
+    const prev = await tx.bankStatement.findFirst({ where: { cashAccountId: acct.id, status: { not: "ARCHIVED" }, periodEnd: isoToDate(new Date(Date.parse(`${input.periodStart}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)) } });
     if (prev && Number(prev.closingBalance) !== input.openingBalance) {
       throw Errors.validation(`Saldo awal harus sama dengan saldo akhir rekening koran sebelumnya (${formatRupiah(Number(prev.closingBalance), "PLAIN")}).`, { openingBalance: "Tidak menyambung dengan periode sebelumnya" });
     }
@@ -236,7 +240,8 @@ async function buildWorkspace(db: Client, id: string): Promise<StatementWorkspac
   const all = await db.bankMatch.findMany({ where: { cashAccountId: s.cashAccountId }, include: { statement: { select: { periodStart: true } } } });
   const byKey = new Map(all.map((m) => [`${m.sourceType}:${m.sourceId}`, m]));
   const itemByKey = new Map(book.items.map((i) => [itemKey(i), i]));
-  // Entri kas yang dibuat dari baris-baris ini (menunggu persetujuan, atau berlaku dan belum dibalik).
+
+  // Entri kas yang dibuat dari baris-baris ini (menunggu persetujuan, atau berlaku — termasuk yang sudah dibalik, sebagai riwayat tautan).
   const claimRows = s.lines.length === 0 ? [] : await db.cashEntry.findMany({
     where: { bankLineId: { in: s.lines.map((l) => l.id) }, entryType: "ENTRY", status: { in: ["PENDING", "APPROVED"] } },
     select: { id: true, status: true, bankLineId: true, createdBy: { select: { name: true } }, reversal: { select: { id: true } } },
@@ -246,23 +251,45 @@ async function buildWorkspace(db: Client, id: string): Promise<StatementWorkspac
     if (r.status === "APPROVED" && r.reversal) continue; // sudah dibalik → baris bebas lagi
     claimByLine.set(r.bankLineId!, { entryId: r.id, status: r.status as "PENDING" | "APPROVED", createdByName: r.createdBy.name });
   }
+  const bound = { pending: claimRows.filter((r) => r.status === "PENDING").length, approved: claimRows.filter((r) => r.status === "APPROVED").length };
+
+  // Asal tiap entri kas di buku: entri yang dibuat dari baris mutasi AKTIF (rekening koran tidak diarsipkan) hanya boleh dicocokkan ke baris asalnya.
+  const entryIds = book.items.filter((i) => i.type === "CASH_ENTRY").map((i) => i.id);
+  const origins = entryIds.length === 0 ? [] : await db.cashEntry.findMany({ where: { id: { in: entryIds }, bankLineId: { not: null } }, select: { id: true, bankLineId: true } });
+  const originLines = origins.length === 0 ? [] : await db.bankStatementLine.findMany({ where: { id: { in: origins.map((o) => o.bankLineId!) } }, select: { id: true, lineNo: true, statement: { select: { status: true } } } });
+  const lineInfo = new Map(originLines.map((l) => [l.id, l]));
+  const originOf = new Map<string, { lineId: string; lineNo: number }>();
+  for (const o of origins) {
+    const li = lineInfo.get(o.bankLineId!);
+    if (li && li.statement.status !== "ARCHIVED") originOf.set(o.id, { lineId: li.id, lineNo: li.lineNo });
+  }
+
   const lines: StatementLineDto[] = s.lines.map((l) => ({
     id: l.id, lineNo: l.lineNo, txDate: dateToIso(l.txDate), description: l.description, reference: l.reference, amount: Number(l.amount), matched: l.matches.reduce((a, m) => a + Number(m.amount), 0),
     matches: l.matches.map((m) => ({ id: m.id, itemKey: `${m.sourceType}:${m.sourceId}`, label: itemByKey.get(`${m.sourceType}:${m.sourceId}`)?.label ?? "(transaksi)", amount: Number(m.amount), method: m.method })),
     claim: claimByLine.get(l.id) ?? null,
   }));
-  // Entri berlaku yang dibuat dari mutasi tetapi TIDAK dicocokkan ke mana pun: tidak boleh menyamar sebagai "transaksi beredar".
+  // Entri berlaku yang dibuat dari mutasi tetapi TIDAK dicocokkan ke BARIS ASALNYA (tidak dicocokkan, atau dicocokkan ke baris lain):
+  // tidak boleh menyamar sebagai "transaksi beredar".
   const orphanLineNo = new Map<string, number>();
-  for (const l of lines) if (l.claim?.status === "APPROVED" && !byKey.has(`CASH_ENTRY:${l.claim.entryId}`)) orphanLineNo.set(l.claim.entryId, l.lineNo);
+  for (const l of lines) {
+    if (l.claim?.status !== "APPROVED") continue;
+    if (!l.matches.some((m) => m.itemKey === `CASH_ENTRY:${l.claim!.entryId}`)) orphanLineNo.set(l.claim.entryId, l.lineNo);
+  }
+  const pendingLineNos = lines.filter((l) => l.claim?.status === "PENDING").map((l) => l.lineNo);
   const outstanding: BookItemDto[] = [];
   for (const it of book.items) {
     const m = byKey.get(itemKey(it));
     const where = !m ? null : m.statementId === s.id ? "THIS" : m.statement.periodStart < s.periodStart ? "EARLIER" : "LATER";
-    if (where === null || where === "LATER") outstanding.push({ ...it, matchedIn: where, ...(it.type === "CASH_ENTRY" && orphanLineNo.has(it.id) ? { fromLineNo: orphanLineNo.get(it.id)! } : {}) });
+    if (where === null || where === "LATER") {
+      const og = it.type === "CASH_ENTRY" ? originOf.get(it.id) : undefined;
+      outstanding.push({ ...it, matchedIn: where, ...(it.type === "CASH_ENTRY" && orphanLineNo.has(it.id) ? { fromLineNo: orphanLineNo.get(it.id)! } : {}), ...(og ? { originLineId: og.lineId, originLineNo: og.lineNo } : {}) });
+    }
   }
   const sum = reconSummary(Number(s.closingBalance), bookBalance(book, end), outstanding);
   const unmatchedLines = lines.filter((l) => l.matched !== l.amount).length;
   const problems: string[] = [];
+  if (pendingLineNos.length > 0) problems.push(`${pendingLineNos.length} pengajuan dari mutasi (baris ${pendingLineNos.join(", ")}) masih menunggu persetujuan — setujui, tolak, atau batalkan lebih dulu`);
   if (unmatchedLines > 0) problems.push(`${unmatchedLines} baris mutasi belum dicocokkan`);
   if (orphanLineNo.size > 0) problems.push(`${orphanLineNo.size} entri kas yang dibuat dari mutasi (baris ${[...orphanLineNo.values()].sort((a, b) => a - b).join(", ")}) belum dicocokkan ke barisnya — cocokkan atau balikkan`);
   if (sum.difference !== 0) problems.push(`Selisih rekonsiliasi ${formatRupiah(sum.difference, "PLAIN")}`);
@@ -270,7 +297,7 @@ async function buildWorkspace(db: Client, id: string): Promise<StatementWorkspac
   void start;
   return {
     statement: toSummary(s, new Map(lines.map((l) => [l.id, l.matched]))),
-    lines, outstanding, summary: { ...sum, unmatchedLines, canFinalize: s.status === "DRAFT" && problems.length === 0, problems },
+    lines, outstanding, summary: { ...sum, unmatchedLines, canFinalize: s.status === "DRAFT" && problems.length === 0, problems, bound },
   };
 }
 export async function getStatementWorkspace(actor: Actor, id: string): Promise<StatementWorkspace> {
@@ -279,12 +306,15 @@ export async function getStatementWorkspace(actor: Actor, id: string): Promise<S
   return buildWorkspace(prisma, id);
 }
 
-async function lockStatement(tx: Tx, id: string): Promise<{ status: "DRAFT" | "FINALIZED"; cashAccountId: string }> {
-  const r = await tx.$queryRaw<{ status: "DRAFT" | "FINALIZED"; cashAccountId: string }[]>`SELECT "status", "cashAccountId" FROM bank_statements WHERE id = ${id}::uuid FOR UPDATE`;
+async function lockStatement(tx: Tx, id: string): Promise<{ status: "DRAFT" | "FINALIZED" | "ARCHIVED"; cashAccountId: string }> {
+  const r = await tx.$queryRaw<{ status: "DRAFT" | "FINALIZED" | "ARCHIVED"; cashAccountId: string }[]>`SELECT "status", "cashAccountId" FROM bank_statements WHERE id = ${id}::uuid FOR UPDATE`;
   if (r.length === 0) throw Errors.notFound("Rekening koran");
   return r[0]!;
 }
-const requireDraft = (st: { status: string }) => { if (st.status !== "DRAFT") throw Errors.conflict("Rekening koran sudah difinalisasi. Buka kembali (alasan wajib) untuk mengubah pencocokan."); };
+const requireDraft = (st: { status: string }) => {
+  if (st.status === "ARCHIVED") throw Errors.conflict("Rekening koran ini sudah diarsipkan (hanya riwayat). Impor ulang periodenya bila perlu.");
+  if (st.status !== "DRAFT") throw Errors.conflict("Rekening koran sudah difinalisasi. Buka kembali (alasan wajib) untuk mengubah pencocokan.");
+};
 
 // ───────────────────────────── Pencocokan ─────────────────────────────
 // ───────────────────────────── Laporan rekonsiliasi (CSV / Excel / PDF) ─────────────────────────────
@@ -323,15 +353,26 @@ export async function autoMatchStatement(actor: Actor, id: string, raw: unknown 
   return transaction(async (tx) => {
     requireDraft(await lockStatement(tx, id));
     const ws = await buildWorkspace(tx, id);
+    const free = ws.outstanding.filter((i) => i.matchedIn === null);
+    // 1) Entri berlaku yang dibuat dari sebuah baris: dicocokkan LANGSUNG ke baris asalnya (bila nilainya pas) — tidak pernah ke baris lain.
+    const direct: { lineId: string; item: BookItemDto }[] = [];
+    for (const it of free) {
+      if (!it.originLineId) continue;
+      const l = ws.lines.find((x) => x.id === it.originLineId);
+      if (l && l.claim?.status === "APPROVED" && l.claim.entryId === it.id && l.amount - l.matched === it.amount) direct.push({ lineId: l.id, item: it });
+    }
+    const directLines = new Set(direct.map((d) => d.lineId)), directItems = new Set(direct.map((d) => itemKey(d.item)));
+    // 2) Usulan umum: baris dengan pengajuan TERTUNDA dilewati (harus diselesaikan dulu), dan entri yang terikat ke baris asalnya tidak masuk kolam.
     const suggestions = suggestMatches(
-      ws.lines.map((l) => ({ id: l.id, date: l.txDate, amount: l.amount, description: l.description, reference: l.reference, matched: l.matched })),
-      ws.outstanding.filter((i) => i.matchedIn === null), windowDays,
+      ws.lines.filter((l) => l.claim?.status !== "PENDING" && !directLines.has(l.id)).map((l) => ({ id: l.id, date: l.txDate, amount: l.amount, description: l.description, reference: l.reference, matched: l.matched })),
+      free.filter((i) => !i.originLineId && !directItems.has(itemKey(i))), windowDays,
     );
-    for (const sug of suggestions) {
+    const all = [...direct.map((d) => ({ lineId: d.lineId, item: d.item as BookItem })), ...suggestions];
+    for (const sug of all) {
       await tx.bankMatch.create({ data: { statementId: id, lineId: sug.lineId, cashAccountId: ws.statement.cashAccountId, sourceType: sug.item.type, sourceId: sug.item.id, amount: BigInt(sug.item.amount), method: "AUTO", matchedById: actor.userId } });
     }
-    await writeAudit(tx, actor, { action: "bank.auto_match", entityType: "BankStatement", entityId: id, summary: `Pencocokan otomatis: ${suggestions.length} baris dicocokkan`, after: { matched: suggestions.length, windowDays } });
-    return { matched: suggestions.length, unmatchedLines: ws.summary.unmatchedLines - suggestions.length };
+    await writeAudit(tx, actor, { action: "bank.auto_match", entityType: "BankStatement", entityId: id, summary: `Pencocokan otomatis: ${all.length} baris dicocokkan`, after: { matched: all.length, windowDays } });
+    return { matched: all.length, unmatchedLines: ws.summary.unmatchedLines - all.length };
   });
 }
 
@@ -350,11 +391,17 @@ async function matchLineTx(tx: Tx, actor: Actor, lineId: string, items: { type: 
   requireDraft(await lockStatement(tx, line.statementId));
   const ws = await buildWorkspace(tx, line.statementId);
   const l = ws.lines.find((x) => x.id === lineId)!;
+  if (l.claim?.status === "PENDING") {
+    throw Errors.conflict(`Baris ini punya pengajuan yang menunggu persetujuan (dicatat oleh ${l.claim.createdByName}). Selesaikan dulu — setujui, tolak, atau batalkan pengajuan itu — sebelum mencocokkan baris ini dengan transaksi lain.`, { reason: "LINE_HAS_PENDING_CLAIM", entryId: l.claim.entryId });
+  }
   const free = new Map(ws.outstanding.filter((i) => i.matchedIn === null).map((i) => [itemKey(i), i]));
   if (new Set(items.map((i) => itemKey(i))).size !== items.length) throw Errors.validation("Transaksi dipilih ganda.", { items: "Ada transaksi ganda" });
   const picked = items.map((i) => {
     const it = free.get(itemKey(i));
     if (!it) throw Errors.conflict("Transaksi tidak tersedia: sudah dicocokkan, bukan milik akun ini, atau bertanggal setelah akhir periode.");
+    if (it.originLineId && it.originLineId !== lineId) {
+      throw Errors.conflict(`Entri kas "${it.label}" dibuat dari baris mutasi #${it.originLineNo} dan hanya dapat dicocokkan ke baris asalnya. Bila baris asalnya keliru, lepaskan pencocokannya dan gunakan Koreksi (Finance Manager).`, { reason: "ENTRY_BOUND_TO_OTHER_LINE", originLineId: it.originLineId });
+    }
     return it;
   });
   const total = picked.reduce((s, i) => s + i.amount, 0);
@@ -381,7 +428,32 @@ export async function unmatchLine(actor: Actor, lineId: string): Promise<void> {
   });
 }
 
-export const entryForLineSchema = z.object({ counterAccountId: uuid, description: optionalText(300, "Uraian"), proofFileId: z.preprocess((v) => (v === "" ? undefined : v ?? undefined), uuid.optional()) });
+export const entryForLineSchema = z.object({
+  counterAccountId: uuid, description: optionalText(300, "Uraian"), proofFileId: z.preprocess((v) => (v === "" ? undefined : v ?? undefined), uuid.optional()),
+  /** Pengguna memastikan ini transaksi BERBEDA dari transaksi buku serupa yang belum dicocokkan; wajib beralasan. */
+  confirmSimilar: z.boolean().optional().default(false),
+  similarReason: optionalText(300, "Alasan"),
+});
+
+/** Transaksi buku (belum dicocokkan) yang mirip dengan sisa sebuah baris mutasi: kandidat yang mungkin SUDAH tercatat sebelumnya. */
+export interface SimilarBookItemDto { type: "PAYMENT" | "CASH_ENTRY" | "TRANSFER"; id: string; date: string; amount: number; label: string; accountName: string; reference: string | null; recordedByName: string | null }
+const SIMILAR_WINDOW_DAYS = 7;
+async function findSimilarBookItems(tx: Tx, ws: StatementWorkspace, lineDate: string, remaining: number): Promise<SimilarBookItemDto[]> {
+  const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
+  const cands = ws.outstanding.filter((i) => i.matchedIn === null && i.amount === remaining && Math.abs(day(i.date) - day(lineDate)) <= SIMILAR_WINDOW_DAYS && !i.originLineId).slice(0, 5);
+  if (cands.length === 0) return [];
+  const ids = (t: string) => cands.filter((c) => c.type === t).map((c) => c.id);
+  const [pays, ents, trs] = await Promise.all([
+    ids("PAYMENT").length ? tx.payment.findMany({ where: { id: { in: ids("PAYMENT") } }, select: { id: true, reference: true, recordedBy: { select: { name: true } } } }) : [],
+    ids("CASH_ENTRY").length ? tx.cashEntry.findMany({ where: { id: { in: ids("CASH_ENTRY") } }, select: { id: true, reference: true, createdBy: { select: { name: true } } } }) : [],
+    ids("TRANSFER").length ? tx.cashTransfer.findMany({ where: { id: { in: ids("TRANSFER") } }, select: { id: true, reference: true, createdBy: { select: { name: true } } } }) : [],
+  ]);
+  const info = new Map<string, { reference: string | null; by: string }>();
+  for (const p of pays) info.set(`PAYMENT:${p.id}`, { reference: p.reference, by: p.recordedBy.name });
+  for (const e of ents) info.set(`CASH_ENTRY:${e.id}`, { reference: e.reference, by: e.createdBy.name });
+  for (const t of trs) info.set(`TRANSFER:${t.id}`, { reference: t.reference, by: t.createdBy.name });
+  return cands.map((c) => ({ type: c.type, id: c.id, date: c.date, amount: c.amount, label: c.label, accountName: ws.statement.accountName, reference: info.get(itemKey(c))?.reference ?? null, recordedByName: info.get(itemKey(c))?.by ?? null }));
+}
 /**
  * Baris yang tidak ada di buku (biaya admin, bunga, penerimaan/pengeluaran belum dicatat) → entri kas (tanggal & nominal = baris) lalu dicocokkan.
  * SEMUANYA DALAM SATU TRANSAKSI yang mengunci rekening koran:
@@ -414,12 +486,24 @@ export async function createEntryForLine(actor: Actor, lineId: string, raw: unkn
         { reason: "LINE_ENTRY_EXISTS", entryId: claim.id, entryStatus: claim.status, createdByName: claim.createdBy.name },
       );
     }
+    // Transaksi buku serupa yang belum dicocokkan (mungkin biayanya SUDAH tercatat): tampilkan kandidat; lanjut hanya dengan konfirmasi beralasan.
+    const wsNow = await buildWorkspace(tx, line.statementId);
+    const similar = await findSimilarBookItems(tx, wsNow, dateToIso(line.txDate), remaining);
+    if (similar.length > 0 && !input.confirmSimilar) {
+      throw new AppError("DUPLICATE_SUSPECTED", `Ada ${similar.length} transaksi buku serupa yang belum dicocokkan (nominal sama, tanggal berdekatan). Biaya ini mungkin sudah tercatat: periksa dan cocokkan baris ke transaksi itu, atau lanjutkan dengan alasan bila memang transaksi berbeda.`, undefined, { reason: "SIMILAR_BOOK_ITEM", similar });
+    }
+    if (similar.length > 0 && (input.similarReason ?? "").trim().length < 5) {
+      throw Errors.validation("Alasan wajib diisi (minimal 5 karakter) bila tetap mencatat walau ada transaksi buku serupa.", { similarReason: "Wajib diisi, minimal 5 karakter" });
+    }
     const description = input.description ?? line.description;
     const entryInput = parseEntryInput(actor, {
       entryDate: dateToIso(line.txDate), cashAccountId: st.cashAccountId, counterAccountId: input.counterAccountId, direction: remaining > 0 ? "IN" : "OUT",
       amount: Math.abs(remaining), description: description.length >= 3 ? description : `${description} (mutasi bank)`, reference: line.reference ?? undefined, proofFileId: input.proofFileId,
     });
     const entry = await createEntryTx(tx, actor, entryInput, { bankLineId: lineId });
+    if (similar.length > 0) {
+      await writeAudit(tx, actor, { action: "bank.line_entry_similar_override", entityType: "CashEntry", entityId: entry.id, summary: `Entri dari mutasi dicatat walau ada ${similar.length} transaksi buku serupa belum dicocokkan`, reason: input.similarReason!.trim(), after: { lineId, similar: similar.map((x) => `${x.type}:${x.id}`) } });
+    }
     // Pencatat bukan penyetuju (Staf): entri menunggu persetujuan; dicocokkan otomatis saat disetujui.
     if (entry.status !== "APPROVED") return { status: "PENDING_APPROVAL" as const };
     await matchLineTx(tx, actor, lineId, [{ type: "CASH_ENTRY", id: entry.id }]); // gagal → seluruh transaksi (termasuk entri) dibatalkan
@@ -428,22 +512,25 @@ export async function createEntryForLine(actor: Actor, lineId: string, raw: unkn
 }
 
 /**
- * Dipanggil di dalam transaksi persetujuan entri kas: bila entri berasal dari baris rekening koran dan baris itu masih terbuka pada rekening koran DRAFT,
- * entri langsung dicocokkan ke barisnya. Bila tidak berlaku (rekening koran sudah final/dihapus, baris sudah dicocokkan lain), persetujuan tetap berjalan;
- * entri berlaku yang belum dicocokkan akan ditandai sebagai masalah pada rekonsiliasi.
+ * Dipanggil di dalam transaksi persetujuan entri kas yang berasal dari baris rekening koran: persetujuan dan pencocokan ke barisnya BERHASIL BERSAMA.
+ * Bila pencocokan tidak dapat dilakukan (rekening koran sudah final/diarsipkan, baris tidak ada, atau sudah dicocokkan dengan transaksi lain), persetujuan
+ * DIBATALKAN (transaksi ini digulung) dan pengajuan tetap menunggu dengan alasan yang jelas — saldo kas tidak berubah.
  */
 export async function matchApprovedEntryTx(tx: Tx, actor: Actor, entry: { id: string; direction: "IN" | "OUT"; amount: bigint; bankLineId: string }): Promise<void> {
+  const fail = (why: string): never => { throw Errors.conflict(`Pengajuan belum dapat disetujui karena ${why}. Periksa rekonsiliasi atau tolak pengajuan ini.`, { reason: "APPROVAL_MATCH_FAILED" }); };
   const line = await tx.bankStatementLine.findUnique({ where: { id: entry.bankLineId } });
-  if (!line) return;
+  if (!line) return fail("baris mutasi asalnya sudah tidak ada");
   const st = await lockStatement(tx, line.statementId);
-  if (st.status !== "DRAFT") return;
+  if (st.status === "FINALIZED") return fail("rekening koran asalnya sudah difinalisasi");
+  if (st.status === "ARCHIVED") return fail("rekening koran asalnya sudah diarsipkan");
   const matched = (await tx.bankMatch.aggregate({ where: { lineId: line.id }, _sum: { amount: true } }))._sum.amount ?? 0n;
   const signed = (entry.direction === "IN" ? 1 : -1) * Number(entry.amount);
-  if (Number(line.amount) - Number(matched) !== signed) return;
+  if (Number(line.amount) - Number(matched) !== signed) return fail("baris mutasi sudah dicocokkan dengan transaksi lain");
   try {
     await matchLineTx(tx, actor, line.id, [{ type: "CASH_ENTRY", id: entry.id }]);
   } catch (e) {
-    if (!(e instanceof AppError)) throw e; // kegagalan aplikasi (mis. transaksi tak tersedia) tidak membatalkan persetujuan
+    if (!(e instanceof AppError)) throw e;
+    return fail(`pencocokan ke baris mutasi tidak dapat dilakukan (${e.message})`);
   }
 }
 
@@ -453,10 +540,108 @@ export async function deleteStatement(actor: Actor, id: string): Promise<void> {
   uuid.parse(id);
   await transaction(async (tx) => {
     requireDraft(await lockStatement(tx, id));
+    const bound = await tx.cashEntry.groupBy({ by: ["status"], where: { entryType: "ENTRY", status: { in: ["PENDING", "APPROVED"] }, bankLineId: { in: (await tx.bankStatementLine.findMany({ where: { statementId: id }, select: { id: true } })).map((l) => l.id) } }, _count: true });
+    const nPending = bound.find((b) => b.status === "PENDING")?._count ?? 0, nApproved = bound.find((b) => b.status === "APPROVED")?._count ?? 0;
+    if (nPending > 0) throw Errors.conflict(`Masih ada ${nPending} pengajuan dari mutasi yang menunggu persetujuan. Selesaikan dulu (setujui, tolak, atau batalkan pengajuan), lalu hapus/arsipkan draft ini.`, { reason: "STATEMENT_HAS_PENDING_ENTRIES" });
+    if (nApproved > 0) throw Errors.conflict(`Draft ini tidak dapat dihapus: ada ${nApproved} entri kas berlaku yang terikat ke barisnya (menghapus akan memutus riwayat dan membuat transaksi yang sama tampak belum tercatat saat diimpor ulang). Gunakan "Arsipkan draft": entri tetap utuh dan periodenya dapat diimpor ulang.`, { reason: "STATEMENT_HAS_BOUND_ENTRIES" });
     const s = await tx.bankStatement.findUniqueOrThrow({ where: { id }, include: { cashAccount: { select: { name: true } } } });
     await tx.bankStatement.delete({ where: { id } });
     await writeAudit(tx, actor, { action: "bank.statement_delete", entityType: "BankStatement", entityId: id, summary: `Rekening koran DRAFT ${s.cashAccount.name} ${dateToIso(s.periodStart)} s.d. ${dateToIso(s.periodEnd)} dihapus` });
   });
+}
+
+export const archiveSchema = z.object({ reason: z.string().trim().min(5, "Alasan minimal 5 karakter").max(300) });
+/**
+ * Mengarsipkan draft rekening koran yang salah impor (pengganti "hapus" bila sudah ada entri kas yang terikat ke barisnya).
+ * Pencocokan dilepas, baris & tautan entri tetap sebagai riwayat, entri kas TIDAK disentuh (tidak dibalik/dihapus), dan periodenya dapat diimpor ulang:
+ * entri lama yang berlaku muncul sebagai transaksi buku belum cocok, lalu dicocokkan ke baris hasil impor ulang (pencocokan otomatis).
+ */
+export async function archiveStatement(actor: Actor, id: string, raw: unknown): Promise<StatementWorkspace> {
+  assertCan(actor, "bank:reconcile");
+  uuid.parse(id);
+  const { reason } = parseInput(archiveSchema, raw);
+  await transaction(async (tx) => {
+    requireDraft(await lockStatement(tx, id));
+    const lineIds = (await tx.bankStatementLine.findMany({ where: { statementId: id }, select: { id: true } })).map((l) => l.id);
+    const pending = await tx.cashEntry.count({ where: { bankLineId: { in: lineIds }, entryType: "ENTRY", status: "PENDING" } });
+    if (pending > 0) throw Errors.conflict(`Masih ada ${pending} pengajuan dari mutasi yang menunggu persetujuan. Selesaikan dulu (setujui, tolak, atau batalkan pengajuan) sebelum mengarsipkan.`, { reason: "STATEMENT_HAS_PENDING_ENTRIES" });
+    const kept = await tx.cashEntry.findMany({ where: { bankLineId: { in: lineIds }, entryType: "ENTRY", status: "APPROVED" }, select: { id: true } });
+    const released = await tx.bankMatch.deleteMany({ where: { statementId: id } }); // lepas pencocokan (hanya selagi DRAFT)
+    const st = await tx.bankStatement.findUniqueOrThrow({ where: { id }, include: { cashAccount: { select: { name: true } } } });
+    await tx.bankStatement.update({ where: { id }, data: { status: "ARCHIVED", archivedAt: new Date(), archivedById: actor.userId, archiveReason: reason } });
+    await writeAudit(tx, actor, {
+      action: "bank.statement_archive", entityType: "BankStatement", entityId: id,
+      summary: `Rekening koran DRAFT ${st.cashAccount.name} ${dateToIso(st.periodStart)} s.d. ${dateToIso(st.periodEnd)} diarsipkan; ${released.count} pencocokan dilepas, ${kept.length} entri kas berlaku dipertahankan`,
+      reason, after: { releasedMatches: released.count, keptEntries: kept.map((k) => k.id) },
+    });
+  });
+  return buildWorkspace(prisma, id);
+}
+
+export const correctSchema = z.object({
+  counterAccountId: uuid, description: optionalText(300, "Uraian"),
+  reason: z.string().trim().min(5, "Alasan minimal 5 karakter").max(300),
+});
+/**
+ * KOREKSI atomik atas entri kas yang dibuat dari sebuah baris mutasi (salah catat, mis. kategori keliru) — Finance Manager, rekening koran DRAFT.
+ * Dalam SATU transaksi: lepas pencocokan lama → balikkan entri asli (bertanggal hari ini) → catat entri pengganti (kategori benar, tanggal & nominal sama,
+ * terikat ke baris yang sama) → cocokkan baris dengan {asli, pembalik, pengganti} (jumlahnya = nilai baris). Gagal di langkah mana pun → semuanya dibatalkan.
+ * Riwayat utuh (asli + pembalik + pengganti, alasan & pelaku di audit). Syarat: periode rekening koran mencakup hari ini (pembalik bertanggal hari ini harus di periode
+ * yang sama) dan buku belum ditutup untuk tanggal entri; selain itu DITOLAK dengan arahan — tanggal/periode tidak diubah otomatis.
+ * BUKAN untuk pengembalian uang yang nyata: catat sebagai transaksi baru yang dicocokkan dengan mutasi pengembalian.
+ */
+export async function correctEntryForLine(actor: Actor, lineId: string, raw: unknown): Promise<{ reversalId: string; replacementId: string }> {
+  assertCan(actor, "bank:reconcile");
+  assertCan(actor, "expense:void");
+  uuid.parse(lineId);
+  const input = parseInput(correctSchema, raw);
+  return transaction(async (tx) => {
+    const line = await tx.bankStatementLine.findUnique({ where: { id: lineId }, include: { statement: true } });
+    if (!line) throw Errors.notFound("Baris mutasi");
+    requireDraft(await lockStatement(tx, line.statementId));
+    const ws = await buildWorkspace(tx, line.statementId);
+    const l = ws.lines.find((x) => x.id === lineId)!;
+    if (!l.claim || l.claim.status !== "APPROVED" || l.matches.length !== 1 || l.matches[0]!.itemKey !== `CASH_ENTRY:${l.claim.entryId}` || l.matched !== l.amount) {
+      throw Errors.conflict("Koreksi hanya untuk baris yang sudah tercocok tepat dengan satu entri kas yang dibuat dari baris itu.", { reason: "CORRECTION_NOT_APPLICABLE" });
+    }
+    const today = todayIso(env().APP_TIMEZONE);
+    const ps = dateToIso(line.statement.periodStart), pe = dateToIso(line.statement.periodEnd);
+    if (today < ps || today > pe) {
+      throw Errors.conflict(`Koreksi atomik hanya untuk rekening koran yang periodenya mencakup hari ini (${ps} s.d. ${pe}), karena pembalikan bertanggal hari ini harus berada pada periode yang sama. Untuk periode lampau, Finance Manager menangani sesuai kebijakan koreksi; tanggal dan periode tidak diubah otomatis.`, { reason: "CORRECTION_OUT_OF_PERIOD" });
+    }
+    const orig = await tx.cashEntry.findUniqueOrThrow({ where: { id: l.claim.entryId } });
+    const lock = await getBooksLock(tx);
+    if (lock && (today <= lock || dateToIso(orig.entryDate) <= lock)) {
+      throw closedErr(`Buku sudah ditutup sampai ${lock}: entri bertanggal ${dateToIso(orig.entryDate)} dan pembalikan bertanggal ${today} tidak dapat dicatat.`);
+    }
+    if (orig.counterAccountId === input.counterAccountId) throw Errors.validation("Pilih kategori yang berbeda dari kategori entri saat ini.", { counterAccountId: "Harus berbeda dari kategori saat ini" });
+    const entryInput = parseEntryInput(actor, {
+      entryDate: dateToIso(orig.entryDate), cashAccountId: orig.cashAccountId, counterAccountId: input.counterAccountId, direction: orig.direction,
+      amount: Number(orig.amount), description: input.description ?? orig.description, payee: orig.payee ?? undefined, reference: orig.reference ?? undefined, proofFileId: orig.proofFileId ?? undefined,
+    });
+    try {
+      await tx.bankMatch.deleteMany({ where: { lineId, sourceType: "CASH_ENTRY", sourceId: orig.id } });
+      const reversalId = await reverseEntryTx(tx, actor, orig.id, input.reason, { allowMatchedInDraft: true });
+      const rep = await createEntryTx(tx, actor, entryInput, { bankLineId: lineId, copyProof: true });
+      await matchLineTx(tx, actor, lineId, [{ type: "CASH_ENTRY", id: orig.id }, { type: "CASH_ENTRY", id: reversalId }, { type: "CASH_ENTRY", id: rep.id }]);
+      await writeAudit(tx, actor, {
+        action: "bank.entry_correct", entityType: "CashEntry", entityId: orig.id,
+        summary: `Koreksi entri dari mutasi (baris ${l.lineNo}): dibalik, diganti kategori baru, dan dicocokkan ulang`,
+        reason: input.reason, before: { counterAccountId: orig.counterAccountId, entryId: orig.id }, after: { reversalId, replacementId: rep.id, counterAccountId: input.counterAccountId },
+      });
+      return { reversalId, replacementId: rep.id };
+    } catch (e) {
+      // Buku ditutup (kalah balapan dengan penutupan bulan / pagar trigger): seluruh koreksi dibatalkan oleh rollback transaksi.
+      const msg = e instanceof Error ? e.message : "";
+      const locked = /Buku sudah ditutup sampai[^\n"]*/.exec(msg)?.[0];
+      if (locked || (e instanceof AppError && e.code === "VALIDATION" && /ditutup/i.test(e.message))) throw closedErr(locked ?? msg);
+      throw e;
+    }
+  });
+}
+
+function closedErr(detail: string): AppError {
+  return Errors.conflict(`Koreksi tidak dapat dilakukan: ${detail.replace(/\.$/, "")}. Finance Manager menangani sesuai kebijakan koreksi (tanggal dan periode tidak diubah otomatis; tidak ada yang berubah).`, { reason: "CORRECTION_PERIOD_CLOSED" });
 }
 
 export async function finalizeStatement(actor: Actor, id: string): Promise<StatementWorkspace> {

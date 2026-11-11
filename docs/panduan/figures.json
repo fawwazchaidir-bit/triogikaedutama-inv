@@ -113,7 +113,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 11 Nov 2026",
+    "1 Jan 2026 – 12 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -156,7 +156,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 11 Nov 2026",
+    "1 Jan 2026 – 12 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -211,7 +211,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 11 Nov 2026",
+    "1 Jan 2026 – 12 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -689,7 +689,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 11 Nov 2026",
+    "1 Jan 2026 – 12 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -744,7 +744,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 11 Nov 2026",
+    "1 Jan 2026 – 12 Nov 2026",
     "Bulan ini",
     "30 hari terakhir",
     "Tahun ini",
@@ -799,7 +799,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 11 Nov 2026",
+    "1 Jan 2026 – 12 Nov 2026",
     "Tampilkan grafik",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -856,7 +856,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 11 Nov 2026",
+    "1 Jan 2026 – 12 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -4410,11 +4410,49 @@
     "Cocokkan"
    ],
    "isian": [
-    "27/09/2026 Sewa kantor bulanan -Rp 2.500.000",
-    "11/11/2026 Pembalikan transfer Bank Mandiri IDR → Kas Kecil -Rp 2.000.000"
+    "28/09/2026 Sewa kantor bulanan -Rp 2.500.000",
+    "12/11/2026 Pembalikan transfer Bank Mandiri IDR → Kas Kecil -Rp 2.000.000"
    ],
    "kolom": [],
    "pilihan": []
+  }
+ },
+ "rec-similar-warning": {
+  "title": "Peringatan transaksi serupa",
+  "caption": "Sebelum membuat entri baru, sistem mencari transaksi buku yang belum dicocokkan dengan nominal sama dan tanggal berdekatan. Bila ada, entri belum dibuat: cocokkan baris ke transaksi itu (jalur yang benar bila memang sudah tercatat), lihat dulu di Kas & Bank, atau tetap catat dengan alasan.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Kandidat transaksi buku yang mungkin sudah mencatat biaya yang sama."
+   },
+   {
+    "n": 2,
+    "text": "Jalur yang benar: tautkan baris ke transaksi lama, tanpa entri ganda."
+   },
+   {
+    "n": 3,
+    "text": "Hanya bila memang transaksi terpisah; alasan wajib dan tercatat di Audit Log."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat dari mutasi bank"
+   ],
+   "tombol": [
+    "Tutup",
+    "Cocokkan baris ini ke transaksi tersebut",
+    "Tetap catat sebagai transaksi berbeda",
+    "Batal",
+    "Catat (menunggu persetujuan)"
+   ],
+   "isian": [
+    "Kategori *",
+    "Uraian"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Pilih kategori… | 5-1100 — Honor Instruktur, Asesor & Narasumber | 5-1200 — Bahan Praktik & Perlengkapan Pelatihan | 5-1300 — Sewa Tempat & Fasilitas Kegiatan | 5-1400 — Konsumsi & Akomodasi Kegiatan | 5-1500 — Biaya Sertifikasi, Lisensi & Uji Kompetensi | 6-1100 — Gaji & Tunjangan Karyawan | 6-1200 — Sewa Kantor | 6-1300 — Listrik, Air, Internet & Telepon | 6-1400 — Pemasaran & Iklan | 6-1500 — Transportasi & Perjalanan Dinas | 6-1600 — ATK & Perlengkapan Kantor | 6-1700 — Pemeliharaan & Perbaikan | 6-1800 — Administrasi & Biaya Bank | 6-1900 — Perizinan, Legalitas & Profesional | 6-9000 — Beban Lain-lain"
+   ]
   }
  },
  "rec-entry-staff": {
@@ -4470,7 +4508,7 @@
    ],
    "tombol": [
     "Pencocokan otomatis",
-    "Hapus draft",
+    "Arsipkan draft",
     "Lepas",
     "Cocokkan",
     "Catat dari mutasi"
@@ -4509,8 +4547,9 @@
    "tombol": [
     "Pencocokan otomatis",
     "Finalisasi",
-    "Hapus draft",
+    "Arsipkan draft",
     "Lepas",
+    "Koreksi",
     "Cocokkan",
     "Catat dari mutasi"
    ],
@@ -4584,8 +4623,9 @@
    "tombol": [
     "Pencocokan otomatis",
     "Finalisasi",
-    "Hapus draft",
-    "Lepas"
+    "Arsipkan draft",
+    "Lepas",
+    "Koreksi"
    ],
    "isian": [
     "Jendela ± 0 hari 1 hari 3 hari 5 hari 7 hari 14 hari"
@@ -4680,6 +4720,67 @@
    ],
    "isian": [
     "Alasan *"
+   ],
+   "kolom": [],
+   "pilihan": []
+  }
+ },
+ "rec-correct-dialog": {
+  "title": "Koreksi entri dari mutasi",
+  "caption": "Untuk entri dari mutasi yang sudah tercocok tetapi kategorinya keliru. Satu klik: entri lama dibalik, entri pengganti dibuat, dan baris dicocokkan ulang — semuanya atau tidak sama sekali. Hanya Finance Manager, dan hanya untuk periode yang mencakup hari ini.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Kategori yang benar (harus berbeda dari yang sekarang)."
+   },
+   {
+    "n": 2,
+    "text": "Alasan wajib; tercatat di Audit Log bersama pelakunya."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Koreksi entri dari mutasi"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Koreksi"
+   ],
+   "isian": [
+    "Kategori yang benar *",
+    "Alasan koreksi *"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Pilih kategori… | 1-2100 — Peralatan Kantor | 1-2200 — Peralatan Pelatihan & Praktik | 1-2300 — Kendaraan | 2-1210 — Utang PPN (PPN Keluaran) | 2-1230 — Utang PPh Badan (angsuran PPh 25 / PPh 29) | 2-2100 — Utang Bank & Pinjaman | 3-1100 — Modal Disetor | 3-1200 — Prive / Penarikan Pemilik | 4-2100 — Pendapatan Lain-lain | 4-2200 — Pendapatan Bunga & Jasa Giro"
+   ]
+  }
+ },
+ "rec-archive-dialog": {
+  "title": "Arsipkan draft",
+  "caption": "Draft yang sudah punya entri kas terikat tidak dapat dihapus; gantinya diarsipkan. Pencocokan dilepas, entri kas tidak disentuh, dan periode yang sama dapat diimpor ulang.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Alasan wajib."
+   },
+   {
+    "n": 2,
+    "text": "Konfirmasi pengarsipan (tidak dijalankan pada contoh ini)."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Arsipkan rekening koran draft?"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Arsipkan draft"
+   ],
+   "isian": [
+    "Alasan pengarsipan *"
    ],
    "kolom": [],
    "pilihan": []

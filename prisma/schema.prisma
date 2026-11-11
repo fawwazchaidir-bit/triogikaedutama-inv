@@ -170,6 +170,7 @@ model User {
   taxYearInputs       TaxYearInput[]
   statementsCreated   BankStatement[]    @relation("BankStatementCreatedBy")
   statementsFinalized BankStatement[]    @relation("BankStatementFinalizedBy")
+  statementsArchived  BankStatement[]    @relation("BankStatementArchivedBy")
   bankMatchesMade     BankMatch[]
   periodsClosed       AccountingPeriod[] @relation("PeriodClosedBy")
   periodsReopened     AccountingPeriod[] @relation("PeriodReopenedBy")
@@ -349,6 +350,8 @@ model CompanySettings {
 enum BankStatementStatus {
   DRAFT
   FINALIZED
+  /// Draft yang salah impor diarsipkan (bukan dihapus): baris & tautan entri tetap sebagai riwayat, pencocokannya dilepas, periodenya dapat diimpor ulang.
+  ARCHIVED
 }
 
 enum BankMatchSource {
@@ -380,10 +383,14 @@ model BankStatement {
   finalizedAt    DateTime?
   finalizedById  String?             @db.Uuid
   reopenReason   String?
+  archivedAt     DateTime?
+  archivedById   String?             @db.Uuid
+  archiveReason  String?
 
   cashAccount CashAccount         @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
   createdBy   User                @relation("BankStatementCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   finalizedBy User?               @relation("BankStatementFinalizedBy", fields: [finalizedById], references: [id], onDelete: Restrict)
+  archivedBy  User?               @relation("BankStatementArchivedBy", fields: [archivedById], references: [id], onDelete: Restrict)
   lines       BankStatementLine[]
   matches     BankMatch[]
 

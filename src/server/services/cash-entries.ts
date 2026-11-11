@@ -93,7 +93,7 @@ export async function createEntry(actor: Actor, raw: unknown): Promise<CashEntry
  * Pembuatan entri DI DALAM transaksi pemanggil (agar dapat digabung atomik dengan langkah lain, mis. pencocokan mutasi bank).
  * `extra.bankLineId` mengikat entri ke baris rekening koran asalnya (satu baris hanya boleh punya satu pengajuan menunggu — indeks unik parsial).
  */
-export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, extra: { bankLineId?: string } = {}): Promise<{ id: string; status: "PENDING" | "APPROVED" }> {
+export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, extra: { bankLineId?: string; copyProof?: boolean } = {}): Promise<{ id: string; status: "PENDING" | "APPROVED" }> {
   {
     await assertBooksOpen(tx, input.entryDate, "entri kas", "entryDate");
     const counter = await tx.coaAccount.findUnique({ where: { id: input.counterAccountId } });
@@ -124,7 +124,7 @@ export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, ext
     }
     if (input.proofFileId) {
       const f = await tx.storedFile.findUnique({ where: { id: input.proofFileId }, select: { kind: true, uploadedById: true } });
-      if (f?.kind !== "EXPENSE_PROOF" || f.uploadedById !== actor.userId) throw Errors.validation("Bukti tidak valid.", { proofFileId: "File tidak valid" });
+      if (f?.kind !== "EXPENSE_PROOF" || (f.uploadedById !== actor.userId && !extra.copyProof)) throw Errors.validation("Bukti tidak valid.", { proofFileId: "File tidak valid" });
     }
 
     const approvedDirectly = actorCan(actor, "expense:approve");
@@ -216,28 +216,46 @@ export async function reverseEntry(actor: Actor, id: string, raw: unknown): Prom
   assertCan(actor, "expense:void");
   uuid.parse(id);
   const { reason } = parseInput(decisionSchema, raw);
-  const today = todayIso(env().APP_TIMEZONE);
-  const newId = await transaction(async (tx) => {
-    await lockEntry(tx, id);
-    const o = await tx.cashEntry.findUniqueOrThrow({ where: { id }, include: { counterAccount: true, cashAccount: true } });
-    if (o.entryType !== "ENTRY" || o.status !== "APPROVED") throw Errors.conflict("Hanya entri yang sudah berlaku yang dapat dibalikkan.");
-    if (await tx.cashEntry.findUnique({ where: { reversesEntryId: id }, select: { id: true } })) throw Errors.conflict("Entri ini sudah pernah dibalikkan.");
-    await shareLockCashAccount(tx, o.cashAccountId);
-    const r = await tx.cashEntry.create({
-      data: {
-        entryType: "REVERSAL", reversesEntryId: o.id, entryDate: isoToDate(today), direction: o.direction === "IN" ? "OUT" : "IN", amount: o.amount,
-        cashAccountId: o.cashAccountId, counterAccountId: o.counterAccountId, description: `Pembalikan: ${o.description}`.slice(0, 300), payee: o.payee, reference: o.reference,
-        reason, status: "APPROVED", createdById: actor.userId, approvedById: actor.userId, approvedAt: new Date(),
-      },
-    });
-    await writeAudit(tx, actor, {
-      action: "cash.entry_reverse", entityType: "CashEntry", entityId: o.id,
-      summary: `Entri ${rp(Number(o.amount))} (${o.counterAccount.code}) pada ${o.cashAccount.name} dibalikkan`,
-      before: { date: dateToIso(o.entryDate), direction: o.direction, amount: Number(o.amount) }, after: { reversalId: r.id, date: today }, reason,
-    });
-    return r.id;
-  });
+  const newId = await transaction((tx) => reverseEntryTx(tx, actor, id, reason));
   return toEntryDto(await prisma.cashEntry.findUniqueOrThrow({ where: { id: newId }, include: entryInclude }));
+}
+
+/**
+ * Pembalikan di dalam transaksi pemanggil. `allowMatchedInDraft` hanya dipakai aksi Koreksi (rekonsiliasi), yang menyelesaikan pembalikan,
+ * entri pengganti, dan pencocokan dalam satu transaksi. Pembalikan langsung atas entri yang tercocok pada rekening koran DRAFT DITOLAK
+ * (pencocokan lama tertinggal): pilih Koreksi (salah catat), pencatatan pengembalian baru (uang kembali), atau lepaskan pencocokan dulu.
+ */
+export async function reverseEntryTx(tx: Tx, actor: Actor, id: string, reason: string, opts: { allowMatchedInDraft?: boolean } = {}): Promise<string> {
+  const today = todayIso(env().APP_TIMEZONE);
+  await lockEntry(tx, id);
+  const o = await tx.cashEntry.findUniqueOrThrow({ where: { id }, include: { counterAccount: true, cashAccount: true } });
+  if (o.entryType !== "ENTRY" || o.status !== "APPROVED") throw Errors.conflict("Hanya entri yang sudah berlaku yang dapat dibalikkan.");
+  if (await tx.cashEntry.findUnique({ where: { reversesEntryId: id }, select: { id: true } })) throw Errors.conflict("Entri ini sudah pernah dibalikkan.");
+  if (!opts.allowMatchedInDraft) {
+    const m = await tx.bankMatch.findFirst({ where: { sourceType: "CASH_ENTRY", sourceId: id, statement: { status: "DRAFT" } }, include: { statement: { select: { periodStart: true, periodEnd: true } } } });
+    if (m) {
+      throw Errors.conflict(
+        `Entri ini sudah dicocokkan pada rekening koran DRAFT (${dateToIso(m.statement.periodStart)} s.d. ${dateToIso(m.statement.periodEnd)}); membaliknya langsung akan meninggalkan pencocokan lama. ` +
+        `Pilih salah satu: (1) salah catat (mis. kategori keliru) → gunakan Koreksi pada baris mutasinya di halaman Rekonsiliasi; (2) uang benar-benar dikembalikan → jangan balik entri ini, catat pengembalian sebagai transaksi baru dari mutasi pengembalian; ` +
+        `(3) entri ini dibuat manual dan keliru → lepaskan pencocokannya dulu, lalu balikkan.`,
+        { reason: "ENTRY_MATCHED_IN_DRAFT" },
+      );
+    }
+  }
+  await shareLockCashAccount(tx, o.cashAccountId);
+  const r = await tx.cashEntry.create({
+    data: {
+      entryType: "REVERSAL", reversesEntryId: o.id, entryDate: isoToDate(today), direction: o.direction === "IN" ? "OUT" : "IN", amount: o.amount,
+      cashAccountId: o.cashAccountId, counterAccountId: o.counterAccountId, description: `Pembalikan: ${o.description}`.slice(0, 300), payee: o.payee, reference: o.reference,
+      reason, status: "APPROVED", createdById: actor.userId, approvedById: actor.userId, approvedAt: new Date(),
+    },
+  });
+  await writeAudit(tx, actor, {
+    action: "cash.entry_reverse", entityType: "CashEntry", entityId: o.id,
+    summary: `Entri ${rp(Number(o.amount))} (${o.counterAccount.code}) pada ${o.cashAccount.name} dibalikkan`,
+    before: { date: dateToIso(o.entryDate), direction: o.direction, amount: Number(o.amount) }, after: { reversalId: r.id, date: today }, reason,
+  });
+  return r.id;
 }
 
 export interface EntryListQuery {
