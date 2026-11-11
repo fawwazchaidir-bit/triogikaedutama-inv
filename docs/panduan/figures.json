@@ -113,7 +113,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 10 Nov 2026",
+    "1 Jan 2026 – 11 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -156,7 +156,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 10 Nov 2026",
+    "1 Jan 2026 – 11 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -211,7 +211,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 10 Nov 2026",
+    "1 Jan 2026 – 11 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -689,7 +689,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 10 Nov 2026",
+    "1 Jan 2026 – 11 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -744,7 +744,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 10 Nov 2026",
+    "1 Jan 2026 – 11 Nov 2026",
     "Bulan ini",
     "30 hari terakhir",
     "Tahun ini",
@@ -799,7 +799,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 10 Nov 2026",
+    "1 Jan 2026 – 11 Nov 2026",
     "Tampilkan grafik",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -856,7 +856,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 10 Nov 2026",
+    "1 Jan 2026 – 11 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -1214,6 +1214,141 @@
    ]
   }
  },
+ "prod-new": {
+  "title": "Menambah produk atau layanan",
+  "caption": "Hanya kode, nama, satuan, dan harga yang wajib. Template deskripsi menentukan teks yang tercetak di baris invoice; pratinjau tampil di bawah template.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Kode unik (otomatis huruf besar), mis. BARISTA-2."
+   },
+   {
+    "n": 2,
+    "text": "Nama yang tampil di katalog dan invoice."
+   },
+   {
+    "n": 3,
+    "text": "Skema sertifikasi (opsional) untuk deskripsi invoice."
+   },
+   {
+    "n": 4,
+    "text": "Harga bawaan per satuan. Mengubahnya tidak mengubah invoice lama."
+   },
+   {
+    "n": 5,
+    "text": "Pajak bawaan (lembaga non-PKP: tanpa pajak)."
+   },
+   {
+    "n": 6,
+    "text": "Gunakan {name} {code} {category} {field} {scheme} {unit}; placeholder lain ditolak."
+   },
+   {
+    "n": 7,
+    "text": "Simpan produk."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Tambah produk"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Simpan"
+   ],
+   "isian": [
+    "Kode produk *",
+    "Nama produk / layanan *",
+    "Kategori layanan",
+    "Bidang pelatihan",
+    "Nama skema sertifikasi",
+    "Satuan *",
+    "Harga default *",
+    "Pengaturan pajak",
+    "Produk aktif",
+    "Template deskripsi invoice"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Pax | Orang | Paket | Hari | Unit | Sesi | Jam",
+    ": Tanpa pajak | PPN 11%"
+   ]
+  }
+ },
+ "prod-saved": {
+  "title": "Produk tersimpan",
+  "caption": "Produk langsung tersedia di pilihan baris invoice. Perubahan dan penambahan produk tercatat di audit log atas nama pembuatnya.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Produk yang baru ditambahkan."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Produk & Layanan"
+   ],
+   "tombol": [
+    "Terapkan",
+    "Tambah produk",
+    "Edit"
+   ],
+   "isian": [
+    "Cari",
+    "Status Aktif Diarsipkan Semua"
+   ],
+   "kolom": [
+    "KODE",
+    "PRODUK / LAYANAN",
+    "BIDANG · SKEMA",
+    "SATUAN",
+    "HARGA DEFAULT",
+    "PAJAK",
+    "STATUS",
+    "AKSI"
+   ],
+   "pilihan": [
+    "status: Aktif | Diarsipkan | Semua"
+   ]
+  }
+ },
+ "prod-list-fm": {
+  "title": "Produk & Layanan (Finance Manager)",
+  "caption": "Finance Manager memiliki akses yang sama: menambah dan mengubah produk.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Tambah produk."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Produk & Layanan"
+   ],
+   "tombol": [
+    "Terapkan",
+    "Tambah produk",
+    "Edit"
+   ],
+   "isian": [
+    "Cari",
+    "Status Aktif Diarsipkan Semua"
+   ],
+   "kolom": [
+    "KODE",
+    "PRODUK / LAYANAN",
+    "BIDANG · SKEMA",
+    "SATUAN",
+    "HARGA DEFAULT",
+    "PAJAK",
+    "STATUS",
+    "AKSI"
+   ],
+   "pilihan": [
+    "status: Aktif | Diarsipkan | Semua"
+   ]
+  }
+ },
  "inv-list": {
   "title": "Daftar invoice",
   "caption": "Menu Invoice. Pelaksana melihat seluruh invoice; Finance Manager juga.",
@@ -1354,8 +1489,6 @@
    "tombol": [
     "Terapkan",
     "Aksi invoice draft",
-    "Preview PDF (draft)",
-    "Duplikasi",
     "Aksi invoice 00441",
     "Aksi invoice 00440",
     "Aksi invoice 00439",
@@ -2148,8 +2281,6 @@
     "Preview PDF",
     "Catat pembayaran",
     "Aksi lainnya",
-    "Duplikasi",
-    "Batalkan invoice…",
     "Balikkan"
    ],
    "isian": [],
@@ -4068,8 +4199,8 @@
     "Cocokkan"
    ],
    "isian": [
-    "26/09/2026 Sewa kantor bulanan -Rp 2.500.000",
-    "10/11/2026 Pembalikan transfer Bank Mandiri IDR → Kas Kecil -Rp 2.000.000"
+    "27/09/2026 Sewa kantor bulanan -Rp 2.500.000",
+    "11/11/2026 Pembalikan transfer Bank Mandiri IDR → Kas Kecil -Rp 2.000.000"
    ],
    "kolom": [],
    "pilihan": []
@@ -5290,141 +5421,6 @@
    ],
    "pilihan": [
     "entityType: Semua | Invoice | Customer | Product | TaxConfiguration | BankAccount | CompanySettings | InvoiceNumberSequence | User | StoredFile | Export"
-   ]
-  }
- },
- "prod-new": {
-  "title": "Menambah produk atau layanan",
-  "caption": "Hanya kode, nama, satuan, dan harga yang wajib. Template deskripsi menentukan teks yang tercetak di baris invoice; pratinjau tampil di bawah template.",
-  "marks": [
-   {
-    "n": 1,
-    "text": "Kode unik (otomatis huruf besar), mis. BARISTA-2."
-   },
-   {
-    "n": 2,
-    "text": "Nama yang tampil di katalog dan invoice."
-   },
-   {
-    "n": 3,
-    "text": "Skema sertifikasi (opsional) untuk deskripsi invoice."
-   },
-   {
-    "n": 4,
-    "text": "Harga bawaan per satuan. Mengubahnya tidak mengubah invoice lama."
-   },
-   {
-    "n": 5,
-    "text": "Pajak bawaan (lembaga non-PKP: tanpa pajak)."
-   },
-   {
-    "n": 6,
-    "text": "Gunakan {name} {code} {category} {field} {scheme} {unit}; placeholder lain ditolak."
-   },
-   {
-    "n": 7,
-    "text": "Simpan produk."
-   }
-  ],
-  "ui": {
-   "judul": [
-    "Tambah produk"
-   ],
-   "tombol": [
-    "Tutup",
-    "Batal",
-    "Simpan"
-   ],
-   "isian": [
-    "Kode produk *",
-    "Nama produk / layanan *",
-    "Kategori layanan",
-    "Bidang pelatihan",
-    "Nama skema sertifikasi",
-    "Satuan *",
-    "Harga default *",
-    "Pengaturan pajak",
-    "Produk aktif",
-    "Template deskripsi invoice"
-   ],
-   "kolom": [],
-   "pilihan": [
-    ": Pax | Orang | Paket | Hari | Unit | Sesi | Jam",
-    ": Tanpa pajak | PPN 11%"
-   ]
-  }
- },
- "prod-saved": {
-  "title": "Produk tersimpan",
-  "caption": "Produk langsung tersedia di pilihan baris invoice. Perubahan dan penambahan produk tercatat di audit log atas nama pembuatnya.",
-  "marks": [
-   {
-    "n": 1,
-    "text": "Produk yang baru ditambahkan."
-   }
-  ],
-  "ui": {
-   "judul": [
-    "Produk & Layanan"
-   ],
-   "tombol": [
-    "Terapkan",
-    "Tambah produk",
-    "Edit"
-   ],
-   "isian": [
-    "Cari",
-    "Status Aktif Diarsipkan Semua"
-   ],
-   "kolom": [
-    "KODE",
-    "PRODUK / LAYANAN",
-    "BIDANG · SKEMA",
-    "SATUAN",
-    "HARGA DEFAULT",
-    "PAJAK",
-    "STATUS",
-    "AKSI"
-   ],
-   "pilihan": [
-    "status: Aktif | Diarsipkan | Semua"
-   ]
-  }
- },
- "prod-list-fm": {
-  "title": "Produk & Layanan (Finance Manager)",
-  "caption": "Finance Manager memiliki akses yang sama: menambah dan mengubah produk.",
-  "marks": [
-   {
-    "n": 1,
-    "text": "Tambah produk."
-   }
-  ],
-  "ui": {
-   "judul": [
-    "Produk & Layanan"
-   ],
-   "tombol": [
-    "Terapkan",
-    "Tambah produk",
-    "Edit"
-   ],
-   "isian": [
-    "Cari",
-    "Status Aktif Diarsipkan Semua"
-   ],
-   "kolom": [
-    "KODE",
-    "PRODUK / LAYANAN",
-    "BIDANG · SKEMA",
-    "SATUAN",
-    "HARGA DEFAULT",
-    "PAJAK",
-    "STATUS",
-    "AKSI"
-   ],
-   "pilihan": [
-    "status: Aktif | Diarsipkan | Semua"
    ]
   }
  }

@@ -539,6 +539,13 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <figure id="fig-inv-pdf-issued"><figcaption class="ft">Gambar 51 — PDF invoice resmi</figcaption><img src="img/inv-pdf-issued.jpg" alt="PDF invoice resmi" ><p class="cap">PDF resmi: bernomor, bertanda tangan Finance Manager dan bercap. Bandingkan dengan draft di atas.</p></figure>
 
 
+<h3>Cara membaca ringkasan biaya di PDF</h3>
+<p>Ringkasan di kanan bawah PDF terdiri dari <strong>dua bagian yang terpisah</strong>:</p>
+<ol>
+<li><strong>Nilai invoice saat diterbitkan</strong> (Down Payment awal, Tax, Transport, Administrasi, <strong>Nett Total</strong>). Bagian ini adalah salinan beku dan <strong>tidak pernah berubah</strong>, sehingga menjadi riwayat dokumen.</li>
+<li><strong>Posisi pembayaran per tanggal cetak</strong> (muncul begitu ada pembayaran, termasuk DP): <em>Pembayaran diterima</em>, <em>Pembalikan pembayaran</em> (bila ada), <em>PPh dipotong pelanggan</em> (bila ada), dan <strong>Sisa Tagihan</strong>. Bagian ini <strong>dihitung ulang dari catatan pembayaran setiap kali PDF dibuka</strong>, sehingga selalu sama dengan kolom Sisa di aplikasi.</li>
+</ol>
+<p>Karena itu PDF yang diunduh hari ini dapat menunjukkan sisa yang lebih kecil daripada PDF yang dikirim ke pelanggan bulan lalu: itu normal. Bila ingin menagih, pastikan memakai PDF yang diunduh pada hari penagihan.</p>
 <h2 id="s-35">5.7 Membatalkan invoice terbit (Finance Manager)</h2>
 <figure id="fig-inv-menu-detail"><figcaption class="ft">Gambar 52 — Menu aksi pada invoice terbit</figcaption><img src="img/inv-menu-detail.jpg" alt="Menu aksi pada invoice terbit" ><p class="cap">Hanya Finance Manager yang dapat membatalkan invoice terbit.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Salin menjadi draft baru.</span></li><li value="2"><span class="n">2</span><span>Batalkan invoice (alasan wajib).</span></li></ol></figure>
 
@@ -601,7 +608,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 
 
 <h2 id="s-43">6.4 Invoice lunas dan kwitansi</h2>
-<p>Sisa nol → status <strong>Lunas</strong>. PDF otomatis berjudul <strong>KWITANSI</strong> dengan tanda LUNAS dan tanggal pelunasan.</p>
+<p>Sisa nol → status <strong>Lunas</strong>. PDF otomatis berjudul <strong>KWITANSI</strong> dengan tanda LUNAS dan tanggal pelunasan. Pada bagian <em>Posisi pembayaran</em> di PDF, <strong>Sisa Tagihan tertulis Rp 0</strong>; nilai invoice dan Down Payment awal di bagian atas tetap tampil sebagai riwayat. Bila pembayaran kemudian dibalikkan, judul kembali menjadi INVOICE dan sisa dihitung ulang.</p>
 <figure id="fig-pay-paid"><figcaption class="ft">Gambar 61 — Invoice lunas</figcaption><img src="img/pay-paid.jpg" alt="Invoice lunas" ><p class="cap">Sisa tagihan nol → status Lunas. PDF-nya otomatis berjudul KWITANSI.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Status Lunas.</span></li><li value="2"><span class="n">2</span><span>Unduh PDF (kini berupa kwitansi).</span></li></ol></figure>
 
 

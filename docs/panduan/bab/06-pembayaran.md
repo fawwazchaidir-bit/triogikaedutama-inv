@@ -34,7 +34,7 @@ Bila pelanggan (mis. instansi) memotong PPh 23, uang yang masuk lebih kecil dari
 
 ## 6.4 Invoice lunas dan kwitansi
 
-Sisa nol → status **Lunas**. PDF otomatis berjudul **KWITANSI** dengan tanda LUNAS dan tanggal pelunasan.
+Sisa nol → status **Lunas**. PDF otomatis berjudul **KWITANSI** dengan tanda LUNAS dan tanggal pelunasan. Pada bagian *Posisi pembayaran* di PDF, **Sisa Tagihan tertulis Rp 0**; nilai invoice dan Down Payment awal di bagian atas tetap tampil sebagai riwayat. Bila pembayaran kemudian dibalikkan, judul kembali menjadi INVOICE dan sisa dihitung ulang.
 
 {{fig:pay-paid}}
 

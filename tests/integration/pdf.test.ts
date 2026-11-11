@@ -39,6 +39,84 @@ const pages = (buf: Buffer, name: string): number => {
   return Number(/Pages:\s+(\d+)/.exec(execFileSync("pdfinfo", [f], { encoding: "utf8" }))![1]);
 };
 
+describe("PDF invoice: nilai invoice (snapshot) terpisah dari posisi pembayaran terkini (ledger)", () => {
+  // Invoice Rp14.000.000 (demiChefInput), DP awal Rp4.000.000 → sisa saat terbit Rp10.000.000
+  const make = async (extra: Record<string, unknown> = {}) => issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { downPayment: 4_000_000, ...extra }))).id);
+  const text = async (id: string, name: string) => (await renderInvoicePdf(fx.finance, id)).buffer && pdfText((await renderInvoicePdf(fx.finance, id)).buffer, name).replace(/[ \t]+/g, " ");
+  const sisa = (t: string) => /Sisa Tagihan (Rp\. [\d.]+,-)/.exec(t)?.[1];
+  const pay = (invoiceId: string, amount: number, extra: Record<string, unknown> = {}) => recordPayment(fx.finance, { invoiceId, paymentDate: "2026-01-20", amount, method: "Transfer", ...extra });
+
+  it("baru terbit dengan DP: sisa = total − DP; bagian A (DP awal) dan B (posisi) sama-sama tampil", async () => {
+    const inv = await make();
+    const t = await text(inv.id, "pos-0");
+    expect(sisa(t)).toBe("Rp. 10.000.000,-");
+    expect(t).toContain("Posisi pembayaran per");
+    expect(t).toContain("Pembayaran diterima Rp. 4.000.000,-");
+    expect(t).not.toContain("Pembalikan pembayaran");
+    expect(t).toContain("INVOICE");
+  });
+
+  it("DP lalu dibayar lagi: sisa mengikuti ledger (bukan total − DP awal)", async () => {
+    const inv = await make();
+    await pay(inv.id, 3_000_000);
+    const t = await text(inv.id, "pos-1");
+    expect(sisa(t)).toBe("Rp. 7.000.000,-"); // dulu: Rp. 10.000.000,- (total − DP)
+    expect(t).toContain("Pembayaran diterima Rp. 7.000.000,-");
+    expect(t).toContain("Down Payment"); // DP awal tetap tercatat sebagai riwayat dokumen
+    expect(t).not.toContain("KWITANSI");
+  });
+
+  it("lunas: KWITANSI + LUNAS dan Sisa Tagihan Rp0 (bukan sisa DP awal)", async () => {
+    const inv = await make();
+    await pay(inv.id, 10_000_000);
+    const t = await text(inv.id, "pos-2");
+    expect(sisa(t)).toBe("Rp. 0,-");
+    expect(t).toContain("KWITANSI");
+    expect(t).toContain("LUNAS (20/01/2026)");
+    expect(t).not.toContain("Rp. 10.000.000,- Status");
+    expect(t).not.toMatch(/Sisa Tagihan Rp\. (?!0,-)/);
+  });
+
+  it("DP dibalik: ada baris Pembalikan, sisa kembali penuh, bukan lunas", async () => {
+    const inv = await make();
+    const dp = await prisma.payment.findFirstOrThrow({ where: { invoiceId: inv.id, isDownPayment: true } });
+    await reversePayment(fx.finance, dp.id, { reason: "DP batal" });
+    const t = await text(inv.id, "pos-3");
+    expect(sisa(t)).toBe("Rp. 14.000.000,-"); // dulu: Rp. 10.000.000,-
+    expect(t).toContain("Pembalikan pembayaran -Rp. 4.000.000,-");
+    expect(t).not.toContain("LUNAS");
+  });
+
+  it("PPh dipotong pelanggan ikut mengurangi sisa dan tampil sebagai baris tersendiri", async () => {
+    const inv = await make();
+    await pay(inv.id, 5_000_000, { withholdingAmount: 100_000 });
+    const t = await text(inv.id, "pos-4");
+    expect(t).toContain("PPh dipotong pelanggan Rp. 100.000,-");
+    expect(sisa(t)).toBe("Rp. 4.900.000,-"); // 14.000.000 − (4.000.000 + 5.000.000 + 100.000)
+  });
+
+  it("terbilang 'sisa': memakai sisa menurut ledger; saat lunas memakai nilai invoice (bukan 'nol rupiah')", async () => {
+    await prisma.companySettings.update({ where: { id: 1 }, data: { terbilangSource: "BALANCE" } }); // dibekukan ke snapshot saat terbit
+    const inv = await make();
+    await pay(inv.id, 3_000_000);
+    expect(await text(inv.id, "pos-5a")).toContain(": Tujuh Juta Rupiah");
+    await pay(inv.id, 7_000_000);
+    const lunas = await text(inv.id, "pos-5b");
+    expect(lunas).toContain(": Empat Belas Juta Rupiah");
+    expect(lunas).not.toMatch(/Nol Rupiah/i);
+  });
+
+  it("invoice batal: tidak menampilkan baris posisi/sisa (tidak lagi menagih)", async () => {
+    const inv = await make();
+    const dp = await prisma.payment.findFirstOrThrow({ where: { invoiceId: inv.id, isDownPayment: true } });
+    await reversePayment(fx.finance, dp.id, { reason: "DP batal" });
+    await cancelInvoice(fx.finance, inv.id, { reason: "Dibatalkan pelanggan" });
+    const t = await text(inv.id, "pos-6");
+    expect(t).toContain("DIBATALKAN");
+    expect(t).not.toContain("Sisa Tagihan");
+  });
+});
+
 describe("PDF invoice: tata letak Remark & Inword (hanging indent)", () => {
   it("baris lanjutan Remark sejajar dengan huruf pertama baris pertama (bukan dengan titik dua)", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx))).id);
@@ -188,6 +266,7 @@ describe("PDF invoice", () => {
     expect(t).toContain("Discount");
     expect(t).toContain("Rp. 5.000.000,-"); // DP
     expect(t).toContain("Sisa Tagihan");
+    expect(t).toContain("Posisi pembayaran per"); // bagian B (ledger) terpisah dari nilai invoice saat terbit
     expect(t).toContain(`Rp. ${(inv.amounts.total).toLocaleString("id-ID")},-`);
     expect(t).toContain("Diskon: -Rp. 100.000,-");
     expect(t).toContain("Rp. 150.000,-");
