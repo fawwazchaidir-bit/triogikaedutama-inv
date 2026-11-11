@@ -181,11 +181,12 @@ describe("izin & balapan", () => {
     let ws = await getStatementWorkspace(fx.finance, st.id);
     expect(ws.lines.filter((l) => l.matched !== 0)).toHaveLength(0);
     expect((await err(finalizeStatement(fx.finance, st.id)))?.code).toBe("CONFLICT");
-    // Finance menyetujui → staf mencocokkan manual
+    // Finance menyetujui → baris OTOMATIS dicocokkan (tidak perlu pencocokan manual lagi; pencocokan manual susulan ditolak)
     for (const e of entries) expect(await err(approveEntry(fx.finance, e.id))).toBeNull();
     ws = await getStatementWorkspace(fx.staff, st.id);
-    await matchLine(fx.staff, fee.id, { items: [{ type: "CASH_ENTRY", id: entries[0]!.id }] });
-    await matchLine(fx.staff, interest.id, { items: [{ type: "CASH_ENTRY", id: entries[1]!.id }] });
+    expect(ws.lines.find((l) => l.id === fee.id)!.matches.map((m) => m.itemKey)).toEqual([`CASH_ENTRY:${entries[0]!.id}`]);
+    expect(ws.lines.find((l) => l.id === interest.id)!.matches.map((m) => m.itemKey)).toEqual([`CASH_ENTRY:${entries[1]!.id}`]);
+    expect((await err(matchLine(fx.staff, fee.id, { items: [{ type: "CASH_ENTRY", id: entries[0]!.id }] })))?.code).toBe("CONFLICT");
     expect(ws.statement.status).toBe("DRAFT");
     // finance/admin mencatat dari mutasi langsung berlaku & cocok
     expect(await createEntryForLine(fx.finance, capital.id, { counterAccountId: c("3-1100") })).toEqual({ status: "MATCHED" });

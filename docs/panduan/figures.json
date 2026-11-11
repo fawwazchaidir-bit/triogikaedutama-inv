@@ -4453,6 +4453,83 @@
    ]
   }
  },
+ "rec-line-pending": {
+  "title": "Baris menunggu persetujuan",
+  "caption": "Setelah diajukan, baris ditandai ‘Menunggu persetujuan’ dan tombol Catat dari mutasi hilang, sehingga satu mutasi tidak dapat diajukan dua kali. Baris otomatis dicocokkan saat Finance Manager menyetujui.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Penanda pengajuan yang sedang menunggu; muncul juga untuk pengguna lain."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Rekonsiliasi Bank Mandiri IDR",
+    "Mutasi rekening koran",
+    "Transaksi buku yang beredar"
+   ],
+   "tombol": [
+    "Pencocokan otomatis",
+    "Hapus draft",
+    "Lepas",
+    "Cocokkan",
+    "Catat dari mutasi"
+   ],
+   "isian": [
+    "Jendela ± 0 hari 1 hari 3 hari 5 hari 7 hari 14 hari"
+   ],
+   "kolom": [
+    "TANGGAL",
+    "URAIAN",
+    "JUMLAH",
+    "DICOCOKKAN DENGAN",
+    "AKSI",
+    "KETERANGAN"
+   ],
+   "pilihan": [
+    ": 0 hari | 1 hari | 3 hari | 5 hari | 7 hari | 14 hari"
+   ]
+  }
+ },
+ "rec-auto-after-approve": {
+  "title": "Setelah disetujui, baris otomatis dicocokkan",
+  "caption": "Entri yang berasal dari baris mutasi langsung dicocokkan ke barisnya saat Finance Manager menyetujui. Tombol Catat dari mutasi dan Cocokkan tidak tampil lagi untuk baris itu.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Baris biaya admin sudah cocok dengan entri yang disetujui; tidak perlu dicocokkan manual."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Rekonsiliasi Bank Mandiri IDR",
+    "Mutasi rekening koran",
+    "Transaksi buku yang beredar"
+   ],
+   "tombol": [
+    "Pencocokan otomatis",
+    "Finalisasi",
+    "Hapus draft",
+    "Lepas",
+    "Cocokkan",
+    "Catat dari mutasi"
+   ],
+   "isian": [
+    "Jendela ± 0 hari 1 hari 3 hari 5 hari 7 hari 14 hari"
+   ],
+   "kolom": [
+    "TANGGAL",
+    "URAIAN",
+    "JUMLAH",
+    "DICOCOKKAN DENGAN",
+    "AKSI",
+    "KETERANGAN"
+   ],
+   "pilihan": [
+    ": 0 hari | 1 hari | 3 hari | 5 hari | 7 hari | 14 hari"
+   ]
+  }
+ },
  "rec-entry-fm": {
   "title": "Catat dari mutasi (Finance Manager)",
   "caption": "Finance Manager mencatat langsung berlaku dan baris mutasi otomatis dicocokkan.",

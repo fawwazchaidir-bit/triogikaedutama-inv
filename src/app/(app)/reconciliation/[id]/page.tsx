@@ -81,7 +81,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
             <Table>
               <thead><tr><Th>Tanggal</Th><Th>Uraian</Th><Th align="right">Jumlah</Th><Th>Keterangan</Th></tr></thead>
               <tbody>{ws.outstanding.map((i) => (
-                <tr key={`${i.type}:${i.id}`}><Td>{formatDateShort(i.date)}</Td><Td>{i.label}</Td><Td align="right" className={cn(i.amount < 0 && "text-brand-700")}>{R(i.amount)}</Td><Td>{i.matchedIn === "LATER" ? <Badge tone="blue">Dicocokkan di periode berikutnya</Badge> : <Badge>Belum dicocokkan</Badge>}</Td></tr>
+                <tr key={`${i.type}:${i.id}`}><Td>{formatDateShort(i.date)}</Td><Td>{i.label}</Td><Td align="right" className={cn(i.amount < 0 && "text-brand-700")}>{R(i.amount)}</Td><Td>{i.matchedIn === "LATER" ? <Badge tone="blue">Dicocokkan di periode berikutnya</Badge> : i.fromLineNo ? <Badge tone="red">Dibuat dari mutasi baris {i.fromLineNo} — cocokkan atau balikkan</Badge> : <Badge>Belum dicocokkan</Badge>}</Td></tr>
               ))}</tbody>
             </Table>
           </TableWrap>

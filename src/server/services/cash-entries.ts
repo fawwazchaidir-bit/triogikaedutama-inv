@@ -72,13 +72,29 @@ async function lockEntry(tx: Tx, id: string): Promise<void> {
 
 const rp = (n: number) => formatRupiah(n, "PLAIN");
 
-export async function createEntry(actor: Actor, raw: unknown): Promise<CashEntryDto> {
+export type EntryInput = z.infer<typeof entryInputSchema>;
+
+/** Izin dasar + validasi isian (di luar transaksi). Izin menurut jenis entri ditegakkan lagi di `createEntryTx`. */
+export function parseEntryInput(actor: Actor, raw: unknown): EntryInput {
   if (!actorCan(actor, "expense:record") && !actorCan(actor, "cash:record") && !actorCan(actor, "cash:receipt")) throw Errors.forbidden();
   const input = parseInput(entryInputSchema, raw);
   const today = todayIso(env().APP_TIMEZONE);
   if (input.entryDate > today) throw Errors.validation("Tanggal tidak boleh di masa depan.", { entryDate: "Tidak boleh di masa depan" });
+  return input;
+}
 
-  const id = await transaction(async (tx) => {
+export async function createEntry(actor: Actor, raw: unknown): Promise<CashEntryDto> {
+  const input = parseEntryInput(actor, raw);
+  const { id } = await transaction((tx) => createEntryTx(tx, actor, input));
+  return toEntryDto(await prisma.cashEntry.findUniqueOrThrow({ where: { id }, include: entryInclude }));
+}
+
+/**
+ * Pembuatan entri DI DALAM transaksi pemanggil (agar dapat digabung atomik dengan langkah lain, mis. pencocokan mutasi bank).
+ * `extra.bankLineId` mengikat entri ke baris rekening koran asalnya (satu baris hanya boleh punya satu pengajuan menunggu — indeks unik parsial).
+ */
+export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, extra: { bankLineId?: string } = {}): Promise<{ id: string; status: "PENDING" | "APPROVED" }> {
+  {
     await assertBooksOpen(tx, input.entryDate, "entri kas", "entryDate");
     const counter = await tx.coaAccount.findUnique({ where: { id: input.counterAccountId } });
     if (!counter || !counter.isActive || !counter.manualEntry) {
@@ -117,7 +133,7 @@ export async function createEntry(actor: Actor, raw: unknown): Promise<CashEntry
       data: {
         entryDate: isoToDate(input.entryDate), direction: input.direction, amount: BigInt(input.amount),
         cashAccountId: acct.id, counterAccountId: counter.id, description: input.description, payee: input.payee, reference: input.reference,
-        proofFileId: input.proofFileId, createdById: actor.userId,
+        proofFileId: input.proofFileId, createdById: actor.userId, bankLineId: extra.bankLineId ?? null,
         ...(approvedDirectly ? { status: "APPROVED", approvedById: actor.userId, approvedAt: now } : { status: "PENDING" }),
       },
     });
@@ -126,9 +142,8 @@ export async function createEntry(actor: Actor, raw: unknown): Promise<CashEntry
       summary: `${isExpense ? "Pengeluaran" : input.direction === "IN" ? "Penerimaan" : "Pengeluaran non-operasional"} ${rp(input.amount)} (${counter.code} ${counter.name}) pada ${acct.name}${approvedDirectly ? "" : " — menunggu persetujuan"}`,
       after: { date: input.entryDate, direction: input.direction, amount: input.amount, account: acct.name, counter: counter.code, status: e.status, payee: input.payee, reference: input.reference },
     });
-    return e.id;
-  });
-  return toEntryDto(await prisma.cashEntry.findUniqueOrThrow({ where: { id }, include: entryInclude }));
+    return { id: e.id, status: e.status as "PENDING" | "APPROVED" };
+  }
 }
 
 export async function approveEntry(actor: Actor, id: string): Promise<CashEntryDto> {
@@ -150,6 +165,12 @@ export async function approveEntry(actor: Actor, id: string): Promise<CashEntryD
       summary: `Pengeluaran ${rp(Number(e.amount))} (${e.counterAccount.code}) disetujui`,
       before: { status: "PENDING" }, after: { status: "APPROVED", amount: Number(e.amount), account: e.cashAccount.name },
     });
+    // Entri yang berasal dari baris rekening koran: otomatis dicocokkan ke barisnya (di transaksi yang sama) bila rekening koran masih draft.
+    // Impor dinamis menghindari siklus modul (bank-reconciliation memakai modul ini).
+    if (e.bankLineId) {
+      const { matchApprovedEntryTx } = await import("./bank-reconciliation");
+      await matchApprovedEntryTx(tx, actor, { id: e.id, direction: e.direction, amount: e.amount, bankLineId: e.bankLineId });
+    }
   });
   return toEntryDto(await prisma.cashEntry.findUniqueOrThrow({ where: { id }, include: entryInclude }));
 }

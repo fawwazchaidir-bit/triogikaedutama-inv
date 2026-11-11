@@ -26,7 +26,11 @@ function useAction(done: string | null) {
   async function run<T>(fn: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false }> {
     setBusy(true); setError(null); setFe({});
     try { const value = await fn(); if (done) toast.success(done); router.refresh(); return { ok: true, value }; }
-    catch (e) { const f = e instanceof ApiClientError ? e.fieldErrors : {}; setFe(f); setError(errorMessage(e)); return { ok: false }; }
+    catch (e) {
+      const f = e instanceof ApiClientError ? e.fieldErrors : {}; setFe(f); setError(errorMessage(e));
+      if (e instanceof ApiClientError && e.details.reason === "LINE_ENTRY_EXISTS") router.refresh(); // keadaan baris sudah berubah (diajukan pihak lain): muat ulang tampilan
+      return { ok: false };
+    }
     finally { setBusy(false); }
   }
   return { busy, error, fe, run };
@@ -168,7 +172,15 @@ export function LineActions({ line, outstanding, categories, locked, approvalReq
   const remaining = line.amount - line.matched;
   return (
     <div className="flex flex-wrap gap-1">
-      {remaining !== 0 && <><Button size="sm" onClick={() => setMode("match")}>Cocokkan</Button><Button size="sm" onClick={() => setMode("entry")}>Catat dari mutasi</Button></>}
+      {line.claim?.status === "PENDING" && (
+        <div className="flex w-full flex-col items-end gap-1 text-xs text-amber-800" data-testid="line-claim-pending">
+          <Badge tone="amber">Menunggu persetujuan</Badge>
+          <span className="text-right">diajukan {line.claim.createdByName}; otomatis dicocokkan saat disetujui</span>
+        </div>
+      )}
+      {remaining !== 0 && line.claim?.status !== "PENDING" && <Button size="sm" onClick={() => setMode("match")}>Cocokkan</Button>}
+      {remaining !== 0 && !line.claim && <Button size="sm" onClick={() => setMode("entry")}>Catat dari mutasi</Button>}
+      {line.claim?.status === "APPROVED" && remaining !== 0 && <span className="w-full text-xs text-brand-700" data-testid="line-claim-approved">Entri kas dari baris ini sudah berlaku — klik Cocokkan.</span>}
       {line.matches.length > 0 && <Button size="sm" loading={un.busy} onClick={() => void un.run(() => api(`/api/finance/bank/lines/${line.id}/unmatch`, { body: {} }))}>Lepas</Button>}
       {mode === "match" && <MatchDialog line={line} items={outstanding.filter((i) => i.matchedIn === null)} remaining={remaining} onClose={() => setMode(null)} />}
       {mode === "entry" && <EntryDialog line={line} remaining={remaining} categories={categories} approvalRequired={approvalRequired} onClose={() => setMode(null)} />}
@@ -221,7 +233,7 @@ function EntryDialog({ line, remaining, categories, approvalRequired, onClose }:
       proofFileId = j.data.id;
     }
     const res = await api<{ status: "MATCHED" | "PENDING_APPROVAL" }>(`/api/finance/bank/lines/${line.id}/entry`, { body: { counterAccountId: counter, description, proofFileId } });
-    toast.success(res.status === "MATCHED" ? "Entri kas dicatat dan dicocokkan." : "Entri dicatat dan menunggu persetujuan Finance Manager; cocokkan barisnya setelah disetujui.");
+    toast.success(res.status === "MATCHED" ? "Entri kas dicatat dan dicocokkan." : "Entri dicatat dan menunggu persetujuan Finance Manager; baris otomatis dicocokkan setelah disetujui.");
   }
   return (
     <Dialog open onClose={() => !a.busy && onClose()} title="Catat dari mutasi bank" description={`${inflow ? "Uang masuk" : "Uang keluar"} ${R(Math.abs(remaining))} tanggal ${formatDateShort(line.txDate)} — ${approvalRequired ? "dicatat sebagai entri kas yang menunggu persetujuan Finance Manager; baris dicocokkan setelah entri disetujui." : "dicatat sebagai entri kas lalu langsung dicocokkan."}`}

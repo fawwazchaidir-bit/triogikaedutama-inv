@@ -54,13 +54,26 @@ Tombol **Lepas** membatalkan pencocokan sebuah baris selama masih draft.
 
 Untuk mutasi yang belum ada di buku (biaya admin, bunga bank).
 
-- **Pelaksana:** entri tercatat **menunggu persetujuan** Finance Manager; setelah disetujui, cocokkan barisnya.
+- **Pelaksana:** entri tercatat **menunggu persetujuan** Finance Manager; setelah disetujui, baris **otomatis dicocokkan** (tanpa langkah manual).
 - **Finance Manager:** entri langsung berlaku dan otomatis dicocokkan.
 - Uang keluar di atas Rp 1.000.000 wajib melampirkan bukti.
 
 {{fig:rec-entry-staff}}
 
 {{fig:rec-entry-fm}}
+
+### Perlindungan dari pengajuan ganda
+
+Satu baris mutasi hanya boleh punya **satu** entri aktif:
+
+- Setelah Pelaksana mengajukan, baris menampilkan **Menunggu persetujuan** dan tombol *Catat dari mutasi* hilang. Pengajuan kedua (klik ganda, tab lain, atau rekan lain) ditolak dengan pesan siapa yang sudah mengajukan.
+- Bila pengajuan **ditolak**, **dibatalkan** pencatatnya, atau entri yang berlaku **dibalikkan**, baris bebas dan dapat diajukan lagi.
+- Untuk Finance Manager, pembuatan entri dan pencocokan dilakukan **sekaligus**: bila pencocokan gagal, entri ikut dibatalkan sehingga tidak ada entri berlaku yang tertinggal.
+- Entri yang berlaku tetapi belum dicocokkan ke barisnya (misalnya pencocokan dilepas) ditandai **masalah** dan **menghalangi finalisasi** sampai dicocokkan atau dibalikkan.
+
+{{fig:rec-line-pending}}
+
+{{fig:rec-auto-after-approve}}
 
 ## 10.5 Finalisasi (Finance Manager)
 

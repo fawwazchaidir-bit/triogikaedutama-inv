@@ -129,6 +129,9 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 | Pembayaran ditolak: melebihi sisa | Nominal > sisa tagihan | Isi sesuai sisa yang tertera |
 | “Pembayaran serupa sudah tercatat” | Ada pembayaran aktif yang mirip pada invoice yang sama | Periksa lewat **Lihat pembayaran sebelumnya**; bila sama, batalkan; bila memang terpisah, pilih “Tetap catat…” dan isi alasan |
 | “ID permintaan ini sudah dipakai untuk pembayaran lain” | Isian diubah setelah pengiriman yang terputus (mungkin sudah tersimpan) | Periksa daftar pembayaran invoice; bila belum ada, tutup dialog dan catat ulang dari awal |
+| “Baris ini sudah punya pengajuan yang menunggu persetujuan” (Catat dari mutasi) | Baris mutasi itu sudah diajukan (oleh Anda atau rekan) | Tunggu keputusan Finance Manager; jangan mengajukan lagi. Bila salah, batalkan pengajuannya di menu Pengeluaran |
+| “Baris ini sudah punya entri kas yang berlaku … belum dicocokkan” | Entri dari mutasi sudah berlaku tetapi pencocokannya dilepas | Klik **Cocokkan** untuk menautkannya (jangan mencatat ulang) atau minta pembalikan |
+| Finalisasi ditahan: “entri kas yang dibuat dari mutasi … belum dicocokkan” | Ada entri berlaku dari mutasi yang belum tertaut ke barisnya | Cocokkan ke barisnya, atau Finance Manager membalikkan entri itu |
 | “Koneksi terputus” saat menyimpan | Jaringan putus; pembayaran mungkin sudah tersimpan | Klik **Periksa status**, atau Simpan lagi (aman) |
 | Bukti wajib | Pengeluaran > Rp 1.000.000 | Lampirkan nota |
 | “Anda tidak dapat menyetujui entri yang Anda catat sendiri” | Pemisahan tugas | Minta Finance Manager lain |

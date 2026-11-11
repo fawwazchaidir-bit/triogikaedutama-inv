@@ -66,6 +66,10 @@ Dipakai bersama [STAGING.md](STAGING.md) §8–§9. **P0** = wajib lulus untuk g
 | E1 | Staf | Impor rekening koran CSV bank sungguhan | Kolom terpetakan; format angka/tanggal Indonesia dikenali | |
 | E2 | Staf | Pencocokan otomatis + manual; catat biaya/bunga dari mutasi | Selisih menuju 0 | |
 | E3 | Finance | Finalisasi dengan selisih 0 | Terkunci; staf tidak bisa membuka | |
+| E4 | Staf | "Catat dari mutasi" pada satu baris, lalu coba lagi (klik ganda / tab kedua / muat ulang) | Baris menampilkan "Menunggu persetujuan"; pengajuan kedua ditolak; hanya 1 entri di daftar Pengeluaran | |
+| E5 | Finance | Setujui pengajuan E4 | Baris otomatis dicocokkan; selisih 0; dapat difinalisasi | |
+| E6 | Finance | "Catat dari mutasi" sebagai Finance Manager lalu "Lepas" pencocokan barisnya | Rekonsiliasi menandai masalah "entri kas dari mutasi belum dicocokkan"; finalisasi ditolak sampai dicocokkan/dibalikkan | |
+| E7 | Staf | Pengajuan E4 ditolak Finance Manager | Baris bebas; dapat diajukan lagi | |
 
 ## F. Laporan & pajak — P1
 

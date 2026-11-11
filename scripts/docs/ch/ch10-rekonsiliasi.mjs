@@ -94,6 +94,10 @@ export async function run({ S, F }) {
   ] });
   await d(s).getByRole("button", { name: /^Catat/ }).click();
   await s.waitForTimeout(1500);
+  await s.waitForLoadState("networkidle");
+  await shot(s, "rec-line-pending", { title: "Baris menunggu persetujuan", caption: "Setelah diajukan, baris ditandai ‘Menunggu persetujuan’ dan tombol Catat dari mutasi hilang, sehingga satu mutasi tidak dapat diajukan dua kali. Baris otomatis dicocokkan saat Finance Manager menyetujui.", fit: true, marks: [
+    { at: line(s, /BIAYA ADM/).getByTestId("line-claim-pending"), text: "Penanda pengajuan yang sedang menunggu; muncul juga untuk pengguna lain." },
+  ] });
 
   // ── Finance Manager ──
   await f.goto(`${BASE}/expenses?status=PENDING`);
@@ -104,13 +108,10 @@ export async function run({ S, F }) {
   await f.waitForTimeout(1200);
   await f.goto(wsUrl);
   await f.waitForLoadState("networkidle");
-  await line(f, /BIAYA ADM/).getByRole("button", { name: "Cocokkan" }).click();
-  await f.waitForTimeout(400);
-  const cb = d(f).locator('input[type="checkbox"]');
-  console.log("kandidat:", await cb.count());
-  await cb.first().check();
-  await d(f).getByRole("button", { name: "Cocokkan", exact: true }).click();
-  await f.waitForTimeout(1200);
+  // Disetujui → baris OTOMATIS dicocokkan (tanpa langkah Cocokkan manual)
+  await shot(f, "rec-auto-after-approve", { title: "Setelah disetujui, baris otomatis dicocokkan", caption: "Entri yang berasal dari baris mutasi langsung dicocokkan ke barisnya saat Finance Manager menyetujui. Tombol Catat dari mutasi dan Cocokkan tidak tampil lagi untuk baris itu.", fit: true, marks: [
+    { at: line(f, /BIAYA ADM/), text: "Baris biaya admin sudah cocok dengan entri yang disetujui; tidak perlu dicocokkan manual." },
+  ] });
   await line(f, /BUNGA TABUNGAN/).getByRole("button", { name: "Catat dari mutasi" }).click();
   await f.waitForTimeout(400);
   await d(f).getByLabel(/^Kategori/).selectOption({ label: "4-2200 — Pendapatan Bunga & Jasa Giro" });

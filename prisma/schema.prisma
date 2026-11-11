@@ -814,6 +814,9 @@ model CashEntry {
   rejectedAt       DateTime?
   rejectionReason  String?
   createdAt        DateTime        @default(now())
+  /// Baris rekening koran asal (entri dibuat lewat "Catat dari mutasi"). Tanpa FK: baris dapat terhapus bersama draft rekening koran tanpa menyentuh entri
+  /// (tabel ini append-only). Indeks unik parsial di migrasi: satu baris hanya boleh punya SATU pengajuan menunggu persetujuan.
+  bankLineId       String?         @db.Uuid
 
   cashAccount    CashAccount @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
   counterAccount CoaAccount  @relation(fields: [counterAccountId], references: [id], onDelete: Restrict)
@@ -828,6 +831,7 @@ model CashEntry {
   @@index([cashAccountId])
   @@index([counterAccountId])
   @@index([status])
+  @@index([bankLineId])
   @@map("cash_entries")
 }
 
