@@ -39,6 +39,22 @@ const pages = (buf: Buffer, name: string): number => {
   return Number(/Pages:\s+(\d+)/.exec(execFileSync("pdfinfo", [f], { encoding: "utf8" }))![1]);
 };
 
+describe("PDF invoice: tata letak Remark & Inword (hanging indent)", () => {
+  it("baris lanjutan Remark sejajar dengan huruf pertama baris pertama (bukan dengan titik dua)", async () => {
+    const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx))).id);
+    const { buffer } = await renderInvoicePdf(fx.finance, inv.id);
+    const f = path.join(tmp, "remark-layout.pdf");
+    writeFileSync(f, buffer);
+    const html = execFileSync("pdftotext", ["-bbox", f, "-"], { encoding: "utf8" });
+    const words = [...html.matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)<\/word>/g)].map((m) => ({ x: +m[1]!, y: +m[2]!, t: m[5]! }));
+    const label = words.find((w) => w.t === "Remark")!;
+    const first = words.find((w) => Math.abs(w.y - label.y) < 1.5 && w.x > label.x + 20 && w.t !== ":")!; // kata pertama isi Remark
+    const next = words.filter((w) => w.y > label.y + 5 && w.y < label.y + 22 && w.x > label.x + 20 && w.x < 330).sort((a, b) => a.y - b.y || a.x - b.x)[0]!; // kata pertama baris berikutnya
+    expect(first.x).toBeGreaterThan(label.x + 40);
+    expect(Math.abs(next.x - first.x)).toBeLessThan(0.6);
+  });
+});
+
 describe("PDF invoice LUNAS (kwitansi)", () => {
   const OUTDIR = process.env.PDF_OUT_DIR;
   const render = async (id: string, name: string) => {

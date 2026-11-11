@@ -27,7 +27,7 @@ const nextConfig: NextConfig = {
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   poweredByHeader: false,
   reactStrictMode: true,
-  serverExternalPackages: ["@react-pdf/renderer", "@prisma/client", "exceljs"],
+  serverExternalPackages: ["@react-pdf/renderer", "@prisma/client", "exceljs", "sharp"],
   async headers() {
     return [
       {

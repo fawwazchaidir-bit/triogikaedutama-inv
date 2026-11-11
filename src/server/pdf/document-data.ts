@@ -13,6 +13,7 @@ import { resolveRemark } from "@/lib/finance/remark";
 import { formatDateShort } from "@/lib/format";
 import { settlementDate } from "@/lib/finance/settlement";
 import type { InvoicePdfData, PdfImage } from "./InvoicePdf";
+import { normalizeSeal } from "../images/seal";
 import type { InvoiceTaxGroupDto } from "@/lib/types";
 
 /**
@@ -26,9 +27,13 @@ import type { InvoiceTaxGroupDto } from "@/lib/types";
  * Tidak pernah memakai nilai dari input browser yang belum disimpan.
  */
 
-async function image(fileId: string | null | undefined): Promise<PdfImage | null> {
+async function image(fileId: string | null | undefined, seal?: "STAMP" | "SIGNATURE"): Promise<PdfImage | null> {
   const f = await readFileBytes(fileId);
   if (!f) return null;
+  if (seal) {
+    // Berkas cap/tanda tangan lama (diunggah sebelum aturan ukuran) dinormalkan saat render: latar putih → transparan, ukuran baku.
+    try { return { data: (await normalizeSeal(seal, f.data, { strict: false })).data, format: "png" }; } catch { /* gagal → pakai berkas apa adanya */ }
+  }
   const format = f.mimeType === "image/png" ? "png" : f.mimeType === "image/jpeg" ? "jpg" : null;
   return format ? { data: f.data, format } : null;
 }
@@ -125,7 +130,7 @@ export async function loadInvoiceDocument(actor: Actor, id: string): Promise<Inv
   const number = isDraft ? "DRAFT" : inv.number!;
   const inwordAmount = display.terbilangSource === "BALANCE" ? total - dp : total;
 
-  const [logo, stamp, signature] = await Promise.all([image(company.logoFileId), image(company.stampFileId), image(company.signatureFileId)]);
+  const [logo, stamp, signature] = await Promise.all([image(company.logoFileId), image(company.stampFileId, "STAMP"), image(company.signatureFileId, "SIGNATURE")]);
 
   const data: InvoicePdfData = {
     title: paid ? "KWITANSI" : "INVOICE",

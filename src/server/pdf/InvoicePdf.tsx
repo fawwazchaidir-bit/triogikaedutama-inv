@@ -91,14 +91,21 @@ const s = StyleSheet.create({
   bottomRight: { width: 236 },
   lr: { flexDirection: "row", marginBottom: 2 },
   lrLabel: { width: 50 },
+  lrColon: { width: 8 },
+  // Kolom isi terpisah dari label & titik dua: baris kedua dst. (mis. "(Skema …)") otomatis sejajar dengan huruf pertama baris pertama.
+  lrValue: { flex: 1 },
   transfer: { marginTop: 8 },
   underline: { textDecoration: "underline", fontFamily: "Times-Bold" },
   sumRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 1.5 },
   sumRule: { borderBottomWidth: 1.6, borderStyle: "dashed", borderColor: INK, marginBottom: 3, paddingBottom: 3 },
 
+  // Blok penutup 190×116 pt. Kotak gambar mengikuti ukuran baku hasil normalisasi (lib/finance/seal-rules):
+  //   cap 400×400 px → kotak persegi 74×74 pt; tanda tangan 600×240 px → kotak 112×45 pt (rasio 5:2).
+  // Tanda tangan digambar DI ATAS cap dan menimpa sebagian kecil sisi kanannya (lazim pada dokumen bercap); nama penandatangan
+  // berada di bawah keduanya (y ≥ 104) sehingga tidak pernah tertutup.
   closing: { width: 190, alignItems: "center", height: 116, marginTop: 2 },
-  stamp: { position: "absolute", top: 28, left: "50%", marginLeft: -62, width: 82, height: 82, opacity: 0.85 },
-  signature: { position: "absolute", top: 28, left: "50%", marginLeft: -6, width: 64, height: 62 },
+  stamp: { position: "absolute", top: 26, left: 24, width: 74, height: 74, objectFit: "contain", opacity: 0.85 },
+  signature: { position: "absolute", top: 40, left: 62, width: 112, height: 45, objectFit: "contain" },
   signer: { position: "absolute", bottom: 0 },
   pending: { position: "absolute", bottom: 0, fontFamily: "Times-Italic", fontSize: 9.5, color: "#555555" },
 
@@ -229,8 +236,8 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
           <View wrap={false}>
             <View style={s.bottom}>
               <View style={s.bottomLeft}>
-                <View style={s.lr}><Text style={s.lrLabel}>Inword</Text><Text style={{ flex: 1 }}>: {data.inword}</Text></View>
-                {data.remark && <View style={s.lr}><Text style={s.lrLabel}>Remark</Text><Text style={{ flex: 1 }}>: {data.remark}</Text></View>}
+                <View style={s.lr}><Text style={s.lrLabel}>Inword</Text><Text style={s.lrColon}>:</Text><Text style={s.lrValue}>{data.inword}</Text></View>
+                {data.remark && <View style={s.lr}><Text style={s.lrLabel}>Remark</Text><Text style={s.lrColon}>:</Text><Text style={s.lrValue}>{data.remark}</Text></View>}
                 {data.bank && (
                   <View style={s.transfer}>
                     <Text style={s.underline}>Transfer Via</Text>

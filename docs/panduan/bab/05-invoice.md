@@ -27,6 +27,8 @@ Status **pembayaran** terpisah dari status dokumen: *Belum Dibayar → Dibayar S
 
 {{fig:inv-row-menu}}
 
+Menu aksi (tombol titik tiga) selalu tampil utuh di atas tabel, tidak terpotong meski daftarnya hanya satu baris; bila ruang di bawah tombol kurang, menu otomatis terbuka ke atas.
+
 ## 5.3 Membuat invoice (Pelaksana)
 
 Klik **Buat invoice**. Formulir terdiri dari tiga bagian.

@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { api, ApiClientError, errorMessage } from "@/lib/api-client";
 import { formatRupiah } from "@/lib/finance/money";
 import type { CompanySettingsDto } from "@/lib/types";
+import { sealHint } from "@/lib/finance/seal-rules";
 
 type FileField = "logoFileId" | "stampFileId" | "signatureFileId";
 const FILE_KIND: Record<FileField, "LOGO" | "STAMP" | "SIGNATURE"> = { logoFileId: "LOGO", stampFileId: "STAMP", signatureFileId: "SIGNATURE" };
@@ -95,8 +96,8 @@ export function CompanyForm({ initial, readOnly }: { initial: CompanySettingsDto
         <CardHeader title="Logo, cap & tanda tangan" description="PNG atau JPEG, maksimal 3 MB. Berkas lama tetap tersimpan sehingga invoice terdahulu tidak berubah." />
         <div className="grid gap-4 p-5 lg:grid-cols-3">
           {asset("logoFileId", "Logo perusahaan", "Tampil di pojok kiri atas invoice.", "showLogo")}
-          {asset("stampFileId", "Cap / stempel", "Hanya tercetak pada invoice yang diterbitkan.", "showStamp")}
-          {asset("signatureFileId", "Tanda tangan", "Hanya tercetak pada invoice yang diterbitkan.", "showSignature")}
+          {asset("stampFileId", "Cap / stempel", `Hanya tercetak pada invoice yang diterbitkan. ${sealHint("STAMP")}`, "showStamp")}
+          {asset("signatureFileId", "Tanda tangan", `Hanya tercetak pada invoice yang diterbitkan. ${sealHint("SIGNATURE")}`, "showSignature")}
         </div>
       </Card>
 

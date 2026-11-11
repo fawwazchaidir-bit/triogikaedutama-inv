@@ -6,6 +6,7 @@ import { Errors } from "../errors";
 import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { can } from "@/lib/permissions";
+import { normalizeSeal } from "../images/seal";
 
 type FileKind = "LOGO" | "STAMP" | "SIGNATURE" | "PAYMENT_PROOF" | "EXPENSE_PROOF";
 
@@ -50,12 +51,18 @@ export async function storeFile(
     const allowed = ALLOWED[kind].map((m) => m.split("/")[1]?.toUpperCase()).join(", ");
     throw Errors.validation(`Jenis file tidak diizinkan. Gunakan: ${allowed}.`);
   }
-  const buf = Buffer.from(input.bytes);
+  // Cap & tanda tangan: divalidasi ukurannya dan dinormalkan menjadi PNG transparan berukuran baku (lihat lib/finance/seal-rules).
+  let mime = sniffed.mime, ext = sniffed.ext;
+  let buf = Buffer.from(input.bytes);
+  if (kind === "STAMP" || kind === "SIGNATURE") {
+    buf = Buffer.from((await normalizeSeal(kind, input.bytes, { strict: true })).data);
+    mime = "image/png"; ext = "png";
+  }
   const file = await tx.storedFile.create({
     data: {
       kind,
-      originalName: safeName(input.name, sniffed.ext),
-      mimeType: sniffed.mime,
+      originalName: safeName(input.name, ext),
+      mimeType: mime,
       size: buf.byteLength,
       sha256: createHash("sha256").update(buf).digest("hex"),
       data: buf,

@@ -445,6 +445,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <figure id="fig-inv-row-menu"><figcaption class="ft">Gambar 35 — Menu aksi pada baris</figcaption><img src="img/inv-row-menu.jpg" alt="Menu aksi pada baris" ><p class="cap">Pada draft: Duplikasi dan Hapus draft. Pada invoice terbit: Duplikasi (dan Batalkan invoice untuk Finance Manager).</p><ol class="legend"><li value="1"><span class="n">1</span><span>Salin invoice menjadi draft baru (tanpa nomor &amp; pembayaran).</span></li></ol></figure>
 
 
+<p>Menu aksi (tombol titik tiga) selalu tampil utuh di atas tabel, tidak terpotong meski daftarnya hanya satu baris; bila ruang di bawah tombol kurang, menu otomatis terbuka ke atas.</p>
 <h2 id="s-31">5.3 Membuat invoice (Pelaksana)</h2>
 <p>Klik <strong>Buat invoice</strong>. Formulir terdiri dari tiga bagian.</p>
 <h3>a. Informasi utama</h3>
@@ -1185,6 +1186,55 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <figure id="fig-set-company"><figcaption class="ft">Gambar 130 — Pengaturan: Perusahaan &amp; dokumen</figcaption><img src="img/set-company.jpg" alt="Pengaturan: Perusahaan &amp; dokumen" ><p class="cap">Identitas lembaga yang tampil di PDF invoice. Pelaksana dan Finance Manager hanya melihat; perubahan dilakukan Administrator.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Bagian pengaturan yang terlihat untuk peran Anda.</span></li></ol></figure>
 
 
+<h3>Aturan gambar logo, cap/stempel, dan tanda tangan (Administrator)</h3>
+<p>Cap dan tanda tangan hanya tercetak pada invoice yang <strong>sudah diterbitkan</strong>. Agar posisinya selalu rapi dan tidak saling menutupi, sistem menerapkan aturan ukuran berikut saat berkas diunggah:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Cap / stempel</th>
+<th>Tanda tangan</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Ukuran ideal</strong></td>
+<td>PNG transparan <strong>400 × 400 px</strong></td>
+<td>PNG transparan <strong>600 × 240 px</strong></td>
+</tr>
+<tr>
+<td><strong>Format diterima</strong></td>
+<td>PNG atau JPG</td>
+<td>PNG atau JPG</td>
+</tr>
+<tr>
+<td><strong>Ukuran minimum</strong></td>
+<td>200 px (sisi terpanjang dan terpendek)</td>
+<td>250 px (sisi terpanjang), 100 px (sisi terpendek)</td>
+</tr>
+<tr>
+<td><strong>Ukuran maksimum</strong></td>
+<td>4.000 px per sisi</td>
+<td>4.000 px per sisi</td>
+</tr>
+<tr>
+<td><strong>Bentuk (lebar : tinggi)</strong></td>
+<td>kira-kira persegi (0,8 : 1 s.d. 1,25 : 1)</td>
+<td>memanjang (1,5 : 1 s.d. 4 : 1)</td>
+</tr>
+<tr>
+<td><strong>Berat berkas</strong></td>
+<td>maks. 3 MB (bawaan)</td>
+<td>maks. 3 MB (bawaan)</td>
+</tr>
+</tbody></table>
+<p>Yang dilakukan sistem secara otomatis terhadap cap dan tanda tangan:</p>
+<ol>
+<li><strong>Latar putih dihapus</strong> (menjadi transparan) sehingga tanda tangan tidak menutupi cap atau teks di bawahnya.</li>
+<li><strong>Tepi kosong dipangkas</strong>, lalu gambar diletakkan di tengah kanvas baku (400 × 400 atau 600 × 240 px).</li>
+<li>Hasilnya disimpan sebagai PNG transparan. Berkas yang lebih lama (diunggah sebelum aturan ini) tetap diperbaiki otomatis saat PDF dibuat.</li>
+</ol>
+<p>Penempatan di PDF: cap berada di kiri-tengah blok penutup, tanda tangan di atasnya dan menimpa sebagian kecil sisi kanan cap (seperti pada dokumen bercap), sedangkan <strong>nama penandatangan selalu di bawah keduanya dan tidak tertutup</strong>.</p>
+<p><strong>Tips:</strong> tanda tangan paling baik dibuat dengan tinta gelap di kertas putih polos, difoto/dipindai dari atas dengan cahaya merata. Pesan penolakan akan menyebutkan ukuran berkas Anda dan batas yang berlaku; pangkas tepi gambar atau ubah ukurannya lalu unggah ulang.</p>
 <h2 id="s-100">15.2 Rekening bank</h2>
 <p>Rekening tujuan yang dapat dipilih pada invoice.</p>
 <figure id="fig-set-banks"><figcaption class="ft">Gambar 131 — Pengaturan: Rekening bank</figcaption><img src="img/set-banks.jpg" alt="Pengaturan: Rekening bank" ><p class="cap">Rekening bank yang dicetak pada invoice.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Bagian pengaturan yang terlihat untuk peran Anda.</span></li></ol></figure>
