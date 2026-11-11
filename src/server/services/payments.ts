@@ -3,7 +3,8 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma, transaction, type Tx } from "../db";
 import { env } from "../env";
-import { Errors } from "../errors";
+import { createHash } from "node:crypto";
+import { AppError, Errors } from "../errors";
 import { parseInput } from "../validate";
 import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
@@ -94,16 +95,84 @@ export const paymentInputSchema = z.object({
   proofFileId: z.preprocess((v) => (v === "" ? null : v ?? null), uuid.nullable()),
   /** Akun kas/bank penerima; kosong → akun default menurut metode (Tunai → kas, lainnya → bank). */
   cashAccountId: z.preprocess((v) => (v === "" ? null : v ?? null), uuid.nullable()),
+  /** ID permintaan (UUID) dari klien: pengiriman ulang yang SAMA tidak mencatat dua kali (lihat `recordPayment`). */
+  requestKey: z.preprocess((v) => (v === "" || v === null ? undefined : v), uuid.optional()),
+  /** Pengguna memastikan ini pembayaran TERPISAH walau ada pembayaran serupa; wajib disertai alasan. */
+  confirmDuplicate: z.boolean().optional().default(false),
+  duplicateReason: optionalText(300, "Alasan pencatatan terpisah"),
 });
 
-export async function recordPayment(actor: Actor, raw: unknown): Promise<PaymentDto> {
+/** Ringkasan pembayaran serupa yang ditampilkan pada peringatan. */
+export interface SimilarPaymentDto { id: string; invoiceId: string; amount: number; method: string; paymentDate: string; reference: string | null; recordedByName: string; createdAt: string; isDownPayment: boolean }
+
+const norm = (s: string | null | undefined) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+
+/** Sidik jari isi permintaan (tanpa ID dan tanpa konfirmasi) untuk mendeteksi ID sama dengan isi berbeda. */
+function requestHash(i: z.infer<typeof paymentInputSchema>): string {
+  const canon = JSON.stringify([i.invoiceId, i.paymentDate, i.amount, i.withholdingAmount, i.withholdingRef ?? null, norm(i.method), i.reference ?? null, i.note ?? null, i.proofFileId ?? null, i.cashAccountId ?? null]);
+  return createHash("sha256").update(canon).digest("hex");
+}
+
+/**
+ * Pembayaran AKTIF (belum dibalik) pada invoice yang sama dengan nominal, PPh, dan metode sama, dan:
+ *  • nomor referensi sama (tidak kosong) — transfer yang sama; ATAU
+ *  • tanggal sama dan salah satu referensi kosong — kemungkinan input ganda.
+ * Pembayaran yang sudah dibalik TIDAK dihitung (pembayaran pengganti sah).
+ */
+async function findSimilarPayment(tx: Tx, invoiceId: string, i: z.infer<typeof paymentInputSchema>): Promise<SimilarPaymentDto | null> {
+  const rows = await tx.payment.findMany({
+    where: { invoiceId, entryType: "PAYMENT", amount: BigInt(i.amount), withholdingAmount: BigInt(i.withholdingAmount), reversal: { is: null } },
+    include: { recordedBy: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 50,
+  });
+  const refNew = norm(i.reference);
+  const hit = rows.find((r) => {
+    if (norm(r.method) !== norm(i.method)) return false;
+    const refOld = norm(r.reference);
+    if (refNew && refOld) return refNew === refOld;
+    return dateToIso(r.paymentDate) === i.paymentDate;
+  });
+  return hit ? {
+    id: hit.id, invoiceId: hit.invoiceId, amount: Number(hit.amount), method: hit.method, paymentDate: dateToIso(hit.paymentDate), reference: hit.reference,
+    recordedByName: hit.recordedBy.name, createdAt: hit.createdAt.toISOString(), isDownPayment: hit.isDownPayment,
+  } : null;
+}
+
+/** Cari pembayaran milik pengguna ini menurut ID permintaannya (untuk pemulihan setelah koneksi terputus / halaman dimuat ulang). */
+export async function getPaymentByRequestKey(actor: Actor, key: string): Promise<PaymentDto | null> {
+  assertCan(actor, "payment:view");
+  const k = parseInput(z.object({ key: uuid }), { key }).key;
+  const p = await prisma.payment.findFirst({ where: { requestKey: k, recordedById: actor.userId }, include: paymentInclude });
+  return p ? toPaymentDto(p) : null;
+}
+
+/**
+ * Catat pembayaran. ANTI-GANDA (berlapis, semuanya di server, di dalam transaksi yang mengunci invoice):
+ *  1. ID permintaan (`requestKey`): ID sama + isi sama → mengembalikan pembayaran yang SUDAH tercatat (`replayed: true`) tanpa
+ *     menambah pembayaran/saldo/kas. Diperiksa SEBELUM pengecekan "sudah lunas"/"buku ditutup", agar pengiriman ulang pembayaran
+ *     terakhir yang melunasi invoice tetap menemukan pembayaran aslinya. ID sama + isi berbeda → ditolak (409).
+ *  2. Pembayaran serupa (ID berbeda — dua tab/perangkat/pengguna): 409 DUPLICATE_SUSPECTED beserta ringkasan pembayaran sebelumnya;
+ *     dapat dilanjutkan dengan `confirmDuplicate` + alasan (tercatat di baris pembayaran dan audit log).
+ *  `requireKey`: jalur UI/API manual mewajibkan ID; pemanggil internal/tes boleh tanpa ID.
+ */
+export async function recordPayment(actor: Actor, raw: unknown, opts: { requireKey?: boolean } = {}): Promise<PaymentDto> {
   assertCan(actor, "payment:record");
   const input = parseInput(paymentInputSchema, raw);
+  if (opts.requireKey && !input.requestKey) throw Errors.validation("ID permintaan wajib disertakan.", { requestKey: "Muat ulang halaman lalu coba lagi" });
   const today = todayIso(env().APP_TIMEZONE);
   if (input.paymentDate > today) throw Errors.validation("Tanggal pembayaran tidak boleh di masa depan.", { paymentDate: "Tidak boleh di masa depan" });
 
   return transaction(async (tx) => {
     await lockInvoice(tx, input.invoiceId);
+    const hash = requestHash(input);
+    if (input.requestKey) {
+      const prev = await tx.payment.findUnique({ where: { requestKey: input.requestKey }, include: paymentInclude });
+      if (prev) {
+        if (prev.recordedById !== actor.userId || prev.invoiceId !== input.invoiceId || prev.requestHash !== hash) {
+          throw Errors.conflict("ID permintaan ini sudah dipakai untuk pembayaran lain (nominal, invoice, atau isi berbeda). Periksa daftar pembayaran invoice sebelum mengirim ulang.", { reason: "REQUEST_KEY_MISMATCH" });
+        }
+        return { ...toPaymentDto(prev), replayed: true }; // sudah tercatat: tanpa efek baru
+      }
+    }
     await assertBooksOpen(tx, input.paymentDate, "pembayaran", "paymentDate");
     const inv = await tx.invoice.findUniqueOrThrow({ where: { id: input.invoiceId } });
     if (inv.status !== "ISSUED") {
@@ -131,10 +200,19 @@ export async function recordPayment(actor: Actor, raw: unknown): Promise<Payment
       const f = await tx.storedFile.findUnique({ where: { id: input.proofFileId }, select: { kind: true } });
       if (f?.kind !== "PAYMENT_PROOF") throw Errors.validation("Bukti pembayaran tidak valid.", { proofFileId: "File tidak valid" });
     }
+    const similar = await findSimilarPayment(tx, inv.id, input);
+    if (similar && !input.confirmDuplicate) {
+      throw new AppError("DUPLICATE_SUSPECTED", `Pembayaran serupa sudah tercatat (${formatRupiah(similar.amount, "PLAIN")} via ${similar.method} pada ${similar.paymentDate}, oleh ${similar.recordedByName}). Periksa apakah ini transaksi yang sama.`, undefined, { similar });
+    }
+    if (similar && (input.duplicateReason ?? "").trim().length < 5) {
+      throw Errors.validation("Alasan pencatatan terpisah wajib diisi (minimal 5 karakter).", { duplicateReason: "Wajib diisi, minimal 5 karakter" });
+    }
+    const overrideReason = similar ? input.duplicateReason!.trim() : null;
     const cashAccountId = await resolvePaymentAccount(tx, input.method, input.cashAccountId);
     const vatAmount = await vatForNewPayment(tx, inv.id, settled);
     const p = await tx.payment.create({
       data: {
+        requestKey: input.requestKey ?? null, requestHash: input.requestKey ? hash : null, duplicateOverrideReason: overrideReason,
         invoiceId: inv.id, entryType: "PAYMENT", paymentDate: isoToDate(input.paymentDate), amount: BigInt(input.amount),
         withholdingAmount: BigInt(input.withholdingAmount), withholdingRef: input.withholdingAmount > 0 ? input.withholdingRef : null, vatAmount: BigInt(vatAmount),
         method: input.method, reference: input.reference, note: input.note, proofFileId: input.proofFileId, cashAccountId, recordedById: actor.userId,
@@ -146,7 +224,7 @@ export async function recordPayment(actor: Actor, raw: unknown): Promise<Payment
       action: "payment.record", entityType: "Invoice", entityId: inv.id,
       summary: `Pembayaran ${formatRupiah(input.amount, "PLAIN")} dicatat pada invoice ${inv.number}`,
       before: { paid: Number(inv.paidAmount), balance },
-      after: { paymentId: p.id, amount: input.amount, withholding: input.withholdingAmount, vat: vatAmount, method: input.method, reference: input.reference, cashAccountId, paid: after.paid, balance: after.balance, paymentStatus: after.status },
+      after: { paymentId: p.id, requestKey: input.requestKey ?? null, ...(similar ? { duplicateOverride: { ofPaymentId: similar.id, reason: overrideReason } } : {}), amount: input.amount, withholding: input.withholdingAmount, vat: vatAmount, method: input.method, reference: input.reference, cashAccountId, paid: after.paid, balance: after.balance, paymentStatus: after.status },
     });
     return toPaymentDto(p);
   });

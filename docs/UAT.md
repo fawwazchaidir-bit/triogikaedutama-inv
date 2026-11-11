@@ -41,6 +41,12 @@ Dipakai bersama [STAGING.md](STAGING.md) §8–§9. **P0** = wajib lulus untuk g
 | C4 | Finance | Balikkan pembayaran (alasan) | Entri pembalik tercatat; status invoice kembali; kas/bank terkoreksi | |
 | C5 | Finance | Invoice lewat jatuh tempo | Muncul "Jatuh tempo" di dashboard, lonceng, dan daftar; angka sama di ketiganya | |
 | C6 | Finance | Dashboard: jumlah baris "Ringkasan Status" = seluruh invoice periode | Total baris = jumlah invoice (tanpa hitung ganda) | |
+| C7 | Staf | Catat pembayaran, lalu catat lagi dengan nominal/metode/referensi yang sama pada invoice yang sama | Muncul "Pembayaran serupa sudah tercatat" beserta pencatat & jam; tombol simpan biasa tertahan; "Tetap catat" meminta alasan | |
+| C8 | Staf | Pada C7 pilih "Tetap catat sebagai pembayaran terpisah" + alasan | Tersimpan; alasan tampil di audit log; sisa invoice turun dua kali | |
+| C9 | Staf | Catat pembayaran sambil memutus jaringan sesaat (mode pesawat/DevTools offline) lalu klik Simpan lagi setelah tersambung | Hanya **1** pembayaran; sisa invoice turun sekali | |
+| C10 | Staf | Pada C9, muat ulang halaman sebelum menyimpan ulang, buka kembali "Catat pembayaran" | Muncul pemberitahuan pengiriman belum terkonfirmasi; **Periksa status** menunjukkan sudah/ belum tersimpan | |
+| C11 | Finance | Balikkan pembayaran lalu catat pembayaran pengganti yang sama | Tidak ada peringatan serupa; pembayaran pengganti tersimpan | |
+| C12 | Finance | Unduh PDF invoice bersaldo sebagian dan yang lunas | Blok "Status Pembayaran per <tanggal>" benar; kwitansi lunas: Sisa Tagihan Rp 0 | |
 
 ## D. Pengeluaran & kas — P0/P1
 

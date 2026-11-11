@@ -721,6 +721,12 @@ model Payment {
   cashAccountId     String?          @db.Uuid
   recordedById      String           @db.Uuid
   createdAt         DateTime         @default(now())
+  /// ID permintaan dari klien (UUID): pengiriman ulang dengan ID yang sama TIDAK mencatat dua kali. Null = pembayaran lama / dibuat sistem (DP otomatis, pembalikan).
+  requestKey        String?          @unique @db.Uuid
+  /// SHA-256 parameter permintaan (ternormalisasi): ID sama dengan isi berbeda ditolak.
+  requestHash       String?
+  /// Alasan pengguna bila pembayaran dicatat setelah peringatan "pembayaran serupa" dikonfirmasi.
+  duplicateOverrideReason String?
 
   cashAccount CashAccount? @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
   invoice     Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Restrict)

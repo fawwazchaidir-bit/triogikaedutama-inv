@@ -139,7 +139,7 @@ export async function loadInvoiceDocument(actor: Actor, id: string): Promise<Inv
       if (derivePaymentStatus(total, settled) === "PAID") {
         paidOn = settlementDate(pays.map((p) => ({ id: p.id, entryType: p.entryType, reversesPaymentId: p.reversesPaymentId, date: dateToIso(p.paymentDate) })));
       }
-      summary.push({ label: `Posisi pembayaran per ${formatDateShort(todayIso(env().APP_TIMEZONE))}`, value: "", bold: true, rule: true });
+      summary.push({ label: `Status Pembayaran per ${formatDateShort(todayIso(env().APP_TIMEZONE))}`, value: "", bold: true, rule: true });
       if (received > 0) summary.push({ label: "Pembayaran diterima", value: formatRupiah(received, style) });
       if (reversed > 0) summary.push({ label: "Pembalikan pembayaran", value: `-${formatRupiah(reversed, style)}` });
       if (withheld !== 0) summary.push({ label: "PPh dipotong pelanggan", value: formatRupiah(withheld, style) });

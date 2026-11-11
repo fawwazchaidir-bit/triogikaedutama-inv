@@ -114,7 +114,7 @@ Nomor dialokasikan (urut, tidak dipakai ulang), tanda tangan dan cap muncul, isi
 Ringkasan di kanan bawah PDF terdiri dari **dua bagian yang terpisah**:
 
 1. **Nilai invoice saat diterbitkan** (Down Payment awal, Tax, Transport, Administrasi, **Nett Total**). Bagian ini adalah salinan beku dan **tidak pernah berubah**, sehingga menjadi riwayat dokumen.
-2. **Posisi pembayaran per tanggal cetak** (muncul begitu ada pembayaran, termasuk DP): *Pembayaran diterima*, *Pembalikan pembayaran* (bila ada), *PPh dipotong pelanggan* (bila ada), dan **Sisa Tagihan**. Bagian ini **dihitung ulang dari catatan pembayaran setiap kali PDF dibuka**, sehingga selalu sama dengan kolom Sisa di aplikasi.
+2. **Status Pembayaran per tanggal cetak** (muncul begitu ada pembayaran, termasuk DP): *Pembayaran diterima*, *Pembalikan pembayaran* (bila ada), *PPh dipotong pelanggan* (bila ada), dan **Sisa Tagihan**. Bagian ini **dihitung ulang dari catatan pembayaran setiap kali PDF dibuka**, sehingga selalu sama dengan kolom Sisa di aplikasi.
 
 Karena itu PDF yang diunduh hari ini dapat menunjukkan sisa yang lebih kecil daripada PDF yang dikirim ke pelanggan bulan lalu: itu normal. Bila ingin menagih, pastikan memakai PDF yang diunduh pada hari penagihan.
 

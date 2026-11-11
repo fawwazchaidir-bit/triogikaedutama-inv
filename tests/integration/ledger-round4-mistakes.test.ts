@@ -66,7 +66,9 @@ describe("D1–D4 salah catat dan jalur koreksinya", () => {
     expect((await err(recordPayment(fx.staff, { invoiceId: inv.id, paymentDate: "2026-01-20", amount: 14_000_000, method: "Transfer" })))?.code).toBe("CONFLICT"); // sudah lunas
     const inv2 = await invoice("2026-01-14", 7);
     const p1 = await recordPayment(fx.finance, { invoiceId: inv2.id, paymentDate: "2026-01-21", amount: 6_000_000, method: "Transfer" });
-    await recordPayment(fx.staff, { invoiceId: inv2.id, paymentDate: "2026-01-21", amount: 6_000_000, method: "Transfer" }); // ganda
+    const ganda = { invoiceId: inv2.id, paymentDate: "2026-01-21", amount: 6_000_000, method: "Transfer" };
+    expect((await err(recordPayment(fx.staff, ganda)))?.code).toBe("DUPLICATE_SUSPECTED"); // kini DITAHAN: pembayaran serupa harus dikonfirmasi
+    await recordPayment(fx.staff, { ...ganda, confirmDuplicate: true, duplicateReason: "Uji: dikonfirmasi lalu dikoreksi" }); // dilanjutkan paksa → ganda
     expect((await net())["4-1100"]).toBe(-(14_000_000 + 12_000_000));
     await reversePayment(fx.finance, p1.id, { reason: "Tercatat dua kali" });
     expect((await net())["4-1100"]).toBe(-(14_000_000 + 6_000_000));

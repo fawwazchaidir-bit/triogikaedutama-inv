@@ -50,7 +50,7 @@ describe("PDF invoice: nilai invoice (snapshot) terpisah dari posisi pembayaran 
     const inv = await make();
     const t = await text(inv.id, "pos-0");
     expect(sisa(t)).toBe("Rp. 10.000.000,-");
-    expect(t).toContain("Posisi pembayaran per");
+    expect(t).toContain("Status Pembayaran per");
     expect(t).toContain("Pembayaran diterima Rp. 4.000.000,-");
     expect(t).not.toContain("Pembalikan pembayaran");
     expect(t).toContain("INVOICE");
@@ -266,7 +266,7 @@ describe("PDF invoice", () => {
     expect(t).toContain("Discount");
     expect(t).toContain("Rp. 5.000.000,-"); // DP
     expect(t).toContain("Sisa Tagihan");
-    expect(t).toContain("Posisi pembayaran per"); // bagian B (ledger) terpisah dari nilai invoice saat terbit
+    expect(t).toContain("Status Pembayaran per"); // bagian B (ledger) terpisah dari nilai invoice saat terbit
     expect(t).toContain(`Rp. ${(inv.amounts.total).toLocaleString("id-ID")},-`);
     expect(t).toContain("Diskon: -Rp. 100.000,-");
     expect(t).toContain("Rp. 150.000,-");

@@ -41,7 +41,7 @@ async function sound(label: string) {
 describe("balapan", () => {
   it("6 pembayaran paralel melunasi invoice ber-PPN: semua berhasil dan Σ PPN = PPN invoice persis", async () => {
     const i = await inv(d(1, 13), true);
-    const rs = await Promise.all(Array.from({ length: 6 }, () => recordPayment(fx.finance, { invoiceId: i.id, paymentDate: d(2, 1), amount: 2_590_000, method: "Transfer" })));
+    const rs = await Promise.all(Array.from({ length: 6 }, (_, k) => recordPayment(fx.finance, { invoiceId: i.id, paymentDate: d(2, 1), amount: 2_590_000, method: "Transfer", reference: `TRX-${k}` })));
     expect(rs.reduce((s, p) => s + p.vatAmount, 0)).toBe(1_540_000);
     const row = await prisma.invoice.findUniqueOrThrow({ where: { id: i.id } });
     expect(row.paymentStatus).toBe("PAID");
@@ -51,7 +51,7 @@ describe("balapan", () => {
 
   it("pembayaran paralel yang melebihi sisa: yang berlebih ditolak, tidak ada PPN berlebih", async () => {
     const i = await inv(d(1, 13), true);
-    const rs = await Promise.all(Array.from({ length: 5 }, () => err(recordPayment(fx.finance, { invoiceId: i.id, paymentDate: d(2, 1), amount: 4_000_000, withholdingAmount: 100_000, method: "Transfer" }))));
+    const rs = await Promise.all(Array.from({ length: 5 }, (_, k) => err(recordPayment(fx.finance, { invoiceId: i.id, paymentDate: d(2, 1), amount: 4_000_000, withholdingAmount: 100_000, method: "Transfer", reference: `TRX-${k}` }))));
     expect(rs.filter((e) => e === null)).toHaveLength(3); // 3 × 4,1jt = 12,3jt; ke-4 (16,4jt) > 15,54jt
     const agg = await prisma.payment.aggregate({ where: { invoiceId: i.id }, _sum: { vatAmount: true, withholdingAmount: true, amount: true } });
     expect(Number(agg._sum.vatAmount)).toBeLessThanOrEqual(1_540_000);

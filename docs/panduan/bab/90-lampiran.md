@@ -127,6 +127,9 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 | “Invoice ini memiliki pembayaran tercatat. Balikkan seluruh pembayaran …” | Membatalkan invoice yang sudah dibayar | Balikkan pembayaran dulu |
 | “Invoice ini sudah lunas” | Tidak ada sisa tagihan | Periksa pembayaran ganda; balikkan bila salah |
 | Pembayaran ditolak: melebihi sisa | Nominal > sisa tagihan | Isi sesuai sisa yang tertera |
+| “Pembayaran serupa sudah tercatat” | Ada pembayaran aktif yang mirip pada invoice yang sama | Periksa lewat **Lihat pembayaran sebelumnya**; bila sama, batalkan; bila memang terpisah, pilih “Tetap catat…” dan isi alasan |
+| “ID permintaan ini sudah dipakai untuk pembayaran lain” | Isian diubah setelah pengiriman yang terputus (mungkin sudah tersimpan) | Periksa daftar pembayaran invoice; bila belum ada, tutup dialog dan catat ulang dari awal |
+| “Koneksi terputus” saat menyimpan | Jaringan putus; pembayaran mungkin sudah tersimpan | Klik **Periksa status**, atau Simpan lagi (aman) |
 | Bukti wajib | Pengeluaran > Rp 1.000.000 | Lampirkan nota |
 | “Anda tidak dapat menyetujui entri yang Anda catat sendiri” | Pemisahan tugas | Minta Finance Manager lain |
 | “Hanya entri yang sudah berlaku yang dapat dibalikkan” | Entri masih menunggu atau ditolak | Batalkan pengajuan / catat ulang |
@@ -158,6 +161,8 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 **Mengapa laporan keuangan tidak memasukkan piutang?** Sistem berbasis kas: pendapatan diakui saat uang masuk.
 
 **Bagaimana jika pelanggan membayar dua kali?** Catat sesuai kenyataan hanya sampai sisa tagihan; kelebihan tidak dapat dicatat pada invoice. Bahas pengembalian dengan Finance Manager.
+
+**Bagaimana jika pembayaran terlanjur tercatat dua kali?** Minta Finance Manager membalikkan salah satunya (Bab 6.6). Pembayaran yang dibalik tidak dihitung lagi sebagai “serupa”.
 
 **Bisakah saya menghapus pelanggan?** Tidak; arsipkan. Riwayat tetap utuh.
 

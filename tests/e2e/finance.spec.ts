@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { login } from "./helpers";
 
 const ORIGIN = { Origin: "http://127.0.0.1:3100" };
@@ -484,7 +485,7 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     } });
     const iid = (await draft.json()).data.id as string;
     expect((await page.request.post(`/api/invoices/${iid}/issue`, { headers: ORIGIN, data: {} })).status()).toBe(200);
-    expect((await page.request.post("/api/payments", { headers: ORIGIN, data: { invoiceId: iid, paymentDate: wib(), amount: 100_000, method: "Transfer", reference: "BANK-E2E-REC", cashAccountId: bca.id } })).status()).toBe(201);
+    expect((await page.request.post("/api/payments", { headers: ORIGIN, data: { invoiceId: iid, paymentDate: wib(), amount: 100_000, method: "Transfer", reference: "BANK-E2E-REC", cashAccountId: bca.id, requestKey: randomUUID() } })).status()).toBe(201);
 
     await page.goto("/reconciliation");
     await expect(page.getByRole("heading", { name: "Rekonsiliasi Bank" })).toBeVisible();

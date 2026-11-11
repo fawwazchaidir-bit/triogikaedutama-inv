@@ -140,6 +140,7 @@ Skenario uji, kriteria lulus, dan lembar rekonsiliasi mingguan ada di **[UAT.md]
 |---|---|
 | Lihat log | `docker compose logs -f app` (log berputar 10 MB × 5) |
 | Upgrade | backup → `git fetch && git checkout <tag-baru>` → `docker compose up -d --build` (migrasi otomatis) → `smoke.mjs` → `db:reconcile` |
+| Migrasi `20261111000000_payment_request_key` | Hanya **menambah** 3 kolom nullable + 1 indeks unik pada `payments`; pembayaran lama tidak disentuh (uji pada salinan DB: jumlah, total, dan checksum baris identik). Kompatibel mundur: aplikasi versi lama tetap berjalan pada skema ini. Urutan: backup → migrasi (otomatis oleh layanan `migrate`) → aplikasi baru. Setelah deploy: catat satu pembayaran uji, kirim ulang → harus tetap 1 pembayaran (uji manual di [UAT.md](UAT.md)) |
 | **Rollback** | Migrasi bersifat maju: `docker compose down` → pulihkan backup sebelum upgrade (`CONFIRM_RESTORE=yes … db:restore`) → `git checkout <tag-lama>` → `docker compose up -d --build` |
 | Pengguna terkunci 2FA | Administrator lain: Pengaturan → Pengguna → **Reset 2FA** |
 | **Satu-satunya** Administrator terkunci | Darurat lewat server: `docker compose exec db psql -U trilogika trilogika_invoice -c "UPDATE users SET \"twoFactorEnabled\"=false, \"twoFactorSecretEnc\"=NULL, \"twoFactorEnabledAt\"=NULL, \"twoFactorLastStep\"=NULL WHERE email='…'; DELETE FROM two_factor_recovery_codes WHERE \"userId\"=(SELECT id FROM users WHERE email='…');"` — catat di buku insiden. Hindari dengan memiliki Admin #2. |

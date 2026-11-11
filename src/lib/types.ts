@@ -228,6 +228,8 @@ export interface InvoiceDto {
 // ───────────────────────────── Pembayaran ─────────────────────────────
 
 export interface PaymentDto {
+  /** true = permintaan ini adalah pengiriman ULANG (ID permintaan sama) dan mengembalikan pembayaran yang sudah tercatat. */
+  replayed?: boolean;
   id: string;
   invoiceId: string;
   invoiceNumber: string | null;

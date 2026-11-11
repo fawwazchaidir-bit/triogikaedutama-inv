@@ -45,6 +45,27 @@ export async function run({ S, F }) {
     { at: s.getByRole("link", { name: "Lihat" }).first(), text: "Bukti pembayaran: Lihat membuka di tab baru, Unduh menyimpan berkas." },
   ] });
 
+  // ── Perlindungan pembayaran ganda: pembayaran serupa → peringatan ──
+  await s.getByRole("button", { name: "Catat pembayaran" }).click();
+  await s.waitForTimeout(300);
+  await d(s).getByLabel(/^Nominal/).fill("5000000");
+  await d(s).getByLabel(/^Referensi transfer/).fill("TRX-2026-0501");
+  await d(s).getByRole("button", { name: "Simpan pembayaran" }).click();
+  await d(s).getByText("Pembayaran serupa sudah tercatat").waitFor();
+  await shot(s, "pay-dup-warn", { title: "Peringatan pembayaran serupa", caption: "Bila invoice yang sama sudah punya pembayaran aktif dengan nominal, metode, dan referensi (atau tanggal) yang sama, sistem menahan penyimpanan dan menampilkan pembayaran sebelumnya. Pembayaran yang sudah dibalik tidak dihitung.", dialog: true, h: 1300, marks: [
+    { at: d(s).getByText("Pembayaran serupa sudah tercatat"), text: "Ringkasan pembayaran sebelumnya: nominal, metode, tanggal, pencatat, jam, dan referensi." },
+    { at: d(s).getByRole("link", { name: "Lihat pembayaran sebelumnya" }), text: "Buka daftar pembayaran invoice di tab baru untuk memeriksa." },
+    { at: d(s).getByRole("button", { name: "Tetap catat sebagai pembayaran terpisah" }), text: "Hanya bila memang pembayaran terpisah (mis. cicilan kedua bernominal sama)." },
+  ] });
+  await d(s).getByRole("button", { name: "Tetap catat sebagai pembayaran terpisah" }).click();
+  await d(s).getByLabel(/^Alasan pencatatan terpisah/).fill("Cicilan kedua dengan nominal yang sama");
+  await shot(s, "pay-dup-confirm", { title: "Mencatat sebagai pembayaran terpisah", caption: "Alasan wajib (min. 5 karakter) dan tercatat pada pembayaran serta audit log. Pada contoh ini pencatatan dibatalkan.", dialog: true, h: 1300, marks: [
+    { at: d(s).getByLabel(/^Alasan pencatatan terpisah/), text: "Alasan wajib diisi." },
+    { at: d(s).getByRole("button", { name: "Simpan sebagai pembayaran terpisah" }), text: "Simpan; tombol aktif setelah alasan terisi." },
+  ] });
+  await d(s).getByRole("button", { name: "Batal" }).click();
+  await s.waitForTimeout(300);
+
   // ── Pembayaran dengan PPh dipotong pelanggan ──
   await s.getByRole("button", { name: "Catat pembayaran" }).click();
   await s.waitForTimeout(300);
@@ -56,7 +77,35 @@ export async function run({ S, F }) {
     { at: d(s).getByLabel(/^Nominal/), text: "Uang yang benar-benar masuk ke rekening." },
     { at: d(s).getByLabel(/^PPh dipotong pelanggan/), text: "PPh yang dipotong pelanggan (menjadi kredit pajak lembaga). Nomor bukti potong dapat diisi kemudian di menu Pajak." },
   ] });
+  // Koneksi terputus setelah server menyimpan: jawaban hilang di jalan → pemulihan aman
+  await s.route("**/api/payments", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
   await d(s).getByRole("button", { name: "Simpan pembayaran" }).click();
+  await d(s).getByText(/Tidak dapat terhubung ke server/).waitFor();
+  await shot(s, "pay-netdrop", { title: "Koneksi terputus saat menyimpan", caption: "Jawaban server tidak sampai. Pembayaran mungkin sudah tersimpan: jangan mengetik ulang dari awal. Klik Periksa status, atau Simpan lagi (ID permintaan yang sama dipakai, sehingga tidak tercatat dua kali).", dialog: true, h: 1300, marks: [
+    { at: d(s).getByText(/Tidak dapat terhubung ke server/), text: "Pesan koneksi terputus." },
+    { at: d(s).getByRole("button", { name: "Periksa status" }), text: "Memeriksa apakah pembayaran ini sudah tersimpan." },
+  ] });
+  await s.unroute("**/api/payments");
+  await s.reload();
+  await s.waitForLoadState("networkidle");
+  await s.getByRole("button", { name: "Catat pembayaran" }).click();
+  await d(s).getByText("Ada pengiriman pembayaran yang belum terkonfirmasi").waitFor();
+  await shot(s, "pay-recovery", { title: "Pemulihan setelah halaman dimuat ulang", caption: "Dialog mengenali pengiriman yang belum terkonfirmasi dan memulihkan isian yang tadi diisi. Klik Periksa status sebelum mengirim ulang.", dialog: true, h: 1300, marks: [
+    { at: d(s).getByText("Ada pengiriman pembayaran yang belum terkonfirmasi"), text: "Pengiriman sebelumnya belum terkonfirmasi (mungkin sudah tersimpan)." },
+    { at: d(s).getByRole("button", { name: "Periksa status" }), text: "Cek ke server memakai ID permintaan yang sama." },
+    { at: d(s).getByRole("button", { name: "Mulai pembayaran baru" }), text: "Abaikan pengiriman lama dan mulai dari awal (hanya bila yakin tidak tersimpan)." },
+  ] });
+  await d(s).getByRole("button", { name: "Periksa status" }).click();
+  await d(s).getByText("Pembayaran ini sudah tersimpan").waitFor();
+  await shot(s, "pay-recovery-saved", { title: "Hasil pemeriksaan: sudah tersimpan", caption: "Pembayaran ternyata sudah tercatat. Cukup klik Selesai; tidak perlu mengirim ulang.", dialog: true, h: 1300, marks: [
+    { at: d(s).getByText("Pembayaran ini sudah tersimpan"), text: "Rincian pembayaran yang sudah tersimpan (termasuk bila sudah dibalik)." },
+    { at: d(s).getByRole("button", { name: "Selesai" }), text: "Tutup tanpa mencatat ulang." },
+  ] });
+  await d(s).getByRole("button", { name: "Selesai" }).click();
   await s.waitForLoadState("networkidle");
   await s.waitForTimeout(500);
 

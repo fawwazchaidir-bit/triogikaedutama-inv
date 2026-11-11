@@ -58,13 +58,20 @@ export async function storeFile(
     buf = Buffer.from((await normalizeSeal(kind, input.bytes, { strict: true })).data);
     mime = "image/png"; ext = "png";
   }
+  const sha256 = createHash("sha256").update(buf).digest("hex");
+  if (kind === "PAYMENT_PROOF" || kind === "EXPENSE_PROOF") {
+    // Unggah ulang berkas bukti yang SAMA oleh pengguna yang sama (percobaan ulang, halaman dimuat ulang) memakai kembali berkas
+    // yang sudah tersimpan — tidak menumpuk salinan yang tak terpakai.
+    const same = await tx.storedFile.findFirst({ where: { kind, sha256, uploadedById: actor.userId }, select: { id: true, mimeType: true, size: true }, orderBy: { createdAt: "asc" } });
+    if (same) return same;
+  }
   const file = await tx.storedFile.create({
     data: {
       kind,
       originalName: safeName(input.name, ext),
       mimeType: mime,
       size: buf.byteLength,
-      sha256: createHash("sha256").update(buf).digest("hex"),
+      sha256,
       data: buf,
       uploadedById: actor.userId,
     },

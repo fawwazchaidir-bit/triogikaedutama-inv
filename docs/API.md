@@ -32,7 +32,7 @@ REST JSON di bawah `/api`. Dipakai oleh UI aplikasi; dapat dipakai pihak lain **
 | `GET /api/invoices/:id/pdf[?download=1]` | `invoice:pdf` / `invoice:preview_draft` | PDF **A4 landscape** dari data tersimpan. Draft/menunggu verifikasi → watermark DRAFT tanpa nomor/cap/tanda tangan; unduhan tercatat di audit |
 | `GET /api/invoices/:id/history` | `invoice:history` | Riwayat audit invoice |
 | `GET /api/invoices/export?format=csv\|xlsx&…filter` | lihat | Ekspor sesuai filter daftar |
-| `GET/POST /api/payments` · `POST /api/payments/:id/reverse` · `POST /api/payments/proof` | `payment:view` · `payment:record` · `payment:reverse` | Ledger; catat (`cashAccountId` opsional — default menurut metode); pembalikan (`{reason}`); unggah bukti (multipart) |
+| `GET/POST /api/payments` · `GET /api/payments/request/:key` · `POST /api/payments/:id/reverse` · `POST /api/payments/proof` | `payment:view` · `payment:record` · `payment:reverse` | Ledger; catat (`cashAccountId` opsional — default menurut metode; **`requestKey` UUID wajib**, lihat "Pembayaran anti-ganda"); cek pembayaran milik sendiri menurut ID permintaan (`data: null` bila belum ada); pembalikan (`{reason}`); unggah bukti (multipart; berkas identik dari pengguna yang sama dipakai ulang) |
 | `GET/POST /api/customers` · `GET/PUT/PATCH /api/customers/:id` · `GET /api/customers/search?q=` | `customer:*` | Master pelanggan (`PATCH {isActive}` = arsip/aktifkan); `409 needsConfirmation` untuk kemiripan |
 | `GET/POST /api/products` · `PUT /api/products/:id` · `GET /api/products/search?q=` | `product:*` | Master produk |
 | `GET/POST /api/tax` · `PATCH /api/tax/:id` | `tax:manage` (`?activeOnly=true` untuk pembuat invoice) | Konfigurasi pajak |
@@ -92,3 +92,18 @@ const { data: issued } = await post(`/api/invoices/${draft.id}/issue`, { expecte
 // issued.number === "00435", issued.dueDate === "2026-01-17"
 window.open(`/api/invoices/${issued.id}/pdf`);   // pratinjau; ?download=1 untuk mengunduh
 ```
+
+
+## Pembayaran anti-ganda (`POST /api/payments`)
+
+| Perilaku | Respons |
+|---|---|
+| `requestKey` (UUID) wajib; buat satu per percobaan pencatatan dan **pertahankan saat mengirim ulang** | tanpa ID → `422` (`fieldErrors.requestKey`) |
+| Pembayaran baru | `201` + pembayaran |
+| ID sama + isi sama (pengiriman ulang) | `200` + pembayaran yang sudah tercatat, `replayed: true`; tidak ada pembayaran/saldo/kas baru. Diperiksa **sebelum** pengecekan "sudah lunas"/"buku ditutup" |
+| ID sama + isi berbeda / invoice berbeda / pengguna lain | `409 CONFLICT`, `reason: "REQUEST_KEY_MISMATCH"` |
+| Pembayaran **serupa** aktif (invoice, nominal, PPh, metode sama; referensi sama, atau tanggal sama bila referensi kosong; yang sudah dibalik diabaikan) dengan ID berbeda | `409 DUPLICATE_SUSPECTED` + `similar` (id, nominal, metode, tanggal, referensi, pencatat, waktu) |
+| Melanjutkan dari peringatan serupa | kirim ulang dengan `confirmDuplicate: true` + `duplicateReason` (≥ 5 karakter); alasan disimpan pada baris pembayaran dan audit log |
+| Pemulihan setelah respons hilang | `GET /api/payments/request/:key` → pembayaran milik pengguna itu, atau `data: null` |
+
+Semua pemeriksaan dijalankan di server di dalam transaksi yang mengunci invoice, sehingga permintaan bersamaan diproses satu per satu. Database: kolom `payments.requestKey` (unik, nullable), `requestHash`, `duplicateOverrideReason`; pembayaran lama dan DP otomatis tetap tanpa ID.

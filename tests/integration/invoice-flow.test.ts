@@ -242,7 +242,7 @@ describe("pembayaran sebagian, pelunasan, pembalikan", () => {
 
   it("pembayaran bersamaan tidak boleh melewati sisa tagihan", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx))).id);
-    const res = await Promise.allSettled(Array.from({ length: 5 }, () => pay(inv.id, 5_000_000)));
+    const res = await Promise.allSettled(Array.from({ length: 5 }, (_, i) => pay(inv.id, 5_000_000, { reference: `TRX-${i}` })) /* transfer berbeda → bukan duplikat */);
     expect(res.filter((r) => r.status === "fulfilled")).toHaveLength(2); // 5jt + 5jt; sisa 4jt < 5jt
     const cur = await getInvoice(fx.finance, inv.id);
     expect(cur.amounts.paid).toBe(10_000_000);

@@ -2579,6 +2579,90 @@
    "pilihan": []
   }
  },
+ "pay-dup-warn": {
+  "title": "Peringatan pembayaran serupa",
+  "caption": "Bila invoice yang sama sudah punya pembayaran aktif dengan nominal, metode, dan referensi (atau tanggal) yang sama, sistem menahan penyimpanan dan menampilkan pembayaran sebelumnya. Pembayaran yang sudah dibalik tidak dihitung.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Ringkasan pembayaran sebelumnya: nominal, metode, tanggal, pencatat, jam, dan referensi."
+   },
+   {
+    "n": 2,
+    "text": "Buka daftar pembayaran invoice di tab baru untuk memeriksa."
+   },
+   {
+    "n": 3,
+    "text": "Hanya bila memang pembayaran terpisah (mis. cicilan kedua bernominal sama)."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat pembayaran — 00442"
+   ],
+   "tombol": [
+    "Tutup",
+    "Tetap catat sebagai pembayaran terpisah",
+    "Batal",
+    "Simpan pembayaran"
+   ],
+   "isian": [
+    "Tanggal pembayaran *",
+    "Nominal *",
+    "Metode",
+    "Diterima di",
+    "PPh dipotong pelanggan (opsional)",
+    "Referensi transfer",
+    "Catatan",
+    "Bukti pembayaran (opsional)"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
+    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
+ "pay-dup-confirm": {
+  "title": "Mencatat sebagai pembayaran terpisah",
+  "caption": "Alasan wajib (min. 5 karakter) dan tercatat pada pembayaran serta audit log. Pada contoh ini pencatatan dibatalkan.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Alasan wajib diisi."
+   },
+   {
+    "n": 2,
+    "text": "Simpan; tombol aktif setelah alasan terisi."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat pembayaran — 00442"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Simpan sebagai pembayaran terpisah"
+   ],
+   "isian": [
+    "Tanggal pembayaran *",
+    "Nominal *",
+    "Metode",
+    "Diterima di",
+    "PPh dipotong pelanggan (opsional)",
+    "Referensi transfer",
+    "Catatan",
+    "Bukti pembayaran (opsional)",
+    "Alasan pencatatan terpisah *"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
+    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
  "pay-pph": {
   "title": "Pembayaran dengan PPh dipotong pelanggan",
   "caption": "Bila pelanggan (mis. instansi) memotong PPh 23, uang yang masuk lebih kecil dari tagihan. Isi nominal uang yang DITERIMA dan PPh yang dipotong — keduanya mengurangi sisa tagihan.",
@@ -2600,6 +2684,133 @@
     "Tutup",
     "Batal",
     "Simpan pembayaran"
+   ],
+   "isian": [
+    "Tanggal pembayaran *",
+    "Nominal *",
+    "Metode",
+    "Diterima di",
+    "PPh dipotong pelanggan (opsional)",
+    "Nomor bukti potong",
+    "Referensi transfer",
+    "Catatan",
+    "Bukti pembayaran (opsional)"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
+    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
+ "pay-netdrop": {
+  "title": "Koneksi terputus saat menyimpan",
+  "caption": "Jawaban server tidak sampai. Pembayaran mungkin sudah tersimpan: jangan mengetik ulang dari awal. Klik Periksa status, atau Simpan lagi (ID permintaan yang sama dipakai, sehingga tidak tercatat dua kali).",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Pesan koneksi terputus."
+   },
+   {
+    "n": 2,
+    "text": "Memeriksa apakah pembayaran ini sudah tersimpan."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat pembayaran — 00442"
+   ],
+   "tombol": [
+    "Tutup",
+    "Periksa status",
+    "Batal",
+    "Simpan pembayaran"
+   ],
+   "isian": [
+    "Tanggal pembayaran *",
+    "Nominal *",
+    "Metode",
+    "Diterima di",
+    "PPh dipotong pelanggan (opsional)",
+    "Nomor bukti potong",
+    "Referensi transfer",
+    "Catatan",
+    "Bukti pembayaran (opsional)"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
+    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
+ "pay-recovery": {
+  "title": "Pemulihan setelah halaman dimuat ulang",
+  "caption": "Dialog mengenali pengiriman yang belum terkonfirmasi dan memulihkan isian yang tadi diisi. Klik Periksa status sebelum mengirim ulang.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Pengiriman sebelumnya belum terkonfirmasi (mungkin sudah tersimpan)."
+   },
+   {
+    "n": 2,
+    "text": "Cek ke server memakai ID permintaan yang sama."
+   },
+   {
+    "n": 3,
+    "text": "Abaikan pengiriman lama dan mulai dari awal (hanya bila yakin tidak tersimpan)."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat pembayaran — 00442"
+   ],
+   "tombol": [
+    "Tutup",
+    "Periksa status",
+    "Mulai pembayaran baru",
+    "Batal",
+    "Simpan pembayaran"
+   ],
+   "isian": [
+    "Tanggal pembayaran *",
+    "Nominal *",
+    "Metode",
+    "Diterima di",
+    "PPh dipotong pelanggan (opsional)",
+    "Nomor bukti potong",
+    "Referensi transfer",
+    "Catatan",
+    "Bukti pembayaran (opsional)"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
+    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
+ "pay-recovery-saved": {
+  "title": "Hasil pemeriksaan: sudah tersimpan",
+  "caption": "Pembayaran ternyata sudah tercatat. Cukup klik Selesai; tidak perlu mengirim ulang.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Rincian pembayaran yang sudah tersimpan (termasuk bila sudah dibalik)."
+   },
+   {
+    "n": 2,
+    "text": "Tutup tanpa mencatat ulang."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat pembayaran — 00442"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Selesai"
    ],
    "isian": [
     "Tanggal pembayaran *",

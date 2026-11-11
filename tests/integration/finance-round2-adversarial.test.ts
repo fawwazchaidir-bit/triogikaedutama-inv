@@ -408,7 +408,7 @@ describe("balapan (concurrency)", () => {
 
   it("pembayaran invoice paralel ke satu akun: saldo akun = saldo awal + Σ pembayaran", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-03-02" }))).id);
-    const res = await Promise.allSettled(Array.from({ length: 8 }, (_, i) => recordPayment(i % 2 ? fx.staff : fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-05", amount: 3_000_000, method: "Transfer" })));
+    const res = await Promise.allSettled(Array.from({ length: 8 }, (_, i) => recordPayment(i % 2 ? fx.staff : fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-05", amount: 3_000_000, method: "Transfer", reference: `TRX-${i}` })) /* transfer berbeda → bukan duplikat */);
     const ok = res.filter((r) => r.status === "fulfilled").length;
     expect(ok).toBe(4); // 14jt / 3jt → 4 pembayaran penuh, sisanya ditolak (kelebihan bayar)
     expect((await bal())["Bank Mandiri"]).toBe(10_000_000 + ok * 3_000_000);
