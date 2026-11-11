@@ -156,14 +156,14 @@ describe("matriks hak akses (least privilege)", () => {
     for (const p of [
       "invoice:approve", "invoice:cancel", "payment:reverse", "dashboard:view", "audit:view",
       "finance:manage", "cash:record", "expense:approve", "expense:void", "journal:record", "books:lock", "bank:finalize",
-      "settings:manage", "numbering:manage", "tax:manage", "user:manage", "product:manage",
+      "settings:manage", "numbering:manage", "tax:manage", "user:manage",
     ] as const) {
       expect(can("STAFF", p), p).toBe(false);
     }
     for (const p of [
       "invoice:create", "invoice:override_price", "invoice:discount", "invoice:submit", "invoice:preview_draft",
       "invoice:view", "invoice:pdf", "invoice:history",
-      "payment:view", "payment:record", "report:view", "settings:view", "customer:update", "customer:archive",
+      "payment:view", "payment:record", "report:view", "settings:view", "customer:update", "customer:archive", "product:manage",
       "expense:record", "expense:view_own", "finance:view", "cash:receipt", "cash:transfer", "bank:reconcile",
     ] as const) {
       expect(can("STAFF", p), p).toBe(true);
@@ -177,11 +177,11 @@ describe("matriks hak akses (least privilege)", () => {
     expect([...st].filter((p) => !f.has(p)).sort()).toEqual(["expense:view_own", "invoice:submit"]);
   });
   it("FINANCE Manager: memverifikasi (setujui/kembalikan) dan melihat seluruh invoice; tidak mengelola pengguna, penomoran, pajak, atau audit log", () => {
-    for (const p of ["user:manage", "numbering:manage", "tax:manage", "settings:manage", "audit:view", "product:manage"] as const) {
+    for (const p of ["user:manage", "numbering:manage", "tax:manage", "settings:manage", "audit:view"] as const) {
       expect(can("FINANCE", p), p).toBe(false);
     }
     for (const p of [
-      "invoice:approve", "invoice:view", "invoice:history", "invoice:cancel", "payment:record", "invoice:pdf", "invoice:preview_draft", "report:view",
+      "invoice:approve", "invoice:view", "invoice:history", "invoice:cancel", "payment:record", "product:manage", "invoice:pdf", "invoice:preview_draft", "report:view",
     ] as const) {
       expect(can("FINANCE", p), p).toBe(true);
     }

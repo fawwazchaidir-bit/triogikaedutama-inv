@@ -77,7 +77,15 @@ describe("produk & template deskripsi", () => {
     expect(bad.code).toBe("VALIDATION");
     expect(bad.message).toMatch(/\{harga\}/);
     expect((await err(createProduct(fx.admin, { code: "X-2", name: "Produk X", unit: "Pax", defaultPrice: -5 }))).code).toBe("VALIDATION");
-    expect((await err(createProduct(fx.finance, { code: "X-3", name: "Produk X", unit: "Pax", defaultPrice: 5 }))).code).toBe("FORBIDDEN");
+    // Finance Manager dan Staf Administrasi Keuangan juga boleh menambah produk (tercatat di audit atas nama pembuatnya)
+    const byFinance = await createProduct(fx.finance, { code: "X-3", name: "Produk dari Finance", unit: "Pax", defaultPrice: 5 });
+    const byStaff = await createProduct(fx.staff, { code: "X-4", name: "Produk dari Staf", unit: "Pax", defaultPrice: 7 });
+    expect([byFinance.code, byStaff.code]).toEqual(["X-3", "X-4"]);
+    const logs = await prisma.auditLog.findMany({ where: { action: "product.create", entityId: byStaff.id } });
+    expect(logs).toHaveLength(1);
+    expect(logs[0]!.actorId).toBe(fx.staff.userId);
+    const upd = await updateProduct(fx.staff, byStaff.id, { code: "X-4", name: "Produk dari Staf (revisi)", unit: "Pax", defaultPrice: 9 });
+    expect(upd.name).toBe("Produk dari Staf (revisi)");
     expect((await searchProducts(fx.staff, "barista")).map((x) => x.code)).toEqual(["BARISTA-1"]);
   });
 

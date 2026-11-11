@@ -81,7 +81,7 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 | Balikkan pembayaran | ✘ | ✔ |
 | Pelanggan: lihat, tambah, ubah, arsipkan | ✔ | ✔ |
 | Produk: lihat | ✔ | ✔ |
-| Produk: kelola | (A) | (A) |
+| Produk: tambah / ubah / arsipkan | ✔ | ✔ |
 | Catat pengeluaran (diajukan) | ✔ | ✔ (langsung berlaku) |
 | Lihat pengeluaran | milik sendiri | semua |
 | Setujui / tolak pengeluaran | ✘ | ✔ |

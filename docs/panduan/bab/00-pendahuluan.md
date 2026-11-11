@@ -33,7 +33,7 @@ Administrator (pemilik sistem) mengelola pengguna, pengaturan, penomoran, pajak,
 | Invoice | Buat, ubah draft, ajukan, tarik kembali, duplikasi, hapus draft, PDF | + Terbitkan, kembalikan, batalkan | 5 |
 | Pembayaran | Catat | + Balikkan | 6 |
 | Pelanggan | Lihat, tambah, ubah, arsipkan | sama | 3 |
-| Produk & Layanan | Lihat | Lihat | 4 |
+| Produk & Layanan | Lihat, tambah, ubah | Lihat, tambah, ubah | 4 |
 | Pengeluaran | Ajukan, batalkan pengajuan sendiri | + Setujui, tolak, balikkan | 7 |
 | Kas & Bank | Transfer, penerimaan lain (diajukan) | + Penerimaan/non-operasional langsung berlaku, balikkan transfer | 8 |
 | Jurnal | Lihat | + Jurnal manual, balikkan | 9 |

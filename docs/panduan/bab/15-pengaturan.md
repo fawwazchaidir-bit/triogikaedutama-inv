@@ -41,7 +41,6 @@ Tab Pajak, Pengguna, dan Integrasi hanya ada bagi Administrator.
 | Kebutuhan | Hubungi |
 |---|---|
 | Lupa password / akun terkunci / reset 2FA | Administrator |
-| Tambah produk, ubah harga katalog | Administrator |
 | Tambah rekening bank atau akun kas, ubah saldo awal | Administrator |
 | Ubah format nomor invoice | Administrator |
 | Profil pajak (PKP, rezim, tarif) | Administrator |

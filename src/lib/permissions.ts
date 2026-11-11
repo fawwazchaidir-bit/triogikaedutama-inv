@@ -27,7 +27,7 @@ export const PERMISSIONS = [
   "customer:update",
   "customer:archive",
   "product:view",
-  "product:manage",
+  "product:manage",        // tambah/ubah/arsipkan produk & layanan (Administrator, Finance Manager, Staf Administrasi Keuangan; perubahan tercatat di audit log)
   "invoice:view",          // semua invoice
   "invoice:view_own",      // hanya invoice buatan sendiri
   "invoice:create",        // buat/edit/hapus DRAFT & duplikasi
@@ -74,7 +74,7 @@ export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
   FINANCE: new Set<Permission>([
     "dashboard:view",
     "customer:view", "customer:create", "customer:update", "customer:archive",
-    "product:view",
+    "product:view", "product:manage",
     "invoice:view", "invoice:create", "invoice:override_price", "invoice:discount",
     "invoice:approve", "invoice:cancel", "invoice:pdf", "invoice:preview_draft", "invoice:history",
     "payment:view", "payment:record", "payment:reverse",
@@ -89,7 +89,7 @@ export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
   // miliknya sendiri (lihat `canEditDraft`).
   STAFF: new Set<Permission>([
     "customer:view", "customer:create", "customer:update", "customer:archive",
-    "product:view",
+    "product:view", "product:manage",
     "invoice:view", "invoice:create", "invoice:override_price", "invoice:discount", "invoice:submit",
     "invoice:pdf", "invoice:preview_draft", "invoice:history",
     "payment:view", "payment:record",
