@@ -2226,6 +2226,7 @@
     "Preview PDF",
     "Catat pembayaran",
     "Aksi lainnya",
+    "Refund",
     "Balikkan"
    ],
    "isian": [],
@@ -2281,6 +2282,7 @@
     "Preview PDF",
     "Catat pembayaran",
     "Aksi lainnya",
+    "Refund",
     "Balikkan"
    ],
    "isian": [],
@@ -2955,7 +2957,7 @@
     "Invoice / pelanggan / referensi",
     "Dari tanggal",
     "Sampai tanggal",
-    "Jenis Semua Pembayaran Pembalikan"
+    "Jenis Semua Pembayaran Pembalikan Refund"
    ],
    "kolom": [
     "TANGGAL",
@@ -2971,7 +2973,7 @@
     "BUKTI"
    ],
    "pilihan": [
-    "type: Semua | Pembayaran | Pembalikan"
+    "type: Semua | Pembayaran | Pembalikan | Refund"
    ]
   }
  },
@@ -3048,7 +3050,7 @@
     "Invoice / pelanggan / referensi",
     "Dari tanggal",
     "Sampai tanggal",
-    "Jenis Semua Pembayaran Pembalikan"
+    "Jenis Semua Pembayaran Pembalikan Refund"
    ],
    "kolom": [
     "TANGGAL",
@@ -3065,8 +3067,123 @@
     "AKSI"
    ],
    "pilihan": [
-    "type: Semua | Pembayaran | Pembalikan"
+    "type: Semua | Pembayaran | Pembalikan | Refund"
    ]
+  }
+ },
+ "pay-refund-dialog": {
+  "title": "Refund pembayaran (Finance Manager)",
+  "caption": "Uang yang dikembalikan kepada pelanggan dicatat sebagai Refund pada pembayaran asalnya — satu kali, terhubung ke pembayaran itu, dan otomatis memperbarui sisa tagihan. Jangan dicatat sebagai pengeluaran biasa dan jangan membalik pembayarannya.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Pengingat: refund dicatat sekali di sini, bukan sebagai pengeluaran biasa."
+   },
+   {
+    "n": 2,
+    "text": "Refund penuh (seluruh sisa pembayaran ini) atau sebagian."
+   },
+   {
+    "n": 3,
+    "text": "Nominal uang yang keluar. Kumulatif tidak boleh melebihi pembayaran asal."
+   },
+   {
+    "n": 4,
+    "text": "Akun kas/bank yang saldonya berkurang (kosong = akun pembayaran asal)."
+   },
+   {
+    "n": 5,
+    "text": "Nomor referensi transfer refund — membantu pencocokan dengan mutasi pengembalian."
+   },
+   {
+    "n": 6,
+    "text": "Alasan wajib dan tercatat di audit."
+   },
+   {
+    "n": 7,
+    "text": "Simpan. Klik ganda atau kirim ulang tidak mencatat dua kali."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Refund pembayaran — 00442"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Simpan refund"
+   ],
+   "isian": [
+    "Jenis refund",
+    "Tanggal refund *",
+    "Uang dikembalikan *",
+    "Metode",
+    "Dibayar dari",
+    "Referensi transfer refund",
+    "Alasan refund *",
+    "Catatan",
+    "Bukti transfer refund (opsional)"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Refund penuh (seluruh sisa pembayaran ini) | Refund sebagian",
+    ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
+    ": Sama dengan pembayaran asal — Kas Kecil | Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
+ "pay-refund-done": {
+  "title": "Setelah refund",
+  "caption": "Baris Refund (negatif) muncul di daftar pembayaran beserta alasannya; pembayaran asal tetap tampil dengan lencana “Di-refund”, tidak dibalik. Sisa tagihan muncul kembali sebesar refund, dan tombol Balikkan hilang untuk pembayaran yang sudah di-refund.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Baris Refund: bernilai negatif, terhubung ke pembayaran asal."
+   },
+   {
+    "n": 2,
+    "text": "Pembayaran asal tetap sebagai riwayat; ditandai sudah di-refund."
+   },
+   {
+    "n": 3,
+    "text": "Sisa tagihan muncul kembali (kewajiban pelanggan masih ada)."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Invoice 00442",
+    "Informasi",
+    "Rincian transaksi",
+    "Pembayaran",
+    "Riwayat",
+    "Ringkasan biaya"
+   ],
+   "tombol": [
+    "Preview PDF",
+    "Catat pembayaran",
+    "Aksi lainnya",
+    "Refund",
+    "Balikkan"
+   ],
+   "isian": [],
+   "kolom": [
+    "NO.",
+    "DESKRIPSI",
+    "QTY",
+    "HARGA SATUAN",
+    "DISKON",
+    "PAJAK",
+    "JUMLAH BERSIH",
+    "TANGGAL",
+    "JENIS",
+    "METODE / REFERENSI",
+    "UANG DITERIMA",
+    "PPH DIPOTONG",
+    "DICATAT OLEH",
+    "BUKTI",
+    "AKSI"
+   ],
+   "pilihan": []
   }
  },
  "exp-list": {
@@ -4537,14 +4654,18 @@
   "marks": [
    {
     "n": 1,
-    "text": "Kategori biaya/pendapatan."
+    "text": "Petunjuk pada uang keluar: pengembalian dana ke pelanggan dicatat sebagai Refund di invoice, bukan pengeluaran biasa (Bab 6.7)."
    },
    {
     "n": 2,
-    "text": "Uraian (terisi dari mutasi)."
+    "text": "Kategori biaya/pendapatan."
    },
    {
     "n": 3,
+    "text": "Uraian (terisi dari mutasi)."
+   },
+   {
+    "n": 4,
     "text": "Pelaksana: ‘Catat (menunggu persetujuan)’."
    }
   ],
