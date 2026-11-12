@@ -64,4 +64,5 @@ Periksa nominal, kategori, dan bukti (klik **Lihat** untuk membukanya di tab bar
 - Pilih **kategori yang paling sesuai**; kategori menentukan posisi di laporan laba rugi (beban langsung program atau beban operasional).
 - Foto nota harus jelas dan terbaca; nota buram adalah alasan penolakan paling umum. Finance Manager dapat memeriksa lewat **Lihat** sebelum menyetujui.
 - Salah input sebelum disetujui: **Batalkan** pengajuan lalu catat ulang. Setelah berlaku: minta Finance Manager membalikkan.
+- Pengeluaran yang **sudah cocok dengan mutasi bank** tidak dapat dibalik langsung. Salah kategori → **Koreksi** di Rekonsiliasi; uang dikembalikan → catat sebagai transaksi baru. Lihat Bab 10.
 - Pengeluaran yang ditolak tidak pernah memengaruhi saldo.

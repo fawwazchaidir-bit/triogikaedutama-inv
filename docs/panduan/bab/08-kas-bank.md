@@ -54,6 +54,6 @@ Setiap mutasi (pembayaran invoice, pengeluaran, penerimaan, transfer) tampil den
 
 ## Tips & Kesalahan Umum
 
-- Transfer salah akun → minta Finance Manager membalikkan, lalu catat ulang.
+- Transfer salah akun → minta Finance Manager membalikkan, lalu catat ulang. Transfer yang **sudah cocok dengan mutasi bank** tidak dapat dibalik langsung: Lepas pencocokannya di Rekonsiliasi dulu (atau buka kembali rekonsiliasi terakhir bila sudah final). Lihat Bab 10.
 - Saldo negatif hampir selalu berarti ada penerimaan yang belum dicatat.
 - Jangan mencatat penerimaan invoice di sini; catat sebagai **pembayaran** pada invoice (Bab 6).

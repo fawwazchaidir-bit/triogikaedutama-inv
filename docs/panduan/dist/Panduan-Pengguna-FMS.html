@@ -637,6 +637,9 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <blockquote>
 <p>Pelaksana yang menemukan kesalahan pembayaran: laporkan ke Finance Manager dengan nomor invoice dan alasannya, lalu catat ulang pembayaran yang benar setelah dibalikkan.</p>
 </blockquote>
+<blockquote>
+<p><strong>Pembayaran yang sudah dicocokkan dengan mutasi bank tidak dapat dibalik langsung</strong> (rekening koran draft maupun final): pembaliknya akan membuat saldo buku menyimpang dari bank. Bila salah invoice/salah catat, <strong>Lepas</strong> pencocokannya di Rekonsiliasi (atau Finance Manager membuka kembali rekonsiliasi terakhir bila sudah final), lalu balikkan dan catat ulang. Bila uang benar-benar dikembalikan ke pelanggan, jangan balikkan: catat pengembaliannya sebagai transaksi baru. Lihat Bab 10.</p>
+</blockquote>
 <h2 id="s-46">6.7 Perlindungan dari pembayaran ganda</h2>
 <p>Sistem melindungi dari pembayaran yang tercatat dua kali karena klik ganda, koneksi terputus, atau dua orang menginput bukti yang sama. Ada dua lapis perlindungan, keduanya dijalankan di server.</p>
 <h3>a. Peringatan pembayaran serupa</h3>
@@ -750,6 +753,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <li>Pilih <strong>kategori yang paling sesuai</strong>; kategori menentukan posisi di laporan laba rugi (beban langsung program atau beban operasional).</li>
 <li>Foto nota harus jelas dan terbaca; nota buram adalah alasan penolakan paling umum. Finance Manager dapat memeriksa lewat <strong>Lihat</strong> sebelum menyetujui.</li>
 <li>Salah input sebelum disetujui: <strong>Batalkan</strong> pengajuan lalu catat ulang. Setelah berlaku: minta Finance Manager membalikkan.</li>
+<li>Pengeluaran yang <strong>sudah cocok dengan mutasi bank</strong> tidak dapat dibalik langsung. Salah kategori → <strong>Koreksi</strong> di Rekonsiliasi; uang dikembalikan → catat sebagai transaksi baru. Lihat Bab 10.</li>
 <li>Pengeluaran yang ditolak tidak pernah memengaruhi saldo.</li>
 </ul>
 </section>
@@ -812,7 +816,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 
 <h2 id="s-62">Tips &amp; Kesalahan Umum</h2>
 <ul>
-<li>Transfer salah akun → minta Finance Manager membalikkan, lalu catat ulang.</li>
+<li>Transfer salah akun → minta Finance Manager membalikkan, lalu catat ulang. Transfer yang <strong>sudah cocok dengan mutasi bank</strong> tidak dapat dibalik langsung: Lepas pencocokannya di Rekonsiliasi dulu (atau buka kembali rekonsiliasi terakhir bila sudah final). Lihat Bab 10.</li>
 <li>Saldo negatif hampir selalu berarti ada penerimaan yang belum dicatat.</li>
 <li>Jangan mencatat penerimaan invoice di sini; catat sebagai <strong>pembayaran</strong> pada invoice (Bab 6).</li>
 </ul>
@@ -947,16 +951,45 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 
 
 <h3>Salah kategori? Gunakan Koreksi (Finance Manager)</h3>
-<p>Bila entri dari mutasi sudah tercocok tetapi <strong>kategorinya keliru</strong>, jangan membalik entrinya langsung — pembalikan langsung atas entri yang tercocok pada rekening koran draft <strong>ditolak</strong> (pencocokan lama akan tertinggal). Gunakan <strong>Koreksi</strong> pada baris mutasinya: dalam <strong>satu transaksi</strong> sistem (1) membalik entri lama, (2) mencatat entri pengganti berkategori benar, dan (3) mencocokkan ulang baris ke ketiganya. Riwayat, alasan, dan pelaku tercatat; selisih tetap 0. Bila satu langkah gagal, <strong>semuanya dibatalkan</strong>.</p>
+<p>Bila entri dari mutasi sudah tercocok tetapi <strong>kategorinya keliru</strong>, jangan membalik entrinya langsung — pembalikan langsung atas entri yang tercocok <strong>ditolak</strong> (lihat “Item yang sudah cocok dengan bank tidak dibalik langsung” di bawah). Gunakan <strong>Koreksi</strong> pada baris mutasinya: dalam <strong>satu transaksi</strong> sistem (1) membalik entri aktif, (2) mencatat entri pengganti berkategori benar, dan (3) mencocokkan ulang baris ke seluruh riwayatnya. Riwayat, alasan, dan pelaku tercatat; selisih tetap 0. Bila satu langkah gagal, <strong>semuanya dibatalkan</strong>. Koreksi <strong>dapat diulang</strong> (mis. kategori yang dipilih ternyata masih keliru).</p>
 <figure id="fig-rec-correct-dialog"><figcaption class="ft">Gambar 109 — Koreksi entri dari mutasi</figcaption><img src="img/rec-correct-dialog.jpg" alt="Koreksi entri dari mutasi" ><p class="cap">Untuk entri dari mutasi yang sudah tercocok tetapi kategorinya keliru. Satu klik: entri lama dibalik, entri pengganti dibuat, dan baris dicocokkan ulang — semuanya atau tidak sama sekali. Hanya Finance Manager, dan hanya untuk periode yang mencakup hari ini.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Kategori yang benar (harus berbeda dari yang sekarang).</span></li><li value="2"><span class="n">2</span><span>Alasan wajib; tercatat di Audit Log bersama pelakunya.</span></li></ol></figure>
 
 
-<p>Batasan yang perlu diketahui:</p>
+<p><strong>Tanggal koreksi.</strong> Pembalik <strong>dan</strong> pengganti sama-sama bertanggal <strong>hari koreksi</strong> — bukan tanggal transaksi aslinya. Akibatnya:</p>
 <ul>
-<li>Koreksi hanya untuk rekening koran yang <strong>periodenya mencakup hari ini</strong> (pembalikan bertanggal hari ini harus jatuh di periode yang sama). Untuk periode lampau atau <strong>buku yang sudah ditutup</strong>, sistem <strong>tidak mengubah tanggal atau membuka periode otomatis</strong> — Finance Manager menangani sesuai kebijakan koreksi (buka kembali periode di Tutup Buku bila memang perlu).</li>
-<li><strong>Uang benar-benar dikembalikan (refund)?</strong> Jangan Koreksi. Pertahankan entri asli, catat refund sebagai <strong>transaksi baru</strong>, lalu cocokkan ke mutasi refund.</li>
-<li>Entri yang dibuat manual dan keliru: lepaskan pencocokannya dulu (<strong>Lepas</strong>), lalu balikkan.</li>
+<li><strong>Saldo kas pada setiap tanggal sebelum hari koreksi tidak berubah</strong> (uang memang keluar pada tanggal aslinya), dan sejak hari koreksi saldo tetap benar.</li>
+<li><strong>Laporan periode lampau tidak ditulis ulang.</strong> Perpindahan kategori tampak pada periode yang memuat hari koreksi; total beban tidak berubah, hanya kategorinya. Jadi laporan bulan yang sudah ditutup tetap sama.</li>
+<li>Buku yang sudah ditutup untuk <strong>tanggal asli</strong> tidak menghalangi Koreksi; yang diperiksa hanya apakah <strong>hari koreksi</strong> sudah ditutup (bila ya, semuanya dibatalkan tanpa jejak).</li>
 </ul>
+<p><strong>Batasan yang diketahui (untuk UAT):</strong></p>
+<ul>
+<li>Koreksi hanya tersedia untuk rekening koran <strong>DRAFT yang periodenya mencakup hari ini</strong> (pembalik dan pengganti bertanggal hari ini harus berada pada periode yang sama). Untuk periode lain, tombol diganti keterangan <em>“Koreksi belum tersedia”</em>. <strong>Jangan membalik entri itu secara manual</strong> — catat sebagai temuan UAT untuk ditangani Finance Manager. Penanganan periode lampau dan rekening koran final (reklasifikasi non-kas) menyusul setelah UAT.</li>
+<li><strong>Uang benar-benar dikembalikan (refund)?</strong> Jangan Koreksi. Pertahankan entri asli, catat refund sebagai <strong>transaksi baru</strong>, lalu cocokkan ke mutasi refund.</li>
+<li>Koreksi hanya untuk baris yang seluruh pencocokannya adalah entri yang dibuat dari baris itu. Baris yang dicocokkan dengan pembayaran invoice tidak dapat dikoreksi di sini.</li>
+</ul>
+<h3>Item yang sudah cocok dengan bank tidak dibalik langsung</h3>
+<p>Entri kas, <strong>pembayaran invoice</strong>, dan <strong>transfer</strong> yang sudah dicocokkan dengan mutasi bank mewakili pergerakan uang yang <strong>nyata</strong>. Membaliknya langsung membuat saldo buku menyimpang dari saldo bank — dan karena pembalik hanya tampil sebagai “transaksi beredar”, selisih rekonsiliasi tetap 0 sehingga kekeliruan itu tidak terlihat. Karena itu pembalikan langsung <strong>ditolak</strong>, baik pada rekening koran draft maupun final, dengan arahan sesuai tujuan:</p>
+<table>
+<thead>
+<tr>
+<th>Tujuan Anda</th>
+<th>Yang dilakukan</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Salah kategori</td>
+<td><strong>Koreksi</strong> (rekening koran draft yang mencakup hari ini). Pada rekening koran final: belum tersedia — catat sebagai temuan</td>
+</tr>
+<tr>
+<td>Uang benar-benar dikembalikan (refund)</td>
+<td>Catat sebagai <strong>transaksi baru</strong> yang dicocokkan ke mutasi pengembalian; yang asli tetap menjadi riwayat</td>
+</tr>
+<tr>
+<td>Salah cocok / salah catat</td>
+<td>Draft: <strong>Lepas</strong> pencocokan, lalu balikkan. Final: Finance Manager <strong>Buka kembali</strong> rekonsiliasi terakhir (alasan wajib), Lepas, baru balikkan</td>
+</tr>
+</tbody></table>
+<p><strong>Jaring pengaman data lama.</strong> Bila ada pembalik atas transaksi yang sudah tercocok (mis. dicatat sebelum aturan ini), rekonsiliasi menampilkan <strong>peringatan kuning</strong> dan menandai pembalik itu di “Transaksi buku yang beredar” (<em>Pembalik atas transaksi yang sudah cocok dengan bank — periksa</em>). Peringatan <strong>tidak menghalangi finalisasi</strong> (bisa jadi memang refund), tetapi perlu diperiksa.</p>
 <h3>Setoran gabungan</h3>
 <p>Satu mutasi masuk dapat dicocokkan dengan <strong>beberapa pembayaran invoice</strong> sekaligus, asalkan <strong>totalnya persis sama</strong> dengan sisa baris. Gunakan <strong>Cocokkan</strong>, centang pembayaran-pembayarannya. Total yang tidak sama ditolak (tidak ada pencocokan sebagian); bila mutasinya sama sekali belum ada di buku, gunakan <strong>Catat dari mutasi</strong> sebagai <strong>satu</strong> entri.</p>
 <h2 id="s-73">10.5 Finalisasi (Finance Manager)</h2>
@@ -1932,9 +1965,9 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <td>Cocokkan ke baris asalnya</td>
 </tr>
 <tr>
-<td>“Entri ini sudah dicocokkan pada rekening koran DRAFT … gunakan Koreksi …” (Balikkan)</td>
-<td>Membalik entri yang masih tercocok di draft</td>
-<td>Salah kategori → <strong>Koreksi</strong> di baris mutasinya; uang dikembalikan → catat refund sebagai transaksi baru; entri manual keliru → <strong>Lepas</strong> dulu, lalu balikkan</td>
+<td>“Entri kas / Pembayaran / Transfer ini sudah dicocokkan dengan mutasi bank … Membaliknya langsung membuat saldo buku menyimpang” (Balikkan)</td>
+<td>Mencoba membalik item yang sudah tercocok (draft maupun final)</td>
+<td>Salah kategori → <strong>Koreksi</strong> (draft, periode mencakup hari ini); uang dikembalikan → catat transaksi baru; salah cocok/catat → <strong>Lepas</strong> (final: <strong>Buka kembali</strong> dulu), baru balikkan</td>
 </tr>
 <tr>
 <td>“Draft tidak dapat dihapus … Arsipkan draft”</td>
@@ -1942,14 +1975,24 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <td>Klik <strong>Arsipkan draft</strong>, isi alasan</td>
 </tr>
 <tr>
-<td>“Koreksi atomik hanya untuk rekening koran yang periodenya mencakup hari ini”</td>
-<td>Periode rekening koran lampau</td>
-<td>Finance Manager menangani sesuai kebijakan koreksi (tanggal &amp; periode tidak diubah otomatis)</td>
+<td>“Koreksi belum tersedia untuk rekening koran periode …”</td>
+<td>Periode rekening koran tidak mencakup hari ini (pembalik &amp; pengganti bertanggal hari ini)</td>
+<td>Tidak ada yang berubah. <strong>Jangan membalik manual</strong>; catat sebagai temuan untuk Finance Manager (penanganan periode lampau menyusul)</td>
 </tr>
 <tr>
 <td>“Koreksi tidak dapat dilakukan: Buku sudah ditutup …”</td>
 <td>Tanggal entri/pembalikan jatuh pada periode tertutup</td>
 <td>Tidak ada yang berubah. Buka kembali periode di Tutup Buku bila memang perlu, lalu ulangi</td>
+</tr>
+<tr>
+<td>“Baris mutasi ini sudah diproses pengguna lain. Muat ulang …” / “… sudah dicocokkan penuh — kemungkinan sudah diproses pengguna lain”</td>
+<td>Dua pengguna memproses baris yang sama hampir bersamaan; satu sudah menyelesaikannya</td>
+<td>Muat ulang halaman dan periksa entri/pencocokan yang sudah ada; jangan mencatat ulang</td>
+</tr>
+<tr>
+<td>Peringatan kuning “… pembalikan … membalik transaksi yang sudah dicocokkan dengan mutasi bank”</td>
+<td>Ada pembalik atas transaksi yang sudah tercocok (data lama)</td>
+<td>Periksa apakah uang benar-benar kembali (refund). Tidak menghalangi finalisasi</td>
 </tr>
 <tr>
 <td>“Koneksi terputus” saat menyimpan</td>

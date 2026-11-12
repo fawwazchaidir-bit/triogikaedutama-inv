@@ -12,7 +12,8 @@ import { LineActions, StatementActions, StatusBadge } from "@/components/bank-fo
 import { ExportLinks } from "@/components/export-links";
 import { can } from "@/lib/permissions";
 import { formatRupiah } from "@/lib/finance/money";
-import { formatDateShort } from "@/lib/format";
+import { formatDateShort, todayIso } from "@/lib/format";
+import { env } from "@/server/env";
 import { cn } from "@/lib/cn";
 
 export const metadata: Metadata = { title: "Rekonsiliasi Bank" };
@@ -32,6 +33,10 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
   const categories = can(user.role, "cash:record") ? allCategories : allCategories.filter((c) => c.type === "BEBAN" || c.type === "PENDAPATAN");
   const s = ws.statement, sum = ws.summary;
   const draft = s.status === "DRAFT";
+  // Koreksi atomik: pembalik dan pengganti bertanggal hari ini, sehingga hanya untuk rekening koran yang periodenya mencakup hari ini.
+  const today = todayIso(env().APP_TIMEZONE);
+  const periodCoversToday = today >= s.periodStart && today <= s.periodEnd;
+  const mayCorrect = can(user.role, "expense:void");
   return (
     <div>
       <PageHeader title={`Rekonsiliasi ${s.accountName}`} description={`${formatDateShort(s.periodStart)} – ${formatDateShort(s.periodEnd)}${s.label ? ` · ${s.label}` : ""}`}
@@ -47,6 +52,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
           <div><dt className="text-muted">Selisih</dt><dd role="status" className={cn("tabular text-lg font-semibold", sum.difference === 0 ? "text-emerald-700" : "text-brand-700")}>{R(sum.difference)}{sum.difference === 0 ? " ✓" : ""}</dd></div>
         </dl>
         {draft && sum.problems.length > 0 && <p className="border-t border-line px-5 py-3 text-sm text-muted">Belum dapat difinalisasi: {sum.problems.join("; ")}.</p>}
+        {sum.warnings.length > 0 && <div className="border-t border-line px-5 py-3" data-testid="recon-warnings"><Notice tone="warn">{sum.warnings.map((w) => <p key={w}>{w}.</p>)}</Notice></div>}
         <div className="border-t border-line px-5 py-3"><StatementActions ws={ws} canAct={canAct} canFinalize={canFinalize} /></div>
       </Card>
 
@@ -66,7 +72,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
                     <Td>{l.matches.length === 0 ? <Badge tone="amber">Belum cocok</Badge> : (
                       <ul className="space-y-0.5 text-xs">{l.matches.map((m) => <li key={m.id}>{m.label} <span className="text-muted">({m.method === "AUTO" ? "otomatis" : "manual"})</span></li>)}{!full && <li className="text-brand-700">Sisa {R(l.amount - l.matched)}</li>}</ul>
                     )}</Td>
-                    <Td align="right"><LineActions line={l} outstanding={ws.outstanding} categories={categories} locked={!canAct || !draft} approvalRequired={approvalRequired} canCorrect={can(user.role, "expense:void")} /></Td>
+                    <Td align="right"><LineActions line={l} outstanding={ws.outstanding} categories={categories} locked={!canAct || !draft} approvalRequired={approvalRequired} canCorrect={mayCorrect && periodCoversToday} correctUnavailable={mayCorrect && !periodCoversToday} /></Td>
                   </tr>
                 );
               })}
@@ -82,7 +88,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
             <Table>
               <thead><tr><Th>Tanggal</Th><Th>Uraian</Th><Th align="right">Jumlah</Th><Th>Keterangan</Th></tr></thead>
               <tbody>{ws.outstanding.map((i) => (
-                <tr key={`${i.type}:${i.id}`}><Td>{formatDateShort(i.date)}</Td><Td>{i.label}</Td><Td align="right" className={cn(i.amount < 0 && "text-brand-700")}>{R(i.amount)}</Td><Td>{i.matchedIn === "LATER" ? <Badge tone="blue">Dicocokkan di periode berikutnya</Badge> : i.fromLineNo ? <Badge tone="red">Dibuat dari mutasi baris {i.fromLineNo} — cocokkan atau balikkan</Badge> : <Badge>Belum dicocokkan</Badge>}</Td></tr>
+                <tr key={`${i.type}:${i.id}`}><Td>{formatDateShort(i.date)}</Td><Td>{i.label}</Td><Td align="right" className={cn(i.amount < 0 && "text-brand-700")}>{R(i.amount)}</Td><Td>{i.matchedIn === "LATER" ? <Badge tone="blue">Dicocokkan di periode berikutnya</Badge> : i.fromLineNo ? <Badge tone="red">Dibuat dari mutasi baris {i.fromLineNo} — cocokkan atau balikkan</Badge> : i.reversesMatched ? <Badge tone="amber">Pembalik atas transaksi yang sudah cocok dengan bank — periksa</Badge> : <Badge>Belum dicocokkan</Badge>}</Td></tr>
               ))}</tbody>
             </Table>
           </TableWrap>

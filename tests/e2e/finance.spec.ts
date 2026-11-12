@@ -508,6 +508,11 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     await page.getByRole("button", { name: "Pencocokan otomatis" }).click();
     await expect(page.getByText("Pencocokan otomatis selesai.")).toBeVisible();
     await expect(page.getByTestId("bank-line").filter({ hasText: "TRF MASUK" })).toContainText("Pembayaran invoice");
+    // pembayaran yang sudah tercocok dengan bank tidak dapat dibalik langsung (kas palsu): ditolak dengan arahan
+    const matchedPay = ((await (await page.request.get(`/api/payments?invoiceId=${iid}&type=PAYMENT&pageSize=10`)).json()).data.items as { id: string; reference: string }[]).find((p) => p.reference === "BANK-E2E-REC")!;
+    const blockedRev = await page.request.post(`/api/payments/${matchedPay.id}/reverse`, { headers: ORIGIN, data: { reason: "Coba balik pembayaran tercocok" } });
+    expect(blockedRev.status()).toBe(409);
+    expect((await blockedRev.json()).error.reason).toBe("ITEM_MATCHED_IN_STATEMENT");
     await expect(page.getByRole("button", { name: "Finalisasi" })).toBeDisabled();
 
     const fee = page.getByTestId("bank-line").filter({ hasText: "BIAYA ADM" });

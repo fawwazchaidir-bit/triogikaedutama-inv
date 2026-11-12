@@ -177,7 +177,7 @@ export function StatementActions({ ws, canAct, canFinalize }: { ws: StatementWor
 }
 
 /** Aksi per baris mutasi: cocokkan manual (pilih transaksi), catat dari mutasi, lepas. */
-export function LineActions({ line, outstanding, categories, locked, approvalRequired, canCorrect = false }: { line: StatementLineDto; outstanding: StatementWorkspace["outstanding"]; categories: CoaAccountDto[]; locked: boolean; approvalRequired: boolean; canCorrect?: boolean }) {
+export function LineActions({ line, outstanding, categories, locked, approvalRequired, canCorrect = false, correctUnavailable = false }: { line: StatementLineDto; outstanding: StatementWorkspace["outstanding"]; categories: CoaAccountDto[]; locked: boolean; approvalRequired: boolean; canCorrect?: boolean; correctUnavailable?: boolean }) {
   const [mode, setMode] = useState<"match" | "entry" | "correct" | null>(null);
   const un = useAction("Pencocokan dilepas.");
   if (locked) return null;
@@ -194,6 +194,7 @@ export function LineActions({ line, outstanding, categories, locked, approvalReq
       {remaining !== 0 && !line.claim && <Button size="sm" onClick={() => setMode("entry")}>Catat dari mutasi</Button>}
       {line.claim?.status === "APPROVED" && remaining !== 0 && <span className="w-full text-xs text-brand-700" data-testid="line-claim-approved">Entri kas dari baris ini sudah berlaku — klik Cocokkan.</span>}
       {canCorrect && line.claim?.status === "APPROVED" && remaining === 0 && <Button size="sm" onClick={() => setMode("correct")}>Koreksi</Button>}
+      {correctUnavailable && line.claim?.status === "APPROVED" && remaining === 0 && <span className="w-full text-right text-xs text-muted" data-testid="correct-unavailable">Koreksi belum tersedia: periode rekening koran tidak mencakup hari ini. Jangan balikkan manual; catat sebagai temuan.</span>}
       {line.matches.length > 0 && <Button size="sm" loading={un.busy} onClick={() => void un.run(() => api(`/api/finance/bank/lines/${line.id}/unmatch`, { body: {} }))}>Lepas</Button>}
       {mode === "match" && <MatchDialog line={line} items={outstanding.filter((i) => i.matchedIn === null && (!i.originLineId || i.originLineId === line.id))} remaining={remaining} onClose={() => setMode(null)} />}
       {mode === "correct" && <CorrectDialog line={line} categories={categories} onClose={() => setMode(null)} />}
@@ -243,7 +244,8 @@ function CorrectDialog({ line, categories, onClose }: { line: StatementLineDto; 
       <div className="space-y-4">
         <Notice tone="info">
           <p className="font-semibold">Untuk salah catat (mis. kategori keliru) — bukan untuk pengembalian uang.</p>
-          <p className="mt-1">Dalam <strong>satu langkah</strong>: entri lama dibalik (bertanggal hari ini), entri pengganti dicatat dengan kategori yang benar, dan baris dicocokkan ulang. Bila salah satu langkah gagal, tidak ada yang berubah. Riwayat lengkap tersimpan di audit log.</p>
+          <p className="mt-1">Dalam <strong>satu langkah</strong>: entri lama dibalik, entri pengganti dicatat dengan kategori yang benar, dan baris dicocokkan ulang. Bila salah satu langkah gagal, tidak ada yang berubah. Riwayat lengkap tersimpan di audit log.</p>
+          <p className="mt-1">Pembalik dan pengganti <strong>bertanggal hari ini</strong>: saldo kas pada tanggal-tanggal sebelumnya tidak berubah, dan laporan periode lalu tidak ditulis ulang (perpindahan kategori tampak pada periode koreksi).</p>
           <p className="mt-1">Hanya untuk rekening koran yang periodenya mencakup hari ini dan buku yang belum ditutup. Untuk pengembalian uang yang nyata, catat sebagai transaksi baru dari mutasi pengembalian.</p>
         </Notice>
         {a.error && <Notice tone="danger">{a.error}</Notice>}

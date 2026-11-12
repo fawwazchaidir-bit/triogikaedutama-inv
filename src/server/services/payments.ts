@@ -17,6 +17,7 @@ import { formatRupiah } from "@/lib/finance/money";
 import { todayIso } from "@/lib/format";
 import { isoToDate, dateToIso } from "../json";
 import { assertBooksOpen } from "./books-lock";
+import { assertNotMatchedToBank } from "./bank-match-guard";
 import { isoDate, optionalText, requiredText, rupiah, uuid } from "@/lib/validation/common";
 import type { Paged, PaymentDto } from "@/lib/types";
 
@@ -249,6 +250,7 @@ export async function reversePayment(actor: Actor, paymentId: string, raw: unkno
     if (await tx.payment.findUnique({ where: { reversesPaymentId: paymentId }, select: { id: true } })) {
       throw Errors.conflict("Pembayaran ini sudah pernah dibalikkan.");
     }
+    await assertNotMatchedToBank(tx, { type: "PAYMENT", id: paymentId });
     const inv = await tx.invoice.findUniqueOrThrow({ where: { id: orig.invoiceId } });
     if (inv.status !== "ISSUED") throw Errors.conflict("Invoice tidak dalam status terbit.");
 

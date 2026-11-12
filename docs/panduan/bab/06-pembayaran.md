@@ -60,6 +60,8 @@ Pembayaran **tidak dapat diedit atau dihapus**. Kesalahan (salah nominal, salah 
 
 > Pelaksana yang menemukan kesalahan pembayaran: laporkan ke Finance Manager dengan nomor invoice dan alasannya, lalu catat ulang pembayaran yang benar setelah dibalikkan.
 
+> **Pembayaran yang sudah dicocokkan dengan mutasi bank tidak dapat dibalik langsung** (rekening koran draft maupun final): pembaliknya akan membuat saldo buku menyimpang dari bank. Bila salah invoice/salah catat, **Lepas** pencocokannya di Rekonsiliasi (atau Finance Manager membuka kembali rekonsiliasi terakhir bila sudah final), lalu balikkan dan catat ulang. Bila uang benar-benar dikembalikan ke pelanggan, jangan balikkan: catat pengembaliannya sebagai transaksi baru. Lihat Bab 10.
+
 ## 6.7 Perlindungan dari pembayaran ganda
 
 Sistem melindungi dari pembayaran yang tercatat dua kali karena klik ganda, koneksi terputus, atau dua orang menginput bukti yang sama. Ada dua lapis perlindungan, keduanya dijalankan di server.

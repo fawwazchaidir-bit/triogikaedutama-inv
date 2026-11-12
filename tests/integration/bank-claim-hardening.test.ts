@@ -279,18 +279,18 @@ describe("5. entri dari mutasi hanya dicocokkan ke baris asalnya", () => {
 });
 
 describe("5b. pembalikan entri yang tercocok", () => {
-  it("pada rekening koran DRAFT ditolak dengan arahan; setelah pencocokan dilepas diizinkan; pada rekening koran FINAL tetap diizinkan", async () => {
+  it("pada rekening koran DRAFT ditolak dengan arahan; pada rekening koran FINAL juga ditolak (aturan K2: tidak ada kas palsu)", async () => {
     const { st, lines } = await one();
     await createEntryForLine(fx.finance, lines[0]!, BIAYA());
     const e = await prisma.cashEntry.findFirstOrThrow({ where: { bankLineId: lines[0]! } });
     const blocked = await err(reverseEntry(fx.finance, e.id, { reason: "Salah kategori" }));
-    expect(blocked?.extra).toMatchObject({ reason: "ENTRY_MATCHED_IN_DRAFT" });
+    expect(blocked?.extra).toMatchObject({ reason: "ITEM_MATCHED_IN_STATEMENT", statementStatus: "DRAFT" });
     expect(blocked?.message).toMatch(/gunakan Koreksi/);
-    expect(blocked?.message).toMatch(/pengembalian/);
+    expect(blocked?.message).toMatch(/refund/);
     expect(await prisma.cashEntry.count({ where: { reversesEntryId: e.id } })).toBe(0);
-    // rekening koran final: pembalikan tetap diizinkan (perilaku lama; koreksi bertanggal hari ini)
     await finalizeStatement(fx.finance, st.id);
-    expect((await reverseEntry(fx.finance, e.id, { reason: "Koreksi setelah final" })).entryType).toBe("REVERSAL");
+    expect((await err(reverseEntry(fx.finance, e.id, { reason: "Koreksi setelah final" })))?.extra).toMatchObject({ reason: "ITEM_MATCHED_IN_STATEMENT", statementStatus: "FINALIZED" });
+    expect(await prisma.cashEntry.count({ where: { entryType: "REVERSAL" } })).toBe(0);
   });
 });
 
@@ -333,15 +333,15 @@ describe("6. Koreksi atomik", () => {
     await createEntryForLine(fx.finance, lines[0]!, BIAYA());
     const e = await err(correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Salah kategori" }));
     expect(e?.extra).toMatchObject({ reason: "CORRECTION_OUT_OF_PERIOD" });
-    expect(e?.message).toMatch(/tanggal dan periode tidak diubah otomatis/);
+    expect(e?.message).toMatch(/tanggal\/periode tidak diubah otomatis/);
     expect(await prisma.cashEntry.count()).toBe(1);
     expect(await prisma.bankMatch.count()).toBe(1);
   });
 
-  it("buku ditutup untuk tanggal entri: SELURUH koreksi dibatalkan (tidak ada pembalik, tidak ada pengganti, pencocokan utuh)", async () => {
+  it("buku ditutup untuk HARI KOREKSI: SELURUH koreksi dibatalkan (tidak ada pembalik, tidak ada pengganti, pencocokan utuh)", async () => {
     const { st, lines } = await current(`${YEAR}-01-15`);
     await createEntryForLine(fx.finance, lines[0]!, BIAYA());
-    await withoutTriggers(["company_settings"], () => prisma.companySettings.update({ where: { id: 1 }, data: { booksLockedThrough: new Date(`${YEAR}-01-31T00:00:00Z`) } }));
+    await withoutTriggers(["company_settings"], () => prisma.companySettings.update({ where: { id: 1 }, data: { booksLockedThrough: new Date(`${TODAY}T00:00:00Z`) } }));
     const e = await err(correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Salah kategori" }));
     expect(e?.extra).toMatchObject({ reason: "CORRECTION_PERIOD_CLOSED" });
     expect(e?.message).toMatch(/kebijakan koreksi/);
@@ -352,27 +352,28 @@ describe("6. Koreksi atomik", () => {
     expect(w.summary.canFinalize).toBe(true);
   });
 
-  it("kalah balapan dengan penutupan bulan (pemeriksaan service dilewati): trigger database tetap membatalkan SELURUH koreksi", async () => {
-    const { lines } = await current(`${YEAR}-01-15`);
-    await createEntryForLine(fx.finance, lines[0]!, BIAYA());
-    // kunci diatur SETELAH pemeriksaan service lewat: simulasikan dengan kunci yang hanya terlihat oleh trigger (tanggal pengganti = tanggal entri)
-    await withoutTriggers(["company_settings"], () => prisma.companySettings.update({ where: { id: 1 }, data: { booksLockedThrough: new Date(`${TODAY}T00:00:00Z`) } }));
-    const e = await err(correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Salah kategori" }));
-    expect(e?.extra).toMatchObject({ reason: "CORRECTION_PERIOD_CLOSED" });
-    expect(await prisma.cashEntry.count()).toBe(1);
-    expect(await prisma.bankMatch.count()).toBe(1);
-  });
-
-  it("dua koreksi bersamaan: tepat satu berhasil", async () => {
-    const { lines } = await current();
+  it("dua koreksi bersamaan ke kategori BERBEDA: berjalan berurutan (kunci rekening koran), tetap satu entri aktif dan selisih 0", async () => {
+    const { st, lines } = await current();
     await createEntryForLine(fx.finance, lines[0]!, BIAYA());
     const r = await Promise.allSettled([
       correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Koreksi pertama" }),
       correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1700"), reason: "Koreksi kedua" }),
     ]);
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(2);
+    expect(await prisma.cashEntry.count({ where: { entryType: "REVERSAL" } })).toBe(2);
+    expect(await prisma.cashEntry.count({ where: { bankLineId: lines[0]!, entryType: "ENTRY", status: "APPROVED", reversal: { is: null } } })).toBe(1);
+    expect((await ws(st.id)).summary).toMatchObject({ difference: 0, canFinalize: true });
+  });
+
+  it("dua koreksi bersamaan ke kategori yang SAMA: tepat satu berhasil (yang kedua melihat kategori sudah berubah)", async () => {
+    const { lines } = await current();
+    await createEntryForLine(fx.finance, lines[0]!, BIAYA());
+    const r = await Promise.allSettled([
+      correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Koreksi pertama" }),
+      correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Koreksi kedua sama" }),
+    ]);
     expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
     expect(await prisma.cashEntry.count({ where: { entryType: "REVERSAL" } })).toBe(1);
-    expect(await prisma.cashEntry.count({ where: { bankLineId: lines[0]!, status: "APPROVED", entryType: "ENTRY" } })).toBe(2); // asli (dibalik) + pengganti
   });
 
   it("rekening koran final: Koreksi ditolak", async () => {

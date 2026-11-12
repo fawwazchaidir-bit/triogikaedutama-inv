@@ -17,6 +17,7 @@ import { isoDate, optionalText, requiredText, rupiah, uuid } from "@/lib/validat
 import type { Paged } from "@/lib/types";
 import type { CashEntryDto, CashTransferDto } from "@/lib/finance-types";
 import { assertBooksOpen } from "./books-lock";
+import { assertNotMatchedToBank } from "./bank-match-guard";
 
 /**
  * ═══════════ ENTRI KAS MANUAL (basis kas) ═══════════
@@ -129,14 +130,23 @@ export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, ext
 
     const approvedDirectly = actorCan(actor, "expense:approve");
     const now = new Date();
-    const e = await tx.cashEntry.create({
-      data: {
-        entryDate: isoToDate(input.entryDate), direction: input.direction, amount: BigInt(input.amount),
-        cashAccountId: acct.id, counterAccountId: counter.id, description: input.description, payee: input.payee, reference: input.reference,
-        proofFileId: input.proofFileId, createdById: actor.userId, bankLineId: extra.bankLineId ?? null,
-        ...(approvedDirectly ? { status: "APPROVED", approvedById: actor.userId, approvedAt: now } : { status: "PENDING" }),
-      },
-    });
+    let e;
+    try {
+      e = await tx.cashEntry.create({
+        data: {
+          entryDate: isoToDate(input.entryDate), direction: input.direction, amount: BigInt(input.amount),
+          cashAccountId: acct.id, counterAccountId: counter.id, description: input.description, payee: input.payee, reference: input.reference,
+          proofFileId: input.proofFileId, createdById: actor.userId, bankLineId: extra.bankLineId ?? null,
+          ...(approvedDirectly ? { status: "APPROVED", approvedById: actor.userId, approvedAt: now } : { status: "PENDING" }),
+        },
+      });
+    } catch (err) {
+      // Pagar database (indeks unik / trigger "satu entri aktif per baris mutasi") menolak penyisipan yang kalah balapan: beri pesan yang jelas, bukan 409 umum.
+      if (extra.bankLineId && err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        throw Errors.conflict("Baris mutasi ini sudah diproses pengguna lain. Muat ulang halaman dan periksa transaksi yang sudah ada sebelum mencatat lagi.", { reason: "LINE_ENTRY_EXISTS" });
+      }
+      throw err;
+    }
     await writeAudit(tx, actor, {
       action: isExpense ? "expense.create" : "cash.entry_create", entityType: "CashEntry", entityId: e.id,
       summary: `${isExpense ? "Pengeluaran" : input.direction === "IN" ? "Penerimaan" : "Pengeluaran non-operasional"} ${rp(input.amount)} (${counter.code} ${counter.name}) pada ${acct.name}${approvedDirectly ? "" : " — menunggu persetujuan"}`,
@@ -222,8 +232,8 @@ export async function reverseEntry(actor: Actor, id: string, raw: unknown): Prom
 
 /**
  * Pembalikan di dalam transaksi pemanggil. `allowMatchedInDraft` hanya dipakai aksi Koreksi (rekonsiliasi), yang menyelesaikan pembalikan,
- * entri pengganti, dan pencocokan dalam satu transaksi. Pembalikan langsung atas entri yang tercocok pada rekening koran DRAFT DITOLAK
- * (pencocokan lama tertinggal): pilih Koreksi (salah catat), pencatatan pengembalian baru (uang kembali), atau lepaskan pencocokan dulu.
+ * entri pengganti, dan pencocokan dalam satu transaksi. Pembalikan langsung atas entri yang tercocok pada rekening koran (DRAFT maupun FINAL)
+ * DITOLAK — lihat bank-match-guard.ts: pilih Koreksi (salah kategori), transaksi baru (uang kembali), atau lepaskan/buka kembali pencocokan dulu.
  */
 export async function reverseEntryTx(tx: Tx, actor: Actor, id: string, reason: string, opts: { allowMatchedInDraft?: boolean } = {}): Promise<string> {
   const today = todayIso(env().APP_TIMEZONE);
@@ -231,17 +241,7 @@ export async function reverseEntryTx(tx: Tx, actor: Actor, id: string, reason: s
   const o = await tx.cashEntry.findUniqueOrThrow({ where: { id }, include: { counterAccount: true, cashAccount: true } });
   if (o.entryType !== "ENTRY" || o.status !== "APPROVED") throw Errors.conflict("Hanya entri yang sudah berlaku yang dapat dibalikkan.");
   if (await tx.cashEntry.findUnique({ where: { reversesEntryId: id }, select: { id: true } })) throw Errors.conflict("Entri ini sudah pernah dibalikkan.");
-  if (!opts.allowMatchedInDraft) {
-    const m = await tx.bankMatch.findFirst({ where: { sourceType: "CASH_ENTRY", sourceId: id, statement: { status: "DRAFT" } }, include: { statement: { select: { periodStart: true, periodEnd: true } } } });
-    if (m) {
-      throw Errors.conflict(
-        `Entri ini sudah dicocokkan pada rekening koran DRAFT (${dateToIso(m.statement.periodStart)} s.d. ${dateToIso(m.statement.periodEnd)}); membaliknya langsung akan meninggalkan pencocokan lama. ` +
-        `Pilih salah satu: (1) salah catat (mis. kategori keliru) → gunakan Koreksi pada baris mutasinya di halaman Rekonsiliasi; (2) uang benar-benar dikembalikan → jangan balik entri ini, catat pengembalian sebagai transaksi baru dari mutasi pengembalian; ` +
-        `(3) entri ini dibuat manual dan keliru → lepaskan pencocokannya dulu, lalu balikkan.`,
-        { reason: "ENTRY_MATCHED_IN_DRAFT" },
-      );
-    }
-  }
+  await assertNotMatchedToBank(tx, { type: "CASH_ENTRY", id }, { allowInDraft: opts.allowMatchedInDraft });
   await shareLockCashAccount(tx, o.cashAccountId);
   const r = await tx.cashEntry.create({
     data: {
@@ -355,6 +355,7 @@ export async function reverseTransfer(actor: Actor, id: string, raw: unknown): P
     const o = await tx.cashTransfer.findUniqueOrThrow({ where: { id }, include: { fromAccount: true, toAccount: true } });
     if (o.entryType !== "ENTRY") throw Errors.conflict("Hanya transfer asli yang dapat dibalikkan.");
     if (await tx.cashTransfer.findUnique({ where: { reversesTransferId: id }, select: { id: true } })) throw Errors.conflict("Transfer ini sudah pernah dibalikkan.");
+    await assertNotMatchedToBank(tx, { type: "TRANSFER", id });
     for (const aid of [o.fromAccountId, o.toAccountId].sort()) await shareLockCashAccount(tx, aid);
     const r = await tx.cashTransfer.create({
       data: {

@@ -10,6 +10,7 @@ import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import { createEntryTx, parseEntryInput, reverseEntryTx } from "./cash-entries";
 import { getBooksLock } from "./books-lock";
+import { reversalsOfMatched } from "./bank-match-guard";
 import type { ReportTable } from "../export";
 import {
   CSV_MAX_CHARS, detectMapping, parseCsv, parseStatementLines, type CsvMapping, type ParsedLine,
@@ -40,6 +41,8 @@ export interface BookItemDto extends BookItem {
   /** Entri kas yang dibuat dari sebuah baris mutasi AKTIF (bukan arsip): hanya boleh dicocokkan ke baris asalnya. */
   originLineId?: string;
   originLineNo?: number;
+  /** Pembalik atas transaksi yang SUDAH dicocokkan dengan mutasi bank (kemungkinan kas palsu — periksa). */
+  reversesMatched?: true;
 }
 export interface StatementLineDto {
   id: string; lineNo: number; txDate: string; description: string; reference: string | null; amount: number; matched: number;
@@ -56,7 +59,7 @@ export interface StatementWorkspace {
   lines: StatementLineDto[];
   /** Transaksi buku (≤ akhir periode) yang belum dicocokkan pada rekening koran ini maupun sebelumnya. */
   outstanding: BookItemDto[];
-  summary: ReconSummary & { unmatchedLines: number; canFinalize: boolean; problems: string[]; bound: { pending: number; approved: number } };
+  summary: ReconSummary & { unmatchedLines: number; canFinalize: boolean; problems: string[]; warnings: string[]; bound: { pending: number; approved: number } };
 }
 
 // ───────────────────────────── Transaksi buku sebuah akun ─────────────────────────────
@@ -286,6 +289,9 @@ async function buildWorkspace(db: Client, id: string): Promise<StatementWorkspac
       outstanding.push({ ...it, matchedIn: where, ...(it.type === "CASH_ENTRY" && orphanLineNo.has(it.id) ? { fromLineNo: orphanLineNo.get(it.id)! } : {}), ...(og ? { originLineId: og.lineId, originLineNo: og.lineNo } : {}) });
     }
   }
+  // Jaring pengaman data lama: pembalik yang item ASLINYA sudah tercocok dengan bank bukan kesalahan pasti (mis. refund), jadi hanya PERINGATAN.
+  const revOfMatched = await reversalsOfMatched(db, s.cashAccountId, outstanding.map((o) => ({ type: o.type, id: o.id })));
+  for (const o of outstanding) if (revOfMatched.has(`${o.type}:${o.id}`)) o.reversesMatched = true;
   const sum = reconSummary(Number(s.closingBalance), bookBalance(book, end), outstanding);
   const unmatchedLines = lines.filter((l) => l.matched !== l.amount).length;
   const problems: string[] = [];
@@ -295,9 +301,11 @@ async function buildWorkspace(db: Client, id: string): Promise<StatementWorkspac
   if (sum.difference !== 0) problems.push(`Selisih rekonsiliasi ${formatRupiah(sum.difference, "PLAIN")}`);
   if (Number(s.openingBalance) + lines.reduce((a, l) => a + l.amount, 0) !== Number(s.closingBalance)) problems.push("Mutasi tidak cocok dengan saldo awal/akhir");
   void start;
+  const warnings: string[] = [];
+  if (revOfMatched.size > 0) warnings.push(`${revOfMatched.size} pembalikan di “Transaksi buku yang beredar” membalik transaksi yang sudah dicocokkan dengan mutasi bank. Bila uang tidak benar-benar kembali, saldo buku menyimpang dari saldo bank — periksa (tidak menghalangi finalisasi)`);
   return {
     statement: toSummary(s, new Map(lines.map((l) => [l.id, l.matched]))),
-    lines, outstanding, summary: { ...sum, unmatchedLines, canFinalize: s.status === "DRAFT" && problems.length === 0, problems, bound },
+    lines, outstanding, summary: { ...sum, unmatchedLines, canFinalize: s.status === "DRAFT" && problems.length === 0, problems, warnings, bound },
   };
 }
 export async function getStatementWorkspace(actor: Actor, id: string): Promise<StatementWorkspace> {
@@ -473,7 +481,7 @@ export async function createEntryForLine(actor: Actor, lineId: string, raw: unkn
     const st = await tx.bankStatement.findUniqueOrThrow({ where: { id: line.statementId } });
     const matched = (await tx.bankMatch.aggregate({ where: { lineId }, _sum: { amount: true } }))._sum.amount ?? 0n;
     const remaining = Number(line.amount) - Number(matched);
-    if (remaining === 0) throw Errors.conflict("Baris ini sudah dicocokkan penuh.");
+    if (remaining === 0) throw Errors.conflict("Baris mutasi ini sudah dicocokkan penuh — kemungkinan sudah diproses pengguna lain. Muat ulang halaman dan periksa transaksi yang sudah ada.", { reason: "LINE_ALREADY_MATCHED" });
     const claim = await tx.cashEntry.findFirst({
       where: { bankLineId: lineId, entryType: "ENTRY", OR: [{ status: "PENDING" }, { status: "APPROVED", reversal: { is: null } }] },
       include: { createdBy: { select: { name: true } } },
@@ -583,12 +591,17 @@ export const correctSchema = z.object({
   reason: z.string().trim().min(5, "Alasan minimal 5 karakter").max(300),
 });
 /**
- * KOREKSI atomik atas entri kas yang dibuat dari sebuah baris mutasi (salah catat, mis. kategori keliru) — Finance Manager, rekening koran DRAFT.
- * Dalam SATU transaksi: lepas pencocokan lama → balikkan entri asli (bertanggal hari ini) → catat entri pengganti (kategori benar, tanggal & nominal sama,
- * terikat ke baris yang sama) → cocokkan baris dengan {asli, pembalik, pengganti} (jumlahnya = nilai baris). Gagal di langkah mana pun → semuanya dibatalkan.
- * Riwayat utuh (asli + pembalik + pengganti, alasan & pelaku di audit). Syarat: periode rekening koran mencakup hari ini (pembalik bertanggal hari ini harus di periode
- * yang sama) dan buku belum ditutup untuk tanggal entri; selain itu DITOLAK dengan arahan — tanggal/periode tidak diubah otomatis.
- * BUKAN untuk pengembalian uang yang nyata: catat sebagai transaksi baru yang dicocokkan dengan mutasi pengembalian.
+ * KOREKSI atomik atas entri yang dibuat dari baris mutasi (Finance Manager). Dalam SATU transaksi: (1) balik entri aktif, (2) catat entri pengganti
+ * berkategori benar, (3) cocokkan ulang baris ke seluruh riwayatnya. Gagal di langkah mana pun → semuanya dibatalkan.
+ *
+ * TANGGAL: pembalik DAN pengganti bertanggal HARI KOREKSI (bukan tanggal transaksi asli). Dengan begitu saldo kas pada setiap tanggal sebelum hari koreksi
+ * tidak berubah (asli saja = uang yang memang keluar), dan sejak hari koreksi saldo tetap benar (asli + pembalik + pengganti = satu pengeluaran).
+ * Laporan periode lampau tidak ditulis ulang; reklasifikasi kategori tampak pada periode koreksi. Buku yang sudah ditutup hanya relevan bila
+ * hari koreksi sendiri tertutup.
+ *
+ * Syarat: baris tercocok penuh HANYA dengan entri riwayat baris itu (asli, pembalik, pengganti dari koreksi sebelumnya — koreksi dapat diulang),
+ * rekening koran DRAFT yang periodenya mencakup hari ini (pembalik/pengganti bertanggal hari ini harus berada pada periode yang sama; periode lain
+ * ditolak dengan arahan — tanggal/periode tidak diubah otomatis). BUKAN untuk pengembalian uang: catat sebagai transaksi baru dari mutasi pengembalian.
  */
 export async function correctEntryForLine(actor: Actor, lineId: string, raw: unknown): Promise<{ reversalId: string; replacementId: string }> {
   assertCan(actor, "bank:reconcile");
@@ -601,33 +614,39 @@ export async function correctEntryForLine(actor: Actor, lineId: string, raw: unk
     requireDraft(await lockStatement(tx, line.statementId));
     const ws = await buildWorkspace(tx, line.statementId);
     const l = ws.lines.find((x) => x.id === lineId)!;
-    if (!l.claim || l.claim.status !== "APPROVED" || l.matches.length !== 1 || l.matches[0]!.itemKey !== `CASH_ENTRY:${l.claim.entryId}` || l.matched !== l.amount) {
-      throw Errors.conflict("Koreksi hanya untuk baris yang sudah tercocok tepat dengan satu entri kas yang dibuat dari baris itu.", { reason: "CORRECTION_NOT_APPLICABLE" });
+    // Riwayat baris ini: entri yang dibuat dari baris + pembaliknya. Semua pencocokan baris harus berasal dari riwayat itu.
+    const made = await tx.cashEntry.findMany({ where: { bankLineId: lineId, entryType: "ENTRY" }, select: { id: true } });
+    const reversals = made.length === 0 ? [] : await tx.cashEntry.findMany({ where: { reversesEntryId: { in: made.map((m) => m.id) } }, select: { id: true } });
+    const history = new Set([...made, ...reversals].map((m) => m.id));
+    const lineMatches = await tx.bankMatch.findMany({ where: { lineId }, select: { sourceType: true, sourceId: true } });
+    if (!l.claim || l.claim.status !== "APPROVED" || l.matched !== l.amount || lineMatches.length === 0
+      || !lineMatches.every((m) => m.sourceType === "CASH_ENTRY" && history.has(m.sourceId)) || !lineMatches.some((m) => m.sourceId === l.claim!.entryId)) {
+      throw Errors.conflict("Koreksi hanya untuk baris yang seluruh pencocokannya adalah entri kas yang dibuat dari baris itu (termasuk riwayat koreksinya). Baris yang dicocokkan dengan transaksi lain, mis. pembayaran invoice, tidak dapat dikoreksi di sini.", { reason: "CORRECTION_NOT_APPLICABLE" });
     }
     const today = todayIso(env().APP_TIMEZONE);
     const ps = dateToIso(line.statement.periodStart), pe = dateToIso(line.statement.periodEnd);
     if (today < ps || today > pe) {
-      throw Errors.conflict(`Koreksi atomik hanya untuk rekening koran yang periodenya mencakup hari ini (${ps} s.d. ${pe}), karena pembalikan bertanggal hari ini harus berada pada periode yang sama. Untuk periode lampau, Finance Manager menangani sesuai kebijakan koreksi; tanggal dan periode tidak diubah otomatis.`, { reason: "CORRECTION_OUT_OF_PERIOD" });
+      throw Errors.conflict(`Koreksi belum tersedia untuk rekening koran periode ${ps} s.d. ${pe}: pembalik dan pengganti bertanggal hari ini (${today}) dan harus berada pada periode yang sama. Tidak ada yang diubah, dan tanggal/periode tidak diubah otomatis. Jangan membalik entri ini secara manual; catat sebagai temuan untuk ditangani Finance Manager (penanganan periode lampau menyusul).`, { reason: "CORRECTION_OUT_OF_PERIOD" });
     }
     const orig = await tx.cashEntry.findUniqueOrThrow({ where: { id: l.claim.entryId } });
     const lock = await getBooksLock(tx);
-    if (lock && (today <= lock || dateToIso(orig.entryDate) <= lock)) {
-      throw closedErr(`Buku sudah ditutup sampai ${lock}: entri bertanggal ${dateToIso(orig.entryDate)} dan pembalikan bertanggal ${today} tidak dapat dicatat.`);
+    if (lock && today <= lock) {
+      throw closedErr(`Buku sudah ditutup sampai ${lock}: koreksi bertanggal hari ini (${today}) tidak dapat dicatat`);
     }
     if (orig.counterAccountId === input.counterAccountId) throw Errors.validation("Pilih kategori yang berbeda dari kategori entri saat ini.", { counterAccountId: "Harus berbeda dari kategori saat ini" });
     const entryInput = parseEntryInput(actor, {
-      entryDate: dateToIso(orig.entryDate), cashAccountId: orig.cashAccountId, counterAccountId: input.counterAccountId, direction: orig.direction,
+      entryDate: today, cashAccountId: orig.cashAccountId, counterAccountId: input.counterAccountId, direction: orig.direction,
       amount: Number(orig.amount), description: input.description ?? orig.description, payee: orig.payee ?? undefined, reference: orig.reference ?? undefined, proofFileId: orig.proofFileId ?? undefined,
     });
     try {
-      await tx.bankMatch.deleteMany({ where: { lineId, sourceType: "CASH_ENTRY", sourceId: orig.id } });
+      await tx.bankMatch.deleteMany({ where: { lineId } });
       const reversalId = await reverseEntryTx(tx, actor, orig.id, input.reason, { allowMatchedInDraft: true });
       const rep = await createEntryTx(tx, actor, entryInput, { bankLineId: lineId, copyProof: true });
-      await matchLineTx(tx, actor, lineId, [{ type: "CASH_ENTRY", id: orig.id }, { type: "CASH_ENTRY", id: reversalId }, { type: "CASH_ENTRY", id: rep.id }]);
+      await matchLineTx(tx, actor, lineId, [...lineMatches.map((m) => ({ type: "CASH_ENTRY" as const, id: m.sourceId })), { type: "CASH_ENTRY", id: reversalId }, { type: "CASH_ENTRY", id: rep.id }]);
       await writeAudit(tx, actor, {
         action: "bank.entry_correct", entityType: "CashEntry", entityId: orig.id,
-        summary: `Koreksi entri dari mutasi (baris ${l.lineNo}): dibalik, diganti kategori baru, dan dicocokkan ulang`,
-        reason: input.reason, before: { counterAccountId: orig.counterAccountId, entryId: orig.id }, after: { reversalId, replacementId: rep.id, counterAccountId: input.counterAccountId },
+        summary: `Koreksi entri dari mutasi (baris ${l.lineNo}): dibalik, diganti kategori baru, dan dicocokkan ulang (pembalik & pengganti bertanggal ${today})`,
+        reason: input.reason, before: { counterAccountId: orig.counterAccountId, entryId: orig.id, entryDate: dateToIso(orig.entryDate) }, after: { reversalId, replacementId: rep.id, counterAccountId: input.counterAccountId, date: today },
       });
       return { reversalId, replacementId: rep.id };
     } catch (e) {
