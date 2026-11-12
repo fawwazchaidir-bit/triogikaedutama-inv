@@ -17,7 +17,7 @@ export type MatchedSource = "CASH_ENTRY" | "PAYMENT" | "TRANSFER";
  *  • salah cocok / salah catat → lepaskan pencocokan (draft) atau buka kembali rekonsiliasi terakhir (final), baru balikkan.
  * `allowInDraft` hanya dipakai aksi Koreksi (satu transaksi: balik + pengganti + cocok ulang pada rekening koran DRAFT).
  */
-export async function assertNotMatchedToBank(db: Client, source: { type: MatchedSource; id: string }, opts: { allowInDraft?: boolean } = {}): Promise<void> {
+export async function assertNotMatchedToBank(db: Client, source: { type: MatchedSource; id: string }, opts: { allowInDraft?: boolean; /** sumber adalah baris REFUND (pembayaran bernilai negatif) */ refund?: boolean } = {}): Promise<void> {
   await lockBankItems(db, [source]); // satu kunci per item dengan jalur pencocokan: pembalikan dan pencocokan yang serentak tidak dapat saling menyalip
   const m = await db.bankMatch.findFirst({
     where: { sourceType: source.type, sourceId: source.id, statement: { status: { in: ["DRAFT", "FINALIZED"] } } },
@@ -26,7 +26,7 @@ export async function assertNotMatchedToBank(db: Client, source: { type: Matched
   if (!m) return;
   const draft = m.statement.status === "DRAFT";
   if (draft && opts.allowInDraft) return;
-  const noun = source.type === "CASH_ENTRY" ? "Entri kas ini" : source.type === "PAYMENT" ? "Pembayaran ini" : "Transfer ini";
+  const noun = source.type === "CASH_ENTRY" ? "Entri kas ini" : source.type === "PAYMENT" ? (opts.refund ? "Refund ini" : "Pembayaran ini") : "Transfer ini";
   const where = `rekening koran ${m.statement.cashAccount.name} ${dateToIso(m.statement.periodStart)} s.d. ${dateToIso(m.statement.periodEnd)} (${draft ? "DRAFT" : "FINAL"})`;
   const head = `${noun} sudah dicocokkan dengan mutasi bank pada ${where}. Membaliknya langsung membuat saldo buku menyimpang dari saldo bank, padahal uang di bank tidak berubah. `;
   const refund = source.type === "PAYMENT"
@@ -36,7 +36,12 @@ export async function assertNotMatchedToBank(db: Client, source: { type: Matched
     ? "Salah cocok atau salah catat → lepaskan pencocokannya di halaman Rekonsiliasi, lalu balikkan."
     : "Salah cocok atau salah catat → Finance Manager membuka kembali rekonsiliasi (hanya rekening koran terakhir pada akun; alasan wajib), lepaskan pencocokannya, lalu balikkan.";
   let body: string;
-  if (source.type === "CASH_ENTRY") {
+  if (opts.refund) {
+    // Refund yang salah catat: uangnya memang bergerak di bank (mutasi pengembalian), jadi pembalikan hanya setelah pencocokannya dilepas.
+    body = draft
+      ? "Refund salah catat (nominal/akun/tanggal keliru) → lepaskan pencocokannya di halaman Rekonsiliasi, lalu batalkan refund dan catat ulang yang benar. Bila pengembalian itu memang terjadi di bank, jangan dibatalkan."
+      : "Refund salah catat → Finance Manager membuka kembali rekonsiliasi terakhir (hanya rekening koran terakhir pada akun; alasan wajib), lepaskan pencocokannya, lalu batalkan refund dan catat ulang yang benar. Bila pengembalian itu memang terjadi di bank, jangan dibatalkan.";
+  } else if (source.type === "CASH_ENTRY") {
     const category = draft
       ? "Salah kategori → gunakan Koreksi pada baris mutasinya di halaman Rekonsiliasi (bila periodenya mencakup hari ini). "
       : "Salah kategori pada rekening koran final belum dapat dikoreksi di sistem (reklasifikasi menyusul): catat sebagai temuan, jangan dibalik. ";
@@ -56,7 +61,7 @@ export async function reversalsOfMatched(db: Client, cashAccountId: string, item
   const ids = (t: MatchedSource) => items.filter((i) => i.type === t).map((i) => i.id);
   const [e, p, t] = await Promise.all([
     ids("CASH_ENTRY").length ? db.cashEntry.findMany({ where: { id: { in: ids("CASH_ENTRY") }, entryType: "REVERSAL", reversesEntryId: { not: null } }, select: { id: true, reversesEntryId: true } }) : [],
-    ids("PAYMENT").length ? db.payment.findMany({ where: { id: { in: ids("PAYMENT") }, entryType: "REVERSAL", reversesPaymentId: { not: null } }, select: { id: true, reversesPaymentId: true } }) : [],
+    ids("PAYMENT").length ? db.payment.findMany({ where: { id: { in: ids("PAYMENT") }, entryType: { in: ["REVERSAL", "REFUND_REVERSAL"] }, reversesPaymentId: { not: null } }, select: { id: true, reversesPaymentId: true } }) : [],
     ids("TRANSFER").length ? db.cashTransfer.findMany({ where: { id: { in: ids("TRANSFER") }, entryType: "REVERSAL", reversesTransferId: { not: null } }, select: { id: true, reversesTransferId: true } }) : [],
   ]);
   const pairs: { type: MatchedSource; reversal: string; original: string }[] = [

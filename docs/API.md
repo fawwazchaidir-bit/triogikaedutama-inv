@@ -153,11 +153,11 @@ Uang yang **dikembalikan kepada pelanggan** atas satu pembayaran. Satu baris led
 
 | Field | Keterangan |
 |---|---|
-| `amount` (≥ 1) | Uang yang dikembalikan. Kumulatif ≤ uang pembayaran asal (refund sebagian boleh berulang sampai habis) |
+| `amount` (≥ 0) | Uang yang dikembalikan. Kumulatif ≤ uang pembayaran asal (refund sebagian boleh berulang sampai habis). **0 = refund khusus PPh** (bukti potong dibatalkan, tanpa uang keluar): wajib `withholdingAmount` > 0, tidak menyentuh kas/bank, `cashAccountId` diabaikan |
 | `withholdingAmount` (default 0) | PPh dipotong pelanggan yang **ikut dibatalkan** (bukan uang keluar). Kumulatif ≤ PPh pembayaran asal. Wajib disertakan bila ingin invoice kembali ke pembayaran Rp0 |
 | `refundDate` | Tidak di masa depan, tidak mendahului tanggal pembayaran asal, buku harus terbuka |
 | `method`, `reason` (≥ 5 karakter), `reference?`, `note?`, `proofFileId?` | `reason` wajib dan tercatat di audit |
-| `cashAccountId?` | Akun kas/bank yang membayar; kosong = akun pembayaran asal (pembayaran lama tanpa akun: wajib dipilih) |
+| `cashAccountId?` | Akun kas/bank yang membayar; kosong = akun pembayaran asal (pembayaran lama tanpa akun: wajib dipilih bila ada uang keluar) |
 | `requestKey` (UUID wajib), `confirmDuplicate?`, `duplicateReason?` | Anti-ganda, pola sama dengan pembayaran |
 | `cancelInvoice?` `{ reason, createReplacement? }` | Batalkan invoice dalam **transaksi yang sama**. Hanya bila setelah refund pembayaran aktif invoice = Rp0; jika tidak → `409 REFUND_INVOICE_NOT_CLEARED` dan **seluruh** transaksi dibatalkan (tidak ada refund tersisa). Respons memuat `invoiceCancelled`, `replacementId` |
 
@@ -171,5 +171,8 @@ Uang yang **dikembalikan kepada pelanggan** atas satu pembayaran. Satu baris led
 | Pembayaran sudah dibalik; sudah di-refund seluruhnya; bukan pembayaran (refund/pembalikan); invoice tidak terbit | `409` |
 | Pembalikan atas pembayaran yang sudah di-refund | `409 PAYMENT_ALREADY_REFUNDED` |
 | Pemulihan | `GET /api/payments/request/:key` |
+| **Batalkan refund** yang salah catat: `POST /api/payments/:refundId/reverse` `{reason}` (izin `payment:reverse`) | `200` + baris `REFUND_REVERSAL` (cermin persis refund — uang, PPh, PPN berlawanan tanda — bertanggal **hari ini**, menunjuk refund dan pembayaran asalnya). Refund neto pembayaran turun sehingga dapat di-refund lagi; refund serupa yang sudah dibalik tidak dihitung |
+| Refund sudah dibalik / invoice sudah dibatalkan / sudah dicocokkan ke mutasi bank / total dibayar akan melebihi tagihan | `409` `REFUND_ALREADY_REVERSED` / `REFUND_INVOICE_NOT_ISSUED` / `ITEM_MATCHED_IN_STATEMENT` (lepaskan pencocokan dulu; final: buka kembali rekonsiliasi) / `REFUND_REVERSAL_OVERPAID` |
+| Pembalikan **pembayaran** | ditolak (`PAYMENT_ALREADY_REFUNDED`) selama ada refund yang **masih berlaku**; boleh setelah semua refund-nya dibalik |
 
-PPN dibalik **proporsional** terhadap nilai yang dilunasi (kumulatif, pas pada refund terakhir). Dampak pada tagihan: total dibayar turun sebesar refund (+ PPh yang dibatalkan) sehingga **sisa tagihan muncul kembali** — kewajiban pelanggan tetap ada. Untuk program yang dibatalkan, refund penuh + `cancelInvoice`. Penjaga basis data (trigger + CHECK) menegakkan bentuk baris, cap kumulatif per pembayaran, dan eksklusivitas dengan pembalikan walau aplikasi dilewati; `npm run db:reconcile` memeriksa refund tidak valid dan refund melebihi pembayaran asal. Batasan: pembatalan bukti potong PPh **saja** (tanpa uang keluar) dan pembalikan refund yang salah catat belum didukung; tidak ada penyesuaian nilai invoice (credit note).
+PPN dibalik **proporsional** terhadap nilai yang dilunasi (kumulatif, pas pada refund terakhir). Dampak pada tagihan: total dibayar turun sebesar refund (+ PPh yang dibatalkan) sehingga **sisa tagihan muncul kembali** — kewajiban pelanggan tetap ada. Untuk program yang dibatalkan, refund penuh + `cancelInvoice`. Penjaga basis data (trigger + CHECK) menegakkan bentuk baris, cap kumulatif per pembayaran, dan eksklusivitas dengan pembalikan walau aplikasi dilewati; `npm run db:reconcile` memeriksa refund tidak valid dan refund melebihi pembayaran asal. Batasan: tidak ada penyesuaian nilai invoice (credit note) — alternatifnya refund, batalkan invoice, lalu terbitkan draft pengganti. `GET /api/payments?type=REFUND_REVERSAL` menampilkan pembalikan refund.

@@ -90,14 +90,14 @@ export async function getAccountLedger(actor: Actor, raw: unknown): Promise<Acco
   const acc = await prisma.cashAccount.findUnique({ where: { id: q.accountId } });
   if (!acc) throw Errors.notFound("Akun kas/bank");
   const [payments, entries, transfers] = await Promise.all([
-    prisma.payment.findMany({ where: { cashAccountId: acc.id }, include: { invoice: { select: { number: true, customerNameSnapshot: true } } } }),
+    prisma.payment.findMany({ where: { cashAccountId: acc.id, amount: { not: 0n } }, include: { invoice: { select: { number: true, customerNameSnapshot: true } } } }),
     prisma.cashEntry.findMany({ where: { cashAccountId: acc.id, status: "APPROVED" }, include: { counterAccount: { select: { code: true, name: true } } } }),
     prisma.cashTransfer.findMany({ where: { OR: [{ fromAccountId: acc.id }, { toAccountId: acc.id }] }, include: { fromAccount: { select: { name: true } }, toAccount: { select: { name: true } } } }),
   ]);
   const movements: LedgerMovement[] = [
     ...payments.map((p): LedgerMovement => ({
       date: dateToIso(p.paymentDate), order: `${p.createdAt.toISOString()}${p.id}`, kind: "INVOICE_PAYMENT", signed: Number(p.amount), ref: p.invoiceId,
-      description: `${p.entryType === "REVERSAL" ? "Pembalikan pembayaran" : p.entryType === "REFUND" ? "Refund pembayaran" : "Pembayaran invoice"} ${p.invoice.number ?? ""} — ${p.invoice.customerNameSnapshot}`.trim(),
+      description: `${p.entryType === "REVERSAL" ? "Pembalikan pembayaran" : p.entryType === "REFUND" ? "Refund pembayaran" : p.entryType === "REFUND_REVERSAL" ? "Pembalikan refund" : "Pembayaran invoice"} ${p.invoice.number ?? ""} — ${p.invoice.customerNameSnapshot}`.trim(),
     })),
     ...entries.map((e): LedgerMovement => ({
       date: dateToIso(e.entryDate), order: `${e.createdAt.toISOString()}${e.id}`, kind: "ENTRY", signed: e.direction === "IN" ? Number(e.amount) : -Number(e.amount), ref: e.id,

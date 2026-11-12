@@ -131,6 +131,8 @@ enum PaymentEntryType {
   REVERSAL
   /// Uang dikembalikan kepada pelanggan (penuh/sebagian): baris NEGATIF yang menunjuk pembayaran asal; boleh berulang sampai habis.
   REFUND
+  /// Pembalikan refund yang salah catat: cermin PERSIS satu refund (positif), tepat satu kali; menunjuk refund (reversesPaymentId) dan pembayaran asalnya (refundsPaymentId).
+  REFUND_REVERSAL
 }
 
 // ───────────────────────────── Pengguna & sesi ─────────────────────────────
@@ -709,7 +711,7 @@ model Payment {
   invoiceId         String           @db.Uuid
   entryType         PaymentEntryType @default(PAYMENT)
   reversesPaymentId String?          @unique @db.Uuid
-  /// Pembayaran asal yang di-refund (REFUND saja; tidak unik: refund sebagian boleh berulang sampai habis).
+  /// Pembayaran asal yang di-refund (REFUND dan REFUND_REVERSAL; tidak unik: refund sebagian boleh berulang sampai habis). Jumlah semua barisnya = refund NETO.
   refundsPaymentId  String?          @db.Uuid
   paymentDate       DateTime         @db.Date
   /// Positif untuk PAYMENT, negatif untuk REVERSAL dan REFUND.

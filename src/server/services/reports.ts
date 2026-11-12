@@ -132,7 +132,7 @@ export async function runReport(actor: Actor, type: string, raw: unknown = {}): 
       columns = [date("date", "Tanggal Bayar"), text("number", "Invoice", 14), text("customer", "Pelanggan"), text("type", "Jenis", 16), text("method", "Metode", 14), text("reference", "Referensi", 22), money("amount", "Uang Diterima"), money("wh", "PPh Dipotong Pelanggan"), money("vat", "PPN dalam Pembayaran"), text("note", "Keterangan", 28), text("recorder", "Dicatat Oleh", 18)];
       rows = r.map((x) => ({
         date: d(x.paymentDate as Date), number: x.number as string, customer: x.customer as string,
-        type: x.entryType === "REVERSAL" ? "Pembalikan" : x.entryType === "REFUND" ? "Refund" : x.dp ? "Down Payment" : "Pembayaran", method: x.method as string,
+        type: x.entryType === "REVERSAL" ? "Pembalikan" : x.entryType === "REFUND" ? "Refund" : x.entryType === "REFUND_REVERSAL" ? "Pembalikan refund" : x.dp ? "Down Payment" : "Pembayaran", method: x.method as string,
         reference: (x.reference as string) ?? null, amount: n(x.amount), wh: n(x.wh), vat: n(x.vat), note: (x.reason as string) ?? null, recorder: x.recorder as string,
       }));
       totals = { date: "PENERIMAAN KAS BERSIH", amount: sum(rows, "amount"), wh: sum(rows, "wh"), vat: sum(rows, "vat") };

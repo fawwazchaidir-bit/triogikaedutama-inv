@@ -234,7 +234,7 @@ export interface PaymentDto {
   invoiceId: string;
   invoiceNumber: string | null;
   customerName: string;
-  entryType: "PAYMENT" | "REVERSAL" | "REFUND";
+  entryType: "PAYMENT" | "REVERSAL" | "REFUND" | "REFUND_REVERSAL";
   paymentDate: string;
   /** Positif = pembayaran; negatif = pembalikan atau refund */
   amount: number;

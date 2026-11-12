@@ -78,7 +78,7 @@ Langkah: buka invoice → tabel **Pembayaran** → **Refund** pada pembayarannya
 
 {{fig:pay-refund-dialog}}
 
-1. **Jenis refund**: *penuh* (seluruh sisa pembayaran itu; nominal terkunci) atau *sebagian* (isi nominal; boleh berulang sampai habis).
+1. **Jenis refund**: *penuh* (seluruh sisa pembayaran itu; nominal terkunci), *sebagian* (isi nominal; boleh berulang sampai habis), atau *batalkan PPh dipotong saja* (lihat bagian berikutnya).
 2. **Tanggal refund**, **metode**, **dibayar dari** (kosong = akun pembayaran asal), **referensi transfer refund** (membantu pencocokan), dan **alasan** (wajib).
 3. **PPh dipotong yang ikut dibatalkan** (bila pembayaran asal dipotong PPh): isi bila bukti potong ikut batal, misalnya program dibatalkan penuh.
 4. **Program dibatalkan — batalkan invoice sekaligus** (hanya muncul bila setelah refund tidak ada pembayaran tersisa): refund dan pembatalan invoice terjadi dalam **satu langkah**; bila salah satunya gagal, tidak ada yang tersimpan. Opsional membuat draft pengganti.
@@ -88,11 +88,32 @@ Langkah: buka invoice → tabel **Pembayaran** → **Refund** pada pembayarannya
 Aturan penting:
 
 - Refund tidak boleh melebihi pembayaran asal (kumulatif), tidak boleh bertanggal di masa depan atau sebelum tanggal pembayaran, dan buku pada tanggal itu harus terbuka.
-- Pembayaran yang **sudah di-refund tidak dapat dibalikkan**, dan pembayaran yang **sudah dibalikkan tidak dapat di-refund**.
+- Selama ada refund yang masih berlaku, pembayaran asal **tidak dapat dibalikkan**; pembayaran yang **sudah dibalikkan tidak dapat di-refund**.
 - Perlindungan ganda sama dengan pembayaran: klik dua kali atau kirim ulang tidak mencatat dua kali, dan refund serupa (nominal dan referensi sama) ditahan sampai Anda memberi alasan.
 - Di Rekonsiliasi, baris uang keluar yang belum cocok menampilkan petunjuk agar refund pelanggan tidak dicatat sebagai pengeluaran biasa (Bab 10).
 
-**Batasan yang diketahui (catat sebagai temuan UAT):** membatalkan bukti potong PPh **saja** tanpa uang keluar belum didukung (sertakan PPh pada refund uang); refund yang salah catat belum dapat dibalik; tidak ada penyesuaian nilai invoice (credit note) — alternatifnya refund, batalkan invoice, lalu terbitkan draft pengganti.
+### Refund salah catat? Batalkan refund
+
+Bila refund **salah catat** — uang ternyata belum dikembalikan, atau nominal/akun/PPh keliru — klik **Batalkan refund** pada baris refund itu (alasan wajib). Sistem menambah baris **Pembalikan refund** yang menjadi cermin persis refund tersebut (uang kembali masuk, PPN dan PPh dipulihkan), bertanggal **hari pembalikan**, tepat satu kali. Refund asli tetap terlihat berstatus *Sudah dibalik*. Setelah itu pembayaran dapat di-refund lagi dengan nilai yang benar; refund pengganti bernominal dan berreferensi sama **tidak** ditahan sebagai "serupa" karena yang lama sudah dibalik.
+
+{{fig:pay-refund-reverse-dialog}}
+
+Batalkan refund **ditolak** bila:
+
+- refund sudah **dicocokkan ke mutasi bank** — lepaskan pencocokannya di Rekonsiliasi dulu (rekening koran final: Finance Manager membuka kembali rekonsiliasi terakhir). Bila pengembalian itu memang terjadi di bank, jangan dibatalkan;
+- invoice sudah **dibatalkan** (mis. refund penuh + batalkan sekaligus) — terbitkan draft pengganti bila program ternyata berlanjut;
+- pelanggan sudah **membayar ulang** setelah refund sehingga total dibayar akan melebihi tagihan;
+- refund itu **sudah pernah dibalik**.
+
+Pembayaran yang semua refund-nya sudah dibatalkan dapat dibalikkan seperti biasa (tombol *Balikkan* muncul lagi).
+
+### Bukti potong PPh dibatalkan (tanpa uang keluar)
+
+Bila pelanggan membatalkan bukti potong PPh yang tadinya dipotong — sering terjadi setelah uangnya sudah dikembalikan — pilih **Refund → Batalkan PPh dipotong saja**. Tidak ada uang yang keluar: tidak ada metode/akun/bukti, saldo kas/bank tidak berubah, dan baris ini **tidak** muncul di Rekonsiliasi maupun Buku Kas. Yang berubah: PPh dipotong yang dibatalkan kembali menjadi tagihan (sisa tagihan bertambah), kredit pajaknya berkurang, dan register PPh mencatat baris *Refund* bernilai negatif. Bila ini refund terakhir (pembayaran aktif jadi Rp0) invoice dapat dibatalkan sekaligus. Salah catat? Batalkan seperti refund biasa.
+
+{{fig:pay-refund-pph-only}}
+
+**Batasan yang diketahui (catat sebagai temuan UAT):** tidak ada penyesuaian nilai invoice (credit note) — alternatifnya refund, batalkan invoice, lalu terbitkan draft pengganti.
 
 ## 6.8 Perlindungan dari pembayaran ganda
 
@@ -138,4 +159,4 @@ Aturan penting:
 - Pastikan **akun penerima** benar. Pilihan “Otomatis” memakai bank default (Transfer/QRIS/VA) atau kas (Tunai).
 - PPh dipotong: jangan memasukkan nominal tagihan penuh sebagai uang diterima.
 - Muncul peringatan “pembayaran serupa”? Periksa dulu; jangan langsung memilih “tetap catat”. Pembayaran ganda hanya bisa dikoreksi lewat pembalikan oleh Finance Manager.
-- Uang dikembalikan ke pelanggan? Gunakan **Refund** pada pembayaran itu (6.7), bukan pengeluaran biasa.
+- Uang dikembalikan ke pelanggan? Gunakan **Refund** pada pembayaran itu (6.7), bukan pengeluaran biasa. Refund keliru? **Batalkan refund** lalu catat ulang.

@@ -81,7 +81,7 @@ export const toPaymentDto = (p: PaymentRow): PaymentDto => ({
   reference: p.reference, note: p.note, reason: p.reason, isDownPayment: p.isDownPayment, proofFileId: p.proofFileId,
   recordedByName: p.recordedBy.name, createdAt: p.createdAt.toISOString(),
   reversedByPaymentId: p.reversal?.id ?? null, reversesPaymentId: p.reversesPaymentId,
-  refundsPaymentId: p.refundsPaymentId, refundedAmount: -p.refunds.reduce((a, r) => a + Number(r.amount), 0), refundedWithholding: -p.refunds.reduce((a, r) => a + Number(r.withholdingAmount), 0),
+  refundsPaymentId: p.refundsPaymentId, refundedAmount: 0 - p.refunds.reduce((a, r) => a + Number(r.amount), 0), refundedWithholding: 0 - p.refunds.reduce((a, r) => a + Number(r.withholdingAmount), 0), // "0 −" menghindari -0
   cashAccountId: p.cashAccountId, cashAccountName: p.cashAccount?.name ?? null,
 });
 
@@ -247,13 +247,15 @@ export async function reversePayment(actor: Actor, paymentId: string, raw: unkno
     const orig = await tx.payment.findUnique({ where: { id: paymentId }, include: { reversal: { select: { id: true } } } });
     if (!orig) throw Errors.notFound("Pembayaran");
     await lockInvoice(tx, orig.invoiceId);
-    if (orig.entryType !== "PAYMENT") throw Errors.conflict("Hanya pembayaran yang dapat dibalikkan.");
+    if (orig.entryType === "REFUND") return reverseRefundTx(tx, actor, orig, reason, today); // refund yang salah catat dibalik lewat jalur yang sama
+    if (orig.entryType !== "PAYMENT") throw Errors.conflict("Hanya pembayaran atau refund yang dapat dibalikkan.");
     // Baca ulang setelah kunci: transaksi lain mungkin baru saja membalikkannya.
     if (await tx.payment.findUnique({ where: { reversesPaymentId: paymentId }, select: { id: true } })) {
       throw Errors.conflict("Pembayaran ini sudah pernah dibalikkan.");
     }
-    if (await tx.payment.findFirst({ where: { refundsPaymentId: paymentId }, select: { id: true } })) {
-      throw Errors.conflict("Pembayaran ini sudah di-refund (sebagian/seluruhnya) sehingga tidak dapat dibalikkan. Refund sisanya bila perlu.", { reason: "PAYMENT_ALREADY_REFUNDED" });
+    // Refund yang MASIH BERLAKU (belum dibalik) menghalangi; bila semuanya sudah dibalik (neto 0) pembayaran boleh dibalik.
+    if (await tx.payment.findFirst({ where: { refundsPaymentId: paymentId, entryType: "REFUND", reversal: { is: null } }, select: { id: true } })) {
+      throw Errors.conflict("Pembayaran ini sudah di-refund (sebagian/seluruhnya) sehingga tidak dapat dibalikkan. Batalkan refund yang salah catat lebih dulu, atau refund sisanya.", { reason: "PAYMENT_ALREADY_REFUNDED" });
     }
     await assertNotMatchedToBank(tx, { type: "PAYMENT", id: paymentId });
     const inv = await tx.invoice.findUniqueOrThrow({ where: { id: orig.invoiceId } });
@@ -279,13 +281,54 @@ export async function reversePayment(actor: Actor, paymentId: string, raw: unkno
   });
 }
 
+/**
+ * PEMBALIKAN REFUND yang salah catat (uang tidak jadi dikembalikan, atau nominal/akun/PPh salah): baris ledger REFUND_REVERSAL = cermin PERSIS refund itu
+ * (uang kembali masuk, PPh dan PPN dipulihkan), bertanggal HARI INI, tepat satu kali. Menunjuk refund yang dibalik DAN pembayaran asalnya sehingga refund neto
+ * pembayaran itu turun dan pembayaran dapat di-refund lagi dengan nilai yang benar. Bukan untuk membatalkan pengembalian yang SUDAH terjadi di bank.
+ * Ditolak bila: sudah dibalik; invoice sudah dibatalkan; refund sudah dicocokkan dengan mutasi bank (lepaskan dulu); atau total dibayar akan melebihi tagihan
+ * (mis. pelanggan sudah membayar ulang setelah refund).
+ */
+async function reverseRefundTx(tx: Tx, actor: Actor, orig: Prisma.PaymentGetPayload<object>, reason: string, today: string): Promise<PaymentDto> {
+  if (await tx.payment.findUnique({ where: { reversesPaymentId: orig.id }, select: { id: true } })) {
+    throw Errors.conflict("Refund ini sudah pernah dibalikkan.", { reason: "REFUND_ALREADY_REVERSED" });
+  }
+  const inv = await tx.invoice.findUniqueOrThrow({ where: { id: orig.invoiceId } });
+  if (inv.status !== "ISSUED") {
+    throw Errors.conflict(`Invoice ${inv.number ?? ""} sudah dibatalkan; refund-nya tidak dapat dibalikkan. Bila program ternyata berlanjut, terbitkan invoice baru (draft pengganti).`.replace("  ", " "), { reason: "REFUND_INVOICE_NOT_ISSUED" });
+  }
+  await assertNotMatchedToBank(tx, { type: "PAYMENT", id: orig.id }, { refund: true });
+  await assertBooksOpen(tx, today, "pembalikan refund", "paymentDate");
+  const restored = -(Number(orig.amount) + Number(orig.withholdingAmount)); // nilai yang kembali melunasi invoice (positif)
+  const paidAfter = Number(inv.paidAmount) + restored;
+  if (paidAfter > Number(inv.totalAmount)) {
+    throw Errors.conflict(`Refund ini tidak dapat dibalikkan: total dibayar akan menjadi ${formatRupiah(paidAfter, "PLAIN")}, melebihi tagihan ${formatRupiah(Number(inv.totalAmount), "PLAIN")}, karena sudah ada pembayaran lain setelah refund. Balikkan pembayaran yang berlebih lebih dulu.`, { reason: "REFUND_REVERSAL_OVERPAID", paidAfter, total: Number(inv.totalAmount) });
+  }
+  const p = await tx.payment.create({
+    data: {
+      invoiceId: orig.invoiceId, entryType: "REFUND_REVERSAL", reversesPaymentId: orig.id, refundsPaymentId: orig.refundsPaymentId, paymentDate: isoToDate(today),
+      amount: -orig.amount, withholdingAmount: -orig.withholdingAmount, vatAmount: -orig.vatAmount,
+      method: orig.method, reference: orig.reference, reason, cashAccountId: orig.cashAccountId, recordedById: actor.userId,
+    },
+    include: paymentInclude,
+  });
+  const after = await applyLedger(tx, orig.invoiceId);
+  await writeAudit(tx, actor, {
+    action: "payment.refund_reverse", entityType: "Invoice", entityId: orig.invoiceId,
+    summary: `Refund ${formatRupiah(-Number(orig.amount), "PLAIN")}${Number(orig.withholdingAmount) !== 0 ? ` (+ PPh ${formatRupiah(-Number(orig.withholdingAmount), "PLAIN")})` : ""} pada invoice ${inv.number} dibalikkan (salah catat)`,
+    before: { refundId: orig.id, paymentId: orig.refundsPaymentId, paid: Number(inv.paidAmount), balance: Number(inv.balanceAmount), paymentStatus: inv.paymentStatus },
+    after: { reversalId: p.id, paid: after.paid, balance: after.balance, paymentStatus: after.status },
+    reason,
+  });
+  return toPaymentDto(p);
+}
+
 // ───────────────────────────── Refund ─────────────────────────────
 
 const zeroIfEmpty = (v: unknown) => (v === "" || v === undefined || v === null ? 0 : v);
 export const refundSchema = z.object({
-  /** Uang yang dikembalikan kepada pelanggan (keluar dari kas/bank). */
-  amount: rupiah("Nominal refund").min(1, "Nominal refund harus lebih dari 0"),
-  /** PPh dipotong pelanggan yang IKUT dibatalkan (mis. refund penuh saat program batal). Bukan uang keluar. */
+  /** Uang yang dikembalikan kepada pelanggan (keluar dari kas/bank). Boleh 0 bila hanya membatalkan PPh dipotong (bukti potong dibatalkan, tanpa uang keluar). */
+  amount: z.preprocess(zeroIfEmpty, rupiah("Nominal refund")),
+  /** PPh dipotong pelanggan yang IKUT dibatalkan (mis. refund penuh saat program batal, atau bukti potong dibatalkan). Bukan uang keluar. */
   withholdingAmount: z.preprocess(zeroIfEmpty, rupiah("PPh dipotong yang dibatalkan")),
   refundDate: isoDate.refine(isValidIsoDate, "Tanggal refund tidak valid"),
   method: requiredText(2, 40, "Metode refund"),
@@ -300,8 +343,8 @@ export const refundSchema = z.object({
   duplicateReason: optionalText(300, "Alasan refund terpisah"),
   /** Batalkan invoice dalam langkah yang sama (program batal). Hanya berhasil bila refund ini membuat total dibayar menjadi nol. */
   cancelInvoice: z.object({ reason: z.string().trim().min(5, "Alasan pembatalan wajib diisi (minimal 5 karakter)").max(300), createReplacement: z.boolean().optional().default(false) }).optional(),
-});
-export interface SimilarRefundDto { id: string; refundDate: string; amount: number; method: string; reference: string | null; recordedByName: string; createdAt: string }
+}).refine((v) => v.amount + v.withholdingAmount > 0, { message: "Isi uang yang dikembalikan atau PPh dipotong yang dibatalkan", path: ["amount"] });
+export interface SimilarRefundDto { id: string; refundDate: string; amount: number; withholdingAmount: number; method: string; reference: string | null; recordedByName: string; createdAt: string }
 const refundHash = (paymentId: string, i: z.infer<typeof refundSchema>) =>
   createHash("sha256").update(JSON.stringify([paymentId, i.refundDate, i.amount, i.withholdingAmount, norm(i.method), i.cashAccountId ?? null, norm(i.reference), norm(i.reason), i.proofFileId ?? null, i.cancelInvoice ? norm(i.cancelInvoice.reason) : null, i.cancelInvoice?.createReplacement ?? null])).digest("hex");
 
@@ -352,21 +395,28 @@ export async function refundPayment(actor: Actor, paymentId: string, raw: unknow
     if (input.withholdingAmount > remainingWh) throw Errors.validation(`PPh dipotong yang dibatalkan melebihi sisa (${formatRupiah(remainingWh, "PLAIN")}).`, { withholdingAmount: `Maksimal ${formatRupiah(remainingWh, "PLAIN")}` });
     if (input.refundDate < dateToIso(orig.paymentDate)) throw Errors.validation(`Tanggal refund tidak boleh mendahului tanggal pembayaran asal (${dateToIso(orig.paymentDate)}).`, { refundDate: `Minimal ${dateToIso(orig.paymentDate)}` });
     await assertBooksOpen(tx, input.refundDate, "refund", "refundDate");
-    const cashAccountId = input.cashAccountId ?? orig.cashAccountId;
-    if (!cashAccountId) throw Errors.validation("Pilih akun kas/bank asal uang refund (pembayaran asal belum dialokasikan ke akun).", { cashAccountId: "Wajib dipilih" });
-    const acct = await tx.cashAccount.findUnique({ where: { id: cashAccountId }, select: { isActive: true } });
-    if (!acct?.isActive) throw Errors.validation("Akun kas/bank refund tidak ditemukan atau tidak aktif.", { cashAccountId: "Pilih akun aktif" });
+    // Akun kas hanya relevan bila ADA uang keluar. Refund khusus PPh (amount 0) tidak menyentuh kas: baris mengikuti akun pembayaran asal (boleh kosong).
+    const cashAccountId = input.amount > 0 ? (input.cashAccountId ?? orig.cashAccountId) : orig.cashAccountId;
+    if (input.amount > 0) {
+      if (!cashAccountId) throw Errors.validation("Pilih akun kas/bank asal uang refund (pembayaran asal belum dialokasikan ke akun).", { cashAccountId: "Wajib dipilih" });
+      const acct = await tx.cashAccount.findUnique({ where: { id: cashAccountId }, select: { isActive: true } });
+      if (!acct?.isActive) throw Errors.validation("Akun kas/bank refund tidak ditemukan atau tidak aktif.", { cashAccountId: "Pilih akun aktif" });
+    }
     if (input.proofFileId) {
       const f = await tx.storedFile.findUnique({ where: { id: input.proofFileId }, select: { kind: true } });
       if (f?.kind !== "PAYMENT_PROOF") throw Errors.validation("Bukti refund tidak valid.", { proofFileId: "File tidak valid" });
     }
     // Refund serupa pada pembayaran yang sama: nominal sama dengan referensi sama (tidak kosong), atau tanggal sama bila salah satu referensi kosong.
-    const prior = await tx.payment.findMany({ where: { refundsPaymentId: paymentId, amount: BigInt(-input.amount) }, include: { recordedBy: { select: { name: true } } }, orderBy: { createdAt: "desc" } });
+    // Refund yang sudah dibalik tidak dihitung (pengganti yang benar dapat dicatat tanpa peringatan).
+    const prior = await tx.payment.findMany({
+      where: { refundsPaymentId: paymentId, entryType: "REFUND", reversal: { is: null }, amount: BigInt(-input.amount), withholdingAmount: BigInt(-input.withholdingAmount) },
+      include: { recordedBy: { select: { name: true } } }, orderBy: { createdAt: "desc" },
+    });
     const refNew = refKey(input.reference);
     const similar = (refNew ? prior.find((r) => refKey(r.reference) === refNew) : undefined) ?? prior.find((r) => (!refNew || !refKey(r.reference)) && dateToIso(r.paymentDate) === input.refundDate);
     if (similar && !input.confirmDuplicate) {
-      const dto: SimilarRefundDto = { id: similar.id, refundDate: dateToIso(similar.paymentDate), amount: -Number(similar.amount), method: similar.method, reference: similar.reference, recordedByName: similar.recordedBy.name, createdAt: similar.createdAt.toISOString() };
-      throw new AppError("DUPLICATE_SUSPECTED", `Refund serupa sudah tercatat (${formatRupiah(dto.amount, "PLAIN")} pada ${dto.refundDate}, oleh ${dto.recordedByName}). Periksa apakah ini refund yang sama.`, undefined, { similar: dto });
+      const dto: SimilarRefundDto = { id: similar.id, refundDate: dateToIso(similar.paymentDate), amount: -Number(similar.amount), withholdingAmount: -Number(similar.withholdingAmount), method: similar.method, reference: similar.reference, recordedByName: similar.recordedBy.name, createdAt: similar.createdAt.toISOString() };
+      throw new AppError("DUPLICATE_SUSPECTED", `Refund serupa sudah tercatat (${dto.amount > 0 ? formatRupiah(dto.amount, "PLAIN") : `pembatalan PPh ${formatRupiah(dto.withholdingAmount, "PLAIN")}`} pada ${dto.refundDate}, oleh ${dto.recordedByName}). Periksa apakah ini refund yang sama.`, undefined, { similar: dto });
     }
     if (similar && (input.duplicateReason ?? "").trim().length < 5) throw Errors.validation("Alasan refund terpisah wajib diisi (minimal 5 karakter).", { duplicateReason: "Wajib diisi, minimal 5 karakter" });
     // PPN dibalik proporsional terhadap nilai yang dilunasi (kumulatif; pas pada refund terakhir), dengan pembulatan setengah ke atas.
@@ -394,7 +444,7 @@ export async function refundPayment(actor: Actor, paymentId: string, raw: unknow
     }
     await writeAudit(tx, actor, {
       action: "payment.refund", entityType: "Invoice", entityId: orig.invoiceId,
-      summary: `Refund ${formatRupiah(input.amount, "PLAIN")} atas pembayaran ${formatRupiah(Number(orig.amount), "PLAIN")} pada invoice ${inv.number}${input.cancelInvoice ? " — invoice dibatalkan" : ""}`,
+      summary: `${input.amount > 0 ? `Refund ${formatRupiah(input.amount, "PLAIN")}${input.withholdingAmount > 0 ? ` (+ PPh ${formatRupiah(input.withholdingAmount, "PLAIN")} dibatalkan)` : ""}` : `Pembatalan PPh dipotong ${formatRupiah(input.withholdingAmount, "PLAIN")} (tanpa uang keluar)`} atas pembayaran ${formatRupiah(Number(orig.amount), "PLAIN")} pada invoice ${inv.number}${input.cancelInvoice ? " — invoice dibatalkan" : ""}`,
       before: { paymentId: orig.id, paid: Number(inv.paidAmount), balance: Number(inv.balanceAmount), paymentStatus: inv.paymentStatus, refundedBefore: refundedCash },
       after: { refundId: row.id, amount: input.amount, withholding: input.withholdingAmount, vat: Math.max(vatRow, 0), paid: after.paid, balance: after.balance, paymentStatus: after.status, cashAccountId, ...(similar ? { duplicateOverride: { ofRefundId: similar.id, reason: input.duplicateReason!.trim() } } : {}), ...(input.cancelInvoice ? { invoiceCancelled: true, replacementId } : {}) },
       reason: input.reason,
@@ -405,7 +455,7 @@ export async function refundPayment(actor: Actor, paymentId: string, raw: unknow
 
 export interface PaymentListQuery {
   invoiceId?: string; q?: string; from?: string; to?: string; method?: string;
-  type?: "PAYMENT" | "REVERSAL" | "REFUND"; page?: number; pageSize?: number;
+  type?: "PAYMENT" | "REVERSAL" | "REFUND" | "REFUND_REVERSAL"; page?: number; pageSize?: number;
 }
 
 export function buildPaymentWhere(query: PaymentListQuery): Prisma.PaymentWhereInput {

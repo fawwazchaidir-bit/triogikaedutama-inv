@@ -11,7 +11,7 @@ const ORIGIN = { Origin: "http://127.0.0.1:3100" };
 const wib = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
 
 /** Invoice terbit Rp10.000.000 + satu pembayaran penuh (dibuat lewat API) → { id, number, paymentId }. */
-async function paidInvoice(page: Page, note: string, amount = 10_000_000): Promise<{ id: string; number: string; paymentId: string }> {
+async function paidInvoice(page: Page, note: string, amount = 10_000_000, withholding = 0): Promise<{ id: string; number: string; paymentId: string }> {
   const cust = (await (await page.request.get("/api/customers/search?q=Bima")).json()).data[0].id as string;
   const prod = (await (await page.request.get("/api/products/search?q=Demi")).json()).data[0].id as string;
   const draft = await page.request.post("/api/invoices", { headers: ORIGIN, data: {
@@ -21,7 +21,7 @@ async function paidInvoice(page: Page, note: string, amount = 10_000_000): Promi
   const id = (await draft.json()).data.id as string;
   const issued = await page.request.post(`/api/invoices/${id}/issue`, { headers: ORIGIN, data: {} });
   expect(issued.status()).toBe(200);
-  const pay = await page.request.post("/api/payments", { headers: ORIGIN, data: { invoiceId: id, paymentDate: wib(), amount, method: "Transfer", reference: `E2E-REF-${randomUUID().slice(0, 8)}`, requestKey: randomUUID() } });
+  const pay = await page.request.post("/api/payments", { headers: ORIGIN, data: { invoiceId: id, paymentDate: wib(), amount: amount - withholding, ...(withholding ? { withholdingAmount: withholding, withholdingRef: "BP-E2E" } : {}), method: "Transfer", reference: `E2E-REF-${randomUUID().slice(0, 8)}`, requestKey: randomUUID() } });
   expect(pay.status()).toBe(201);
   return { id, number: (await issued.json()).data.number as string, paymentId: (await pay.json()).data.id as string };
 }
@@ -177,4 +177,88 @@ test("Rekonsiliasi: refund muncul sebagai transaksi buku negatif, dicocokkan oto
   } finally {
     await page.request.post(`/api/finance/bank/statements/${stId}/archive`, { headers: ORIGIN, data: { reason: "Pembersihan uji E2E refund" } });
   }
+});
+
+test("API: refund yang salah catat dibalik (cermin persis, sekali saja) lalu dicatat ulang; refund khusus PPh (uang 0) tanpa uang keluar", async ({ page }) => {
+  await login(page, "finance");
+  const inv = await paidInvoice(page, "E2E balikkan refund API");
+  const url = `/api/payments/${inv.paymentId}/refund`;
+  const wrong = await page.request.post(url, { headers: ORIGIN, data: refundBody({ amount: 4_000_000, reference: "E2E-SALAH-API" }) });
+  expect(wrong.status(), await wrong.text()).toBe(201);
+  const refundId = (await wrong.json()).data.id as string;
+  expect((await invoiceState(page.request, inv.id)).paid).toBe(6_000_000);
+  // alasan wajib
+  expect((await page.request.post(`/api/payments/${refundId}/reverse`, { headers: ORIGIN, data: { reason: "" } })).status()).toBe(422);
+  const rev = await page.request.post(`/api/payments/${refundId}/reverse`, { headers: ORIGIN, data: { reason: "Nominal refund salah ketik (E2E)" } });
+  expect(rev.status(), await rev.text()).toBe(200);
+  expect((await rev.json()).data).toMatchObject({ entryType: "REFUND_REVERSAL", reversesPaymentId: refundId, refundsPaymentId: inv.paymentId, amount: 4_000_000 });
+  expect(await invoiceState(page.request, inv.id)).toMatchObject({ paid: 10_000_000, pay: "PAID" });
+  const again = await page.request.post(`/api/payments/${refundId}/reverse`, { headers: ORIGIN, data: { reason: "Dobel balikkan (E2E)" } });
+  expect(again.status()).toBe(409);
+  expect((await again.json()).error.reason).toBe("REFUND_ALREADY_REVERSED");
+  // refund yang benar (nominal & referensi sama dengan yang dibalik) tidak dianggap serupa
+  const ok = await page.request.post(url, { headers: ORIGIN, data: refundBody({ amount: 4_000_000, reference: "E2E-SALAH-API" }) });
+  expect(ok.status()).toBe(201);
+  const list = (await (await page.request.get(`/api/payments?invoiceId=${inv.id}&type=REFUND_REVERSAL`)).json()).data.items as { id: string }[];
+  expect(list).toHaveLength(1);
+
+  // refund khusus PPh: pembayaran 9,8jt + PPh 200rb
+  const j = await paidInvoice(page, "E2E refund PPh saja API", 10_000_000, 200_000);
+  const urlJ = `/api/payments/${j.paymentId}/refund`;
+  expect((await page.request.post(urlJ, { headers: ORIGIN, data: refundBody({ amount: 0, withholdingAmount: 0 }) })).status()).toBe(422); // uang & PPh sama-sama 0
+  expect((await page.request.post(urlJ, { headers: ORIGIN, data: refundBody({ amount: 0, withholdingAmount: 200_001, method: "Pembatalan bukti potong" }) })).status()).toBe(422); // melebihi PPh
+  const pph = await page.request.post(urlJ, { headers: ORIGIN, data: refundBody({ amount: 0, withholdingAmount: 200_000, method: "Pembatalan bukti potong", reason: "Bukti potong dibatalkan pelanggan (E2E)" }) });
+  expect(pph.status(), await pph.text()).toBe(201);
+  expect((await pph.json()).data).toMatchObject({ entryType: "REFUND", amount: 0, withholdingAmount: -200_000 });
+  expect(await invoiceState(page.request, j.id)).toMatchObject({ paid: 9_800_000, balance: 200_000 });
+});
+
+test("UI: Batalkan refund — alasan wajib, tombol hilang, baris refund 'Sudah dibalik' + baris 'Pembalikan refund'; sisa tagihan pulih", async ({ page }) => {
+  await login(page, "finance");
+  const inv = await paidInvoice(page, "E2E batalkan refund UI");
+  const r = await page.request.post(`/api/payments/${inv.paymentId}/refund`, { headers: ORIGIN, data: refundBody({ amount: 2_500_000, reference: "E2E-UI-REV" }) });
+  expect(r.status(), await r.text()).toBe(201);
+  await page.goto(`/invoices/${inv.id}`);
+  const row = page.getByRole("row", { name: /E2E-UI-REV/ });
+  await row.getByRole("button", { name: "Batalkan refund" }).click();
+  const dlg = page.getByRole("dialog", { name: /Batalkan refund yang salah catat/ });
+  await expect(dlg.getByText(/Bila uang memang sudah dikembalikan ke pelanggan di bank, jangan dibatalkan/)).toBeVisible();
+  await dlg.getByRole("button", { name: "Batalkan refund" }).click(); // tanpa alasan
+  await expect(dlg.getByText(/Alasan pembalikan wajib diisi/).first()).toBeVisible();
+  await dlg.getByLabel(/^Alasan pembatalan refund/).fill("Nominal salah ketik; transfer belum dilakukan");
+  await dlg.getByRole("button", { name: "Batalkan refund" }).click();
+  await expect(page.getByText("Refund dibatalkan (dibalikkan).")).toBeVisible();
+  expect(await invoiceState(page.request, inv.id)).toMatchObject({ paid: 10_000_000, balance: 0, pay: "PAID" });
+  await page.reload();
+  await expect(page.getByText("Pembalikan refund").first()).toBeVisible();
+  await expect(page.getByRole("row", { name: /E2E-UI-REV/ }).first().getByText("Sudah dibalik")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Batalkan refund" })).toHaveCount(0);
+  // pembayaran asal tidak lagi berstatus di-refund → dapat di-refund lagi / dibalik
+  await expect(page.getByRole("button", { name: "Balikkan" })).toBeVisible();
+});
+
+test("UI: batalkan PPh dipotong saja — dialog tanpa uang keluar (tanpa metode/akun/bukti), menyimpan pembatalan PPh", async ({ page }) => {
+  await login(page, "finance");
+  const inv = await paidInvoice(page, "E2E refund PPh saja UI", 10_000_000, 200_000);
+  // uang sudah dikembalikan lebih dulu (via API), tinggal bukti potong
+  const cash = await page.request.post(`/api/payments/${inv.paymentId}/refund`, { headers: ORIGIN, data: refundBody({ amount: 9_800_000, reference: "E2E-UANG-DULU" }) });
+  expect(cash.status(), await cash.text()).toBe(201);
+  expect(await invoiceState(page.request, inv.id)).toMatchObject({ paid: 200_000 });
+  await page.goto(`/invoices/${inv.id}`);
+  await page.getByRole("button", { name: "Refund", exact: true }).click();
+  const dlg = page.getByRole("dialog", { name: /Refund pembayaran/ });
+  await expect(dlg.getByTestId("refund-pph-only-note")).toContainText("tanpa uang keluar");
+  await expect(dlg.getByLabel(/^Jenis refund/)).toHaveValue("WITHHOLDING_ONLY");
+  await expect(dlg.getByLabel(/^Uang dikembalikan/)).toHaveCount(0);
+  await expect(dlg.getByLabel(/^Metode/)).toHaveCount(0);
+  await expect(dlg.getByLabel(/^Dibayar dari/)).toHaveCount(0);
+  await expect(dlg.getByLabel(/^PPh dipotong yang dibatalkan/)).toHaveValue(/200\.000/);
+  await dlg.getByLabel(/^Referensi pembatalan bukti potong/).fill("E2E-BATAL-BP");
+  await dlg.getByLabel(/^Alasan refund/).fill("Bukti potong dibatalkan pelanggan");
+  await dlg.getByRole("button", { name: "Simpan pembatalan PPh" }).click();
+  await expect(page.getByText("Refund dicatat.")).toBeVisible();
+  expect(await invoiceState(page.request, inv.id)).toMatchObject({ paid: 0, balance: 10_000_000 });
+  await page.reload();
+  await expect(page.getByText("Refund PPh").first()).toBeVisible();
+  await expect(page.getByText("Pembatalan bukti potong").first()).toBeVisible();
 });

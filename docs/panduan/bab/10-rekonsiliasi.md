@@ -105,7 +105,7 @@ Bila entri dari mutasi sudah tercocok tetapi **kategorinya keliru**, jangan memb
 **Batasan yang diketahui (untuk UAT):**
 
 - Koreksi hanya tersedia untuk rekening koran **DRAFT yang periodenya mencakup hari ini** (pembalik dan pengganti bertanggal hari ini harus berada pada periode yang sama). Untuk periode lain, tombol diganti keterangan *“Koreksi belum tersedia”*. **Jangan membalik entri itu secara manual** — catat sebagai temuan UAT untuk ditangani Finance Manager. Penanganan periode lampau dan rekening koran final (reklasifikasi non-kas) menyusul setelah UAT.
-- **Uang benar-benar dikembalikan (refund)?** Jangan Koreksi. Pertahankan entri asli, catat refund sebagai **transaksi baru**, lalu cocokkan ke mutasi refund. Untuk **pengembalian dana kepada pelanggan atas pembayaran invoice**, gunakan **Refund** pada pembayarannya (Bab 6.7).
+- **Uang benar-benar dikembalikan (refund)?** Jangan Koreksi. Pertahankan entri asli, catat refund sebagai **transaksi baru**, lalu cocokkan ke mutasi refund. Untuk **pengembalian dana kepada pelanggan atas pembayaran invoice**, gunakan **Refund** pada pembayarannya (Bab 6.7). Refund yang salah catat dibatalkan lewat **Batalkan refund** (setelah pencocokannya dilepas); refund khusus PPh (tanpa uang keluar) tidak muncul di rekonsiliasi.
 - Koreksi hanya untuk baris yang seluruh pencocokannya adalah entri yang dibuat dari baris itu. Baris yang dicocokkan dengan pembayaran invoice tidak dapat dikoreksi di sini.
 
 ### Item yang sudah cocok dengan bank tidak dibalik langsung

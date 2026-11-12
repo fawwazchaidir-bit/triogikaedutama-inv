@@ -10,6 +10,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { Table, TableWrap, Td, Th } from "@/components/ui/table";
 import { PaymentCreate } from "@/components/payment-create";
 import { PaymentReverseButton } from "@/components/payment-reverse";
+import { RefundReverseButton } from "@/components/refund-reverse";
 import { can } from "@/lib/permissions";
 import { buildQuery } from "@/lib/invoice-can";
 import { formatRupiah } from "@/lib/finance/money";
@@ -21,7 +22,7 @@ import { ProofLinks } from "@/components/proof-links";
 export const metadata: Metadata = { title: "Pembayaran" };
 export const dynamic = "force-dynamic";
 
-const schema = z.object({ q: z.string().max(100).optional(), from: isoDate.optional(), to: isoDate.optional(), method: z.string().max(40).optional(), type: z.enum(["PAYMENT", "REVERSAL", "REFUND"]).optional(), page: z.coerce.number().int().min(1).optional() });
+const schema = z.object({ q: z.string().max(100).optional(), from: isoDate.optional(), to: isoDate.optional(), method: z.string().max(40).optional(), type: z.enum(["PAYMENT", "REVERSAL", "REFUND", "REFUND_REVERSAL"]).optional(), page: z.coerce.number().int().min(1).optional() });
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requirePagePermission("payment:view");
@@ -38,7 +39,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
         <FilterField label="Invoice / pelanggan / referensi"><input type="search" name="q" defaultValue={f.q} placeholder="Cari…" className={cn(filterInput, "w-56")} /></FilterField>
         <FilterField label="Dari tanggal"><input type="date" name="from" defaultValue={f.from} className={filterInput} /></FilterField>
         <FilterField label="Sampai tanggal"><input type="date" name="to" defaultValue={f.to} className={filterInput} /></FilterField>
-        <FilterField label="Jenis"><select name="type" defaultValue={f.type ?? ""} className={filterInput}><option value="">Semua</option><option value="PAYMENT">Pembayaran</option><option value="REVERSAL">Pembalikan</option><option value="REFUND">Refund</option></select></FilterField>
+        <FilterField label="Jenis"><select name="type" defaultValue={f.type ?? ""} className={filterInput}><option value="">Semua</option><option value="PAYMENT">Pembayaran</option><option value="REVERSAL">Pembalikan</option><option value="REFUND">Refund</option><option value="REFUND_REVERSAL">Pembalikan refund</option></select></FilterField>
       </FilterBar>
       <Card>
         {list.items.length === 0 ? <EmptyState title="Belum ada pembayaran" description="Pembayaran yang dicatat pada invoice terbit akan muncul di sini." /> : (
@@ -51,7 +52,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                     <Td>{formatDateShort(p.paymentDate)}</Td>
                     <Td mono><Link href={`/invoices/${p.invoiceId}`} className="font-semibold hover:text-brand-700 hover:underline">{p.invoiceNumber}</Link></Td>
                     <Td className="max-w-52 truncate">{p.customerName}</Td>
-                    <Td>{p.entryType === "REVERSAL" ? <Badge tone="red">Pembalikan</Badge> : p.entryType === "REFUND" ? <Badge tone="amber">Refund</Badge> : p.isDownPayment ? <Badge tone="blue">Down Payment</Badge> : <Badge>Pembayaran</Badge>}{p.reversedByPaymentId && <Badge className="ml-1">Sudah dibalik</Badge>}</Td>
+                    <Td>{p.entryType === "REVERSAL" ? <Badge tone="red">Pembalikan</Badge> : p.entryType === "REFUND" ? <Badge tone="amber">{p.amount === 0 ? "Refund PPh" : "Refund"}</Badge> : p.entryType === "REFUND_REVERSAL" ? <Badge tone="red">Pembalikan refund</Badge> : p.isDownPayment ? <Badge tone="blue">Down Payment</Badge> : <Badge>Pembayaran</Badge>}{p.reversedByPaymentId && <Badge className="ml-1">Sudah dibalik</Badge>}</Td>
                     <Td>{p.method}{p.reference ? ` · ${p.reference}` : ""}{p.reason && <span className="block text-xs text-muted">Alasan: {p.reason}</span>}</Td>
                     <Td>{p.cashAccountName ?? <span className="text-xs text-muted">belum dialokasikan</span>}</Td>
                     <Td align="right" className={cn(p.amount < 0 && "text-brand-700")}>{formatRupiah(p.amount, "PLAIN")}</Td>
@@ -61,10 +62,10 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                     <Td>{p.proofFileId ? <ProofLinks fileId={p.proofFileId} /> : "—"}</Td>
                     {canReverse && <Td align="right">{p.entryType === "PAYMENT" && !p.reversedByPaymentId ? (
                       <div className="flex justify-end gap-1.5">
-                        {p.amount - p.refundedAmount > 0 && <Link href={`/invoices/${p.invoiceId}`} className="inline-flex h-8 items-center rounded-md border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas">Refund</Link>}
-                        {p.refundedAmount === 0 && <PaymentReverseButton paymentId={p.id} amount={p.amount} invoiceNumber={p.invoiceNumber} />}
+                        {(p.amount - p.refundedAmount > 0 || p.withholdingAmount - p.refundedWithholding > 0) && <Link href={`/invoices/${p.invoiceId}`} className="inline-flex h-8 items-center rounded-md border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas">Refund</Link>}
+                        {p.refundedAmount === 0 && p.refundedWithholding === 0 && <PaymentReverseButton paymentId={p.id} amount={p.amount} invoiceNumber={p.invoiceNumber} />}
                       </div>
-                    ) : null}</Td>}
+                    ) : p.entryType === "REFUND" && !p.reversedByPaymentId ? <RefundReverseButton refundId={p.id} amount={p.amount} withholding={p.withholdingAmount} invoiceNumber={p.invoiceNumber} /> : null}</Td>}
                   </tr>
                 ))}
               </tbody>

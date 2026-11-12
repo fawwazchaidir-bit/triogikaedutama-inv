@@ -192,4 +192,34 @@ export async function run({ S, F }) {
     { at: f.getByText(/Di-refund/).first(), text: "Pembayaran asal tetap sebagai riwayat; ditandai sudah di-refund." },
     { at: f.getByText("Sisa tagihan").first(), text: "Sisa tagihan muncul kembali (kewajiban pelanggan masih ada)." },
   ] });
+
+  // ── Batalkan refund yang salah catat (Finance Manager) ──
+  await f.getByRole("row", { name: /RF-0001/ }).getByRole("button", { name: "Batalkan refund" }).click();
+  await f.waitForTimeout(400);
+  await d(f).getByLabel(/^Alasan pembatalan refund/).fill("Nominal refund salah ketik; transfer pengembalian belum dilakukan.");
+  await shot(f, "pay-refund-reverse-dialog", { title: "Batalkan refund yang salah catat (Finance Manager)", caption: "Refund yang keliru (uang belum benar-benar keluar, atau nominal/akun/PPh salah) tidak dihapus: sistem menambah baris pembalik yang menjadi cermin persis refund itu. Setelah itu pembayaran dapat di-refund lagi dengan nilai yang benar.", dialog: true, h: 1100, marks: [
+    { at: d(f).getByText(/Hanya untuk refund yang/), text: "Hanya untuk refund yang SALAH CATAT. Bila uang memang sudah dikembalikan di bank, jangan dibatalkan." },
+    { at: d(f).getByLabel(/^Alasan pembatalan refund/), text: "Alasan wajib dan tercatat di audit." },
+    { at: d(f).getByRole("button", { name: "Batalkan refund" }), text: "Konfirmasi. Sisa tagihan, kas, PPN, dan PPh pulih; baris refund asli tampil “Sudah dibalik”." },
+  ] });
+  await d(f).getByRole("button", { name: "Batalkan refund" }).click();
+  await f.getByText("Refund dibatalkan (dibalikkan).").waitFor();
+  await f.waitForLoadState("networkidle");
+  await f.reload();
+  await f.waitForLoadState("networkidle");
+
+  // ── Batalkan PPh dipotong saja (tanpa uang keluar) — hanya dibuka, tidak disimpan ──
+  await f.getByRole("row", { name: /TRX-2026-0522/ }).getByRole("button", { name: "Refund", exact: true }).click();
+  await f.waitForTimeout(400);
+  await d(f).getByLabel(/^Jenis refund/).selectOption("WITHHOLDING_ONLY");
+  await d(f).getByLabel(/^Referensi pembatalan bukti potong/).fill("Surat pembatalan bukti potong No. 17/2026");
+  await d(f).getByLabel(/^Alasan refund/).fill("Pelanggan membatalkan bukti potong PPh 23 atas transaksi ini.");
+  await shot(f, "pay-refund-pph-only", { title: "Batalkan PPh dipotong saja (tanpa uang keluar)", caption: "Bila pelanggan membatalkan bukti potong, pilih “Batalkan PPh dipotong saja”. Tidak ada uang keluar: metode, akun, dan bukti transfer tidak diminta, dan baris ini tidak muncul di rekonsiliasi.", dialog: true, h: 1100, marks: [
+    { at: d(f).getByLabel(/^Jenis refund/), text: "Pilih “Batalkan PPh dipotong saja”." },
+    { at: d(f).getByTestId("refund-pph-only-note"), text: "Penjelasan: tanpa uang keluar, tidak ada pergerakan kas/bank." },
+    { at: d(f).getByLabel(/^PPh dipotong yang dibatalkan/), text: "PPh yang dibatalkan (maksimal sisa PPh pembayaran itu)." },
+    { at: d(f).getByRole("button", { name: "Simpan pembatalan PPh" }), text: "Simpan. PPh kembali menjadi tagihan dan kredit pajak berkurang." },
+  ] });
+  await d(f).getByRole("button", { name: "Batal", exact: true }).click();
+  await f.waitForTimeout(300);
 }

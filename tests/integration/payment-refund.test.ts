@@ -175,7 +175,7 @@ describe("REFUND SEBAGIAN & berulang", () => {
     expect(await state(i.id)).toMatchObject({ paid: 10_000_000, balance: 4_000_000, pay: "PARTIALLY_PAID" });
   });
 
-  it("pembayaran yang sudah di-refund tidak dapat dibalikkan; pembayaran yang sudah dibalikkan tidak dapat di-refund; refund bukan sasaran refund/pembalikan", async () => {
+  it("pembayaran yang sudah di-refund tidak dapat dibalikkan; pembayaran yang sudah dibalikkan tidak dapat di-refund; refund bukan sasaran refund", async () => {
     const i = await invoice();
     const p = await pay(i.id, { amount: 6_000_000, reference: "IN-A" });
     const q = await pay(i.id, { amount: 8_000_000, reference: "IN-B" });
@@ -184,7 +184,7 @@ describe("REFUND SEBAGIAN & berulang", () => {
     await reversePayment(fx.finance, q.id, { reason: "Salah catat pembayaran kedua" });
     expect((await err(refund(q.id, { amount: 1_000_000, reference: "R-Q" })))?.message).toMatch(/sudah dibalikkan/);
     expect((await err(refund(r.id, { amount: 1, reference: "R-R" })))?.message).toMatch(/Hanya pembayaran/);
-    expect((await err(reversePayment(fx.finance, r.id, { reason: "Salah refund" })))?.message).toMatch(/Hanya pembayaran yang dapat dibalikkan/);
+    expect((await reversePayment(fx.finance, r.id, { reason: "Salah refund" })).entryType).toBe("REFUND_REVERSAL"); // refund yang salah catat dapat dibalik (lihat payment-refund-reversal.test.ts)
   });
 
   it("tanggal: tidak boleh di masa depan atau mendahului pembayaran asal; buku yang ditutup menolak", async () => {
@@ -494,7 +494,7 @@ describe("REFUND — laporan, PDF, rekonsiliasi (db:reconcile)", () => {
         VALUES (gen_random_uuid(),'${i.id}','REFUND','${p.id}','${TODAY}',-11000000,0,0,'Transfer','Rusak','${fx.bankAcctId}','${fx.finance.userId}')`);
       const bad = runReconcile();
       expect(bad.code).not.toBe(0);
-      expect(bad.out).toMatch(/total refund melebihi pembayaran asal/);
+      expect(bad.out).toMatch(/refund NETO melebihi pembayaran asal/);
     } finally {
       await sql(`ALTER TABLE payments ENABLE TRIGGER USER`);
     }

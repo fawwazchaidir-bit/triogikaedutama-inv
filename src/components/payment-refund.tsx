@@ -29,7 +29,8 @@ export interface RefundablePayment {
   /** Total dibayar invoice saat ini (menentukan apakah refund ini mengosongkan invoice → opsi membatalkan invoice). */
   invoicePaid: number;
 }
-interface RefundForm { mode: "FULL" | "PARTIAL"; date: string; amount: number | null; withholding: number | null; method: string; cashAccountId: string; reference: string; note: string; reason: string; cancel: boolean; cancelReason: string; replacement: boolean }
+type RefundMode = "FULL" | "PARTIAL" | "WITHHOLDING_ONLY";
+interface RefundForm { mode: RefundMode; date: string; amount: number | null; withholding: number | null; method: string; cashAccountId: string; reference: string; note: string; reason: string; cancel: boolean; cancelReason: string; replacement: boolean }
 interface PendingRefund extends PendingBase { form: RefundForm; proofId: string | null; proofName: string | null }
 const pendingKey = (paymentId: string) => `fms:pending-refund:${paymentId}`;
 
@@ -52,7 +53,8 @@ function RefundDialog({ payment, canCancelInvoice, onClose }: { payment: Refunda
   const toast = useToast();
   const remCash = payment.amount - payment.refundedAmount, remWh = payment.withholdingAmount - payment.refundedWithholding;
   const storageKey = pendingKey(payment.id);
-  const blank = (): RefundForm => ({ mode: "FULL", date: today(), amount: remCash, withholding: remWh || null, method: "Transfer", cashAccountId: "", reference: "", note: "", reason: "", cancel: false, cancelReason: "", replacement: false });
+  const whOnly0 = remCash <= 0; // uang sudah habis di-refund: tinggal membatalkan PPh dipotong (bukti potong dibatalkan)
+  const blank = (): RefundForm => ({ mode: whOnly0 ? "WITHHOLDING_ONLY" : "FULL", date: today(), amount: whOnly0 ? 0 : remCash, withholding: remWh || null, method: "Transfer", cashAccountId: "", reference: "", note: "", reason: "", cancel: false, cancelReason: "", replacement: false });
   const [restored, setRestored] = useState<PendingRefund | null>(() => loadPending<PendingRefund>(storageKey));
   const [key, setKey] = useState<string>(() => restored?.key ?? newRequestId());
   const [f, setFRaw] = useState<RefundForm>(() => restored?.form ?? blank());
@@ -75,9 +77,10 @@ function RefundDialog({ payment, canCancelInvoice, onClose }: { payment: Refunda
   }, []);
 
   const setF = (v: RefundForm) => { setFRaw(v); setDup(null); setConfirmDup(false); };
-  const setMode = (mode: "FULL" | "PARTIAL") => setF(mode === "FULL" ? { ...f, mode, amount: remCash, withholding: remWh || null } : { ...f, mode, amount: null, withholding: null });
+  const setMode = (mode: RefundMode) => setF(mode === "FULL" ? { ...f, mode, amount: remCash, withholding: remWh || null } : mode === "PARTIAL" ? { ...f, mode, amount: null, withholding: null } : { ...f, mode, amount: 0, withholding: remWh });
+  const whOnly = f.mode === "WITHHOLDING_ONLY";
   // Setelah refund ini, apakah invoice tidak punya pembayaran tersisa? (hanya kemudian pembatalan invoice dimungkinkan)
-  const clears = payment.invoicePaid - (f.amount ?? 0) - (f.withholding ?? 0) === 0;
+  const clears = payment.invoicePaid - (whOnly ? 0 : f.amount ?? 0) - (f.withholding ?? 0) === 0;
   const showCancel = canCancelInvoice && clears;
 
   async function checkStatus() {
@@ -96,8 +99,8 @@ function RefundDialog({ payment, canCancelInvoice, onClose }: { payment: Refunda
   async function submit(confirm = false) {
     setBusy(true); setError(null); setFe({}); setNetErr(false);
     try {
-      let proofFileId = proofId;
-      if (proof && !proofFileId) {
+      let proofFileId = whOnly ? null : proofId;
+      if (!whOnly && proof && !proofFileId) {
         const fd = new FormData(); fd.append("file", proof);
         let res: Response;
         try { res = await fetch("/api/payments/proof", { method: "POST", body: fd }); } catch { throw new ApiClientError("Tidak dapat terhubung ke server. Periksa koneksi Anda.", 0, "NETWORK"); }
@@ -108,7 +111,7 @@ function RefundDialog({ payment, canCancelInvoice, onClose }: { payment: Refunda
       // Simpan dulu: bila respons hilang di jalan, pengiriman ini dapat diperiksa/dikirim ulang dengan ID yang sama.
       savePending<PendingRefund>(storageKey, { key, savedAt: Date.now(), form: f, proofId: proofFileId, proofName: proof?.name ?? proofName });
       const r = await api<PaymentDto & { invoiceCancelled?: boolean; replacementId?: string | null }>(`/api/payments/${payment.id}/refund`, { body: {
-        amount: f.amount ?? 0, withholdingAmount: f.withholding ?? 0, refundDate: f.date, method: f.method, cashAccountId: f.cashAccountId || null,
+        amount: whOnly ? 0 : f.amount ?? 0, withholdingAmount: f.withholding ?? 0, refundDate: f.date, method: whOnly ? "Pembatalan bukti potong" : f.method, cashAccountId: whOnly ? null : f.cashAccountId || null,
         reference: f.reference, note: f.note, reason: f.reason, proofFileId, requestKey: key, confirmDuplicate: confirm, duplicateReason: confirm ? dupReason : undefined,
         cancelInvoice: showCancel && f.cancel ? { reason: f.cancelReason, createReplacement: f.replacement } : undefined,
       } });
@@ -133,45 +136,48 @@ function RefundDialog({ payment, canCancelInvoice, onClose }: { payment: Refunda
     ? <Button variant="primary" onClick={() => { clearPending(storageKey); onClose(); router.refresh(); }}>Selesai</Button>
     : confirmDup
       ? <Button variant="primary" loading={busy} disabled={dupReason.trim().length < 5} onClick={() => void submit(true)}>Simpan sebagai refund terpisah</Button>
-      : <Button variant="primary" loading={busy} disabled={!!dup} onClick={() => void submit(false)}>{showCancel && f.cancel ? "Simpan refund & batalkan invoice" : "Simpan refund"}</Button>;
+      : <Button variant="primary" loading={busy} disabled={!!dup} onClick={() => void submit(false)}>{showCancel && f.cancel ? "Simpan refund & batalkan invoice" : whOnly ? "Simpan pembatalan PPh" : "Simpan refund"}</Button>;
 
   return (
     <Dialog open onClose={() => !busy && onClose()} title={`Refund pembayaran${payment.invoiceNumber ? ` — ${payment.invoiceNumber}` : ""}`} size="md"
       description={`Pembayaran ${formatRupiah(payment.amount, "PLAIN")} tanggal ${formatDateLong(payment.paymentDate)} (${payment.method}${payment.cashAccountName ? ` → ${payment.cashAccountName}` : ""}). Dapat di-refund ${formatRupiah(remCash, "PLAIN")}${remWh ? ` + PPh ${formatRupiah(remWh, "PLAIN")}` : ""}.`}
       footer={<><Button onClick={onClose} disabled={busy}>Batal</Button>{primary}</>}>
       <PendingRequestNotices noun="refund" recovery={recovery} networkError={netErr} onCheck={() => void checkStatus()} onFresh={startFresh}
-        restoredSummary={restored ? <>Pengiriman refund {formatRupiah(restored.form.amount ?? 0, "PLAIN")} tanggal {formatDateLong(restored.form.date)}</> : null}
-        savedDetail={saved ? <>Refund {formatRupiah(-saved.amount, "PLAIN")} tanggal {formatDateLong(saved.paymentDate)}, dicatat oleh {saved.recordedByName}.</> : null} />
+        restoredSummary={restored ? <>Pengiriman refund {restored.form.mode === "WITHHOLDING_ONLY" ? `pembatalan PPh ${formatRupiah(restored.form.withholding ?? 0, "PLAIN")}` : formatRupiah(restored.form.amount ?? 0, "PLAIN")} tanggal {formatDateLong(restored.form.date)}</> : null}
+        savedDetail={saved ? <>Refund {saved.amount === 0 ? `(pembatalan PPh ${formatRupiah(-saved.withholdingAmount, "PLAIN")})` : formatRupiah(-saved.amount, "PLAIN")} tanggal {formatDateLong(saved.paymentDate)}, dicatat oleh {saved.recordedByName}.</> : null} />
       <Notice tone="info">
-        <p>Refund dicatat <strong>sekali</strong> di ledger pembayaran, terhubung ke pembayaran asal. Jangan mencatatnya lagi sebagai pengeluaran biasa. Pembayaran asal dan pencocokannya dengan mutasi masuk tetap menjadi riwayat; refund ini yang dicocokkan ke mutasi pengembalian di rekonsiliasi.</p>
+        {whOnly
+          ? <p data-testid="refund-pph-only-note"><strong>Pembatalan PPh dipotong (bukti potong dibatalkan) — tanpa uang keluar.</strong> Tidak ada pergerakan kas/bank dan tidak muncul di rekonsiliasi. PPh yang dibatalkan kembali menjadi tagihan (sisa tagihan bertambah) dan kredit pajaknya berkurang. Pembayaran asal tetap menjadi riwayat.</p>
+          : <p>Refund dicatat <strong>sekali</strong> di ledger pembayaran, terhubung ke pembayaran asal. Jangan mencatatnya lagi sebagai pengeluaran biasa. Pembayaran asal dan pencocokannya dengan mutasi masuk tetap menjadi riwayat; refund ini yang dicocokkan ke mutasi pengembalian di rekonsiliasi.</p>}
       </Notice>
       <div className={saved ? "pointer-events-none mt-4 grid gap-4 opacity-50 sm:grid-cols-2" : "mt-4 grid gap-4 sm:grid-cols-2"} aria-disabled={!!saved}>
         {error && !dup && !netErr && <div className="sm:col-span-2"><Notice tone="danger">{error}</Notice></div>}
-        <SelectField label="Jenis refund" className="sm:col-span-2" value={f.mode} onChange={(e) => setMode(e.target.value as "FULL" | "PARTIAL")}>
-          <option value="FULL">Refund penuh (seluruh sisa pembayaran ini)</option>
-          <option value="PARTIAL">Refund sebagian</option>
+        <SelectField label="Jenis refund" className="sm:col-span-2" value={f.mode} onChange={(e) => setMode(e.target.value as RefundMode)}>
+          {remCash > 0 && <option value="FULL">Refund penuh (seluruh sisa pembayaran ini)</option>}
+          {remCash > 0 && <option value="PARTIAL">Refund sebagian</option>}
+          {remWh > 0 && <option value="WITHHOLDING_ONLY">Batalkan PPh dipotong saja (tanpa uang keluar)</option>}
         </SelectField>
         <TextField label="Tanggal refund" type="date" required value={f.date} min={payment.paymentDate} max={today()} onChange={(e) => setF({ ...f, date: e.target.value })} error={fe.refundDate} />
-        <MoneyInput label="Uang dikembalikan" required value={f.amount} disabled={f.mode === "FULL"} onChange={(v) => setF({ ...f, amount: v })} error={fe.amount} hint={`Maksimal ${formatRupiah(remCash, "PLAIN")}`} />
+        {!whOnly && <MoneyInput label="Uang dikembalikan" required value={f.amount} disabled={f.mode === "FULL"} onChange={(v) => setF({ ...f, amount: v })} error={fe.amount} hint={`Maksimal ${formatRupiah(remCash, "PLAIN")}`} />}
         {(remWh > 0 || (f.withholding ?? 0) > 0) && (
-          <MoneyInput label="PPh dipotong yang ikut dibatalkan" value={f.withholding} disabled={f.mode === "FULL"} onChange={(v) => setF({ ...f, withholding: v })} error={fe.withholdingAmount}
-            hint={`Bukan uang keluar. Maksimal ${formatRupiah(remWh, "PLAIN")}. Isi bila program batal dan bukti potong ikut batal`} />
+          <MoneyInput label={whOnly ? "PPh dipotong yang dibatalkan" : "PPh dipotong yang ikut dibatalkan"} required={whOnly} value={f.withholding} disabled={f.mode === "FULL"} onChange={(v) => setF({ ...f, withholding: v })} error={fe.withholdingAmount ?? (whOnly ? fe.amount : undefined)}
+            hint={`Bukan uang keluar. Maksimal ${formatRupiah(remWh, "PLAIN")}. ${whOnly ? "Isi sesuai bukti potong yang dibatalkan pelanggan" : "Isi bila program batal dan bukti potong ikut batal"}`} />
         )}
-        <SelectField label="Metode" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })} error={fe.method}>{METHODS.map((m) => <option key={m}>{m}</option>)}</SelectField>
-        {accounts.length > 0 && (
+        {!whOnly && <SelectField label="Metode" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })} error={fe.method}>{METHODS.map((m) => <option key={m}>{m}</option>)}</SelectField>}
+        {!whOnly && accounts.length > 0 && (
           <SelectField label="Dibayar dari" value={f.cashAccountId} onChange={(e) => setF({ ...f, cashAccountId: e.target.value })} error={fe.cashAccountId} hint="Akun kas/bank yang saldonya berkurang">
             <option value="">{payment.cashAccountName ? `Sama dengan pembayaran asal — ${payment.cashAccountName}` : "Pilih akun…"}</option>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </SelectField>
         )}
-        <TextField label="Referensi transfer refund" value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} error={fe.reference} placeholder="No. referensi / berita transfer" />
+        <TextField label={whOnly ? "Referensi pembatalan bukti potong" : "Referensi transfer refund"} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} error={fe.reference} placeholder={whOnly ? "No. bukti potong / surat pembatalan" : "No. referensi / berita transfer"} />
         <TextAreaField className="sm:col-span-2" label="Alasan refund" required rows={2} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} error={fe.reason} placeholder="mis. Program dibatalkan oleh pelanggan" />
         <TextAreaField className="sm:col-span-2" label="Catatan" rows={2} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} error={fe.note} />
-        <div className="sm:col-span-2">
+        {!whOnly && <div className="sm:col-span-2">
           <label className="mb-1.5 block text-sm font-medium text-ink-soft" htmlFor="refund-proof">Bukti transfer refund (opsional)</label>
           <input id="refund-proof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => { setProof(e.target.files?.[0] ?? null); setDup(null); setConfirmDup(false); if (e.target.files?.[0]) { setProofId(null); setProofName(null); } }} className={FILE_INPUT} />
           {!proof && proofId && <p className="mt-1 text-xs text-emerald-700">Bukti terlampir{proofName ? `: ${proofName}` : ""} (sudah terunggah).</p>}
-        </div>
+        </div>}
         {showCancel ? (
           <div className="space-y-3 rounded-md border border-line p-3 sm:col-span-2">
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={f.cancel} onChange={(e) => setF({ ...f, cancel: e.target.checked })} />Program dibatalkan — batalkan invoice ini sekaligus (setelah refund, tidak ada pembayaran tersisa)</label>
@@ -191,7 +197,7 @@ function RefundDialog({ payment, canCancelInvoice, onClose }: { payment: Refunda
         <div className="mt-4 space-y-3">
           <Notice tone="warn">
             <p className="font-semibold">Refund serupa sudah tercatat</p>
-            <p className="mt-1">{formatRupiah(dup.amount, "PLAIN")} melalui {dup.method.toLowerCase()} pada {formatDateLong(dup.refundDate)}, dicatat oleh {dup.recordedByName} pukul {jam(dup.createdAt)} WIB{dup.reference ? ` (referensi ${dup.reference})` : ""}.</p>
+            <p className="mt-1">{dup.amount > 0 ? formatRupiah(dup.amount, "PLAIN") : `Pembatalan PPh ${formatRupiah(dup.withholdingAmount, "PLAIN")}`} melalui {dup.method.toLowerCase()} pada {formatDateLong(dup.refundDate)}, dicatat oleh {dup.recordedByName} pukul {jam(dup.createdAt)} WIB{dup.reference ? ` (referensi ${dup.reference})` : ""}.</p>
             <p className="mt-1">Periksa apakah ini pengembalian yang sama sebelum melanjutkan.</p>
             {!confirmDup && <div className="mt-2"><Button size="sm" onClick={() => setConfirmDup(true)}>Tetap catat sebagai refund terpisah</Button></div>}
           </Notice>

@@ -42,7 +42,7 @@ export interface GlLine {
 
 export interface GlCashAccount extends StmtAccount { coaAccountId: string }
 /** `amount` = uang masuk (BERTANDA); `withholding` = PPh dipotong pelanggan (tanpa uang); `vat` = bagian PPN dari amount+withholding. Pembalikan: semuanya negatif. */
-export interface GlPayment { id: string; date: string; createdAt: string; amount: number; withholding: number; vat: number; accountId: string | null; label: string; /** Refund ke pelanggan (bukan pembalikan koreksi) */ refund?: boolean }
+export interface GlPayment { id: string; date: string; createdAt: string; amount: number; withholding: number; vat: number; accountId: string | null; label: string; /** Jenis baris ledger pembayaran (untuk keterangan); tanda debit/kredit ditentukan oleh nilai terlunasi (uang + PPh). */ kind?: "PAYMENT" | "REVERSAL" | "REFUND" | "REFUND_REVERSAL" }
 export interface GlEntry { id: string; date: string; createdAt: string; direction: "IN" | "OUT"; amount: number; accountId: string; counterAccountId: string; description: string; entryType: "ENTRY" | "REVERSAL" }
 export interface GlTransfer { id: string; date: string; createdAt: string; fromId: string; toId: string; amount: number; description: string }
 export interface GlManualJournal { id: string; label: string; date: string; createdAt: string; description: string; lines: { accountId: string; debit: number; credit: number; memo: string | null }[] }
@@ -92,9 +92,9 @@ export function deriveLines(input: GlInput): GlLine[] {
       cashSide = a.coaAccountId;
     }
     // Pembayaran: Dr kas (uang) + Dr 1-1400 (PPh dipotong) / Cr 2-1210 (PPN) + Cr 4-1100 (pendapatan = sisanya). Pembalikan: kebalikannya.
-    const sign = p.amount < 0 ? -1 : 1;
+    const sign = p.amount + p.withholding < 0 ? -1 : 1; // refund khusus PPh: uang 0, PPh negatif → tetap kebalikan pembayaran
     const cash = Math.abs(p.amount), wh = Math.abs(p.withholding), vat = Math.abs(p.vat);
-    const base = { date: p.date, order: `1-${p.createdAt}${p.id}`, source: "INVOICE_PAYMENT" as const, sourceId: p.id, sourceLabel: p.label, description: `${sign < 0 ? (p.refund ? "Refund pembayaran" : "Pembalikan pembayaran") : "Pembayaran"} ${p.label}` };
+    const base = { date: p.date, order: `1-${p.createdAt}${p.id}`, source: "INVOICE_PAYMENT" as const, sourceId: p.id, sourceLabel: p.label, description: `${p.kind === "REFUND" ? "Refund pembayaran" : p.kind === "REFUND_REVERSAL" ? "Pembalikan refund" : sign < 0 ? "Pembalikan pembayaran" : "Pembayaran"} ${p.label}` };
     const legs: { account: string; amount: number; debit: boolean }[] = [
       { account: cashSide, amount: cash, debit: true }, { account: pphCredit, amount: wh, debit: true },
       { account: vatOut, amount: vat, debit: false }, { account: revenue, amount: cash + wh - vat, debit: false },

@@ -133,7 +133,7 @@ export async function loadInvoiceDocument(actor: Actor, id: string): Promise<Inv
     if (pays.length > 0) {
       const received = pays.filter((p) => p.entryType === "PAYMENT").reduce((a, p) => a + Number(p.amount), 0);
       const reversed = -pays.filter((p) => p.entryType === "REVERSAL").reduce((a, p) => a + Number(p.amount), 0); // pembalikan bernilai negatif di ledger
-      const refunded = -pays.filter((p) => p.entryType === "REFUND").reduce((a, p) => a + Number(p.amount), 0); // uang yang dikembalikan kepada pelanggan (refund bernilai negatif di ledger)
+      const refunded = -pays.filter((p) => p.entryType === "REFUND" || p.entryType === "REFUND_REVERSAL").reduce((a, p) => a + Number(p.amount), 0); // refund NETO kepada pelanggan (refund negatif; pembalikan refund positif)
       const withheld = pays.reduce((a, p) => a + Number(p.withholdingAmount), 0); // PPh dipotong (pembalikan/refund = negatif)
       const settled = received - reversed - refunded + withheld;
       balance = total - settled;

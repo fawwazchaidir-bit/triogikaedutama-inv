@@ -33,6 +33,8 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 | Invoice terbit, salah | FM **batalkan** (balikkan pembayaran dulu bila ada) → duplikasi → ajukan baru |
 | Pembayaran salah catat | FM **balikkan** → P catat ulang yang benar |
 | Uang dikembalikan ke pelanggan (program batal / peserta berkurang) | FM **Refund** pada pembayarannya (penuh/sebagian; opsional batalkan invoice) — **bukan** pengeluaran biasa dan bukan pembalikan |
+| Refund salah catat (nominal/akun/PPh keliru atau uang belum keluar) | FM **Batalkan refund** (alasan wajib; dilepas dari rekonsiliasi dulu bila sudah tercocok) → catat ulang refund yang benar |
+| Bukti potong PPh dibatalkan pelanggan | FM **Refund → Batalkan PPh dipotong saja** (tanpa uang keluar) |
 | Pengeluaran salah, belum disetujui | P **batalkan** pengajuan, catat ulang |
 | Pengeluaran salah, sudah berlaku | FM **balikkan** → P catat ulang |
 | Transfer salah | FM **balikkan** → P catat ulang |
@@ -146,7 +148,11 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 | “Baris ini sudah berubah sejak Anda membukanya (mis. sudah dikoreksi pengguna lain). Muat ulang halaman …” (Koreksi) | Rekan Anda sudah mengoreksi baris yang sama sejak halaman Anda dimuat | Tidak ada yang berubah. Muat ulang, periksa kategori terkini, lalu putuskan apakah Koreksi masih diperlukan |
 | “Refund melebihi uang yang dapat dikembalikan …” / “PPh dipotong yang dibatalkan melebihi sisa …” | Nominal refund (kumulatif) melebihi pembayaran asal | Isi nominal sesuai sisa yang ditampilkan di dialog |
 | “Refund serupa sudah tercatat …” | Refund bernominal sama dengan referensi (atau tanggal) yang sama sudah ada pada pembayaran itu | Periksa daftar pembayaran invoice; bila berbeda (mis. tahap kedua), pilih “Tetap catat sebagai refund terpisah” dan isi alasan |
-| “Pembayaran ini sudah di-refund … tidak dapat dibalikkan” / “Pembayaran ini sudah dibalikkan; tidak dapat di-refund” | Pembalikan dan refund saling meniadakan untuk satu pembayaran | Refund sisanya bila perlu; pembayaran yang sudah dibalik tidak perlu di-refund |
+| “Pembayaran ini sudah di-refund … tidak dapat dibalikkan” / “Pembayaran ini sudah dibalikkan; tidak dapat di-refund” | Ada refund yang masih berlaku (atau pembayaran sudah dibalik): keduanya saling meniadakan untuk satu pembayaran | Refund sisanya, atau **Batalkan refund** yang salah catat lebih dulu; pembayaran yang sudah dibalik tidak perlu di-refund |
+| “Refund ini sudah pernah dibalikkan.” | Refund itu sudah dibatalkan | Tidak ada tindakan; catat refund baru bila perlu |
+| “Invoice … sudah dibatalkan; refund-nya tidak dapat dibalikkan …” | Refund penuh yang membatalkan invoice | Terbitkan draft pengganti bila program berlanjut |
+| “Refund ini tidak dapat dibalikkan: total dibayar akan menjadi … melebihi tagihan …” | Pelanggan sudah membayar ulang setelah refund | Balikkan pembayaran yang berlebih lebih dulu |
+| “Refund ini sudah dicocokkan dengan mutasi bank …” (Batalkan refund) | Refund tercocok ke mutasi pengembalian | **Lepas** pencocokan (final: **Buka kembali** dulu), lalu batalkan; bila pengembalian memang terjadi di bank, jangan dibatalkan |
 | “Invoice belum dapat dibatalkan: setelah refund ini masih ada … yang tercatat dibayar” | Mencentang “batalkan invoice” tetapi refund belum mengosongkan pembayaran (mis. PPh dipotong belum ikut dibatalkan) | Tidak ada refund yang tersimpan. Refund penuh (uang + PPh) atau lepas centang pembatalan |
 | “Invoice ini masih memiliki pembayaran tercatat. Refund atau balikkan seluruh pembayaran terlebih dahulu …” | Membatalkan invoice yang masih punya pembayaran aktif | Refund (uang dikembalikan) atau balikkan (salah catat) pembayaran lebih dulu |
 | “Baris mutasi ini sudah diproses pengguna lain. Muat ulang …” / “… sudah dicocokkan penuh — kemungkinan sudah diproses pengguna lain” | Dua pengguna memproses baris yang sama hampir bersamaan; satu sudah menyelesaikannya | Muat ulang halaman dan periksa entri/pencocokan yang sudah ada; jangan mencatat ulang |

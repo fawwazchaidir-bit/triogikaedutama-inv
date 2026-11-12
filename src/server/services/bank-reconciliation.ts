@@ -71,14 +71,14 @@ export async function loadAccountBook(db: Client, accountId: string, upTo: strin
   if (!acct) throw Errors.notFound("Akun kas/bank");
   const lo = acct.openingDate, hi = isoToDate(upTo);
   const [payments, entries, transfers] = await Promise.all([
-    db.payment.findMany({ where: { cashAccountId: accountId, paymentDate: { gte: lo, lte: hi } }, select: { id: true, paymentDate: true, createdAt: true, amount: true, reference: true, entryType: true, invoice: { select: { number: true, customerNameSnapshot: true } } } }),
+    db.payment.findMany({ where: { cashAccountId: accountId, amount: { not: 0n }, paymentDate: { gte: lo, lte: hi } }, select: { id: true, paymentDate: true, createdAt: true, amount: true, reference: true, entryType: true, invoice: { select: { number: true, customerNameSnapshot: true } } } }),
     db.cashEntry.findMany({ where: { cashAccountId: accountId, status: "APPROVED", entryDate: { gte: lo, lte: hi } }, select: { id: true, entryDate: true, createdAt: true, direction: true, amount: true, description: true, reference: true, payee: true, entryType: true } }),
     db.cashTransfer.findMany({ where: { OR: [{ fromAccountId: accountId }, { toAccountId: accountId }], transferDate: { gte: lo, lte: hi } }, select: { id: true, transferDate: true, createdAt: true, amount: true, fromAccountId: true, description: true, reference: true, entryType: true, fromAccount: { select: { name: true } }, toAccount: { select: { name: true } } } }),
   ]);
   const items: BookItem[] = [
     ...payments.map((p): BookItem => ({
       type: "PAYMENT", id: p.id, date: dateToIso(p.paymentDate), createdAt: p.createdAt.toISOString(), amount: Number(p.amount),
-      label: `${p.entryType === "REVERSAL" ? "Pembalikan pembayaran" : p.entryType === "REFUND" ? "Refund pembayaran" : "Pembayaran"} invoice ${p.invoice.number ?? "—"} — ${p.invoice.customerNameSnapshot}`,
+      label: `${p.entryType === "REVERSAL" ? "Pembalikan pembayaran" : p.entryType === "REFUND" ? "Refund pembayaran" : p.entryType === "REFUND_REVERSAL" ? "Pembalikan refund" : "Pembayaran"} invoice ${p.invoice.number ?? "—"} — ${p.invoice.customerNameSnapshot}`,
       hint: `${p.invoice.number ?? ""} ${p.invoice.customerNameSnapshot} ${p.reference ?? ""}`,
     })),
     ...entries.map((e): BookItem => ({
