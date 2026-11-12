@@ -1,6 +1,6 @@
 # Bab 6 — Pembayaran
 
-> **Peran:** Pelaksana ✔ catat pembayaran · Finance Manager ✔ catat + **balikkan**
+> **Peran:** Pelaksana ✔ catat pembayaran · Finance Manager ✔ catat + **balikkan** + **refund**
 
 Pembayaran hanya dapat dicatat untuk **invoice terbit** dengan sisa tagihan.
 
@@ -60,9 +60,41 @@ Pembayaran **tidak dapat diedit atau dihapus**. Kesalahan (salah nominal, salah 
 
 > Pelaksana yang menemukan kesalahan pembayaran: laporkan ke Finance Manager dengan nomor invoice dan alasannya, lalu catat ulang pembayaran yang benar setelah dibalikkan.
 
-> **Pembayaran yang sudah dicocokkan dengan mutasi bank tidak dapat dibalik langsung** (rekening koran draft maupun final): pembaliknya akan membuat saldo buku menyimpang dari bank. Bila salah invoice/salah catat, **Lepas** pencocokannya di Rekonsiliasi (atau Finance Manager membuka kembali rekonsiliasi terakhir bila sudah final), lalu balikkan dan catat ulang. Bila uang benar-benar dikembalikan ke pelanggan, jangan balikkan: catat pengembaliannya sebagai transaksi baru. Lihat Bab 10.
+> **Pembayaran yang sudah dicocokkan dengan mutasi bank tidak dapat dibalik langsung** (rekening koran draft maupun final): pembaliknya akan membuat saldo buku menyimpang dari bank. Bila salah invoice/salah catat, **Lepas** pencocokannya di Rekonsiliasi (atau Finance Manager membuka kembali rekonsiliasi terakhir bila sudah final), lalu balikkan dan catat ulang. Bila uang benar-benar dikembalikan ke pelanggan, jangan balikkan dan **jangan catat sebagai pengeluaran biasa**: gunakan **Refund** (bagian 6.7). Lihat Bab 10.
 
-## 6.7 Perlindungan dari pembayaran ganda
+## 6.7 Refund: uang dikembalikan kepada pelanggan (Finance Manager)
+
+Program dibatalkan atau peserta berkurang, lalu uang dikembalikan lewat bank atau kas? Catat sebagai **Refund** pada pembayaran asalnya — bukan sebagai pengeluaran biasa, dan bukan dengan membalikkan pembayaran.
+
+**Mengapa bukan pengeluaran biasa?** Pengeluaran biasa hanya mengurangi saldo bank; **invoice tetap terbaca Lunas** dengan pembayaran aktif, dan pembatalan invoice ditolak karena sistem masih melihat pembayaran. **Mengapa bukan pembalikan?** Pembayaran yang sudah dicocokkan dengan mutasi bank tidak boleh dibalik (uang di bank memang pernah masuk), dan membalik sekaligus mencatat pengeluaran akan menghitung uang keluar **dua kali**.
+
+Refund adalah **satu baris** di ledger pembayaran, bernilai negatif dan terhubung ke pembayaran asal. Akibatnya:
+
+- uang keluar tercatat **sekali** (saldo kas/bank, laporan, dan rekonsiliasi memakai baris yang sama);
+- **pembayaran asal dan pencocokannya dengan mutasi masuk tetap menjadi riwayat** — yang dicocokkan ke mutasi pengembalian adalah baris Refund-nya;
+- **sisa tagihan muncul kembali** sebesar yang di-refund (kewajiban pelanggan masih ada sampai invoice dibatalkan), PPN keluaran dibalik proporsional, dan PPh dipotong ikut dibatalkan bila Anda mencantumkannya.
+
+Langkah: buka invoice → tabel **Pembayaran** → **Refund** pada pembayarannya.
+
+{{fig:pay-refund-dialog}}
+
+1. **Jenis refund**: *penuh* (seluruh sisa pembayaran itu; nominal terkunci) atau *sebagian* (isi nominal; boleh berulang sampai habis).
+2. **Tanggal refund**, **metode**, **dibayar dari** (kosong = akun pembayaran asal), **referensi transfer refund** (membantu pencocokan), dan **alasan** (wajib).
+3. **PPh dipotong yang ikut dibatalkan** (bila pembayaran asal dipotong PPh): isi bila bukti potong ikut batal, misalnya program dibatalkan penuh.
+4. **Program dibatalkan — batalkan invoice sekaligus** (hanya muncul bila setelah refund tidak ada pembayaran tersisa): refund dan pembatalan invoice terjadi dalam **satu langkah**; bila salah satunya gagal, tidak ada yang tersimpan. Opsional membuat draft pengganti.
+
+{{fig:pay-refund-done}}
+
+Aturan penting:
+
+- Refund tidak boleh melebihi pembayaran asal (kumulatif), tidak boleh bertanggal di masa depan atau sebelum tanggal pembayaran, dan buku pada tanggal itu harus terbuka.
+- Pembayaran yang **sudah di-refund tidak dapat dibalikkan**, dan pembayaran yang **sudah dibalikkan tidak dapat di-refund**.
+- Perlindungan ganda sama dengan pembayaran: klik dua kali atau kirim ulang tidak mencatat dua kali, dan refund serupa (nominal dan referensi sama) ditahan sampai Anda memberi alasan.
+- Di Rekonsiliasi, baris uang keluar yang belum cocok menampilkan petunjuk agar refund pelanggan tidak dicatat sebagai pengeluaran biasa (Bab 10).
+
+**Batasan yang diketahui (catat sebagai temuan UAT):** membatalkan bukti potong PPh **saja** tanpa uang keluar belum didukung (sertakan PPh pada refund uang); refund yang salah catat belum dapat dibalik; tidak ada penyesuaian nilai invoice (credit note) — alternatifnya refund, batalkan invoice, lalu terbitkan draft pengganti.
+
+## 6.8 Perlindungan dari pembayaran ganda
 
 Sistem melindungi dari pembayaran yang tercatat dua kali karena klik ganda, koneksi terputus, atau dua orang menginput bukti yang sama. Ada dua lapis perlindungan, keduanya dijalankan di server.
 
@@ -106,3 +138,4 @@ Aturan penting:
 - Pastikan **akun penerima** benar. Pilihan “Otomatis” memakai bank default (Transfer/QRIS/VA) atau kas (Tunai).
 - PPh dipotong: jangan memasukkan nominal tagihan penuh sebagai uang diterima.
 - Muncul peringatan “pembayaran serupa”? Periksa dulu; jangan langsung memilih “tetap catat”. Pembayaran ganda hanya bisa dikoreksi lewat pembalikan oleh Finance Manager.
+- Uang dikembalikan ke pelanggan? Gunakan **Refund** pada pembayaran itu (6.7), bukan pengeluaran biasa.

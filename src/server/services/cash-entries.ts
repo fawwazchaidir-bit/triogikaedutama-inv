@@ -71,6 +71,7 @@ export const toEntryDto = (e: EntryRow): CashEntryDto => ({
   status: e.status, reason: e.reason, createdById: e.createdById, createdByName: e.createdBy.name, createdAt: e.createdAt.toISOString(),
   approvedByName: e.approvedBy?.name ?? null, approvedAt: e.approvedAt?.toISOString() ?? null,
   rejectedByName: e.rejectedBy?.name ?? null, rejectedAt: e.rejectedAt?.toISOString() ?? null, rejectionReason: e.rejectionReason,
+  isCorrection: e.correctionId !== null,
 });
 
 async function lockEntry(tx: Tx, id: string): Promise<void> {
@@ -200,7 +201,7 @@ export async function createEntry(actor: Actor, raw: unknown, opts: { requireKey
  * Pembuatan entri DI DALAM transaksi pemanggil (agar dapat digabung atomik dengan langkah lain, mis. pencocokan mutasi bank).
  * `extra.bankLineId` mengikat entri ke baris rekening koran asalnya (satu baris hanya boleh punya satu pengajuan menunggu — indeks unik parsial).
  */
-export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, extra: { bankLineId?: string; copyProof?: boolean; requestKey?: string; requestHash?: string; duplicateOverrideReason?: string } = {}): Promise<{ id: string; status: "PENDING" | "APPROVED" }> {
+export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, extra: { bankLineId?: string; copyProof?: boolean; requestKey?: string; requestHash?: string; duplicateOverrideReason?: string; correctionId?: string } = {}): Promise<{ id: string; status: "PENDING" | "APPROVED" }> {
   {
     await assertBooksOpen(tx, input.entryDate, "entri kas", "entryDate");
     const counter = await tx.coaAccount.findUnique({ where: { id: input.counterAccountId } });
@@ -243,7 +244,7 @@ export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, ext
           entryDate: isoToDate(input.entryDate), direction: input.direction, amount: BigInt(input.amount),
           cashAccountId: acct.id, counterAccountId: counter.id, description: input.description, payee: input.payee, reference: input.reference,
           proofFileId: input.proofFileId, createdById: actor.userId, bankLineId: extra.bankLineId ?? null,
-          requestKey: extra.requestKey ?? null, requestHash: extra.requestKey ? (extra.requestHash ?? null) : null, duplicateOverrideReason: extra.duplicateOverrideReason ?? null,
+          requestKey: extra.requestKey ?? null, requestHash: extra.requestKey ? (extra.requestHash ?? null) : null, duplicateOverrideReason: extra.duplicateOverrideReason ?? null, correctionId: extra.correctionId ?? null,
           ...(approvedDirectly ? { status: "APPROVED", approvedById: actor.userId, approvedAt: now } : { status: "PENDING" }),
         },
       });
@@ -346,7 +347,7 @@ export async function reverseEntry(actor: Actor, id: string, raw: unknown): Prom
  * entri pengganti, dan pencocokan dalam satu transaksi. Pembalikan langsung atas entri yang tercocok pada rekening koran (DRAFT maupun FINAL)
  * DITOLAK — lihat bank-match-guard.ts: pilih Koreksi (salah kategori), transaksi baru (uang kembali), atau lepaskan/buka kembali pencocokan dulu.
  */
-export async function reverseEntryTx(tx: Tx, actor: Actor, id: string, reason: string, opts: { allowMatchedInDraft?: boolean } = {}): Promise<string> {
+export async function reverseEntryTx(tx: Tx, actor: Actor, id: string, reason: string, opts: { allowMatchedInDraft?: boolean; correctionId?: string } = {}): Promise<string> {
   const today = todayIso(env().APP_TIMEZONE);
   await lockEntry(tx, id);
   const o = await tx.cashEntry.findUniqueOrThrow({ where: { id }, include: { counterAccount: true, cashAccount: true } });
@@ -358,7 +359,7 @@ export async function reverseEntryTx(tx: Tx, actor: Actor, id: string, reason: s
     data: {
       entryType: "REVERSAL", reversesEntryId: o.id, entryDate: isoToDate(today), direction: o.direction === "IN" ? "OUT" : "IN", amount: o.amount,
       cashAccountId: o.cashAccountId, counterAccountId: o.counterAccountId, description: `Pembalikan: ${o.description}`.slice(0, 300), payee: o.payee, reference: o.reference,
-      reason, status: "APPROVED", createdById: actor.userId, approvedById: actor.userId, approvedAt: new Date(),
+      reason, status: "APPROVED", createdById: actor.userId, approvedById: actor.userId, approvedAt: new Date(), correctionId: opts.correctionId ?? null,
     },
   });
   await writeAudit(tx, actor, {

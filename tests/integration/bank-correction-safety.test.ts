@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { transaction } from "@/server/db";
@@ -23,6 +24,11 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00
 /** Tanggal transaksi lama (< hari ini) agar perbedaan tanggal asli vs hari koreksi nyata; dijepit ke awal tahun. */
 const OLD = addDays(TODAY, -10) < `${YEAR}-01-02` ? `${YEAR}-01-02` : addDays(TODAY, -10);
 const err = async (p: Promise<unknown>) => (await p.then(() => null, (e: unknown) => e)) as AppError | null;
+
+/** Koreksi dengan tampilan TERBARU (entri aktif saat ini): meniru pengguna yang baru memuat ulang halaman. */
+const currentClaimId = async (lineId: string) => (await prisma.cashEntry.findFirst({ where: { bankLineId: lineId, entryType: "ENTRY", status: "APPROVED", reversal: { is: null } }, select: { id: true } }))?.id ?? randomUUID();
+const correct = async (actor: Parameters<typeof correctEntryForLine>[0], lineId: string, body: Record<string, unknown>) =>
+  correctEntryForLine(actor, lineId, { expectedEntryId: await currentClaimId(lineId), ...body });
 let fx: Fixtures;
 beforeEach(async () => {
   await resetDb();
@@ -69,7 +75,7 @@ describe("K1. Koreksi tidak mengubah saldo kas pada tanggal mana pun", () => {
     const { line } = await fee();
     const before = await snapshot();
     expect(before[OLD]).toBe(10_000_000 + 1_000_000 - 100_000); // saldo awal bank + kas kecil − biaya
-    const res = await correctEntryForLine(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Biaya admin salah dikategorikan" });
+    const res = await correct(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Biaya admin salah dikategorikan" });
     const rows = await prisma.cashEntry.findMany({ orderBy: { createdAt: "asc" } });
     const date = (id: string) => rows.find((r) => r.id === id)!.entryDate.toISOString().slice(0, 10);
     expect(date(res.reversalId)).toBe(TODAY);
@@ -85,7 +91,7 @@ describe("K1. Koreksi tidak mengubah saldo kas pada tanggal mana pun", () => {
     const pastBefore = await expenseBy(`${YEAR}-01-01`, yesterday);
     const allBefore = await expenseBy(`${YEAR}-01-01`, TODAY);
     expect(pastBefore).toEqual({ "6-1800": -100_000 });
-    await correctEntryForLine(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Biaya admin salah dikategorikan" });
+    await correct(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Biaya admin salah dikategorikan" });
     expect(await expenseBy(`${YEAR}-01-01`, yesterday)).toEqual(pastBefore); // laporan sampai kemarin tetap sama
     const allAfter = await expenseBy(`${YEAR}-01-01`, TODAY);
     expect(allAfter).toEqual({ "6-1600": -100_000 }); // 6-1800 nol (−100.000 + 100.000 dari pembalik) dan hilang dari daftar
@@ -97,7 +103,7 @@ describe("K1. Koreksi tidak mengubah saldo kas pada tanggal mana pun", () => {
 
   it("rekonsiliasi tetap selisih 0 dan dapat difinalisasi setelah Koreksi (baris bertanggal lama); pembuka-kembali dan koreksi lagi juga aman", async () => {
     const { st, line } = await fee();
-    await correctEntryForLine(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Biaya admin salah dikategorikan" });
+    await correct(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Biaya admin salah dikategorikan" });
     const w = await ws(st.id);
     expect(w.lines[0]!.matches).toHaveLength(3);
     expect(w.summary).toMatchObject({ difference: 0, unmatchedLines: 0, canFinalize: true, problems: [], warnings: [] });
@@ -108,12 +114,44 @@ describe("K1. Koreksi tidak mengubah saldo kas pada tanggal mana pun", () => {
     await finalizeStatement(fx.finance, st.id);
   });
 
+  it("rincian arus kas: pasangan Koreksi TIDAK terbaca sebagai entri masuk/keluar (tidak ada uang bergerak); saldo, total, dan laporan kategori tetap benar; pembalikan biasa tetap dihitung", async () => {
+    const { line } = await fee();
+    const rangeFrom = `${YEAR}-01-01`;
+    const cfBefore = await getCashFlow(fx.finance, { from: rangeFrom, to: TODAY });
+    const bankBefore = cfBefore.accounts.find((a) => a.name === "Bank Mandiri")!;
+    expect([bankBefore.otherOut, bankBefore.otherIn, bankBefore.correction]).toEqual([100_000, 0, 0]);
+    await correct(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Biaya admin salah dikategorikan" });
+    const cf = await getCashFlow(fx.finance, { from: rangeFrom, to: TODAY });
+    const bank = cf.accounts.find((a) => a.name === "Bank Mandiri")!;
+    expect([bank.otherOut, bank.otherIn]).toEqual([100_000, 0]); // sama seperti sebelum koreksi: tidak bertambah Rp100.000 masuk/keluar
+    expect(bank.correction).toBe(100_000); // tercatat terpisah sebagai nilai koreksi
+    expect(bank.ending).toBe(bankBefore.ending);
+    expect(cf.netChange).toBe(cfBefore.netChange);
+    expect(cf.operating.expenses.map((l) => [l.code, l.amount])).toEqual([["6-1600", -100_000]]); // kategori bergeser
+    // hanya hari koreksi: rentang yang memuat pasangan itu saja
+    const day = await getCashFlow(fx.finance, { from: TODAY, to: TODAY });
+    const dayBank = day.accounts.find((a) => a.name === "Bank Mandiri")!;
+    expect([dayBank.otherIn, dayBank.otherOut, dayBank.correction]).toEqual([0, 0, 100_000]);
+    expect(day.netChange).toBe(0);
+    // buku kas memberi label, dan daftar entri menandai pasangan koreksi
+    const flagged = await prisma.cashEntry.findMany({ where: { correctionId: { not: null } } });
+    expect(flagged).toHaveLength(2);
+    expect(new Set(flagged.map((e) => e.correctionId)).size).toBe(1);
+    expect(flagged.map((e) => e.entryType).sort()).toEqual(["ENTRY", "REVERSAL"]);
+    // pembalikan BIASA (bukan Koreksi) tetap dihitung sebagai uang bergerak
+    const plain = await createEntry(fx.finance, { entryDate: OLD, cashAccountId: fx.bankAcctId, counterAccountId: c("6-1700"), amount: 40_000, description: "Biaya biasa" });
+    await reverseEntry(fx.finance, plain.id, { reason: "Salah input" });
+    const cf2 = await getCashFlow(fx.finance, { from: TODAY, to: TODAY });
+    const plainDay = cf2.accounts.find((a) => a.name === "Bank Mandiri")!;
+    expect([plainDay.otherIn, plainDay.otherOut]).toEqual([40_000, 0]);
+  });
+
   it("koreksi KEDUA dan KETIGA: riwayat bertambah, saldo setiap tanggal tetap, hanya satu entri aktif, selalu dapat difinalisasi", async () => {
     const { st, line } = await fee();
     const before = await snapshot();
-    await correctEntryForLine(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Koreksi pertama (ATK)" });
-    await correctEntryForLine(fx.finance, line, { counterAccountId: c("6-1700"), reason: "Koreksi kedua (pemeliharaan)" });
-    await correctEntryForLine(fx.finance, line, { counterAccountId: c("6-1400"), reason: "Koreksi ketiga (pemasaran)" });
+    await correct(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Koreksi pertama (ATK)" });
+    await correct(fx.finance, line, { counterAccountId: c("6-1700"), reason: "Koreksi kedua (pemeliharaan)" });
+    await correct(fx.finance, line, { counterAccountId: c("6-1400"), reason: "Koreksi ketiga (pemasaran)" });
     const w = await ws(st.id);
     expect(w.lines[0]!.matches).toHaveLength(7); // asli + 3 × (pembalik + pengganti)
     expect(w.lines[0]!.claim?.status).toBe("APPROVED");
@@ -128,26 +166,26 @@ describe("K1. Koreksi tidak mengubah saldo kas pada tanggal mana pun", () => {
 
   it("koreksi dengan kategori yang sama dengan kategori aktif ditolak (termasuk setelah koreksi sebelumnya)", async () => {
     const { line } = await fee();
-    await correctEntryForLine(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Koreksi pertama (ATK)" });
-    expect((await err(correctEntryForLine(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Sama lagi" })))?.code).toBe("VALIDATION");
+    await correct(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Koreksi pertama (ATK)" });
+    expect((await err(correct(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Sama lagi" })))?.code).toBe("VALIDATION");
     expect(await prisma.cashEntry.count({ where: { entryType: "REVERSAL" } })).toBe(1);
   });
 
   it("Lepas setelah Koreksi: baris terbuka & entri aktif ditandai belum dicocokkan; pencocokan otomatis memulihkan; koreksi berikutnya tetap bisa", async () => {
     const { st, line } = await fee();
     const before = await snapshot();
-    await correctEntryForLine(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Koreksi pertama (ATK)" });
+    await correct(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Koreksi pertama (ATK)" });
     await unmatchLine(fx.finance, line);
     let w = await ws(st.id);
     expect(w.summary.canFinalize).toBe(false);
     expect(w.summary.problems.join(" ")).toMatch(/belum dicocokkan/);
-    expect((await err(correctEntryForLine(fx.finance, line, { counterAccountId: c("6-1700"), reason: "Tanpa pencocokan" })))?.extra).toMatchObject({ reason: "CORRECTION_NOT_APPLICABLE" });
+    expect((await err(correct(fx.finance, line, { counterAccountId: c("6-1700"), reason: "Tanpa pencocokan" })))?.extra).toMatchObject({ reason: "CORRECTION_NOT_APPLICABLE" });
     expect((await autoMatchStatement(fx.finance, st.id)).matched).toBe(1); // entri aktif → baris asalnya
     w = await ws(st.id);
     expect(w.lines[0]!.matches).toHaveLength(1);
     expect(w.summary).toMatchObject({ difference: 0, canFinalize: true }); // asli + pembalik (selisih nol) tampil sebagai transaksi beredar
     expect(w.outstanding.map((o) => o.amount).sort((a, b) => a - b)).toEqual([-100_000, 100_000]);
-    await correctEntryForLine(fx.finance, line, { counterAccountId: c("6-1700"), reason: "Koreksi lagi setelah lepas" });
+    await correct(fx.finance, line, { counterAccountId: c("6-1700"), reason: "Koreksi lagi setelah lepas" });
     expect((await ws(st.id)).summary).toMatchObject({ difference: 0 });
     expect(await snapshot()).toEqual(before);
   });
@@ -157,7 +195,7 @@ describe("K1. Koreksi tidak mengubah saldo kas pada tanggal mana pun", () => {
     const lockDay = addDays(OLD, 1);
     await withoutTriggers(["company_settings"], () => prisma.companySettings.update({ where: { id: 1 }, data: { booksLockedThrough: new Date(`${lockDay}T00:00:00Z`) } }));
     const before = await snapshot();
-    await correctEntryForLine(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Koreksi di periode berjalan" });
+    await correct(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Koreksi di periode berjalan" });
     expect(await snapshot()).toEqual(before);
     expect((await prisma.cashEntry.findFirstOrThrow({ orderBy: { createdAt: "asc" } })).entryDate.toISOString().slice(0, 10)).toBe(OLD); // yang asli tetap
     expect((await ws(st.id)).summary.canFinalize).toBe(true);
@@ -166,7 +204,7 @@ describe("K1. Koreksi tidak mengubah saldo kas pada tanggal mana pun", () => {
   it("hari koreksi sendiri tertutup → seluruh koreksi dibatalkan tanpa jejak", async () => {
     const { st, line } = await fee();
     await withoutTriggers(["company_settings"], () => prisma.companySettings.update({ where: { id: 1 }, data: { booksLockedThrough: new Date(`${TODAY}T00:00:00Z`) } }));
-    const e = await err(correctEntryForLine(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Koreksi di hari tertutup" }));
+    const e = await err(correct(fx.finance, line, { counterAccountId: c("6-1600"), reason: "Koreksi di hari tertutup" }));
     expect(e?.extra).toMatchObject({ reason: "CORRECTION_PERIOD_CLOSED" });
     expect(await prisma.cashEntry.count()).toBe(1);
     expect(await prisma.bankMatch.count()).toBe(1);
@@ -178,7 +216,7 @@ describe("K1. Koreksi tidak mengubah saldo kas pada tanggal mana pun", () => {
     const { st, lines } = await stmt([{ date: OLD > end ? end : OLD, desc: "BIAYA ADM", out: 100_000 }], end);
     BIAYA.counterAccountId = c("6-1800");
     await createEntryForLine(fx.finance, lines[0]!, BIAYA);
-    const e = await err(correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Salah kategori" }));
+    const e = await err(correct(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Salah kategori" }));
     expect(e?.extra).toMatchObject({ reason: "CORRECTION_OUT_OF_PERIOD" });
     expect(e?.message).toMatch(/Jangan membalik entri ini secara manual/);
     expect(e?.message).toMatch(/catat sebagai temuan/);
@@ -191,7 +229,7 @@ describe("K1. Koreksi tidak mengubah saldo kas pada tanggal mana pun", () => {
     const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: OLD, amount: 1_000_000, method: "Transfer", reference: "PAY-K1" });
     const { lines } = await stmt([{ date: OLD, desc: "SETORAN", in: 1_000_000 }]);
     await matchLine(fx.finance, lines[0]!, { items: [{ type: "PAYMENT", id: p.id }] });
-    expect((await err(correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("4-2100"), reason: "Coba koreksi pembayaran" })))?.extra).toMatchObject({ reason: "CORRECTION_NOT_APPLICABLE" });
+    expect((await err(correct(fx.finance, lines[0]!, { counterAccountId: c("4-2100"), reason: "Coba koreksi pembayaran" })))?.extra).toMatchObject({ reason: "CORRECTION_NOT_APPLICABLE" });
   });
 });
 

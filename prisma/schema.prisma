@@ -129,6 +129,8 @@ enum CashEntryStatus {
 enum PaymentEntryType {
   PAYMENT
   REVERSAL
+  /// Uang dikembalikan kepada pelanggan (penuh/sebagian): baris NEGATIF yang menunjuk pembayaran asal; boleh berulang sampai habis.
+  REFUND
 }
 
 // ───────────────────────────── Pengguna & sesi ─────────────────────────────
@@ -707,8 +709,10 @@ model Payment {
   invoiceId         String           @db.Uuid
   entryType         PaymentEntryType @default(PAYMENT)
   reversesPaymentId String?          @unique @db.Uuid
+  /// Pembayaran asal yang di-refund (REFUND saja; tidak unik: refund sebagian boleh berulang sampai habis).
+  refundsPaymentId  String?          @db.Uuid
   paymentDate       DateTime         @db.Date
-  /// Positif untuk PAYMENT, negatif untuk REVERSAL.
+  /// Positif untuk PAYMENT, negatif untuk REVERSAL dan REFUND.
   amount            BigInt
   method            String
   reference         String?
@@ -741,8 +745,11 @@ model Payment {
   proofFile   StoredFile?  @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
   reverses    Payment?     @relation("PaymentReversal", fields: [reversesPaymentId], references: [id], onDelete: Restrict)
   reversal    Payment?     @relation("PaymentReversal")
+  refundOf    Payment?     @relation("PaymentRefund", fields: [refundsPaymentId], references: [id], onDelete: Restrict)
+  refunds     Payment[]    @relation("PaymentRefund")
 
   @@index([invoiceId])
+  @@index([refundsPaymentId])
   @@index([paymentDate])
   @@index([cashAccountId])
   @@map("payments")
@@ -828,6 +835,8 @@ model CashEntry {
   requestKey              String?         @unique @db.Uuid
   requestHash             String?
   duplicateOverrideReason String?
+  /// Penanda pasangan KOREKSI (pembalik + pengganti dari aksi Koreksi rekonsiliasi): tidak dihitung sebagai uang masuk/keluar pada rincian arus kas.
+  correctionId            String?         @db.Uuid
 
   cashAccount    CashAccount @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
   counterAccount CoaAccount  @relation(fields: [counterAccountId], references: [id], onDelete: Restrict)

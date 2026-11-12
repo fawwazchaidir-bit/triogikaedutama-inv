@@ -16,7 +16,8 @@ export interface StmtCounter { id: string; code: string; name: string; type: "AS
 /** Pembayaran invoice (BERTANDA: pembalikan negatif). `amount` = uang masuk; `withholding` = PPh dipotong pelanggan; `vat` = bagian PPN. */
 export interface StmtPayment { date: string; amount: number; withholding: number; vat: number; accountId: string | null }
 /** Entri kas manual yang DISETUJUI (termasuk pembalikan). */
-export interface StmtEntry { date: string; direction: "IN" | "OUT"; amount: number; accountId: string; counter: StmtCounter }
+/** `correction` = bagian pasangan KOREKSI (pembalik + pengganti): menggeser kategori tanpa uang yang bergerak. */
+export interface StmtEntry { date: string; direction: "IN" | "OUT"; amount: number; accountId: string; counter: StmtCounter; correction?: boolean }
 export interface StmtTransfer { date: string; fromId: string; toId: string; amount: number }
 
 export interface StmtData { accounts: StmtAccount[]; payments: StmtPayment[]; entries: StmtEntry[]; transfers: StmtTransfer[] }
@@ -27,6 +28,8 @@ export interface AccountFlow {
   id: string; name: string; kind: "KAS" | "BANK";
   beginning: number; newOpening: number;
   invoiceReceipts: number; otherIn: number; otherOut: number; transferIn: number; transferOut: number;
+  /** Nilai pasangan KOREKSI pada periode (satu sisi): TIDAK termasuk otherIn/otherOut karena tidak ada uang yang bergerak; saldo tetap benar. */
+  correction: number;
   ending: number;
 }
 
@@ -117,16 +120,19 @@ export function buildCashFlow(data: StmtData, from: string, to: string): CashFlo
     const newOpening = inRange(a.openingDate, from, to) ? a.openingBalance : 0;
     const lo = a.openingDate > from ? a.openingDate : from;
     const within = (d: string) => inRange(d, lo, to);
-    let receipts = 0, otherIn = 0, otherOut = 0, tIn = 0, tOut = 0;
+    let receipts = 0, otherIn = 0, otherOut = 0, tIn = 0, tOut = 0, correction = 0;
     for (const p of data.payments) if (p.accountId === a.id && within(p.date)) receipts += p.amount;
-    for (const e of data.entries) if (e.accountId === a.id && within(e.date)) { if (e.direction === "IN") otherIn += e.amount; else otherOut += e.amount; }
+    for (const e of data.entries) if (e.accountId === a.id && within(e.date)) {
+      if (e.correction) { if (e.direction === "IN") correction += e.amount; continue; } // pasangan koreksi saling meniadakan: bukan arus kas aktual
+      if (e.direction === "IN") otherIn += e.amount; else otherOut += e.amount;
+    }
     for (const t of data.transfers) {
       if (t.toId === a.id && within(t.date)) tIn += t.amount;
       if (t.fromId === a.id && within(t.date)) tOut += t.amount;
     }
     return {
       id: a.id, name: a.name, kind: a.kind, beginning, newOpening,
-      invoiceReceipts: receipts, otherIn, otherOut, transferIn: tIn, transferOut: tOut,
+      invoiceReceipts: receipts, otherIn, otherOut, transferIn: tIn, transferOut: tOut, correction,
       ending: accountBalance(a, data, to),
     };
   });

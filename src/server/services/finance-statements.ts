@@ -97,11 +97,11 @@ export async function getAccountLedger(actor: Actor, raw: unknown): Promise<Acco
   const movements: LedgerMovement[] = [
     ...payments.map((p): LedgerMovement => ({
       date: dateToIso(p.paymentDate), order: `${p.createdAt.toISOString()}${p.id}`, kind: "INVOICE_PAYMENT", signed: Number(p.amount), ref: p.invoiceId,
-      description: `${p.entryType === "REVERSAL" ? "Pembalikan pembayaran" : "Pembayaran invoice"} ${p.invoice.number ?? ""} — ${p.invoice.customerNameSnapshot}`.trim(),
+      description: `${p.entryType === "REVERSAL" ? "Pembalikan pembayaran" : p.entryType === "REFUND" ? "Refund pembayaran" : "Pembayaran invoice"} ${p.invoice.number ?? ""} — ${p.invoice.customerNameSnapshot}`.trim(),
     })),
     ...entries.map((e): LedgerMovement => ({
       date: dateToIso(e.entryDate), order: `${e.createdAt.toISOString()}${e.id}`, kind: "ENTRY", signed: e.direction === "IN" ? Number(e.amount) : -Number(e.amount), ref: e.id,
-      description: `${e.counterAccount.code} ${e.counterAccount.name} — ${e.description}`,
+      description: `${e.counterAccount.code} ${e.counterAccount.name} — ${e.description}${e.correctionId ? " (koreksi kategori)" : ""}`,
     })),
     ...transfers.map((t): LedgerMovement => {
       const incoming = t.toAccountId === acc.id;

@@ -70,6 +70,17 @@ async function main() {
      WHERE r."entryType" = 'REVERSAL' AND (o."id" IS NULL OR o."invoiceId" <> r."invoiceId" OR r."amount" <> -o."amount"
            OR r."withholdingAmount" <> -o."withholdingAmount" OR r."vatAmount" <> -o."vatAmount")`));
 
+  add("refund pembayaran tidak valid (asal bukan pembayaran / invoice beda / asal sudah dibalik / nominal tidak negatif)", await q(`
+    SELECT r."id"::text AS ref, 'refund=' || r."amount" || ' asal=' || COALESCE(o."amount"::text, 'TIDAK ADA') AS detail
+      FROM payments r LEFT JOIN payments o ON o."id" = r."refundsPaymentId"
+     WHERE r."entryType" = 'REFUND' AND (o."id" IS NULL OR o."entryType" <> 'PAYMENT' OR o."invoiceId" <> r."invoiceId" OR r."amount" >= 0 OR r."paymentDate" < o."paymentDate"
+           OR EXISTS (SELECT 1 FROM payments v WHERE v."reversesPaymentId" = o."id"))`));
+
+  add("total refund melebihi pembayaran asal (uang / PPh dipotong / PPN)", await q(`
+    SELECT o."id"::text AS ref, 'asal=' || o."amount" || ' refund=' || -SUM(r."amount") || ' | PPh asal=' || o."withholdingAmount" || ' refund=' || -SUM(r."withholdingAmount") || ' | PPN asal=' || o."vatAmount" || ' refund=' || -SUM(r."vatAmount") AS detail
+      FROM payments o JOIN payments r ON r."refundsPaymentId" = o."id" AND r."entryType" = 'REFUND'
+     GROUP BY o."id" HAVING -SUM(r."amount") > o."amount" OR -SUM(r."withholdingAmount") > o."withholdingAmount" OR -SUM(r."vatAmount") > o."vatAmount"`));
+
   add("PPN pembayaran melebihi PPN invoice / PPh dipotong melebihi nilai sebelum PPN", await q(`
     SELECT COALESCE(i."number", i."id"::text) AS ref,
            'Σ PPN=' || SUM(p."vatAmount") || ' PPN invoice=' || i."taxAmount" || ' Σ PPh dipotong=' || SUM(p."withholdingAmount") || ' nilai sebelum PPN=' || (i."totalAmount" - i."taxAmount") AS detail

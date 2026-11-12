@@ -162,4 +162,34 @@ export async function run({ S, F }) {
   await f.goto(`${BASE}/payments?type=REVERSAL`);
   await f.waitForLoadState("networkidle");
   await shot(f, "pay-reversed", { title: "Hasil pembalikan", caption: "Baris Pembalikan (nominal negatif) muncul di daftar bersama alasannya; status invoice kembali menyesuaikan.", fit: true, marks: [{ at: f.getByRole("row", { name: /Pembalikan/ }).first(), text: "Baris pembalik." }] });
+
+  // ── Refund (Finance Manager): pengembalian sebagian atas pelunasan tunai ──
+  await f.goto(invUrl);
+  await f.waitForLoadState("networkidle");
+  await f.getByRole("row", { name: /Pelunasan tunai/ }).getByRole("button", { name: "Refund", exact: true }).click();
+  await f.waitForTimeout(400);
+  await d(f).getByLabel(/^Jenis refund/).selectOption("PARTIAL");
+  await d(f).getByLabel(/^Uang dikembalikan/).fill("500000");
+  await d(f).getByLabel(/^Metode/).selectOption({ label: "Tunai" });
+  await d(f).getByLabel(/^Referensi transfer refund/).fill("RF-0001");
+  await d(f).getByLabel(/^Alasan refund/).fill("Peserta berkurang satu orang; selisih dikembalikan tunai.");
+  await shot(f, "pay-refund-dialog", { title: "Refund pembayaran (Finance Manager)", caption: "Uang yang dikembalikan kepada pelanggan dicatat sebagai Refund pada pembayaran asalnya — satu kali, terhubung ke pembayaran itu, dan otomatis memperbarui sisa tagihan. Jangan dicatat sebagai pengeluaran biasa dan jangan membalik pembayarannya.", dialog: true, h: 1600, marks: [
+    { at: d(f).getByText(/Jangan mencatatnya lagi sebagai pengeluaran biasa/), text: "Pengingat: refund dicatat sekali di sini, bukan sebagai pengeluaran biasa." },
+    { at: d(f).getByLabel(/^Jenis refund/), text: "Refund penuh (seluruh sisa pembayaran ini) atau sebagian." },
+    { at: d(f).getByLabel(/^Uang dikembalikan/), text: "Nominal uang yang keluar. Kumulatif tidak boleh melebihi pembayaran asal." },
+    { at: d(f).getByLabel(/^Dibayar dari/), text: "Akun kas/bank yang saldonya berkurang (kosong = akun pembayaran asal)." },
+    { at: d(f).getByLabel(/^Referensi transfer refund/), text: "Nomor referensi transfer refund — membantu pencocokan dengan mutasi pengembalian." },
+    { at: d(f).getByLabel(/^Alasan refund/), text: "Alasan wajib dan tercatat di audit." },
+    { at: d(f).getByRole("button", { name: "Simpan refund" }), text: "Simpan. Klik ganda atau kirim ulang tidak mencatat dua kali." },
+  ] });
+  await d(f).getByRole("button", { name: "Simpan refund" }).click();
+  await f.getByText("Refund dicatat.").waitFor();
+  await f.waitForLoadState("networkidle");
+  await f.reload();
+  await f.waitForLoadState("networkidle");
+  await shot(f, "pay-refund-done", { title: "Setelah refund", caption: "Baris Refund (negatif) muncul di daftar pembayaran beserta alasannya; pembayaran asal tetap tampil dengan lencana “Di-refund”, tidak dibalik. Sisa tagihan muncul kembali sebesar refund, dan tombol Balikkan hilang untuk pembayaran yang sudah di-refund.", fit: true, marks: [
+    { at: f.getByRole("row", { name: /Peserta berkurang satu orang/ }), text: "Baris Refund: bernilai negatif, terhubung ke pembayaran asal." },
+    { at: f.getByText(/Di-refund/).first(), text: "Pembayaran asal tetap sebagai riwayat; ditandai sudah di-refund." },
+    { at: f.getByText("Sisa tagihan").first(), text: "Sisa tagihan muncul kembali (kewajiban pelanggan masih ada)." },
+  ] });
 }

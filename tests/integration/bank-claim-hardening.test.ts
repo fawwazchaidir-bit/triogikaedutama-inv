@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
@@ -19,6 +20,11 @@ import { AppError } from "@/server/errors";
 const TODAY = todayIso("Asia/Jakarta");
 const YEAR = Number(TODAY.slice(0, 4));
 const err = async (p: Promise<unknown>) => (await p.then(() => null, (e: unknown) => e)) as AppError | null;
+
+/** Koreksi dengan tampilan TERBARU (entri aktif saat ini): meniru pengguna yang baru memuat ulang halaman. */
+const currentClaimId = async (lineId: string) => (await prisma.cashEntry.findFirst({ where: { bankLineId: lineId, entryType: "ENTRY", status: "APPROVED", reversal: { is: null } }, select: { id: true } }))?.id ?? randomUUID();
+const correct = async (actor: Parameters<typeof correctEntryForLine>[0], lineId: string, body: Record<string, unknown>) =>
+  correctEntryForLine(actor, lineId, { expectedEntryId: await currentClaimId(lineId), ...body });
 let fx: Fixtures;
 beforeEach(async () => {
   await resetDb();
@@ -168,10 +174,13 @@ describe("3. hapus draft diblokir; arsip draft menjaga riwayat dan memungkinkan 
   it("rekening koran yang diarsipkan bersifat riwayat: tidak dapat diubah, dicocokkan, difinalisasi, dihapus (service maupun database)", async () => {
     const { st, lines } = await one();
     await archiveStatement(fx.finance, st.id, { reason: "Salah impor" });
-    for (const p of [finalizeStatement(fx.finance, st.id), autoMatchStatement(fx.finance, st.id), deleteStatement(fx.finance, st.id), archiveStatement(fx.finance, st.id, { reason: "Dua kali" }),
-      createEntryForLine(fx.finance, lines[0]!, BIAYA()), matchLine(fx.finance, lines[0]!, { items: [{ type: "CASH_ENTRY", id: (await manual(15_000)).id }] })]) {
-      expect((await err(p))?.message).toMatch(/diarsipkan/);
-    }
+    const entryId = (await manual(15_000)).id;
+    // Pemanggilan dibungkus fungsi dan dijalankan SATU PER SATU: menyusun janji lebih dulu membuat penolakan yang lebih cepat menjadi "unhandled rejection".
+    const attempts: (() => Promise<unknown>)[] = [
+      () => finalizeStatement(fx.finance, st.id), () => autoMatchStatement(fx.finance, st.id), () => deleteStatement(fx.finance, st.id), () => archiveStatement(fx.finance, st.id, { reason: "Dua kali" }),
+      () => createEntryForLine(fx.finance, lines[0]!, BIAYA()), () => matchLine(fx.finance, lines[0]!, { items: [{ type: "CASH_ENTRY", id: entryId }] }),
+    ];
+    for (const attempt of attempts) expect((await err(attempt()))?.message).toMatch(/diarsipkan/);
     await expect(prisma.bankStatement.update({ where: { id: st.id }, data: { status: "DRAFT" } })).rejects.toThrow(/diarsipkan tidak dapat diubah/);
     await expect(prisma.bankStatement.delete({ where: { id: st.id } })).rejects.toThrow(/tidak dapat dihapus/);
   });
@@ -302,7 +311,7 @@ describe("6. Koreksi atomik", () => {
     const { st, lines } = await current();
     await createEntryForLine(fx.finance, lines[0]!, BIAYA());
     const orig = await prisma.cashEntry.findFirstOrThrow({ where: { bankLineId: lines[0]! } });
-    const res = await correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Biaya admin salah dikategorikan" });
+    const res = await correct(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Biaya admin salah dikategorikan" });
     const rev = await prisma.cashEntry.findUniqueOrThrow({ where: { id: res.reversalId } });
     expect([rev.entryType, rev.reversesEntryId, rev.direction, rev.status]).toEqual(["REVERSAL", orig.id, "IN", "APPROVED"]);
     const rep = await prisma.cashEntry.findUniqueOrThrow({ where: { id: res.replacementId } });
@@ -320,18 +329,18 @@ describe("6. Koreksi atomik", () => {
 
   it("izin dan prasyarat: Staf ditolak; kategori harus berbeda; baris harus tercocok dengan entri dari baris itu; alasan wajib", async () => {
     const { lines } = await current();
-    expect((await err(correctEntryForLine(fx.staff, lines[0]!, { counterAccountId: c("6-1600"), reason: "Salah kategori" })))?.code).toBe("FORBIDDEN");
-    expect((await err(correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Salah kategori" })))?.extra).toMatchObject({ reason: "CORRECTION_NOT_APPLICABLE" }); // belum ada entri
+    expect((await err(correct(fx.staff, lines[0]!, { counterAccountId: c("6-1600"), reason: "Salah kategori" })))?.code).toBe("FORBIDDEN");
+    expect((await err(correct(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Salah kategori" })))?.extra).toMatchObject({ reason: "CORRECTION_NOT_APPLICABLE" }); // belum ada entri
     await createEntryForLine(fx.finance, lines[0]!, BIAYA());
-    expect((await err(correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1800"), reason: "Salah kategori" })))?.code).toBe("VALIDATION");
-    expect((await err(correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "x" })))?.code).toBe("VALIDATION");
+    expect((await err(correct(fx.finance, lines[0]!, { counterAccountId: c("6-1800"), reason: "Salah kategori" })))?.code).toBe("VALIDATION");
+    expect((await err(correct(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "x" })))?.code).toBe("VALIDATION");
     expect(await prisma.cashEntry.count({ where: { entryType: "REVERSAL" } })).toBe(0);
   });
 
   it("periode rekening koran tidak mencakup hari ini: ditolak dengan arahan, tidak ada yang berubah", async () => {
     const { lines } = await one(); // periode Januari (lampau)
     await createEntryForLine(fx.finance, lines[0]!, BIAYA());
-    const e = await err(correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Salah kategori" }));
+    const e = await err(correct(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Salah kategori" }));
     expect(e?.extra).toMatchObject({ reason: "CORRECTION_OUT_OF_PERIOD" });
     expect(e?.message).toMatch(/tanggal\/periode tidak diubah otomatis/);
     expect(await prisma.cashEntry.count()).toBe(1);
@@ -342,7 +351,7 @@ describe("6. Koreksi atomik", () => {
     const { st, lines } = await current(`${YEAR}-01-15`);
     await createEntryForLine(fx.finance, lines[0]!, BIAYA());
     await withoutTriggers(["company_settings"], () => prisma.companySettings.update({ where: { id: 1 }, data: { booksLockedThrough: new Date(`${TODAY}T00:00:00Z`) } }));
-    const e = await err(correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Salah kategori" }));
+    const e = await err(correct(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Salah kategori" }));
     expect(e?.extra).toMatchObject({ reason: "CORRECTION_PERIOD_CLOSED" });
     expect(e?.message).toMatch(/kebijakan koreksi/);
     expect(await prisma.cashEntry.count()).toBe(1);
@@ -352,25 +361,43 @@ describe("6. Koreksi atomik", () => {
     expect(w.summary.canFinalize).toBe(true);
   });
 
-  it("dua koreksi bersamaan ke kategori BERBEDA: berjalan berurutan (kunci rekening koran), tetap satu entri aktif dan selisih 0", async () => {
+  it("dua pengguna Koreksi dari TAMPILAN YANG SAMA (kategori berbeda): tepat satu berhasil; yang kedua ditolak STALE_VIEW dan diminta memuat ulang", async () => {
     const { st, lines } = await current();
     await createEntryForLine(fx.finance, lines[0]!, BIAYA());
+    const seen = await currentClaimId(lines[0]!); // kedua pengguna membuka dialog saat entri aktif = ini
     const r = await Promise.allSettled([
-      correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Koreksi pertama" }),
-      correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1700"), reason: "Koreksi kedua" }),
+      correctEntryForLine(fx.finance, lines[0]!, { expectedEntryId: seen, counterAccountId: c("6-1600"), reason: "Koreksi pertama" }),
+      correctEntryForLine(fx.finance, lines[0]!, { expectedEntryId: seen, counterAccountId: c("6-1700"), reason: "Koreksi kedua" }),
     ]);
-    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(2);
-    expect(await prisma.cashEntry.count({ where: { entryType: "REVERSAL" } })).toBe(2);
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+    const lost = r.find((x) => x.status === "rejected") as PromiseRejectedResult;
+    expect((lost.reason as AppError).extra).toMatchObject({ reason: "STALE_VIEW" });
+    expect((lost.reason as AppError).message).toMatch(/Muat ulang halaman/);
+    expect(await prisma.cashEntry.count({ where: { entryType: "REVERSAL" } })).toBe(1);
     expect(await prisma.cashEntry.count({ where: { bankLineId: lines[0]!, entryType: "ENTRY", status: "APPROVED", reversal: { is: null } } })).toBe(1);
     expect((await ws(st.id)).summary).toMatchObject({ difference: 0, canFinalize: true });
+    // setelah memuat ulang (entri aktif terbaru), Koreksi berikutnya sah
+    expect((await correct(fx.finance, lines[0]!, { counterAccountId: c("6-1800"), reason: "Koreksi setelah muat ulang" })).replacementId).toBeTruthy();
   });
 
-  it("dua koreksi bersamaan ke kategori yang SAMA: tepat satu berhasil (yang kedua melihat kategori sudah berubah)", async () => {
+  it("Koreksi dari tampilan lama secara BERURUTAN ditolak STALE_VIEW; tanpa expectedEntryId ditolak validasi", async () => {
     const { lines } = await current();
     await createEntryForLine(fx.finance, lines[0]!, BIAYA());
+    const seen = await currentClaimId(lines[0]!);
+    await correctEntryForLine(fx.finance, lines[0]!, { expectedEntryId: seen, counterAccountId: c("6-1600"), reason: "Koreksi pertama" });
+    const e = await err(correctEntryForLine(fx.finance, lines[0]!, { expectedEntryId: seen, counterAccountId: c("6-1700"), reason: "Dari tampilan lama" }));
+    expect(e?.extra).toMatchObject({ reason: "STALE_VIEW" });
+    expect((await err(correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1700"), reason: "Tanpa versi tampilan" })))?.code).toBe("VALIDATION");
+    expect(await prisma.cashEntry.count({ where: { entryType: "REVERSAL" } })).toBe(1);
+  });
+
+  it("dua koreksi bersamaan ke kategori yang SAMA dari tampilan yang sama: tepat satu berhasil", async () => {
+    const { lines } = await current();
+    await createEntryForLine(fx.finance, lines[0]!, BIAYA());
+    const seen = await currentClaimId(lines[0]!);
     const r = await Promise.allSettled([
-      correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Koreksi pertama" }),
-      correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Koreksi kedua sama" }),
+      correctEntryForLine(fx.finance, lines[0]!, { expectedEntryId: seen, counterAccountId: c("6-1600"), reason: "Koreksi pertama" }),
+      correctEntryForLine(fx.finance, lines[0]!, { expectedEntryId: seen, counterAccountId: c("6-1600"), reason: "Koreksi kedua sama" }),
     ]);
     expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
     expect(await prisma.cashEntry.count({ where: { entryType: "REVERSAL" } })).toBe(1);
@@ -380,7 +407,7 @@ describe("6. Koreksi atomik", () => {
     const { st, lines } = await current();
     await createEntryForLine(fx.finance, lines[0]!, BIAYA());
     await finalizeStatement(fx.finance, st.id);
-    expect((await err(correctEntryForLine(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Salah kategori" })))?.message).toMatch(/sudah difinalisasi/);
+    expect((await err(correct(fx.finance, lines[0]!, { counterAccountId: c("6-1600"), reason: "Salah kategori" })))?.message).toMatch(/sudah difinalisasi/);
   });
 });
 

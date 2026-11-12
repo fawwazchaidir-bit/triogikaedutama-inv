@@ -32,6 +32,7 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 | Invoice diajukan, salah | Pelaksana **tarik kembali**, perbaiki, ajukan ulang |
 | Invoice terbit, salah | FM **batalkan** (balikkan pembayaran dulu bila ada) → duplikasi → ajukan baru |
 | Pembayaran salah catat | FM **balikkan** → P catat ulang yang benar |
+| Uang dikembalikan ke pelanggan (program batal / peserta berkurang) | FM **Refund** pada pembayarannya (penuh/sebagian; opsional batalkan invoice) — **bukan** pengeluaran biasa dan bukan pembalikan |
 | Pengeluaran salah, belum disetujui | P **batalkan** pengajuan, catat ulang |
 | Pengeluaran salah, sudah berlaku | FM **balikkan** → P catat ulang |
 | Transfer salah | FM **balikkan** → P catat ulang |
@@ -79,6 +80,7 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 | PDF draft / PDF invoice terbit / riwayat | ✔ | ✔ |
 | Catat pembayaran | ✔ | ✔ |
 | Balikkan pembayaran | ✘ | ✔ |
+| Refund pembayaran (uang dikembalikan ke pelanggan) | ✘ | ✔ |
 | Pelanggan: lihat, tambah, ubah, arsipkan | ✔ | ✔ |
 | Produk: lihat | ✔ | ✔ |
 | Produk: tambah / ubah / arsipkan | ✔ | ✔ |
@@ -137,10 +139,16 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 | Finalisasi ditahan: “… pengajuan dari mutasi … masih menunggu persetujuan” | Ada pengajuan menunggu pada baris rekening koran ini | Putuskan pengajuannya (setujui/tolak/batalkan) |
 | “Pengajuan belum dapat disetujui karena … Periksa rekonsiliasi atau tolak pengajuan ini.” | Saat persetujuan, baris tidak dapat dicocokkan (sudah dicocokkan transaksi lain, rekening koran sudah final, atau barisnya sudah tidak ada) | Persetujuan **dibatalkan** dan pengajuan tetap menunggu: periksa rekonsiliasi lalu setujui ulang, atau **tolak** pengajuan |
 | “Entri ini dibuat dari baris mutasi … dan hanya dapat dicocokkan ke baris asalnya” | Mencoba mencocokkan entri dari mutasi ke baris lain | Cocokkan ke baris asalnya |
-| “Entri kas / Pembayaran / Transfer ini sudah dicocokkan dengan mutasi bank … Membaliknya langsung membuat saldo buku menyimpang” (Balikkan) | Mencoba membalik item yang sudah tercocok (draft maupun final) | Salah kategori → **Koreksi** (draft, periode mencakup hari ini); uang dikembalikan → catat transaksi baru; salah cocok/catat → **Lepas** (final: **Buka kembali** dulu), baru balikkan |
+| “Entri kas / Pembayaran / Transfer ini sudah dicocokkan dengan mutasi bank … Membaliknya langsung membuat saldo buku menyimpang” (Balikkan) | Mencoba membalik item yang sudah tercocok (draft maupun final) | Salah kategori → **Koreksi** (draft, periode mencakup hari ini); uang dikembalikan → **Refund** pada pembayaran invoice (entri kas/transfer: transaksi baru); salah cocok/catat → **Lepas** (final: **Buka kembali** dulu), baru balikkan |
 | “Draft tidak dapat dihapus … Arsipkan draft” | Ada entri kas terikat ke barisnya | Klik **Arsipkan draft**, isi alasan |
 | “Koreksi belum tersedia untuk rekening koran periode …” | Periode rekening koran tidak mencakup hari ini (pembalik & pengganti bertanggal hari ini) | Tidak ada yang berubah. **Jangan membalik manual**; catat sebagai temuan untuk Finance Manager (penanganan periode lampau menyusul) |
 | “Koreksi tidak dapat dilakukan: Buku sudah ditutup …” | Tanggal entri/pembalikan jatuh pada periode tertutup | Tidak ada yang berubah. Buka kembali periode di Tutup Buku bila memang perlu, lalu ulangi |
+| “Baris ini sudah berubah sejak Anda membukanya (mis. sudah dikoreksi pengguna lain). Muat ulang halaman …” (Koreksi) | Rekan Anda sudah mengoreksi baris yang sama sejak halaman Anda dimuat | Tidak ada yang berubah. Muat ulang, periksa kategori terkini, lalu putuskan apakah Koreksi masih diperlukan |
+| “Refund melebihi uang yang dapat dikembalikan …” / “PPh dipotong yang dibatalkan melebihi sisa …” | Nominal refund (kumulatif) melebihi pembayaran asal | Isi nominal sesuai sisa yang ditampilkan di dialog |
+| “Refund serupa sudah tercatat …” | Refund bernominal sama dengan referensi (atau tanggal) yang sama sudah ada pada pembayaran itu | Periksa daftar pembayaran invoice; bila berbeda (mis. tahap kedua), pilih “Tetap catat sebagai refund terpisah” dan isi alasan |
+| “Pembayaran ini sudah di-refund … tidak dapat dibalikkan” / “Pembayaran ini sudah dibalikkan; tidak dapat di-refund” | Pembalikan dan refund saling meniadakan untuk satu pembayaran | Refund sisanya bila perlu; pembayaran yang sudah dibalik tidak perlu di-refund |
+| “Invoice belum dapat dibatalkan: setelah refund ini masih ada … yang tercatat dibayar” | Mencentang “batalkan invoice” tetapi refund belum mengosongkan pembayaran (mis. PPh dipotong belum ikut dibatalkan) | Tidak ada refund yang tersimpan. Refund penuh (uang + PPh) atau lepas centang pembatalan |
+| “Invoice ini masih memiliki pembayaran tercatat. Refund atau balikkan seluruh pembayaran terlebih dahulu …” | Membatalkan invoice yang masih punya pembayaran aktif | Refund (uang dikembalikan) atau balikkan (salah catat) pembayaran lebih dulu |
 | “Baris mutasi ini sudah diproses pengguna lain. Muat ulang …” / “… sudah dicocokkan penuh — kemungkinan sudah diproses pengguna lain” | Dua pengguna memproses baris yang sama hampir bersamaan; satu sudah menyelesaikannya | Muat ulang halaman dan periksa entri/pencocokan yang sudah ada; jangan mencatat ulang |
 | Peringatan kuning “… pembalikan … membalik transaksi yang sudah dicocokkan dengan mutasi bank” | Ada pembalik atas transaksi yang sudah tercocok (data lama) | Periksa apakah uang benar-benar kembali (refund). Tidak menghalangi finalisasi |
 | “Transfer serupa sudah tercatat …” | Ada transfer aktif dengan akun asal, tujuan, dan nominal sama (referensi sama, atau tanggal sama bila referensi kosong) | Periksa transfer sebelumnya; bila sama, tutup dialog. Bila memang terpisah, **Tetap catat sebagai transfer terpisah** + alasan |

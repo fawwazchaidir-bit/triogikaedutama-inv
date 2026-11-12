@@ -240,7 +240,7 @@ function CorrectDialog({ line, categories, onClose }: { line: StatementLineDto; 
     <Dialog open onClose={() => !a.busy && onClose()} title="Koreksi entri dari mutasi" size="md"
       description={`Baris ${formatDateShort(line.txDate)} · ${R(line.amount)} · ${line.description}`}
       footer={<><Button onClick={onClose} disabled={a.busy}>Batal</Button>
-        <Button variant="primary" loading={a.busy} disabled={!counter || reason.trim().length < 5} onClick={async () => { if ((await a.run(() => api(`/api/finance/bank/lines/${line.id}/correct`, { body: { counterAccountId: counter, reason } }))).ok) onClose(); }}>Koreksi</Button></>}>
+        <Button variant="primary" loading={a.busy} disabled={!counter || reason.trim().length < 5} onClick={async () => { if ((await a.run(() => api(`/api/finance/bank/lines/${line.id}/correct`, { body: { counterAccountId: counter, reason, expectedEntryId: line.claim?.entryId } }))).ok) onClose(); }}>Koreksi</Button></>}>
       <div className="space-y-4">
         <Notice tone="info">
           <p className="font-semibold">Untuk salah catat (mis. kategori keliru) — bukan untuk pengembalian uang.</p>
@@ -286,6 +286,11 @@ function EntryDialog({ line, remaining, categories, approvalRequired, onClose }:
       footer={<><Button onClick={onClose} disabled={a.busy}>Batal</Button><Button variant="primary" loading={a.busy} disabled={!counter || (!!similar && !confirmSimilar) || (confirmSimilar && similarReason.trim().length < 5)} onClick={async () => { if ((await a.run(submit)).ok) onClose(); }}>{confirmSimilar ? (approvalRequired ? "Catat sebagai transaksi berbeda (menunggu persetujuan)" : "Catat sebagai transaksi berbeda") : approvalRequired ? "Catat (menunggu persetujuan)" : "Catat & cocokkan"}</Button></>}>
       <div className="space-y-4">
         {a.error && !similar && <Notice tone="danger">{a.error}</Notice>}
+        {!inflow && (
+          <Notice tone="info">
+            <p data-testid="refund-hint"><strong>Pengembalian dana ke pelanggan (refund invoice)?</strong> Jangan dicatat sebagai pengeluaran biasa: buka invoicenya → Pembayaran → <strong>Refund</strong> (otomatis memperbarui sisa tagihan, PPN, dan PPh), lalu cocokkan baris ini ke refund tersebut.</p>
+          </Notice>
+        )}
         {similar && (
           <div className="space-y-3" data-testid="similar-panel">
             <Notice tone="warn">

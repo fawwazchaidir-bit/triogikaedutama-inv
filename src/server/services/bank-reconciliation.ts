@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma, transaction, type Tx } from "../db";
@@ -10,7 +11,7 @@ import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import { createEntryTx, parseEntryInput, reverseEntryTx } from "./cash-entries";
 import { getBooksLock } from "./books-lock";
-import { reversalsOfMatched } from "./bank-match-guard";
+import { lockBankItems, reversalsOfMatched, reversedKeys } from "./bank-match-guard";
 import type { ReportTable } from "../export";
 import {
   CSV_MAX_CHARS, detectMapping, parseCsv, parseStatementLines, type CsvMapping, type ParsedLine,
@@ -77,7 +78,7 @@ export async function loadAccountBook(db: Client, accountId: string, upTo: strin
   const items: BookItem[] = [
     ...payments.map((p): BookItem => ({
       type: "PAYMENT", id: p.id, date: dateToIso(p.paymentDate), createdAt: p.createdAt.toISOString(), amount: Number(p.amount),
-      label: `${p.entryType === "REVERSAL" ? "Pembalikan pembayaran" : "Pembayaran"} invoice ${p.invoice.number ?? "—"} — ${p.invoice.customerNameSnapshot}`,
+      label: `${p.entryType === "REVERSAL" ? "Pembalikan pembayaran" : p.entryType === "REFUND" ? "Refund pembayaran" : "Pembayaran"} invoice ${p.invoice.number ?? "—"} — ${p.invoice.customerNameSnapshot}`,
       hint: `${p.invoice.number ?? ""} ${p.invoice.customerNameSnapshot} ${p.reference ?? ""}`,
     })),
     ...entries.map((e): BookItem => ({
@@ -361,7 +362,13 @@ export async function autoMatchStatement(actor: Actor, id: string, raw: unknown 
   return transaction(async (tx) => {
     requireDraft(await lockStatement(tx, id));
     const ws = await buildWorkspace(tx, id);
-    const free = ws.outstanding.filter((i) => i.matchedIn === null);
+    // Transaksi yang SUDAH dibalik (mis. dibalik sebelum rekening koran diimpor, padahal uangnya memang bergerak di bank) tetap boleh dicocokkan, tetapi
+    // hanya sebagai pilihan TERAKHIR: usulan pertama memakai transaksi yang masih berlaku (mis. pengganti), usulan kedua baru memakai yang sudah dibalik untuk
+    // baris yang tersisa. Pembaliknya yang belum tercocok ditandai peringatan kuning (lihat reversalsOfMatched).
+    const poolAll = ws.outstanding.filter((i) => i.matchedIn === null);
+    const revOf = await reversedKeys(tx, poolAll.map((i) => ({ type: i.type, id: i.id })));
+    const free = poolAll.filter((i) => !revOf.has(itemKey(i)));
+    const freeReversed = poolAll.filter((i) => revOf.has(itemKey(i)));
     // 1) Entri berlaku yang dibuat dari sebuah baris: dicocokkan LANGSUNG ke baris asalnya (bila nilainya pas) — tidak pernah ke baris lain.
     const direct: { lineId: string; item: BookItemDto }[] = [];
     for (const it of free) {
@@ -371,11 +378,15 @@ export async function autoMatchStatement(actor: Actor, id: string, raw: unknown 
     }
     const directLines = new Set(direct.map((d) => d.lineId)), directItems = new Set(direct.map((d) => itemKey(d.item)));
     // 2) Usulan umum: baris dengan pengajuan TERTUNDA dilewati (harus diselesaikan dulu), dan entri yang terikat ke baris asalnya tidak masuk kolam.
-    const suggestions = suggestMatches(
-      ws.lines.filter((l) => l.claim?.status !== "PENDING" && !directLines.has(l.id)).map((l) => ({ id: l.id, date: l.txDate, amount: l.amount, description: l.description, reference: l.reference, matched: l.matched })),
-      free.filter((i) => !i.originLineId && !directItems.has(itemKey(i))), windowDays,
-    );
-    const all = [...direct.map((d) => ({ lineId: d.lineId, item: d.item as BookItem })), ...suggestions];
+    const eligible = ws.lines.filter((l) => l.claim?.status !== "PENDING" && !directLines.has(l.id)).map((l) => ({ id: l.id, date: l.txDate, amount: l.amount, description: l.description, reference: l.reference, matched: l.matched }));
+    const unbound = (items: BookItemDto[]) => items.filter((i) => !i.originLineId && !directItems.has(itemKey(i)));
+    const first = suggestMatches(eligible, unbound(free), windowDays);
+    const usedLines = new Set(first.map((x) => x.lineId));
+    const second = suggestMatches(eligible.filter((l) => !usedLines.has(l.id)), unbound(freeReversed), windowDays);
+    const planned = [...direct.map((d) => ({ lineId: d.lineId, item: d.item as BookItem })), ...first, ...second];
+    // Kunci item bersama jalur pembalikan sebelum menulis: pembalikan & pencocokan atas item yang sama berurutan, tidak pernah bersamaan.
+    await lockBankItems(tx, planned.map((x) => ({ type: x.item.type, id: x.item.id })));
+    const all = planned;
     for (const sug of all) {
       await tx.bankMatch.create({ data: { statementId: id, lineId: sug.lineId, cashAccountId: ws.statement.cashAccountId, sourceType: sug.item.type, sourceId: sug.item.id, amount: BigInt(sug.item.amount), method: "AUTO", matchedById: actor.userId } });
     }
@@ -397,6 +408,7 @@ async function matchLineTx(tx: Tx, actor: Actor, lineId: string, items: { type: 
   const line = await tx.bankStatementLine.findUnique({ where: { id: lineId } });
   if (!line) throw Errors.notFound("Baris mutasi");
   requireDraft(await lockStatement(tx, line.statementId));
+  await lockBankItems(tx, items); // kunci item bersama jalur pembalikan: pembalikan & pencocokan atas item yang sama saling menunggu, lalu membaca keadaan TERBARU
   const ws = await buildWorkspace(tx, line.statementId);
   const l = ws.lines.find((x) => x.id === lineId)!;
   if (l.claim?.status === "PENDING") {
@@ -589,6 +601,8 @@ export async function archiveStatement(actor: Actor, id: string, raw: unknown): 
 export const correctSchema = z.object({
   counterAccountId: uuid, description: optionalText(300, "Uraian"),
   reason: z.string().trim().min(5, "Alasan minimal 5 karakter").max(300),
+  /** Entri aktif yang DILIHAT pengguna saat membuka dialog. Bila sudah berganti (mis. dikoreksi pengguna lain), Koreksi ditolak: muat ulang dulu (STALE_VIEW). */
+  expectedEntryId: uuid,
 });
 /**
  * KOREKSI atomik atas entri yang dibuat dari baris mutasi (Finance Manager). Dalam SATU transaksi: (1) balik entri aktif, (2) catat entri pengganti
@@ -623,6 +637,9 @@ export async function correctEntryForLine(actor: Actor, lineId: string, raw: unk
       || !lineMatches.every((m) => m.sourceType === "CASH_ENTRY" && history.has(m.sourceId)) || !lineMatches.some((m) => m.sourceId === l.claim!.entryId)) {
       throw Errors.conflict("Koreksi hanya untuk baris yang seluruh pencocokannya adalah entri kas yang dibuat dari baris itu (termasuk riwayat koreksinya). Baris yang dicocokkan dengan transaksi lain, mis. pembayaran invoice, tidak dapat dikoreksi di sini.", { reason: "CORRECTION_NOT_APPLICABLE" });
     }
+    if (l.claim.entryId !== input.expectedEntryId) {
+      throw Errors.conflict("Baris ini sudah berubah sejak Anda membukanya (mis. sudah dikoreksi pengguna lain). Muat ulang halaman, periksa kategori terkini, lalu putuskan apakah Koreksi masih diperlukan.", { reason: "STALE_VIEW", currentEntryId: l.claim.entryId });
+    }
     const today = todayIso(env().APP_TIMEZONE);
     const ps = dateToIso(line.statement.periodStart), pe = dateToIso(line.statement.periodEnd);
     if (today < ps || today > pe) {
@@ -640,8 +657,9 @@ export async function correctEntryForLine(actor: Actor, lineId: string, raw: unk
     });
     try {
       await tx.bankMatch.deleteMany({ where: { lineId } });
-      const reversalId = await reverseEntryTx(tx, actor, orig.id, input.reason, { allowMatchedInDraft: true });
-      const rep = await createEntryTx(tx, actor, entryInput, { bankLineId: lineId, copyProof: true });
+      const correctionId = randomUUID(); // menandai pembalik + pengganti sebagai pasangan KOREKSI (bukan uang bergerak) pada laporan arus kas
+      const reversalId = await reverseEntryTx(tx, actor, orig.id, input.reason, { allowMatchedInDraft: true, correctionId });
+      const rep = await createEntryTx(tx, actor, entryInput, { bankLineId: lineId, copyProof: true, correctionId });
       await matchLineTx(tx, actor, lineId, [...lineMatches.map((m) => ({ type: "CASH_ENTRY" as const, id: m.sourceId })), { type: "CASH_ENTRY", id: reversalId }, { type: "CASH_ENTRY", id: rep.id }]);
       await writeAudit(tx, actor, {
         action: "bank.entry_correct", entityType: "CashEntry", entityId: orig.id,

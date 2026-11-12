@@ -114,6 +114,7 @@ export async function run({ S, F }) {
   await s.waitForTimeout(400);
   await d(s).getByLabel(/^Kategori/).selectOption({ label: "6-1800 — Administrasi & Biaya Bank" });
   await shot(s, "rec-entry-staff", { title: "Catat dari mutasi (Pelaksana)", caption: "Untuk mutasi yang hanya ada di bank (biaya admin, bunga). Pelaksana mencatat entri kas dari mutasi; entri menunggu persetujuan Finance Manager, setelah itu baris dicocokkan.", dialog: true, marks: [
+    { at: d(s).getByTestId("refund-hint"), text: "Petunjuk pada uang keluar: pengembalian dana ke pelanggan dicatat sebagai Refund di invoice, bukan pengeluaran biasa (Bab 6.7)." },
     { at: d(s).getByLabel(/^Kategori/), text: "Kategori biaya/pendapatan." },
     { at: d(s).getByLabel(/^Uraian/), text: "Uraian (terisi dari mutasi)." },
     { at: d(s).getByRole("button", { name: /^Catat/ }), text: "Pelaksana: ‘Catat (menunggu persetujuan)’." },

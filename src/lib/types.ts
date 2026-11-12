@@ -234,9 +234,9 @@ export interface PaymentDto {
   invoiceId: string;
   invoiceNumber: string | null;
   customerName: string;
-  entryType: "PAYMENT" | "REVERSAL";
+  entryType: "PAYMENT" | "REVERSAL" | "REFUND";
   paymentDate: string;
-  /** Positif = pembayaran; negatif = pembalikan */
+  /** Positif = pembayaran; negatif = pembalikan atau refund */
   amount: number;
   method: string;
   /** PPh dipotong pelanggan (ikut melunasi invoice, bukan uang masuk) dan nomor bukti potongnya; negatif pada pembalikan. */
@@ -257,4 +257,9 @@ export interface PaymentDto {
   /** Pembayaran ini sudah dibalik oleh baris REVERSAL tertentu */
   reversedByPaymentId: string | null;
   reversesPaymentId: string | null;
+  /** REFUND: pembayaran asal yang di-refund. */
+  refundsPaymentId: string | null;
+  /** PAYMENT: uang yang sudah di-refund (positif) dan PPh dipotong yang sudah dibatalkan lewat refund; sisa yang dapat di-refund = amount − refundedAmount. */
+  refundedAmount: number;
+  refundedWithholding: number;
 }

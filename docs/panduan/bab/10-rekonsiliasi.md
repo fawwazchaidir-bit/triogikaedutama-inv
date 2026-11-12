@@ -91,18 +91,21 @@ Satu baris mutasi hanya boleh punya **satu** entri aktif — dijaga di aplikasi 
 
 Bila entri dari mutasi sudah tercocok tetapi **kategorinya keliru**, jangan membalik entrinya langsung — pembalikan langsung atas entri yang tercocok **ditolak** (lihat “Item yang sudah cocok dengan bank tidak dibalik langsung” di bawah). Gunakan **Koreksi** pada baris mutasinya: dalam **satu transaksi** sistem (1) membalik entri aktif, (2) mencatat entri pengganti berkategori benar, dan (3) mencocokkan ulang baris ke seluruh riwayatnya. Riwayat, alasan, dan pelaku tercatat; selisih tetap 0. Bila satu langkah gagal, **semuanya dibatalkan**. Koreksi **dapat diulang** (mis. kategori yang dipilih ternyata masih keliru).
 
+**Dua orang membuka tampilan yang sama?** Koreksi memeriksa bahwa entri yang Anda lihat masih entri aktif. Bila rekan Anda sudah mengoreksinya lebih dulu, Koreksi Anda **ditolak** dengan pesan *“Baris ini sudah berubah sejak Anda membukanya … Muat ulang halaman”* dan tidak ada yang berubah; muat ulang, lihat hasil Koreksi rekan, lalu putuskan lagi bila masih perlu. Dengan begitu satu keputusan tidak tertimpa keputusan lain secara diam-diam.
+
 {{fig:rec-correct-dialog}}
 
 **Tanggal koreksi.** Pembalik **dan** pengganti sama-sama bertanggal **hari koreksi** — bukan tanggal transaksi aslinya. Akibatnya:
 
 - **Saldo kas pada setiap tanggal sebelum hari koreksi tidak berubah** (uang memang keluar pada tanggal aslinya), dan sejak hari koreksi saldo tetap benar.
 - **Laporan periode lampau tidak ditulis ulang.** Perpindahan kategori tampak pada periode yang memuat hari koreksi; total beban tidak berubah, hanya kategorinya. Jadi laporan bulan yang sudah ditutup tetap sama.
+- **Di Arus Kas (rincian per akun)** pasangan pembalik+pengganti **tidak** dihitung sebagai uang masuk/keluar tambahan: kolom “Entri masuk/keluar” tidak membengkak, dan keterangan di bawah tabel menyebut koreksi kategori. Buku Besar menandainya *“(koreksi kategori)”*, daftar Pengeluaran menampilkan lencana *Koreksi*.
 - Buku yang sudah ditutup untuk **tanggal asli** tidak menghalangi Koreksi; yang diperiksa hanya apakah **hari koreksi** sudah ditutup (bila ya, semuanya dibatalkan tanpa jejak).
 
 **Batasan yang diketahui (untuk UAT):**
 
 - Koreksi hanya tersedia untuk rekening koran **DRAFT yang periodenya mencakup hari ini** (pembalik dan pengganti bertanggal hari ini harus berada pada periode yang sama). Untuk periode lain, tombol diganti keterangan *“Koreksi belum tersedia”*. **Jangan membalik entri itu secara manual** — catat sebagai temuan UAT untuk ditangani Finance Manager. Penanganan periode lampau dan rekening koran final (reklasifikasi non-kas) menyusul setelah UAT.
-- **Uang benar-benar dikembalikan (refund)?** Jangan Koreksi. Pertahankan entri asli, catat refund sebagai **transaksi baru**, lalu cocokkan ke mutasi refund.
+- **Uang benar-benar dikembalikan (refund)?** Jangan Koreksi. Pertahankan entri asli, catat refund sebagai **transaksi baru**, lalu cocokkan ke mutasi refund. Untuk **pengembalian dana kepada pelanggan atas pembayaran invoice**, gunakan **Refund** pada pembayarannya (Bab 6.7).
 - Koreksi hanya untuk baris yang seluruh pencocokannya adalah entri yang dibuat dari baris itu. Baris yang dicocokkan dengan pembayaran invoice tidak dapat dikoreksi di sini.
 
 ### Item yang sudah cocok dengan bank tidak dibalik langsung
@@ -112,10 +115,14 @@ Entri kas, **pembayaran invoice**, dan **transfer** yang sudah dicocokkan dengan
 | Tujuan Anda | Yang dilakukan |
 |---|---|
 | Salah kategori | **Koreksi** (rekening koran draft yang mencakup hari ini). Pada rekening koran final: belum tersedia — catat sebagai temuan |
-| Uang benar-benar dikembalikan (refund) | Catat sebagai **transaksi baru** yang dicocokkan ke mutasi pengembalian; yang asli tetap menjadi riwayat |
+| Uang benar-benar dikembalikan (refund) | **Pembayaran invoice:** tombol **Refund** pada pembayaran itu di halaman invoice (Bab 6.7) — baris Refund-nya yang dicocokkan ke mutasi pengembalian, pembayaran asal dan pencocokan masuknya tetap menjadi riwayat. **Entri kas / transfer:** catat sebagai **transaksi baru** yang dicocokkan ke mutasi pengembalian; yang asli tetap menjadi riwayat |
 | Salah cocok / salah catat | Draft: **Lepas** pencocokan, lalu balikkan. Final: Finance Manager **Buka kembali** rekonsiliasi terakhir (alasan wajib), Lepas, baru balikkan |
 
 **Jaring pengaman data lama.** Bila ada pembalik atas transaksi yang sudah tercocok (mis. dicatat sebelum aturan ini), rekonsiliasi menampilkan **peringatan kuning** dan menandai pembalik itu di “Transaksi buku yang beredar” (*Pembalik atas transaksi yang sudah cocok dengan bank — periksa*). Peringatan **tidak menghalangi finalisasi** (bisa jadi memang refund), tetapi perlu diperiksa.
+
+**Dua pengguna sekaligus.** Bila satu orang mencocokkan transaksi pada saat orang lain membaliknya, keduanya diproses **bergantian** (satu antrean per transaksi) dan hasilnya selalu urutan yang sah: bila pencocokan lebih dulu, pembalikan **ditolak** (transaksi tidak pernah dibalik setelah tercocok); bila pembalikan lebih dulu, pencocokan tetap sah (mutasi bank memang ada) dan pembaliknya yang belum tercocok ditandai peringatan kuning untuk diperiksa. Pencocokan otomatis **mengutamakan transaksi yang masih berlaku** (mis. transaksi pengganti); transaksi yang sudah dibalik hanya dipakai bila tidak ada kandidat berlaku untuk baris itu (uangnya memang bergerak di bank), dan pembaliknya yang belum tercocok ditandai peringatan.
+
+**Refund pelanggan dari mutasi uang keluar.** Pada mutasi uang keluar yang belum cocok, dialog **Catat dari mutasi** menampilkan petunjuk: bila ini pengembalian dana ke pelanggan, jangan dicatat sebagai pengeluaran biasa — buka invoicenya, pilih **Refund**, lalu cocokkan baris ini ke refund tersebut (refund tampil sebagai transaksi buku bernilai negatif berlabel *“Refund pembayaran invoice …”*).
 
 ### Setoran gabungan
 

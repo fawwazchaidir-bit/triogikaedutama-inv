@@ -28,6 +28,8 @@ export interface CashEntryDto {
   createdById: string; createdByName: string; createdAt: string;
   approvedByName: string | null; approvedAt: string | null;
   rejectedByName: string | null; rejectedAt: string | null; rejectionReason: string | null;
+  /** Bagian dari pasangan KOREKSI (pembalik/pengganti): tidak ada uang yang bergerak. */
+  isCorrection: boolean;
 }
 
 export interface CashTransferDto {

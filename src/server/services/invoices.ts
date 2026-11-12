@@ -592,29 +592,32 @@ export async function issueInvoice(actor: Actor, id: string, raw: unknown = {}):
 export async function cancelInvoice(actor: Actor, id: string, raw: unknown): Promise<{ invoice: InvoiceDto; replacementId: string | null }> {
   assertCan(actor, "invoice:cancel");
   const { reason, createReplacement } = parseInput(cancelSchema, raw);
-
-  const replacementId = await transaction(async (tx) => {
-    await lockInvoice(tx, id);
-    const inv = await tx.invoice.findUniqueOrThrow({ where: { id }, include: { items: { orderBy: { lineNo: "asc" } } } });
-    if (inv.status === "CANCELLED") throw Errors.conflict("Invoice ini sudah dibatalkan.");
-    if (inv.status === "DRAFT" || inv.status === "SUBMITTED") throw Errors.conflict("Hanya invoice terbit yang dapat dibatalkan. Draft dihapus, pengajuan dikembalikan/ditarik.");
-    if (Number(inv.paidAmount) !== 0) {
-      throw Errors.conflict("Invoice ini memiliki pembayaran tercatat. Balikkan seluruh pembayaran terlebih dahulu sebelum membatalkan.");
-    }
-    await tx.invoice.update({
-      where: { id },
-      data: { status: "CANCELLED", cancelledAt: new Date(), cancelledById: actor.userId, cancelReason: reason, version: { increment: 1 } },
-    });
-    let newId: string | null = null;
-    if (createReplacement) newId = await duplicateTx(tx, actor, inv, { replaces: inv.id });
-    await writeAudit(tx, actor, {
-      action: "invoice.cancel", entityType: "Invoice", entityId: id,
-      summary: `Invoice ${inv.number} dibatalkan`,
-      before: { status: "ISSUED", totalAmount: Number(inv.totalAmount) }, after: { status: "CANCELLED", replacementDraftId: newId }, reason,
-    });
-    return newId;
-  });
+  const replacementId = await transaction((tx) => cancelInvoiceTx(tx, actor, id, { reason, createReplacement }));
   return { invoice: toInvoiceDto(await loadRow(prisma, id), todayIso(env().APP_TIMEZONE)), replacementId };
+}
+
+/** Pembatalan di dalam transaksi pemanggil (mis. refund penuh + batalkan invoice dalam satu langkah). Pemanggil memastikan izin `invoice:cancel`. */
+export async function cancelInvoiceTx(tx: Tx, actor: Actor, id: string, opts: { reason: string; createReplacement?: boolean }): Promise<string | null> {
+  const { reason, createReplacement } = opts;
+  await lockInvoice(tx, id);
+  const inv = await tx.invoice.findUniqueOrThrow({ where: { id }, include: { items: { orderBy: { lineNo: "asc" } } } });
+  if (inv.status === "CANCELLED") throw Errors.conflict("Invoice ini sudah dibatalkan.");
+  if (inv.status === "DRAFT" || inv.status === "SUBMITTED") throw Errors.conflict("Hanya invoice terbit yang dapat dibatalkan. Draft dihapus, pengajuan dikembalikan/ditarik.");
+  if (Number(inv.paidAmount) !== 0) {
+    throw Errors.conflict("Invoice ini masih memiliki pembayaran tercatat. Refund atau balikkan seluruh pembayaran terlebih dahulu sebelum membatalkan.");
+  }
+  await tx.invoice.update({
+    where: { id },
+    data: { status: "CANCELLED", cancelledAt: new Date(), cancelledById: actor.userId, cancelReason: reason, version: { increment: 1 } },
+  });
+  let newId: string | null = null;
+  if (createReplacement) newId = await duplicateTx(tx, actor, inv, { replaces: inv.id });
+  await writeAudit(tx, actor, {
+    action: "invoice.cancel", entityType: "Invoice", entityId: id,
+    summary: `Invoice ${inv.number} dibatalkan`,
+    before: { status: "ISSUED", totalAmount: Number(inv.totalAmount) }, after: { status: "CANCELLED", replacementDraftId: newId }, reason,
+  });
+  return newId;
 }
 
 type DupSource = Prisma.InvoiceGetPayload<{ include: { items: true } }>;

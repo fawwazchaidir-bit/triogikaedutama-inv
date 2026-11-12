@@ -281,6 +281,11 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
                 </tbody>
               </table>
             </div>
+            {cf.accounts.some((a) => a.correction > 0) && (
+              <p className="mt-2 text-xs text-muted" data-testid="cf-correction-note">
+                Termasuk koreksi kategori senilai {R(cf.accounts.reduce((sum, a) => sum + a.correction, 0))} (pembalik + pengganti): tidak ada uang yang bergerak, sehingga tidak dihitung pada kolom entri masuk/keluar; pergeseran kategorinya tampak pada laporan di atas.
+              </p>
+            )}
           </div>
           {tie && <TieOut t={tie} />}
           {cf.notInBalances !== 0 && <p className="border-t border-line px-5 py-3 text-xs text-muted">Catatan: {R(cf.notInBalances)} penerimaan invoice dalam periode tidak masuk saldo akun mana pun (belum dialokasikan atau mendahului tanggal saldo awal akun).</p>}

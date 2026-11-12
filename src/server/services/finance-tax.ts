@@ -174,7 +174,7 @@ export async function getVatSummary(actor: Actor, raw: unknown = {}): Promise<Va
 // ───────────────────────────── Register PPh dipotong pelanggan ─────────────────────────────
 export interface WithholdingRow {
   paymentId: string; date: string; invoiceId: string; invoiceNumber: string | null; customer: string; customerNpwp: string | null;
-  amount: number; entryType: "PAYMENT" | "REVERSAL"; ref: string | null;
+  amount: number; entryType: "PAYMENT" | "REVERSAL" | "REFUND"; ref: string | null;
 }
 export interface WithholdingRegister { from: string; to: string; rows: WithholdingRow[]; net: number; missingRef: number; missingRefAmount: number }
 
@@ -476,7 +476,7 @@ export async function runTaxReport(actor: Actor, type: string, raw: unknown = {}
         { key: "date", label: "Tanggal", type: "date", width: 13 }, { key: "invoice", label: "Invoice", type: "text", width: 14 }, { key: "customer", label: "Pelanggan", type: "text", width: 34 },
         { key: "npwp", label: "NPWP pelanggan", type: "text", width: 22 }, { key: "type", label: "Jenis", type: "text", width: 12 }, { key: "ref", label: "No. bukti potong", type: "text", width: 22 }, { key: "amount", label: "PPh dipotong (Rp)", type: "money", width: 18 },
       ],
-      rows: r.rows.map((x) => ({ date: x.date, invoice: x.invoiceNumber, customer: x.customer, npwp: x.customerNpwp, type: x.entryType === "REVERSAL" ? "Pembalikan" : "Pembayaran", ref: x.ref, amount: x.amount })),
+      rows: r.rows.map((x) => ({ date: x.date, invoice: x.invoiceNumber, customer: x.customer, npwp: x.customerNpwp, type: x.entryType === "REVERSAL" ? "Pembalikan" : x.entryType === "REFUND" ? "Refund" : "Pembayaran", ref: x.ref, amount: x.amount })),
       totals: { date: "TOTAL NETO", amount: r.net },
     };
   }

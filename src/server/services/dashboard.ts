@@ -14,7 +14,7 @@ import { DERIVED_STATUS_ORDER, type DerivedStatus } from "@/lib/invoice-status";
  * ═══════════ DEFINISI ANGKA (agar tidak terjadi penghitungan ganda) ═══════════
  *  • NILAI INVOICE  = Σ totalAmount invoice berstatus ISSUED (menurut TANGGAL INVOICE). Draft & batal TIDAK dihitung.
  *                     Ini "penjualan yang ditagihkan", bukan uang masuk.
- *  • PENERIMAAN KAS = Σ ledger pembayaran (PAYMENT positif + REVERSAL negatif) menurut TANGGAL PEMBAYARAN.
+ *  • PENERIMAAN KAS = Σ ledger pembayaran (PAYMENT positif + REVERSAL & REFUND negatif) menurut TANGGAL PEMBAYARAN.
  *                     DP juga baris ledger → dihitung SEKALI di sini, dan TIDAK mengurangi "Nilai invoice".
  *  • PIUTANG        = Σ balanceAmount invoice ISSUED (total − Σ ledger) pada saat ini. Invoice lunas = saldo 0.
  *  • OVERDUE        = ISSUED, saldo > 0, jatuh tempo < hari ini (Asia/Jakarta). Diturunkan saat query (tanpa cron).

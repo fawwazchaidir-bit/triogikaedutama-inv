@@ -133,8 +133,9 @@ export async function loadInvoiceDocument(actor: Actor, id: string): Promise<Inv
     if (pays.length > 0) {
       const received = pays.filter((p) => p.entryType === "PAYMENT").reduce((a, p) => a + Number(p.amount), 0);
       const reversed = -pays.filter((p) => p.entryType === "REVERSAL").reduce((a, p) => a + Number(p.amount), 0); // pembalikan bernilai negatif di ledger
-      const withheld = pays.reduce((a, p) => a + Number(p.withholdingAmount), 0); // PPh dipotong (pembalikan = mirror negatif)
-      const settled = received - reversed + withheld;
+      const refunded = -pays.filter((p) => p.entryType === "REFUND").reduce((a, p) => a + Number(p.amount), 0); // uang yang dikembalikan kepada pelanggan (refund bernilai negatif di ledger)
+      const withheld = pays.reduce((a, p) => a + Number(p.withholdingAmount), 0); // PPh dipotong (pembalikan/refund = negatif)
+      const settled = received - reversed - refunded + withheld;
       balance = total - settled;
       if (derivePaymentStatus(total, settled) === "PAID") {
         paidOn = settlementDate(pays.map((p) => ({ id: p.id, entryType: p.entryType, reversesPaymentId: p.reversesPaymentId, date: dateToIso(p.paymentDate) })));
@@ -142,6 +143,7 @@ export async function loadInvoiceDocument(actor: Actor, id: string): Promise<Inv
       summary.push({ label: `Status Pembayaran per ${formatDateShort(todayIso(env().APP_TIMEZONE))}`, value: "", bold: true, rule: true });
       if (received > 0) summary.push({ label: "Pembayaran diterima", value: formatRupiah(received, style) });
       if (reversed > 0) summary.push({ label: "Pembalikan pembayaran", value: `-${formatRupiah(reversed, style)}` });
+      if (refunded > 0) summary.push({ label: "Refund kepada pelanggan", value: `-${formatRupiah(refunded, style)}` });
       if (withheld !== 0) summary.push({ label: "PPh dipotong pelanggan", value: formatRupiah(withheld, style) });
       summary.push({ label: "Sisa Tagihan", value: formatRupiah(balance, style), bold: true });
     }
