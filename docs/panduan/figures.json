@@ -2957,7 +2957,7 @@
     "Invoice / pelanggan / referensi",
     "Dari tanggal",
     "Sampai tanggal",
-    "Jenis Semua Pembayaran Pembalikan Refund"
+    "Jenis Semua Pembayaran Pembalikan Refund Pembalikan refund"
    ],
    "kolom": [
     "TANGGAL",
@@ -2973,7 +2973,7 @@
     "BUKTI"
    ],
    "pilihan": [
-    "type: Semua | Pembayaran | Pembalikan | Refund"
+    "type: Semua | Pembayaran | Pembalikan | Refund | Pembalikan refund"
    ]
   }
  },
@@ -3050,7 +3050,7 @@
     "Invoice / pelanggan / referensi",
     "Dari tanggal",
     "Sampai tanggal",
-    "Jenis Semua Pembayaran Pembalikan Refund"
+    "Jenis Semua Pembayaran Pembalikan Refund Pembalikan refund"
    ],
    "kolom": [
     "TANGGAL",
@@ -3067,7 +3067,7 @@
     "AKSI"
    ],
    "pilihan": [
-    "type: Semua | Pembayaran | Pembalikan | Refund"
+    "type: Semua | Pembayaran | Pembalikan | Refund | Pembalikan refund"
    ]
   }
  },
@@ -3163,7 +3163,8 @@
     "Catat pembayaran",
     "Aksi lainnya",
     "Refund",
-    "Balikkan"
+    "Balikkan",
+    "Batalkan refund"
    ],
    "isian": [],
    "kolom": [
@@ -3184,6 +3185,83 @@
     "AKSI"
    ],
    "pilihan": []
+  }
+ },
+ "pay-refund-reverse-dialog": {
+  "title": "Batalkan refund yang salah catat (Finance Manager)",
+  "caption": "Refund yang keliru (uang belum benar-benar keluar, atau nominal/akun/PPh salah) tidak dihapus: sistem menambah baris pembalik yang menjadi cermin persis refund itu. Setelah itu pembayaran dapat di-refund lagi dengan nilai yang benar.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Hanya untuk refund yang SALAH CATAT. Bila uang memang sudah dikembalikan di bank, jangan dibatalkan."
+   },
+   {
+    "n": 2,
+    "text": "Alasan wajib dan tercatat di audit."
+   },
+   {
+    "n": 3,
+    "text": "Konfirmasi. Sisa tagihan, kas, PPN, dan PPh pulih; baris refund asli tampil “Sudah dibalik”."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Batalkan refund yang salah catat?"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Batalkan refund"
+   ],
+   "isian": [
+    "Alasan pembatalan refund *"
+   ],
+   "kolom": [],
+   "pilihan": []
+  }
+ },
+ "pay-refund-pph-only": {
+  "title": "Batalkan PPh dipotong saja (tanpa uang keluar)",
+  "caption": "Bila pelanggan membatalkan bukti potong, pilih “Batalkan PPh dipotong saja”. Tidak ada uang keluar: metode, akun, dan bukti transfer tidak diminta, dan baris ini tidak muncul di rekonsiliasi.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Pilih “Batalkan PPh dipotong saja”."
+   },
+   {
+    "n": 2,
+    "text": "Penjelasan: tanpa uang keluar, tidak ada pergerakan kas/bank."
+   },
+   {
+    "n": 3,
+    "text": "PPh yang dibatalkan (maksimal sisa PPh pembayaran itu)."
+   },
+   {
+    "n": 4,
+    "text": "Simpan. PPh kembali menjadi tagihan dan kredit pajak berkurang."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Refund pembayaran — 00442"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Simpan pembatalan PPh"
+   ],
+   "isian": [
+    "Jenis refund",
+    "Tanggal refund *",
+    "PPh dipotong yang dibatalkan *",
+    "Referensi pembatalan bukti potong",
+    "Alasan refund *",
+    "Catatan"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Refund penuh (seluruh sisa pembayaran ini) | Refund sebagian | Batalkan PPh dipotong saja (tanpa uang keluar)"
+   ]
   }
  },
  "exp-list": {
