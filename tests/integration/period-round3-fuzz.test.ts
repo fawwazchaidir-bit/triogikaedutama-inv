@@ -73,7 +73,7 @@ async function run(seed: number, steps: number) {
   for (let i = 0; i < steps; i++) {
     const op = R.int(0, 99);
     const date = dateOf(R.int(0, 119));
-    if (op < 28) await expectOutcome(date, "bayar", () => recordPayment(fx.finance, { invoiceId: big.id, paymentDate: date, amount: R.int(10, 500) * 1000, method: "Transfer" }));
+    if (op < 28) await expectOutcome(date, "bayar", () => recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: big.id, paymentDate: date, amount: R.int(10, 500) * 1000, method: "Transfer" }));
     else if (op < 55) await expectOutcome(date, "beban", () => createEntry(fx.finance, { entryDate: date, cashAccountId: R.pick([fx.bankAcctId, fx.cashAcctId]), counterAccountId: c(R.pick(["6-1300", "6-1600", "6-1400"])), amount: R.int(1, 300) * 1000, description: `Beban ${i}` }));
     else if (op < 65) await expectOutcome(date, "transfer", () => createTransfer(fx.finance, { transferDate: date, fromAccountId: fx.bankAcctId, toAccountId: fx.cashAcctId, amount: R.int(1, 100) * 1000 }));
     else if (op < 75) {

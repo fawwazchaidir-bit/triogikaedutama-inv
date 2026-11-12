@@ -35,7 +35,7 @@ const jr = (date: string, amount = 10_000) => createJournal(fx.finance, { journa
 
 async function februaryBooks() {
   const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-02-02", paymentTermDays: 30 }))).id);
-  const pay = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-02-10", amount: 5_000_000, method: "Transfer" });
+  const pay = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-02-10", amount: 5_000_000, method: "Transfer" });
   const ent = await createEntry(fx.finance, { entryDate: "2026-02-12", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1300"), amount: 300_000, description: "Listrik" });
   const tr = await createTransfer(fx.finance, { transferDate: "2026-02-15", fromAccountId: fx.bankAcctId, toAccountId: fx.cashAcctId, amount: 500_000 });
   const j = await jr("2026-02-28");
@@ -58,7 +58,7 @@ describe("transaksi pada periode tertutup ditolak (service & SQL), koreksi hari 
 
     // service
     const inv2 = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-03-02", paymentTermDays: 30 }))).id);
-    const e1 = await err(recordPayment(fx.finance, { invoiceId: inv2.id, paymentDate: "2026-02-28", amount: 1_000_000, method: "Transfer" }));
+    const e1 = await err(recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv2.id, paymentDate: "2026-02-28", amount: 1_000_000, method: "Transfer" }));
     const e2 = await err(createEntry(fx.finance, { entryDate: "2026-02-01", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1600"), amount: 1000, description: "ATK mundur" }));
     const e3 = await err(createTransfer(fx.finance, { transferDate: "2026-02-20", fromAccountId: fx.bankAcctId, toAccountId: fx.cashAcctId, amount: 1000 }));
     const e4 = await err(jr("2026-02-28"));
@@ -77,7 +77,7 @@ describe("transaksi pada periode tertutup ditolak (service & SQL), koreksi hari 
     })).rejects.toThrow(/Buku sudah ditutup/);
 
     // tanggal pertama periode terbuka diterima
-    expect(await err(recordPayment(fx.finance, { invoiceId: inv2.id, paymentDate: "2026-03-01", amount: 1_000_000, method: "Transfer" }))).toBeNull();
+    expect(await err(recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv2.id, paymentDate: "2026-03-01", amount: 1_000_000, method: "Transfer" }))).toBeNull();
     expect(await err(createEntry(fx.finance, { entryDate: "2026-03-01", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1600"), amount: 1000, description: "ATK" }))).toBeNull();
     expect(await err(jr("2026-03-01"))).toBeNull();
 

@@ -13,7 +13,7 @@ import { AppError } from "@/server/errors";
 let fx: Fixtures;
 beforeEach(async () => {
   await resetDb();
-  fx = await seedFixtures();
+  fx = await seedFixtures({ finance: true });
 });
 
 const OUT = process.env.PDF_OUT_DIR; // opsional: simpan PDF untuk inspeksi visual manual
@@ -44,7 +44,7 @@ describe("PDF invoice: nilai invoice (snapshot) terpisah dari posisi pembayaran 
   const make = async (extra: Record<string, unknown> = {}) => issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { downPayment: 4_000_000, ...extra }))).id);
   const text = async (id: string, name: string) => (await renderInvoicePdf(fx.finance, id)).buffer && pdfText((await renderInvoicePdf(fx.finance, id)).buffer, name).replace(/[ \t]+/g, " ");
   const sisa = (t: string) => /Sisa Tagihan (Rp\. [\d.]+,-)/.exec(t)?.[1];
-  const pay = (invoiceId: string, amount: number, extra: Record<string, unknown> = {}) => recordPayment(fx.finance, { invoiceId, paymentDate: "2026-01-20", amount, method: "Transfer", ...extra });
+  const pay = (invoiceId: string, amount: number, extra: Record<string, unknown> = {}) => recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId, paymentDate: "2026-01-20", amount, method: "Transfer", ...extra });
 
   it("baru terbit dengan DP: sisa = total − DP; bagian A (DP awal) dan B (posisi) sama-sama tampil", async () => {
     const inv = await make();
@@ -141,7 +141,7 @@ describe("PDF invoice LUNAS (kwitansi)", () => {
     return { ...r, text: pdfText(r.buffer, name) };
   };
   const issue = async () => issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx))).id); // 14.000.000
-  const pay = (invoiceId: string, paymentDate: string, amount: number, extra: Record<string, unknown> = {}) => recordPayment(fx.finance, { invoiceId, paymentDate, amount, method: "Transfer", ...extra });
+  const pay = (invoiceId: string, paymentDate: string, amount: number, extra: Record<string, unknown> = {}) => recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId, paymentDate, amount, method: "Transfer", ...extra });
 
   it("belum dibayar / dibayar sebagian: TANPA watermark LUNAS; lunas: judul KWITANSI + watermark + tanggal pelunasan + nama file Kwitansi_…", async () => {
     const inv = await issue();

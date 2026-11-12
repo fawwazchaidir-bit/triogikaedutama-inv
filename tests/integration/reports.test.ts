@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
 import { prisma } from "@/server/db";
-import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { legacyPayment, resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
 import { cancelInvoice, createDraft, issueInvoice, submitInvoice } from "@/server/services/invoices";
 import { recordPayment, reversePayment } from "@/server/services/payments";
 import { getDashboard } from "@/server/services/dashboard";
@@ -24,11 +24,11 @@ async function mk(over: Record<string, unknown> = {}, customerId = fx.customerId
   return issueInvoice(fx.finance, d.id);
 }
 const pay = (invoiceId: string, amount: number, date = today) =>
-  recordPayment(fx.finance, { invoiceId, paymentDate: date, amount, method: "Transfer", reference: "R" });
+  recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId, paymentDate: date, amount, method: "Transfer", reference: "R" });
 
 beforeEach(async () => {
   await resetDb();
-  fx = await seedFixtures();
+  fx = await seedFixtures({ finance: true });
   const b = await prisma.customer.create({ data: { name: "PT Beta Mandiri", normalizedName: "beta mandiri", cityKey: "", createdById: fx.admin.userId } });
   customerB = b.id;
 });
@@ -101,8 +101,8 @@ describe("dashboard — definisi angka tidak tumpang tindih", () => {
   it("overdue: jatuh tempo lampau & saldo > 0 dihitung; yang lunas atau belum jatuh tempo tidak", async () => {
     const late = await mk({ invoiceDate: "2020-06-01", paymentTermDays: 4 });
     const latePaid = await mk({ invoiceDate: "2020-06-02", paymentTermDays: 4 });
-    await recordPayment(fx.finance, { invoiceId: latePaid.id, paymentDate: "2020-06-03", amount: 14_000_000, method: "Transfer" });
-    await mk({ invoiceDate: "2020-06-03", paymentTermDays: 4, downPayment: 1_000_000 }); // sebagian & overdue
+    await legacyPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: latePaid.id, paymentDate: "2026-01-02", amount: 14_000_000, method: "Transfer" }, { date: "2020-06-03" }); // tanggal lama: aplikasi menolak sebelum saldo awal
+    await mk({ invoiceDate: "2020-06-03", paymentTermDays: 4, downPayment: 1_000_000, dpReceivedDate: "2026-01-02" }); // sebagian & overdue (DP diterima setelah saldo awal; invoice-nya lama)
     await mk({ invoiceDate: "2099-06-01", paymentTermDays: 30 }); // belum jatuh tempo
     const d = await getDashboard(fx.finance, { from: "2020-01-01", to: "2099-12-31" });
     expect(d.overdueCount).toBe(2);

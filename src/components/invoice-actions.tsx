@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { TextAreaField } from "@/components/ui/field";
@@ -11,6 +11,9 @@ import { useToast } from "@/components/ui/toast";
 import { RecordPaymentDialog } from "@/components/record-payment-dialog";
 import { api, ApiClientError, errorMessage } from "@/lib/api-client";
 import { formatRupiah } from "@/lib/finance/money";
+import { formatDateLong } from "@/lib/format";
+import type { InvoiceDto } from "@/lib/types";
+import type { SimilarDpItemDto } from "@/server/services/invoices";
 
 export interface InvoiceActionTarget {
   id: string;
@@ -36,10 +39,17 @@ export function InvoiceActions({ inv, can, variant = "menu", onDone, initialDial
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const close = () => { if (!busy) { setDlg(null); setError(null); setFieldErrors({}); } };
+  // Persetujuan: rincian DP yang DITERIMA ditampilkan agar Finance Manager memeriksanya; penerimaan serupa → konfirmasi beralasan.
+  const [detail, setDetail] = useState<InvoiceDto | null>(null);
+  const [dpSimilar, setDpSimilar] = useState<SimilarDpItemDto[] | null>(null);
+  const [dpConfirm, setDpConfirm] = useState(false);
+  const [dpReason, setDpReason] = useState("");
+  const resetApprove = () => { setDetail(null); setDpSimilar(null); setDpConfirm(false); setDpReason(""); };
+
+  const close = () => { if (!busy) { setDlg(null); setError(null); setFieldErrors({}); resetApprove(); } };
   const done = (msg: string, to?: string) => {
     toast.success(msg);
-    setDlg(null); setBusy(false);
+    setDlg(null); setBusy(false); resetApprove();
     if (to) router.push(to);
     router.refresh();
     onDone?.();
@@ -58,6 +68,12 @@ export function InvoiceActions({ inv, can, variant = "menu", onDone, initialDial
   // ── form state ──
   const [reason, setReason] = useState("");
   const [replacement, setReplacement] = useState(true);
+  useEffect(() => {
+    if (dlg !== "approve") return;
+    let live = true;
+    api<InvoiceDto>(`/api/invoices/${inv.id}`).then((d) => { if (live) setDetail(d); }, () => undefined);
+    return () => { live = false; };
+  }, [dlg, inv.id]);
 
   const label = inv.number ?? "draft";
   const pdfBase = `/api/invoices/${inv.id}/pdf`;
@@ -133,13 +149,42 @@ export function InvoiceActions({ inv, can, variant = "menu", onDone, initialDial
         </div>
       </ConfirmDialog>
 
-      <ConfirmDialog open={dlg === "approve"} onClose={close} title="Setujui & terbitkan invoice?" confirmLabel="Ya, setujui & terbitkan" loading={busy}
+      <ConfirmDialog open={dlg === "approve"} onClose={close} title="Setujui & terbitkan invoice?" confirmLabel={dpSimilar ? "Setujui & terbitkan (DP tetap dibukukan)" : "Ya, setujui & terbitkan"} loading={busy}
         description="Nomor invoice akan dialokasikan, dokumen dibekukan, dan tanda tangan Finance Manager beserta cap muncul pada PDF resmi. Setelah terbit, isi tidak dapat diubah — koreksi dilakukan lewat pembatalan dan penerbitan ulang."
-        onConfirm={() => run(async () => { const r = await api<{ number: string }>(`/api/invoices/${inv.id}/issue`, { body: { expectedTotalAmount: inv.totalAmount } }); done(`Invoice ${r.number} disetujui dan diterbitkan.`, `/invoices/${inv.id}`); })}>
+        onConfirm={() => run(async () => {
+          if (dpSimilar && (!dpConfirm || dpReason.trim().length < 5)) { setBusy(false); setFieldErrors({ duplicateReason: "Centang konfirmasi dan isi alasan (minimal 5 karakter)" }); return; }
+          try {
+            const r = await api<{ number: string }>(`/api/invoices/${inv.id}/issue`, { body: { expectedTotalAmount: inv.totalAmount, ...(dpSimilar ? { confirmDuplicate: true, duplicateReason: dpReason } : {}) } });
+            done(`Invoice ${r.number} disetujui dan diterbitkan.`, `/invoices/${inv.id}`);
+          } catch (e) {
+            if (e instanceof ApiClientError && e.code === "DUPLICATE_SUSPECTED" && e.details.reason === "DP_SIMILAR_BOOK_ITEM") { setBusy(false); setError(null); setDpSimilar(e.details.similar as SimilarDpItemDto[]); return; }
+            throw e;
+          }
+        })}>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
           <dt className="text-muted">Pelanggan</dt><dd className="font-medium">{inv.customerName}</dd>
           <dt className="text-muted">Total invoice</dt><dd className="tabular font-semibold">{formatRupiah(inv.totalAmount, "PLAIN")}</dd>
         </dl>
+        {detail?.downPaymentDetail && (
+          <div className="mt-3" data-testid="approve-dp">
+            <Notice tone="info">
+              <p className="font-semibold">Down Payment yang akan dibukukan bersama penerbitan</p>
+              <p className="mt-1">{formatRupiah(detail.amounts.downPayment, "PLAIN")}{detail.downPaymentDetail.withholdingAmount ? ` (uang ${formatRupiah(detail.amounts.downPayment - detail.downPaymentDetail.withholdingAmount, "PLAIN")} + PPh ${formatRupiah(detail.downPaymentDetail.withholdingAmount, "PLAIN")})` : ""} · diterima {detail.downPaymentDetail.receivedDate ? formatDateLong(detail.downPaymentDetail.receivedDate) : "—"} di <strong>{detail.downPaymentDetail.cashAccountName ?? "—"}</strong> via {detail.downPaymentDetail.method ?? "—"}{detail.downPaymentDetail.reference ? ` (ref ${detail.downPaymentDetail.reference})` : ""}.</p>
+              <p className="mt-1 text-xs">Periksa dengan bukti: uang benar-benar masuk ke rekening ini pada tanggal ini. Salah? Klik Batal lalu Kembalikan ke staff.</p>
+            </Notice>
+          </div>
+        )}
+        {dpSimilar && (
+          <div className="mt-3 space-y-3" data-testid="dp-similar-panel">
+            <Notice tone="warn">
+              <p className="font-semibold">Ada penerimaan yang mirip dengan DP ini</p>
+              <p className="mt-1">Nominal uang sama pada akun yang sama dalam ±7 hari. DP mungkin <strong>sudah tercatat</strong>; membukukannya lagi berisiko ganda.</p>
+              <ul className="mt-2 space-y-1">{dpSimilar.map((s) => <li key={`${s.type}:${s.id}`} className="rounded-md border border-line bg-surface p-2 text-sm text-ink"><span className="font-medium">{s.label}</span><span className="block text-xs text-muted">{formatDateLong(s.date)} · {formatRupiah(s.amount, "PLAIN")}{s.reference ? ` · ref ${s.reference}` : ""} · dicatat {s.recordedByName}</span></li>)}</ul>
+            </Notice>
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={dpConfirm} onChange={(e) => setDpConfirm(e.target.checked)} />Ini penerimaan yang BERBEDA; DP tetap dibukukan.</label>
+            <TextAreaField label="Alasan DP tetap dibukukan" required rows={2} value={dpReason} onChange={(e) => setDpReason(e.target.value)} error={fieldErrors.duplicateReason} hint="Tercatat pada pembayaran DP dan audit log." />
+          </div>
+        )}
         {error && <div className="mt-3"><Notice tone="danger">{error}</Notice></div>}
       </ConfirmDialog>
 

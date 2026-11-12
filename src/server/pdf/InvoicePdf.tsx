@@ -36,6 +36,8 @@ export interface InvoicePdfData {
   lines: { no: number; descriptionLines: string[]; quantity: string; unitPrice: string; netAmount: string; note: string | null }[];
   inword: string;
   remark: string | null;
+  /** Catatan pembayaran khusus invoice ini (opsional; dibekukan saat terbit). Invoice lama tanpa catatan: tidak ada yang tercetak. */
+  invoicePaymentNote?: string | null;
   bank: { label: string; accountNumber: string; accountName: string } | null;
   /** Baris ringkasan; `rule` = garis putus-putus di bawah baris. */
   summary: { label: string; value: string; bold?: boolean; rule?: boolean }[];
@@ -246,6 +248,7 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
                     <View style={s.kv}><Text style={[s.bold, { width: 32 }]}>A/N</Text><Text style={s.bold}>: {data.bank.accountName}</Text></View>
                   </View>
                 )}
+                {data.invoicePaymentNote && <Text style={{ marginTop: 8, fontSize: 9.5 }}>{data.invoicePaymentNote}</Text>}
                 {c.paymentNote && <Text style={{ marginTop: 8, fontSize: 9.5 }}>{c.paymentNote}</Text>}
               </View>
 

@@ -14,7 +14,7 @@ import { AppError } from "@/server/errors";
 let fx: Fixtures;
 beforeEach(async () => {
   await resetDb();
-  fx = await seedFixtures();
+  fx = await seedFixtures({ finance: true });
 });
 const err = async (p: Promise<unknown>) => (await p.then(() => null, (e: unknown) => e)) as AppError;
 
@@ -34,7 +34,7 @@ describe("pelanggan", () => {
     expect(await prisma.invoice.count({ where: { id: inv.id } })).toBe(1); // histori utuh
     const summary = await getCustomer(fx.finance, c.id);
     expect(summary).toMatchObject({ invoiceCount: 1, invoicedAmount: 14_000_000, outstandingAmount: 14_000_000 });
-    await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-01-14", amount: 4_000_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-14", amount: 4_000_000, method: "Transfer" });
     expect(await getCustomer(fx.finance, c.id)).toMatchObject({ paidAmount: 4_000_000, outstandingAmount: 10_000_000 });
     await setCustomerActive(fx.finance, c.id, true);
     expect(await searchCustomers(fx.staff, "maju")).toHaveLength(1);
@@ -177,7 +177,7 @@ describe("pengaturan perusahaan & rekening", () => {
 describe("penomoran invoice", () => {
   it("konfirmasi wajib + pernyataan belum dipakai; nomor tidak boleh mundur; harus admin", async () => {
     await resetDb();
-    fx = await seedFixtures({ confirmNumbering: false });
+    fx = await seedFixtures({ confirmNumbering: false, finance: true });
     let st = await getNumberingStatus(fx.admin);
     expect(st).toMatchObject({ confirmed: false, nextNumber: "00434" });
     expect((await err(confirmNumbering(fx.finance, { nextNumber: 435, acknowledgeUnused: true }))).code).toBe("FORBIDDEN");
@@ -266,9 +266,9 @@ describe("unggah file", () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx))).id);
     const logo = await storeFile(fx.admin, "LOGO", { name: "l.png", bytes: PNG });
     const input = { invoiceId: inv.id, paymentDate: "2026-01-14", amount: 1_000_000, method: "Transfer" };
-    expect((await err(recordPayment(fx.finance, { ...input, proofFileId: logo.id }))).code).toBe("VALIDATION");
+    expect((await err(recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, ...input, proofFileId: logo.id }))).code).toBe("VALIDATION");
     const proof = await storeFile(fx.finance, "PAYMENT_PROOF", { name: "bukti.png", bytes: PNG });
-    const p = await recordPayment(fx.finance, { ...input, proofFileId: proof.id });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, ...input, proofFileId: proof.id });
     expect(p.proofFileId).toBe(proof.id);
   });
 });

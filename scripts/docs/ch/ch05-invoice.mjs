@@ -81,6 +81,25 @@ export async function run({ S, F }) {
   await s.getByLabel(/^Transport/).fill("150000");
   await s.getByLabel(/^Down Payment/).fill("2000000");
   await s.waitForTimeout(400);
+  // Rincian DP diterima (kartu muncul saat DP diisi): tanggal uang masuk + akun yang benar-benar menerima WAJIB jelas sebelum invoice dapat diajukan
+  const dpCard = s.getByTestId("dp-details");
+  await dpCard.waitFor();
+  await dpCard.getByLabel(/^Tanggal uang diterima/).fill(new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10));
+  await dpCard.getByLabel(/^Referensi transfer/).fill("DP-CAHAYA-0117");
+  await s.getByLabel(/^Catatan pembayaran/).fill("DP Rp2.000.000 sudah diterima; pelunasan sebelum pelaksanaan.");
+  await s.waitForTimeout(300);
+  await shot(s, "inv-new-dp", {
+    title: "Rincian DP yang sudah diterima", caption: "Bila Down Payment diisi, muncul kartu rincian penerimaan. DP dibukukan SEKALI saat Finance Manager menyetujui, memakai tanggal dan rekening yang Anda isi di sini — bukan tanggal invoice.", fit: true,
+    marks: [
+      { at: dpCard.getByLabel(/^Tanggal uang diterima/), text: "Tanggal uang benar-benar diterima (boleh lebih awal dari tanggal invoice, tidak boleh mendahului saldo awal rekening)." },
+      { at: dpCard.getByLabel(/^Diterima di/), text: "Rekening yang BENAR-BENAR menerima uang. Tidak terpilih sendiri; gunakan tombol “Pakai saran” bila sesuai. Wajib diisi sebelum invoice dapat diajukan." },
+      { at: dpCard.getByLabel(/^Referensi transfer/), text: "Nomor referensi/berita transfer untuk pencocokan dengan rekening koran." },
+      { at: s.getByLabel(/^Catatan pembayaran/), text: "Catatan pembayaran (dicetak): syarat DP/pelunasan yang tertulis di invoice. Opsional; tidak mengubah status pembayaran; dibekukan saat terbit." },
+    ],
+  });
+  // Pakai saran (bank default untuk Transfer) — dipilih pengguna dengan satu klik; wajib terisi sebelum draft dapat diajukan
+  await dpCard.getByTestId("account-suggestion").getByRole("button", { name: "Pakai saran" }).click();
+  await s.waitForTimeout(300);
   await shot(s, "inv-new-summary", {
     title: "Ringkasan biaya (dihitung otomatis)", caption: "Panel kanan menghitung ulang setiap kali isian berubah. Angka akhir selalu dihitung ulang oleh server saat disimpan.", fit: true,
     marks: [

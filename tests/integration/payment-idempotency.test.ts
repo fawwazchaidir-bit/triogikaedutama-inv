@@ -19,7 +19,7 @@ beforeEach(async () => {
 
 const err = async (p: Promise<unknown>) => (await p.then(() => null, (e: unknown) => e)) as AppError | null;
 const invoice = async (extra: Record<string, unknown> = {}) => issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, extra))).id);
-const body = (invoiceId: string, over: Record<string, unknown> = {}) => ({ invoiceId, paymentDate: "2026-01-20", amount: 3_000_000, method: "Transfer", reference: "TRX-0001", requestKey: randomUUID(), ...over });
+const body = (invoiceId: string, over: Record<string, unknown> = {}) => ({ invoiceId, cashAccountId: fx.bankAcctId, paymentDate: "2026-01-20", amount: 3_000_000, method: "Transfer", reference: "TRX-0001", requestKey: randomUUID(), ...over });
 const payments = (invoiceId: string) => prisma.payment.findMany({ where: { invoiceId, entryType: "PAYMENT" }, orderBy: { createdAt: "asc" } });
 const balance = async (invoiceId: string) => Number((await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } })).balanceAmount);
 const bank = async () => (await listCashAccounts(fx.finance)).find((a) => a.name === "Bank Mandiri")!.balance;

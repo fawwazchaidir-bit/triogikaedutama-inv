@@ -24,6 +24,7 @@
     "db:backup": "bash scripts/backup.sh",
     "db:restore": "bash scripts/restore.sh",
     "db:reconcile": "tsx --conditions=react-server scripts/reconcile.ts",
+    "db:audit-payments": "tsx --conditions=react-server scripts/audit-payments.ts",
     "smoke": "node scripts/smoke.mjs",
     "user:create": "tsx --conditions=react-server scripts/create-user.ts"
   },

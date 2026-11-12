@@ -7,12 +7,16 @@ Pembayaran hanya dapat dicatat untuk **invoice terbit** dengan sisa tagihan.
 ## 6.1 Mencatat pembayaran dari halaman invoice
 
 1. Buka invoice terbit → **Catat pembayaran**.
-2. Isi tanggal uang diterima, jumlah, metode, akun penerima, referensi, dan (opsional) bukti.
+2. Isi tanggal uang diterima, jumlah, metode, **akun penerima (wajib dipilih)**, referensi, dan (opsional) bukti.
 3. **Simpan**.
 
 {{fig:pay-dialog}}
 
 Setelah dicatat, status pembayaran berubah otomatis dan uang masuk ke buku kas akun yang dipilih.
+
+**Akun penerima tidak terpilih sendiri.** Kolom *Diterima di* dimulai kosong dan **Simpan** baru aktif setelah Anda memilih rekening yang benar-benar menerima uang. Tombol **Pakai saran** hanya mengisi bank (Transfer/QRIS/VA) atau kas (Tunai) bawaan. Bila ada pembayaran/DP lain yang sudah tercatat pada invoice itu, daftarnya tampil di dalam dialog agar tidak tercatat dua kali.
+
+**Aturan tanggal dan saldo awal:** tanggal uang diterima boleh lebih awal dari tanggal invoice, tetapi **tidak boleh sebelum saldo awal rekening** (ditolak; pilih rekening/tanggal yang benar). Bila tanggalnya **sama dengan tanggal saldo awal**, centang konfirmasi bahwa saldo awal belum memuat transaksi hari itu — supaya tidak terhitung dua kali.
 
 {{fig:pay-recorded}}
 
@@ -79,7 +83,7 @@ Langkah: buka invoice → tabel **Pembayaran** → **Refund** pada pembayarannya
 {{fig:pay-refund-dialog}}
 
 1. **Jenis refund**: *penuh* (seluruh sisa pembayaran itu; nominal terkunci), *sebagian* (isi nominal; boleh berulang sampai habis), atau *batalkan PPh dipotong saja* (lihat bagian berikutnya).
-2. **Tanggal refund**, **metode**, **dibayar dari** (kosong = akun pembayaran asal), **referensi transfer refund** (membantu pencocokan), dan **alasan** (wajib).
+2. **Tanggal refund**, **metode**, **dibayar dari** (**wajib dipilih** — rekening yang benar-benar mengeluarkan uang; saran: rekening pembayaran asal, tetapi tidak harus sama; refund PPh saja tidak memerlukan akun), **referensi transfer refund** (membantu pencocokan), dan **alasan** (wajib).
 3. **PPh dipotong yang ikut dibatalkan** (bila pembayaran asal dipotong PPh): isi bila bukti potong ikut batal, misalnya program dibatalkan penuh.
 4. **Program dibatalkan — batalkan invoice sekaligus** (hanya muncul bila setelah refund tidak ada pembayaran tersisa): refund dan pembatalan invoice terjadi dalam **satu langkah**; bila salah satunya gagal, tidak ada yang tersimpan. Opsional membuat draft pengganti.
 
@@ -156,7 +160,7 @@ Aturan penting:
 
 - Isi **tanggal uang diterima**, bukan tanggal Anda mengetik.
 - Isi **referensi transfer**; itu memudahkan pencocokan rekening koran otomatis.
-- Pastikan **akun penerima** benar. Pilihan “Otomatis” memakai bank default (Transfer/QRIS/VA) atau kas (Tunai).
+- Pastikan **akun penerima** benar — pilih sendiri sesuai bukti transfer; “Pakai saran” hanya membantu. Pembayaran bertanggal sebelum saldo awal rekening ditolak.
 - PPh dipotong: jangan memasukkan nominal tagihan penuh sebagai uang diterima.
 - Muncul peringatan “pembayaran serupa”? Periksa dulu; jangan langsung memilih “tetap catat”. Pembayaran ganda hanya bisa dikoreksi lewat pembalikan oleh Finance Manager.
 - Uang dikembalikan ke pelanggan? Gunakan **Refund** pada pembayaran itu (6.7), bukan pengeluaran biasa. Refund keliru? **Batalkan refund** lalu catat ulang.

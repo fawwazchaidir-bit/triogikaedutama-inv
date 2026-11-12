@@ -44,9 +44,9 @@ const ws = (id: string) => getStatementWorkspace(fx.finance, id);
 
 const ppnLines = (fx2: Fixtures) => [{ productId: fx2.productId, description: "Biaya Diklat & Uji Kompetensi", quantity: 7, unit: "Pax", unitPrice: 2_000_000, discount: 0, taxConfigId: fx2.ppnId }];
 const invoice = async (extra: Record<string, unknown> = {}) => issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: `${YEAR}-01-02`, ...extra }))).id);
-const pay = (invoiceId: string, over: Record<string, unknown> = {}) => recordPayment(fx.finance, { invoiceId, paymentDate: OLD, amount: 14_000_000, method: "Transfer", reference: "IN-001", requestKey: randomUUID(), ...over });
+const pay = (invoiceId: string, over: Record<string, unknown> = {}) => recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId, paymentDate: OLD, amount: 14_000_000, method: "Transfer", reference: "IN-001", requestKey: randomUUID(), ...over });
 const refund = (paymentId: string, over: Record<string, unknown> = {}) =>
-  refundPayment(fx.finance, paymentId, { amount: 14_000_000, refundDate: TODAY, method: "Transfer", reason: "Program dibatalkan pelanggan", requestKey: randomUUID(), ...over }, { requireKey: true });
+  refundPayment(fx.finance, paymentId, { amount: 14_000_000, cashAccountId: fx.bankAcctId, refundDate: TODAY, method: "Transfer", reason: "Program dibatalkan pelanggan", requestKey: randomUUID(), ...over }, { requireKey: true });
 const inv = (id: string) => prisma.invoice.findUniqueOrThrow({ where: { id } });
 const rows = (invoiceId: string) => prisma.payment.findMany({ where: { invoiceId }, orderBy: { createdAt: "asc" } });
 const bank = async () => (await listCashAccounts(fx.finance)).find((a) => a.name === "Bank Mandiri")!.balance;
@@ -138,7 +138,7 @@ describe("SKENARIO PENGGUNA — Rp14.000.000 lunas, tercocok bank, program batal
   it("staf (tanpa izin payment:reverse) tidak dapat me-refund", async () => {
     const i = await invoice();
     const p = await pay(i.id);
-    const x = await err(refundPayment(fx.staff, p.id, { amount: 1_000_000, refundDate: TODAY, method: "Transfer", reason: "Uji izin refund", requestKey: randomUUID() }));
+    const x = await err(refundPayment(fx.staff, p.id, { amount: 1_000_000, cashAccountId: fx.bankAcctId, refundDate: TODAY, method: "Transfer", reason: "Uji izin refund", requestKey: randomUUID() }));
     expect(x?.code).toBe("FORBIDDEN");
   });
 });
@@ -196,13 +196,13 @@ describe("REFUND SEBAGIAN & berulang", () => {
     expect(await prisma.payment.count({ where: { entryType: "REFUND" } })).toBe(0);
   });
 
-  it("akun refund dapat dipilih (mis. kas kecil); akun tidak aktif/tidak ada ditolak; pembayaran tanpa akun wajib memilih akun", async () => {
+  it("akun refund WAJIB dipilih (tidak ada default diam-diam) tetapi tidak harus sama dengan akun pembayaran asal; akun tidak aktif/tidak ada ditolak; pembayaran lama tanpa akun tetap bisa di-refund dengan akun terpilih", async () => {
     const i = await invoice();
     const p = await pay(i.id, { amount: 3_000_000 });
     const kas0 = (await listCashAccounts(fx.finance)).find((a) => a.name === "Kas Kecil")!.balance;
     await refund(p.id, { amount: 1_000_000, cashAccountId: fx.cashAcctId, method: "Tunai" });
     expect((await listCashAccounts(fx.finance)).find((a) => a.name === "Kas Kecil")!.balance).toBe(kas0 - 1_000_000);
-    expect((await err(refund(p.id, { amount: 1_000_000, cashAccountId: randomUUID(), reference: "X" })))?.message).toMatch(/tidak ditemukan atau tidak aktif/);
+    expect((await err(refund(p.id, { amount: 1_000_000, cashAccountId: randomUUID(), reference: "X" })))?.message).toMatch(/tidak ditemukan/);
     // pembayaran lama tanpa akun kas
     await sql(`ALTER TABLE payments DISABLE TRIGGER USER`);
     await sql(`UPDATE payments SET "cashAccountId" = NULL WHERE id = '${p.id}'`);
@@ -212,8 +212,45 @@ describe("REFUND SEBAGIAN & berulang", () => {
     await sql(`ALTER TABLE payments DISABLE TRIGGER USER`);
     await sql(`UPDATE payments SET "cashAccountId" = NULL WHERE id = '${q.id}'`);
     await sql(`ALTER TABLE payments ENABLE TRIGGER USER`);
-    expect((await err(refund(q.id, { amount: 500_000, reference: "R-Q" })))?.message).toMatch(/Pilih akun kas\/bank asal uang refund/);
+    expect((await err(refund(q.id, { amount: 500_000, reference: "R-Q", cashAccountId: undefined })))?.message).toMatch(/Pilih akun kas\/bank untuk refund \(wajib\)/);
+    expect((await err(refund(q.id, { amount: 500_000, reference: "R-Q", cashAccountId: null })))?.message).toMatch(/Pilih akun kas\/bank untuk refund \(wajib\)/);
     expect((await refund(q.id, { amount: 500_000, reference: "R-Q", cashAccountId: fx.bankAcctId })).cashAccountId).toBe(fx.bankAcctId);
+  });
+
+  it("refund uang tanpa akun ditolak untuk pembayaran BERAKUN juga (akun asal hanya saran di layar, tidak dipakai diam-diam)", async () => {
+    const i = await invoice();
+    const p = await pay(i.id, { amount: 3_000_000 });
+    const e = await err(refund(p.id, { amount: 1_000_000, cashAccountId: undefined }));
+    expect(e?.code).toBe("VALIDATION");
+    expect(e?.message).toMatch(/Pilih akun kas\/bank untuk refund \(wajib\)/);
+    expect((await prisma.payment.count({ where: { refundsPaymentId: p.id } }))).toBe(0);
+  });
+
+  it("tanggal refund sebelum saldo awal akun ditolak; tepat pada tanggal saldo awal wajib konfirmasi (confirmOpeningDate)", async () => {
+    const i = await invoice();
+    const p = await pay(i.id, { amount: 3_000_000 });
+    // refund tidak boleh mendahului pembayaran asal; geser saldo awal akun kas ke hari ini agar pengujian tanggal saldo awal terjangkau
+    await sql(`ALTER TABLE cash_accounts DISABLE TRIGGER USER`);
+    await sql(`UPDATE cash_accounts SET "openingDate" = '${TODAY}' WHERE id = '${fx.cashAcctId}'`);
+    await sql(`ALTER TABLE cash_accounts ENABLE TRIGGER USER`);
+    try {
+      const need = await err(refund(p.id, { amount: 500_000, cashAccountId: fx.cashAcctId, method: "Tunai", reference: "R-OPEN" }));
+      expect(need?.code).toBe("CONFLICT");
+      expect(need?.extra).toMatchObject({ reason: "OPENING_DATE_CONFIRM_REQUIRED" });
+      const ok = await refund(p.id, { amount: 500_000, cashAccountId: fx.cashAcctId, method: "Tunai", reference: "R-OPEN", confirmOpeningDate: true });
+      expect(ok.entryType).toBe("REFUND");
+      // sebelum saldo awal: tidak ada tombol timpa
+      await sql(`ALTER TABLE cash_accounts DISABLE TRIGGER USER`);
+      await sql(`UPDATE cash_accounts SET "openingDate" = '${addDays(TODAY, 1)}' WHERE id = '${fx.cashAcctId}'`);
+      await sql(`ALTER TABLE cash_accounts ENABLE TRIGGER USER`);
+      const before = await err(refund(p.id, { amount: 500_000, cashAccountId: fx.cashAcctId, method: "Tunai", reference: "R-PRE", confirmOpeningDate: true }));
+      expect(before?.code).toBe("VALIDATION");
+      expect(before?.message).toMatch(/saldo awal/i);
+    } finally {
+      await sql(`ALTER TABLE cash_accounts DISABLE TRIGGER USER`);
+      await sql(`UPDATE cash_accounts SET "openingDate" = '${YEAR}-01-01' WHERE id = '${fx.cashAcctId}'`);
+      await sql(`ALTER TABLE cash_accounts ENABLE TRIGGER USER`);
+    }
   });
 });
 
@@ -301,7 +338,7 @@ describe("REFUND anti-ganda: ID permintaan + refund serupa", () => {
   it("klik ganda / respons hilang: ID sama + isi sama = refund yang sama (replayed), saldo & invoice berubah SEKALI; pemulihan lewat ID", async () => {
     const i = await invoice();
     const p = await pay(i.id);
-    const body = { amount: 5_000_000, refundDate: TODAY, method: "Transfer", reason: "Program batal sebagian", requestKey: randomUUID() };
+    const body = { amount: 5_000_000, cashAccountId: fx.bankAcctId, refundDate: TODAY, method: "Transfer", reason: "Program batal sebagian", requestKey: randomUUID() };
     const a = await refundPayment(fx.finance, p.id, body, { requireKey: true });
     const b = await refundPayment(fx.finance, p.id, body, { requireKey: true });
     expect((a as { replayed?: boolean }).replayed).toBeUndefined();
@@ -319,7 +356,7 @@ describe("REFUND anti-ganda: ID permintaan + refund serupa", () => {
   it("refund terakhir yang membatalkan invoice lalu diulang: refund asli ditemukan (bukan 'invoice batal')", async () => {
     const i = await invoice();
     const p = await pay(i.id);
-    const body = { amount: 14_000_000, refundDate: TODAY, method: "Transfer", reason: "Program batal total", requestKey: randomUUID(), cancelInvoice: { reason: "Program batal total", createReplacement: false } };
+    const body = { amount: 14_000_000, cashAccountId: fx.bankAcctId, refundDate: TODAY, method: "Transfer", reason: "Program batal total", requestKey: randomUUID(), cancelInvoice: { reason: "Program batal total", createReplacement: false } };
     const a = await refundPayment(fx.finance, p.id, body, { requireKey: true });
     const b = await refundPayment(fx.finance, p.id, body, { requireKey: true });
     expect(a.invoiceCancelled).toBe(true);
@@ -332,7 +369,7 @@ describe("REFUND anti-ganda: ID permintaan + refund serupa", () => {
     const i = await invoice();
     const p = await pay(i.id, { amount: 10_000_000, reference: "IN-A" });
     const q = await pay(i.id, { amount: 4_000_000, reference: "IN-B" });
-    const body = { amount: 1_000_000, refundDate: TODAY, method: "Transfer", reason: "Program batal sebagian", requestKey: randomUUID() };
+    const body = { amount: 1_000_000, cashAccountId: fx.bankAcctId, refundDate: TODAY, method: "Transfer", reason: "Program batal sebagian", requestKey: randomUUID() };
     await refundPayment(fx.finance, p.id, body);
     for (const over of [{ amount: 1_100_000 }, { refundDate: OLD }, { reason: "Alasan lain yang berbeda" }, { cashAccountId: fx.cashAcctId }, { method: "Tunai" }]) {
       expect((await err(refundPayment(fx.finance, p.id, { ...body, ...over })))?.extra).toMatchObject({ reason: "REQUEST_KEY_MISMATCH" });
@@ -345,10 +382,10 @@ describe("REFUND anti-ganda: ID permintaan + refund serupa", () => {
   it("ID permintaan wajib pada jalur UI/API; ID yang dipakai pembayaran/refund tidak dapat dipakai silang", async () => {
     const i = await invoice();
     const p = await pay(i.id, { amount: 10_000_000, reference: "IN-A" });
-    expect((await err(refundPayment(fx.finance, p.id, { amount: 1_000_000, refundDate: TODAY, method: "Transfer", reason: "Uji ID wajib" }, { requireKey: true })))?.message).toMatch(/ID permintaan wajib/);
+    expect((await err(refundPayment(fx.finance, p.id, { amount: 1_000_000, cashAccountId: fx.bankAcctId, refundDate: TODAY, method: "Transfer", reason: "Uji ID wajib" }, { requireKey: true })))?.message).toMatch(/ID permintaan wajib/);
     const key = randomUUID();
-    await refundPayment(fx.finance, p.id, { amount: 1_000_000, refundDate: TODAY, method: "Transfer", reason: "Uji pakai silang", requestKey: key });
-    expect((await err(recordPayment(fx.finance, { invoiceId: i.id, paymentDate: OLD, amount: 1_000_000, method: "Transfer", requestKey: key })))?.extra).toMatchObject({ reason: "REQUEST_KEY_MISMATCH" });
+    await refundPayment(fx.finance, p.id, { amount: 1_000_000, cashAccountId: fx.bankAcctId, refundDate: TODAY, method: "Transfer", reason: "Uji pakai silang", requestKey: key });
+    expect((await err(recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: i.id, paymentDate: OLD, amount: 1_000_000, method: "Transfer", requestKey: key })))?.extra).toMatchObject({ reason: "REQUEST_KEY_MISMATCH" });
   });
 
   it("refund SERUPA (nominal sama + referensi sama, atau tanggal sama tanpa referensi) → DUPLICATE_SUSPECTED; dilanjutkan hanya dengan konfirmasi + alasan", async () => {
@@ -390,7 +427,7 @@ describe("REFUND anti-ganda: ID permintaan + refund serupa", () => {
   it("ID sama dikirim serentak 5×: tepat satu refund, sisanya replay", async () => {
     const i = await invoice();
     const p = await pay(i.id);
-    const body = { amount: 2_000_000, refundDate: TODAY, method: "Transfer", reason: "Uji kirim serentak", requestKey: randomUUID() };
+    const body = { amount: 2_000_000, cashAccountId: fx.bankAcctId, refundDate: TODAY, method: "Transfer", reason: "Uji kirim serentak", requestKey: randomUUID() };
     const rs = await Promise.all([1, 2, 3, 4, 5].map(() => refundPayment(fx.finance, p.id, body, { requireKey: true })));
     expect(new Set(rs.map((r) => r.id)).size).toBe(1);
     expect(rs.filter((r) => (r as { replayed?: boolean }).replayed)).toHaveLength(4);

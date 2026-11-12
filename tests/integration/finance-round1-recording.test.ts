@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
+import { legacyPayment, resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
 import { issueInvoice, createDraft } from "@/server/services/invoices";
 import { recordPayment, reversePayment } from "@/server/services/payments";
 import { createCashAccount, listCashAccountOptions, listCashAccounts, updateCashAccount } from "@/server/services/cash-accounts";
@@ -31,13 +31,13 @@ async function marchInvoice() {
 const entry = (actor: typeof fx.finance, o: Record<string, unknown>) => createEntry(actor, { entryDate: "2026-03-09", amount: 100_000, description: "Uji", ...o });
 
 describe("alokasi pembayaran invoice ke akun kas/bank", () => {
-  it("DP & pembayaran Transfer → bank default; Tunai → kas default; pilihan eksplisit dihormati; pembalikan kembali ke akun asal", async () => {
+  it("DP & pembayaran memakai akun yang DIPILIH (bukan default diam-diam); pilihan eksplisit dihormati; pembalikan kembali ke akun asal", async () => {
     const inv = await marchInvoice();
     const dp = await prisma.payment.findFirstOrThrow({ where: { invoiceId: inv.id, isDownPayment: true } });
     expect(dp.cashAccountId).toBe(fx.bankAcctId);
 
-    const p1 = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-05", amount: 5_000_000, method: "Transfer" });
-    const p2 = await recordPayment(fx.staff, { invoiceId: inv.id, paymentDate: "2026-03-06", amount: 1_000_000, method: "Tunai" });
+    const p1 = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-03-05", amount: 5_000_000, method: "Transfer" });
+    const p2 = await recordPayment(fx.staff, { cashAccountId: fx.cashAcctId, invoiceId: inv.id, paymentDate: "2026-03-06", amount: 1_000_000, method: "Tunai" });
     const p3 = await recordPayment(fx.staff, { invoiceId: inv.id, paymentDate: "2026-03-07", amount: 2_000_000, method: "Transfer", cashAccountId: fx.cashAcctId });
     expect([p1.cashAccountName, p2.cashAccountName, p3.cashAccountName]).toEqual(["Bank Mandiri", "Kas Kecil", "Kas Kecil"]);
 
@@ -50,9 +50,9 @@ describe("alokasi pembayaran invoice ke akun kas/bank", () => {
 
   it("peringatan 'belum dialokasikan' hilang setelah pembayaran itu dibalikkan (tidak menghitung yang sudah dibalik)", async () => {
     const inv = await marchInvoice();
-    await prisma.cashAccount.update({ where: { id: fx.bankAcctId }, data: { isDefault: false } }); // tidak ada bank default
-    const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-05", amount: 1_000_000, method: "Transfer" });
-    expect(p.cashAccountId).toBeNull();
+    // data LAMA tanpa akun (aplikasi kini mewajibkan akun; keadaan lama dibuat lewat SQL)
+    const p = await legacyPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-03-05", amount: 1_000_000, method: "Transfer" }, { unallocated: true });
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: p.id } })).cashAccountId).toBeNull();
     expect((await getFinanceWarnings(fx.finance)).unallocatedPayments).toBe(1);
     await reversePayment(fx.finance, p.id, { reason: "Dicatat ulang ke akun yang benar" });
     expect((await getFinanceWarnings(fx.finance)).unallocatedPayments).toBe(0);
@@ -62,7 +62,7 @@ describe("alokasi pembayaran invoice ke akun kas/bank", () => {
     for (const a of [fx.staff, fx.finance, fx.admin]) {
       const opts = await listCashAccountOptions(a);
       expect(opts.map((o) => o.name).sort()).toEqual(["Bank Mandiri", "Kas Kecil"]);
-      expect(Object.keys(opts[0]!).sort()).toEqual(["id", "isDefault", "kind", "name"]);
+      expect(Object.keys(opts[0]!).sort()).toEqual(["id", "isDefault", "kind", "name", "openingDate"]); // isDefault hanya saran; tanggal saldo awal untuk peringatan tanggal di layar
     }
   });
 });
@@ -116,8 +116,8 @@ describe("pengeluaran: staff mengajukan, Finance Manager menyetujui", () => {
 describe("skenario Maret 2026 lengkap — angka dihitung tangan", () => {
   async function runMarch() {
     const inv = await marchInvoice(); // DP 4jt (bank, 2 Mar)
-    const p1 = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-05", amount: 5_000_000, method: "Transfer" });
-    await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-06", amount: 1_000_000, method: "Tunai" });
+    const p1 = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-03-05", amount: 5_000_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.cashAcctId, invoiceId: inv.id, paymentDate: "2026-03-06", amount: 1_000_000, method: "Tunai" });
     await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-07", amount: 2_000_000, method: "Transfer", cashAccountId: fx.cashAcctId });
     const exp1 = await entry(fx.staff, { entryDate: "2026-03-08", cashAccountId: fx.bankAcctId, counterAccountId: fx.coa["5-1100"], amount: 1_200_000, description: "Honor asesor", proofFileId: await makeProof(fx.staff) });
     await approveEntry(fx.finance, exp1.id);
@@ -218,8 +218,8 @@ describe("akun kas & saldo awal (input manual Administrator)", () => {
     await updateCashAccount(fx.admin, b2.id, { isDefault: true });
     const all = await listCashAccounts(fx.finance);
     expect(all.filter((a) => a.kind === "BANK" && a.isDefault).map((a) => a.name)).toEqual(["Bank BCA"]);
-    // pembayaran Transfer berikutnya masuk bank default baru
-    const inv = await marchInvoice();
+    // default hanya SARAN untuk layar; pembayaran berikutnya masuk ke akun yang DIPILIH pengguna (di sini bank baru)
+    const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-03-02", paymentTermDays: 30, downPayment: 4_000_000, dpCashAccountId: b2.id }))).id);
     expect((await prisma.payment.findFirstOrThrow({ where: { invoiceId: inv.id } })).cashAccountId).toBe(b2.id);
   });
 

@@ -60,8 +60,8 @@ describe("rekap PPN", () => {
     const b = await inv(d(1, 20), { taxed: true });
     const cInv = await inv(d(2, 5), { taxed: true });
     await inv(d(2, 6)); // tanpa PPN tidak dihitung
-    await recordPayment(fx.finance, { invoiceId: a.id, paymentDate: d(1, 25), amount: 15_540_000, method: "Transfer" });
-    await recordPayment(fx.finance, { invoiceId: b.id, paymentDate: d(2, 10), amount: 7_770_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: a.id, paymentDate: d(1, 25), amount: 15_540_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: b.id, paymentDate: d(2, 10), amount: 7_770_000, method: "Transfer" });
     await recordTaxPayment(fx.finance, { kind: "PPN", taxPeriod: `${YEAR}-01`, entryDate: d(2, 20), cashAccountId: fx.bankAcctId, amount: 500_000, reference: "NTPN-001" });
     void cInv;
     const v = await getVatSummary(fx.finance, { from: d(1, 1), to: d(2, 28) });
@@ -89,9 +89,9 @@ describe("rekap PPN", () => {
 describe("register PPh dipotong pelanggan", () => {
   it("daftar, pembalikan bernilai negatif, nomor bukti potong dilengkapi sekali saja", async () => {
     const i1 = await inv(d(1, 13)), i2 = await inv(d(1, 14));
-    const p1 = await recordPayment(fx.finance, { invoiceId: i1.id, paymentDate: d(1, 20), amount: 13_720_000, withholdingAmount: 280_000, method: "Transfer" });
-    const p2 = await recordPayment(fx.finance, { invoiceId: i2.id, paymentDate: d(1, 21), amount: 13_720_000, withholdingAmount: 280_000, withholdingRef: "BP-002", method: "Transfer" });
-    await recordPayment(fx.finance, { invoiceId: (await inv(d(1, 15))).id, paymentDate: d(1, 22), amount: 14_000_000, method: "Transfer" }); // tanpa PPh → tidak masuk register
+    const p1 = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: i1.id, paymentDate: d(1, 20), amount: 13_720_000, withholdingAmount: 280_000, method: "Transfer" });
+    const p2 = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: i2.id, paymentDate: d(1, 21), amount: 13_720_000, withholdingAmount: 280_000, withholdingRef: "BP-002", method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: (await inv(d(1, 15))).id, paymentDate: d(1, 22), amount: 14_000_000, method: "Transfer" }); // tanpa PPh → tidak masuk register
     let reg = await getWithholdingRegister(fx.finance, { from: d(1, 1), to: today });
     expect(reg.rows).toHaveLength(2);
     expect(reg.net).toBe(560_000);
@@ -121,7 +121,7 @@ describe("register PPh dipotong pelanggan", () => {
 
   it("SQL langsung: hanya withholdingRef dari kosong yang boleh berubah; kolom lain & penimpaan ditolak", async () => {
     const i1 = await inv(d(1, 13));
-    const p = await recordPayment(fx.finance, { invoiceId: i1.id, paymentDate: d(1, 20), amount: 13_720_000, withholdingAmount: 280_000, method: "Transfer" });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: i1.id, paymentDate: d(1, 20), amount: 13_720_000, withholdingAmount: 280_000, method: "Transfer" });
     await expect(sql(`UPDATE payments SET amount = amount + 1 WHERE id = '${p.id}'`)).rejects.toThrow(/append-only/);
     await expect(sql(`UPDATE payments SET "withholdingAmount" = 1, "withholdingRef" = 'X-1' WHERE id = '${p.id}'`)).rejects.toThrow(/append-only/);
     await expect(sql(`UPDATE payments SET "withholdingRef" = '   ' WHERE id = '${p.id}'`)).rejects.toThrow();
@@ -138,8 +138,8 @@ describe("estimasi PPh badan", () => {
     for (const [i, q] of [7, 7, 7, 4].entries()) {
       const x = await inv(d(2, 1 + i), { qty: q });
       await recordPayment(fx.finance, i === 0
-        ? { invoiceId: x.id, paymentDate: d(2, 10), amount: 13_000_000, withholdingAmount: 1_000_000, withholdingRef: "BP-1", method: "Transfer" }
-        : { invoiceId: x.id, paymentDate: d(2, 10), amount: q * 2_000_000, method: "Transfer" });
+        ? { invoiceId: x.id, cashAccountId: fx.bankAcctId, paymentDate: d(2, 10), amount: 13_000_000, withholdingAmount: 1_000_000, withholdingRef: "BP-1", method: "Transfer" }
+        : { invoiceId: x.id, cashAccountId: fx.bankAcctId, paymentDate: d(2, 10), amount: q * 2_000_000, method: "Transfer" });
     }
     await createEntry(fx.finance, { entryDate: d(3, 1), cashAccountId: fx.bankAcctId, counterAccountId: c("5-1100"), amount: 12_000_000, description: "Honor", proofFileId: await makeProof(fx.finance) });
     await createEntry(fx.finance, { entryDate: d(3, 2), cashAccountId: fx.bankAcctId, counterAccountId: c("6-1100"), amount: 8_000_000, description: "Gaji", proofFileId: await makeProof(fx.finance) });
@@ -223,7 +223,7 @@ describe("estimasi PPh badan", () => {
 describe("setoran pajak & ikhtisar", () => {
   it("hanya yang berwenang kas; daftar setoran; ikhtisar saldo; staf boleh melihat tetapi tidak menyetor", async () => {
     const a = await inv(d(1, 13), { taxed: true });
-    await recordPayment(fx.finance, { invoiceId: a.id, paymentDate: d(1, 25), amount: 15_260_000, withholdingAmount: 280_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: a.id, paymentDate: d(1, 25), amount: 15_260_000, withholdingAmount: 280_000, method: "Transfer" });
     expect((await err(recordTaxPayment(fx.staff, { kind: "PPN", taxPeriod: "2026-01", entryDate: d(2, 1), cashAccountId: fx.bankAcctId, amount: 500_000, reference: "NTPN-1" })))?.code).toBe("FORBIDDEN");
     expect((await err(recordTaxPayment(fx.finance, { kind: "PPN", taxPeriod: "2026-01", entryDate: d(2, 1), cashAccountId: fx.bankAcctId, amount: 1_200_000, reference: "NTPN-1" })))?.code).toBe("VALIDATION"); // > Rp1 juta wajib bukti
     expect((await err(recordTaxPayment(fx.finance, { kind: "PPN", taxPeriod: "2026-01", entryDate: d(2, 1), cashAccountId: fx.bankAcctId, amount: 0, reference: "NTPN-1" })))?.code).toBe("VALIDATION");

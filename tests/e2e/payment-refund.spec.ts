@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { login } from "./helpers";
+import { login, moneyAccounts } from "./helpers";
 
 /**
  * REFUND pembayaran invoice (UI + API pada build produksi): uang dikembalikan kepada pelanggan tercatat SEKALI di ledger pembayaran, terhubung ke
@@ -9,9 +9,11 @@ import { login } from "./helpers";
 test.describe.configure({ mode: "serial" });
 const ORIGIN = { Origin: "http://127.0.0.1:3100" };
 const wib = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+let BANK = ""; // akun bank (WAJIB dipilih untuk penerimaan & refund uang) — diisi oleh paidInvoice
 
 /** Invoice terbit Rp10.000.000 + satu pembayaran penuh (dibuat lewat API) → { id, number, paymentId }. */
 async function paidInvoice(page: Page, note: string, amount = 10_000_000, withholding = 0): Promise<{ id: string; number: string; paymentId: string }> {
+  BANK = (await moneyAccounts(page)).bank;
   const cust = (await (await page.request.get("/api/customers/search?q=Bima")).json()).data[0].id as string;
   const prod = (await (await page.request.get("/api/products/search?q=Demi")).json()).data[0].id as string;
   const draft = await page.request.post("/api/invoices", { headers: ORIGIN, data: {
@@ -21,7 +23,7 @@ async function paidInvoice(page: Page, note: string, amount = 10_000_000, withho
   const id = (await draft.json()).data.id as string;
   const issued = await page.request.post(`/api/invoices/${id}/issue`, { headers: ORIGIN, data: {} });
   expect(issued.status()).toBe(200);
-  const pay = await page.request.post("/api/payments", { headers: ORIGIN, data: { invoiceId: id, paymentDate: wib(), amount: amount - withholding, ...(withholding ? { withholdingAmount: withholding, withholdingRef: "BP-E2E" } : {}), method: "Transfer", reference: `E2E-REF-${randomUUID().slice(0, 8)}`, requestKey: randomUUID() } });
+  const pay = await page.request.post("/api/payments", { headers: ORIGIN, data: { invoiceId: id, paymentDate: wib(), amount: amount - withholding, ...(withholding ? { withholdingAmount: withholding, withholdingRef: "BP-E2E" } : {}), method: "Transfer", reference: `E2E-REF-${randomUUID().slice(0, 8)}`, cashAccountId: BANK, requestKey: randomUUID() } });
   expect(pay.status()).toBe(201);
   return { id, number: (await issued.json()).data.number as string, paymentId: (await pay.json()).data.id as string };
 }
@@ -29,7 +31,7 @@ const invoiceState = async (req: APIRequestContext, id: string) => {
   const i = (await (await req.get(`/api/invoices/${id}`)).json()).data as { status: string; paymentStatus: string; amounts: { paid: number; balance: number } };
   return { status: i.status, pay: i.paymentStatus, paid: i.amounts.paid, balance: i.amounts.balance };
 };
-const refundBody = (over: Record<string, unknown> = {}) => ({ amount: 4_321_000, refundDate: wib(), method: "Transfer", reason: "Program dibatalkan sebagian (E2E)", requestKey: randomUUID(), ...over });
+const refundBody = (over: Record<string, unknown> = {}) => ({ amount: 4_321_000, refundDate: wib(), method: "Transfer", cashAccountId: BANK, reason: "Program dibatalkan sebagian (E2E)", requestKey: randomUUID(), ...over });
 
 test("API refund: ID wajib; kirim ulang → 200 sama; ID sama isi beda → 409; serupa → 409; melebihi → 422; pembalikan setelah refund → 409; staf → 403", async ({ page, browser }) => {
   await login(page, "finance");
@@ -89,6 +91,12 @@ test("UI refund PENUH + batalkan invoice: dialog terisi penuh, opsi batalkan han
   await expect(dlg.getByLabel(/^Uang dikembalikan/)).toBeDisabled(); // refund penuh: nominal terkunci
   await expect(dlg.getByLabel(/Program dibatalkan/)).toBeVisible();
   await dlg.getByLabel(/^Alasan refund/).fill("Program dibatalkan pelanggan; dana dikembalikan penuh");
+  // akun WAJIB dipilih (tidak dipilih diam-diam); saran = akun yang menerima pembayaran asal, dapat dipakai satu klik
+  await expect(dlg.getByLabel(/^Dibayar dari/)).toHaveValue("");
+  await expect(dlg.getByTestId("account-suggestion")).toContainText("akun yang menerima pembayaran asal");
+  await expect(dlg.getByRole("button", { name: "Simpan refund" })).toBeDisabled(); // belum memilih akun
+  await dlg.getByTestId("account-suggestion").getByRole("button", { name: "Pakai saran" }).click();
+  await expect(dlg.getByLabel(/^Dibayar dari/)).toHaveValue(BANK);
   await dlg.getByLabel(/Program dibatalkan/).check();
   // alasan pembatalan wajib
   await dlg.getByRole("button", { name: "Simpan refund & batalkan invoice" }).click();
@@ -116,6 +124,7 @@ test("UI refund SEBAGIAN: tanpa opsi batalkan; sisa tagihan muncul; tombol Balik
   await expect(dlg.getByLabel(/Program dibatalkan/)).toHaveCount(0); // belum mengosongkan pembayaran
   await dlg.getByLabel(/^Referensi transfer refund/).fill("E2E-UI-PARTIAL");
   await dlg.getByLabel(/^Alasan refund/).fill("Peserta berkurang dua orang");
+  await dlg.getByLabel(/^Dibayar dari/).selectOption(BANK);
   await dlg.getByRole("button", { name: "Simpan refund" }).click();
   await expect(page.getByText("Refund dicatat.")).toBeVisible();
   expect(await invoiceState(page.request, inv.id)).toMatchObject({ status: "ISSUED", pay: "PARTIALLY_PAID", paid: 7_500_000, balance: 2_500_000 });

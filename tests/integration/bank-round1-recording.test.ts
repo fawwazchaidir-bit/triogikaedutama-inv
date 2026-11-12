@@ -33,12 +33,12 @@ const inv = async (date: string, qty = 7) => issueInvoice(fx.finance, (await cre
 /** Buku Januari pada Bank Mandiri (saldo awal 10.000.000): lihat komentar untuk saldo akhir 17.850.000. */
 async function januaryBooks() {
   const a = await inv(d(1, 2)); // 14jt
-  const pA = await recordPayment(fx.finance, { invoiceId: a.id, paymentDate: d(1, 5), amount: 5_000_000, method: "Transfer", reference: "TRF-A" });
-  const pB = await recordPayment(fx.finance, { invoiceId: a.id, paymentDate: d(1, 12), amount: 3_000_000, method: "Transfer" });
+  const pA = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: a.id, paymentDate: d(1, 5), amount: 5_000_000, method: "Transfer", reference: "TRF-A" });
+  const pB = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: a.id, paymentDate: d(1, 12), amount: 3_000_000, method: "Transfer" });
   const eListrik = await createEntry(fx.finance, { entryDate: d(1, 10), cashAccountId: fx.bankAcctId, counterAccountId: c("6-1300"), amount: 400_000, description: "Listrik Januari" });
   const tr = await createTransfer(fx.finance, { transferDate: d(1, 20), fromAccountId: fx.bankAcctId, toAccountId: fx.cashAcctId, amount: 500_000 });
   const eAtk = await createEntry(fx.finance, { entryDate: d(1, 30), cashAccountId: fx.bankAcctId, counterAccountId: c("6-1600"), amount: 250_000, description: "ATK cek beredar" });
-  const pC = await recordPayment(fx.finance, { invoiceId: a.id, paymentDate: d(1, 31), amount: 1_000_000, method: "Transfer" });
+  const pC = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: a.id, paymentDate: d(1, 31), amount: 1_000_000, method: "Transfer" });
   return { a, pA, pB, eListrik, tr, eAtk, pC };
 }
 const csvJan = (invNo: string) => `Tanggal;Keterangan;Referensi;Debet;Kredit
@@ -131,9 +131,9 @@ describe("Januari: dari impor CSV sampai difinalisasi", () => {
 describe("pencocokan manual", () => {
   it("setoran gabungan: satu baris = beberapa pembayaran; jumlah harus persis; transaksi hanya sekali", async () => {
     const a = await inv(d(1, 2)), b = await inv(d(1, 3));
-    const p1 = await recordPayment(fx.finance, { invoiceId: a.id, paymentDate: d(1, 5), amount: 4_000_000, method: "Transfer" });
-    const p2 = await recordPayment(fx.finance, { invoiceId: b.id, paymentDate: d(1, 6), amount: 6_000_000, method: "Transfer" });
-    const p3 = await recordPayment(fx.finance, { invoiceId: b.id, paymentDate: d(1, 7), amount: 1_000_000, method: "Transfer" });
+    const p1 = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: a.id, paymentDate: d(1, 5), amount: 4_000_000, method: "Transfer" });
+    const p2 = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: b.id, paymentDate: d(1, 6), amount: 6_000_000, method: "Transfer" });
+    const p3 = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: b.id, paymentDate: d(1, 7), amount: 1_000_000, method: "Transfer" });
     const st = await createStatement(fx.finance, { cashAccountId: fx.bankAcctId, periodStart: d(1, 1), periodEnd: d(1, 31), openingBalance: 10_000_000, closingBalance: 20_000_000, lines: [{ txDate: d(1, 8), description: "SETORAN KLIRING GABUNGAN", amount: 10_000_000 }] });
     const line = (await getStatementWorkspace(fx.finance, st.id)).lines[0]!;
     expect((await err(matchLine(fx.finance, line.id, { items: [{ type: "PAYMENT", id: p1.id }] })))?.code).toBe("VALIDATION"); // 4jt ≠ 10jt
@@ -158,7 +158,7 @@ describe("pencocokan manual", () => {
 describe("selisih yang tidak terlihat dari baris", () => {
   it("saldo awal bank salah (semua baris cocok tetapi selisih −1jt): tidak dapat difinalisasi; setelah rekening koran diperbaiki, bisa", async () => {
     const i = await inv(d(1, 2));
-    await recordPayment(fx.finance, { invoiceId: i.id, paymentDate: d(1, 5), amount: 5_000_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: i.id, paymentDate: d(1, 5), amount: 5_000_000, method: "Transfer" });
     const lines = [{ txDate: d(1, 5), description: "TRF MASUK", amount: 5_000_000 }];
     const bad = await createStatement(fx.finance, { cashAccountId: fx.bankAcctId, periodStart: d(1, 1), periodEnd: d(1, 31), openingBalance: 9_000_000, closingBalance: 14_000_000, lines });
     await autoMatchStatement(fx.finance, bad.id);

@@ -537,6 +537,7 @@ model StoredFile {
 
   uploadedBy  User        @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
   payments    Payment[]
+  dpInvoices  Invoice[]    @relation("InvoiceDpProof")
   cashEntries CashEntry[]
 
   @@index([kind])
@@ -607,8 +608,21 @@ model Invoice {
   surchargeAmount     BigInt @default(0)
   /// TOTAL INVOICE (Nett Total). DP/pembayaran TIDAK mengurangi nilai ini.
   totalAmount         BigInt @default(0)
-  /// DP yang dinyatakan pada invoice; saat terbit otomatis dicatat sebagai baris pembayaran.
+  /// DP yang DITERIMA (sudah dibayar pelanggan) menurut draft; saat terbit dibukukan SEKALI sebagai baris pembayaran dari rincian di bawah (tanggal & akun wajib jelas).
   downPaymentAmount   BigInt @default(0)
+  /// Rincian DP diterima (diisi staf di draft, diperiksa Finance Manager saat menyetujui; null bila tanpa DP). Dibekukan setelah diajukan/terbit.
+  dpReceivedDate      DateTime? @db.Date
+  dpCashAccountId     String?   @db.Uuid
+  dpMethod            String?
+  dpReference         String?
+  dpProofFileId       String?   @db.Uuid
+  /// PPh yang dipotong pelanggan pada DP (bagian dari downPaymentAmount, bukan uang masuk).
+  dpWithholdingAmount BigInt    @default(0)
+  dpWithholdingRef    String?
+  /// Konfirmasi bahwa saldo awal akun belum memuat transaksi pada tanggal saldo awal (hanya bila dpReceivedDate = tanggal saldo awal akun).
+  dpOpeningConfirmed  Boolean   @default(false)
+  /// Catatan pembayaran per invoice yang DICETAK pada PDF (mis. syarat DP/pelunasan). Opsional; dibekukan saat terbit; tidak memengaruhi status pembayaran.
+  paymentNote         String?
   /// Σ ledger pembayaran (cache, diperbarui dalam transaksi yang sama dengan pembayaran)
   paidAmount          BigInt @default(0)
   /// totalAmount − paidAmount
@@ -645,6 +659,8 @@ model Invoice {
 
   customer       Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
   bankAccount    BankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  dpCashAccount  CashAccount? @relation("InvoiceDpAccount", fields: [dpCashAccountId], references: [id], onDelete: Restrict)
+  dpProofFile    StoredFile?  @relation("InvoiceDpProof", fields: [dpProofFileId], references: [id], onDelete: Restrict)
   createdBy      User         @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   issuedBy       User?        @relation("InvoiceIssuedBy", fields: [issuedById], references: [id], onDelete: Restrict)
   cancelledBy    User?        @relation("InvoiceCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
@@ -801,6 +817,7 @@ model CashAccount {
   transfersTo   CashTransfer[]  @relation("TransferTo")
   statements    BankStatement[]
   bankMatches   BankMatch[]
+  dpInvoices    Invoice[]       @relation("InvoiceDpAccount")
 
   @@map("cash_accounts")
 }

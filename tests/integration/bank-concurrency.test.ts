@@ -79,8 +79,8 @@ describe("kunci item bersama: jalur pencocokan dan jalur pembalikan saling menun
 
   it("pembayaran invoice dan transfer: pembalikan dan pencocokan menunggu kunci item", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: `${YEAR}-01-02` }))).id);
-    const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: TODAY, amount: 1_000_000, method: "Transfer", reference: "KUNCI-1" });
-    const p2 = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: TODAY, amount: 2_000_000, method: "Transfer", reference: "KUNCI-2" });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: TODAY, amount: 1_000_000, method: "Transfer", reference: "KUNCI-1" });
+    const p2 = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: TODAY, amount: 2_000_000, method: "Transfer", reference: "KUNCI-2" });
     const t = await createTransfer(fx.finance, { transferDate: TODAY, fromAccountId: fx.bankAcctId, toAccountId: fx.cashAcctId, amount: 300_000 });
     const t2 = await createTransfer(fx.finance, { transferDate: TODAY, fromAccountId: fx.bankAcctId, toAccountId: fx.cashAcctId, amount: 400_000 });
     const { lineIds } = await stmt([{ desc: "SETORAN", in: 2_000_000 }, { desc: "TRF", out: 400_000 }]);
@@ -131,7 +131,7 @@ describe("urutan pencocokan vs pembalikan atas item yang sama (ditentukan tepat 
 
   it("pembayaran invoice dan transfer: pola yang sama (pencocokan lebih dulu → pembalikan ditolak)", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: `${YEAR}-01-02` }))).id);
-    const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: TODAY, amount: 1_000_000, method: "Transfer", reference: "URUT-1" });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: TODAY, amount: 1_000_000, method: "Transfer", reference: "URUT-1" });
     const t = await createTransfer(fx.finance, { transferDate: TODAY, fromAccountId: fx.bankAcctId, toAccountId: fx.cashAcctId, amount: 300_000 });
     const { lineIds } = await stmt([{ desc: "SETORAN", in: 1_000_000 }, { desc: "TRF", out: 300_000 }]);
     expect(await inOrder("PAYMENT", p.id, () => matchLine(fx.finance, lineIds[0]!, { items: [{ type: "PAYMENT", id: p.id }] }), () => reversePayment(fx.finance, p.id, { reason: "Salah invoice" }))).toEqual(["OK", "ITEM_MATCHED_IN_STATEMENT"]);
@@ -204,7 +204,7 @@ describe("transaksi yang SUDAH dibalik dan pencocokan otomatis", () => {
 
   it("PASANGAN: pembayaran dibalik padahal uang benar-benar masuk lalu keluar (dua mutasi bank) → otomatis mencocokkan asli ke mutasi masuk dan pembalik ke mutasi keluar", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: `${YEAR}-01-02` }))).id);
-    const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: TODAY, amount: 4_000_000, method: "Transfer", reference: "PASANGAN-1" });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: TODAY, amount: 4_000_000, method: "Transfer", reference: "PASANGAN-1" });
     const rev = await reversePayment(fx.finance, p.id, { reason: "Transfer ternyata milik pelanggan lain" });
     const { st } = await stmt([{ desc: "TRF MASUK", in: 4_000_000 }, { desc: "TRF KELUAR", out: 4_000_000 }]);
     expect((await autoMatchStatement(fx.finance, st.id)).matched).toBe(2);

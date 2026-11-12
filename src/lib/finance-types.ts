@@ -16,7 +16,8 @@ export interface CashAccountDto {
   hasMovements: boolean;
 }
 
-export interface CashAccountOptionDto { id: string; name: string; kind: "KAS" | "BANK"; isDefault: boolean }
+/** `isDefault` hanya SARAN di layar (tidak pernah dipakai diam-diam oleh server); `openingDate` dipakai UI untuk memperingatkan tanggal sebelum/sama dengan saldo awal. */
+export interface CashAccountOptionDto { id: string; name: string; kind: "KAS" | "BANK"; isDefault: boolean; openingDate: string }
 
 export interface CashEntryDto {
   id: string; entryType: "ENTRY" | "REVERSAL"; reversesEntryId: string | null; reversedByEntryId: string | null;

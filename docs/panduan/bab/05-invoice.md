@@ -45,6 +45,20 @@ Klik **Buat invoice**. Formulir terdiri dari tiga bagian.
 
 {{fig:inv-new-summary}}
 
+### d. Down Payment (DP) yang sudah diterima
+
+Kolom **Down Payment (DP) diterima** hanya untuk uang yang **sudah benar-benar masuk**. Begitu diisi, muncul kartu rincian penerimaan:
+
+- **Tanggal uang diterima** — boleh lebih awal dari tanggal invoice, tetapi tidak boleh mendahului saldo awal rekening dan tidak boleh di periode yang sudah ditutup.
+- **Diterima di** — rekening yang **benar-benar menerima uang** (sesuai bukti), bukan sekadar rekening yang tercetak di invoice. Kolom ini kosong sampai Anda memilih; tombol **Pakai saran** hanya membantu mengisi bank/kas bawaan.
+- **Metode**, **referensi transfer**, **bukti** (opsional), dan **PPh dipotong** bila ada.
+
+Tanggal, rekening, dan metode **wajib jelas sebelum invoice dapat diajukan**. Finance Manager memeriksa rincian itu dengan bukti pada kotak persetujuan. Invoice **tanpa DP** tetap terbit seperti biasa.
+
+{{fig:inv-new-dp}}
+
+DP yang baru *diminta* (belum diterima) **tidak** diisi di kolom DP; tulis syaratnya di **Catatan pembayaran (dicetak)**, misalnya “DP Rp500.000; pelunasan sebelum pelaksanaan.” Catatan ini opsional, tercetak di PDF, dibekukan saat terbit, dan tidak mengubah status pembayaran.
+
 ### Validasi
 
 Isian wajib yang kosong ditandai merah dengan pesan. Perbaiki lalu simpan lagi.
@@ -99,7 +113,7 @@ Tulis catatan perbaikan yang **spesifik**; catatan terlihat oleh Pelaksana.
 
 ### Opsi 2 — Setujui & terbitkan
 
-Nomor dialokasikan (urut, tidak dipakai ulang), tanda tangan dan cap muncul, isi dibekukan. Bila ada DP yang diisi, DP dicatat sebagai pembayaran pertama.
+Nomor dialokasikan (urut, tidak dipakai ulang), tanda tangan dan cap muncul, isi dibekukan. Bila ada DP yang diisi, DP dicatat sebagai pembayaran pertama — dengan **tanggal dan rekening dari rincian DP** (bukan tanggal invoice) — dalam langkah yang **sama** dengan penerbitan: bila DP gagal dibukukan, invoice tidak terbit. Bila DP mirip penerimaan lain (rekening & nominal sama dalam ±7 hari), muncul peringatan; lanjutkan hanya dengan konfirmasi dan alasan.
 
 {{fig:inv-approve-dialog}}
 
@@ -146,4 +160,4 @@ Hanya draft (belum bernomor) yang dapat dihapus; penghapusan tercatat di audit l
 - Gunakan kolom deskripsi baris untuk detail (nama peserta, periode); “Remark” program mengikuti produk.
 - Bila salah setelah terbit: batalkan (Finance Manager) lalu duplikasi menjadi draft baru.
 - Pelaksana hanya dapat mengedit/mengajukan/menghapus draft **miliknya sendiri**.
-- DP tidak mengurangi nilai invoice; ia dicatat sebagai pembayaran pertama.
+- DP tidak mengurangi nilai invoice; ia dicatat sebagai pembayaran pertama. Isi rincian DP (tanggal & rekening) dengan benar; DP yang baru diminta cukup ditulis di Catatan pembayaran.

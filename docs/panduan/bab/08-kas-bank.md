@@ -9,7 +9,7 @@ Saldo = saldo awal (diinput Administrator) + seluruh mutasi **berlaku** sejak ta
 {{fig:cash-overview-staff}}
 
 - Kartu akun menampilkan saldo dan saldo awal. Klik kartu untuk melihat buku kas akun itu.
-- Pemberitahuan di atas halaman: **saldo negatif** (merah; periksa penerimaan yang belum dicatat atau salah input), **pembayaran invoice belum dialokasikan ke akun** (kuning), dan **entri menunggu persetujuan** (biru; belum dihitung dalam saldo).
+- Pemberitahuan di atas halaman: **saldo negatif** (merah; periksa penerimaan yang belum dicatat atau salah input), **pembayaran invoice lama yang belum dialokasikan ke akun** (kuning; pembayaran baru wajib berakun sehingga peringatan ini hanya untuk data lama), dan **entri menunggu persetujuan** (biru; belum dihitung dalam saldo).
 
 ## 8.2 Transfer antar akun
 

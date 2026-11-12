@@ -43,6 +43,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
   const history = can(user.role, "invoice:history") ? await getInvoiceHistory(user, inv.id) : null;
   const R = (n: number) => formatRupiah(n, "PLAIN");
   const a = inv.amounts;
+  const isDraftOrSubmitted = inv.status === "DRAFT" || inv.status === "SUBMITTED";
   const canReverse = can(user.role, "payment:reverse") && inv.status === "ISSUED";
   const isDraft = inv.status === "DRAFT";
   const isSubmitted = inv.status === "SUBMITTED";
@@ -86,6 +87,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
               <Info label="Tanggal invoice" value={formatDateLong(inv.invoiceDate)} />
               <Info label="Jatuh tempo" value={`${formatDateLong(inv.dueDate)} (${inv.paymentTermDays} ${inv.dueDateBasis === "BUSINESS_DAYS" ? "hari kerja" : "hari kalender"})`} />
               <Info label="Metode pembayaran" value={inv.paymentMethod} />
+              {inv.paymentNote && <Info label="Catatan pembayaran (dicetak)" value={inv.paymentNote} />}
               <Info label="Referensi / kontrak" value={inv.reference ?? "—"} />
               <Info label="Rekening tujuan" value={inv.bank ? `${inv.bank.label} · ${inv.bank.accountNumber} a.n. ${inv.bank.accountName}` : "—"} />
               <Info label="Dibuat oleh" value={`${inv.createdByName} · ${formatDateTime(inv.createdAt)}`} />
@@ -118,6 +120,17 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
             </TableWrap>
           </Card>
 
+          {isDraftOrSubmitted && a.downPayment > 0 && (
+            <Notice tone={inv.downPaymentDetail?.receivedDate && inv.downPaymentDetail.cashAccountId && inv.downPaymentDetail.method ? "info" : "warn"}>
+              <div data-testid="dp-detail-summary">
+              <p className="font-semibold">Down Payment diterima: {R(a.downPayment)}</p>
+              {inv.downPaymentDetail?.receivedDate && inv.downPaymentDetail.cashAccountId && inv.downPaymentDetail.method
+                ? <p className="mt-1">Diterima {formatDateLong(inv.downPaymentDetail.receivedDate)} di <strong>{inv.downPaymentDetail.cashAccountName}</strong> via {inv.downPaymentDetail.method}{inv.downPaymentDetail.reference ? ` (ref ${inv.downPaymentDetail.reference})` : ""}{inv.downPaymentDetail.withholdingAmount ? ` · PPh dipotong ${R(inv.downPaymentDetail.withholdingAmount)}` : ""}. Dibukukan sekali saat invoice disetujui/diterbitkan.</p>
+                : <p className="mt-1">Rincian penerimaan DP belum lengkap (tanggal uang diterima, akun penerima, metode). Lengkapi lewat Edit sebelum diajukan/diterbitkan, atau kosongkan DP bila uangnya belum diterima.</p>}
+              </div>
+            </Notice>
+          )}
+
           {payments && (
             <Card>
               <CardHeader title="Pembayaran" description="Buku besar pembayaran bersifat append-only; koreksi dilakukan dengan pembalikan." />
@@ -138,7 +151,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
                           <Td align="right">
                             {canReverse && inv.status === "ISSUED" && p.entryType === "PAYMENT" && !p.reversedByPaymentId ? (
                               <div className="flex justify-end gap-1.5">
-                                {(p.amount - p.refundedAmount > 0 || p.withholdingAmount - p.refundedWithholding > 0) && <PaymentRefundButton canCancelInvoice={can(user.role, "invoice:cancel")} payment={{ id: p.id, invoiceId: inv.id, invoiceNumber: inv.number, paymentDate: p.paymentDate, method: p.method, reference: p.reference, amount: p.amount, withholdingAmount: p.withholdingAmount, refundedAmount: p.refundedAmount, refundedWithholding: p.refundedWithholding, cashAccountName: p.cashAccountName, invoicePaid: a.paid }} />}
+                                {(p.amount - p.refundedAmount > 0 || p.withholdingAmount - p.refundedWithholding > 0) && <PaymentRefundButton canCancelInvoice={can(user.role, "invoice:cancel")} payment={{ id: p.id, invoiceId: inv.id, invoiceNumber: inv.number, paymentDate: p.paymentDate, method: p.method, reference: p.reference, amount: p.amount, withholdingAmount: p.withholdingAmount, refundedAmount: p.refundedAmount, refundedWithholding: p.refundedWithholding, cashAccountName: p.cashAccountName, cashAccountId: p.cashAccountId, invoicePaid: a.paid }} />}
                                 {p.refundedAmount === 0 && p.refundedWithholding === 0 && <PaymentReverseButton paymentId={p.id} amount={p.amount} invoiceNumber={inv.number} />}
                               </div>
                             ) : canReverse && inv.status === "ISSUED" && p.entryType === "REFUND" && !p.reversedByPaymentId ? (

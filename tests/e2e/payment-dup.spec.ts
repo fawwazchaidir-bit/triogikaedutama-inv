@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { login } from "./helpers";
+import { login, moneyAccounts } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 const ORIGIN = { Origin: "http://127.0.0.1:3100" };
@@ -25,8 +25,10 @@ test.describe("pembayaran anti-ganda (UI + API)", () => {
   test("API: ID permintaan wajib; kirim ulang → 200 + pembayaran yang sama; ID sama isi beda → 409", async ({ page }) => {
     await login(page, "finance");
     const inv = await newInvoice(page, "API idempotent");
+    const { bank } = await moneyAccounts(page);
     const key = randomUUID();
-    const data = { invoiceId: inv.id, paymentDate: wib(), amount: 3_000_000, method: "Transfer", reference: "E2E-API-1" };
+    const data = { invoiceId: inv.id, paymentDate: wib(), amount: 3_000_000, method: "Transfer", reference: "E2E-API-1", cashAccountId: bank };
+    expect((await page.request.post("/api/payments", { headers: ORIGIN, data: { ...data, cashAccountId: null, requestKey: randomUUID() } })).status()).toBe(422); // akun wajib
     expect((await page.request.post("/api/payments", { headers: ORIGIN, data })).status()).toBe(422); // tanpa ID
     const a = await page.request.post("/api/payments", { headers: ORIGIN, data: { ...data, requestKey: key } });
     expect(a.status()).toBe(201);
@@ -46,12 +48,15 @@ test.describe("pembayaran anti-ganda (UI + API)", () => {
   test("UI: pembayaran serupa → peringatan dengan ringkasan; 'Lihat pembayaran sebelumnya'; konfirmasi wajib beralasan; tersimpan", async ({ page }) => {
     await login(page, "finance");
     const inv = await newInvoice(page, "UI serupa");
-    await page.request.post("/api/payments", { headers: ORIGIN, data: { invoiceId: inv.id, paymentDate: wib(), amount: 3_000_000, method: "Transfer", reference: "E2E-UI-1", requestKey: randomUUID() } });
+    const { bank } = await moneyAccounts(page);
+    await page.request.post("/api/payments", { headers: ORIGIN, data: { invoiceId: inv.id, paymentDate: wib(), amount: 3_000_000, method: "Transfer", reference: "E2E-UI-1", cashAccountId: bank, requestKey: randomUUID() } });
     await page.goto(`/invoices/${inv.id}`);
     await page.getByRole("button", { name: "Catat pembayaran" }).click();
     const dlg = page.getByRole("dialog", { name: /Catat pembayaran/ });
     await dlg.getByLabel(/^Nominal/).fill("3000000");
     await dlg.getByLabel("Referensi transfer").fill("E2E-UI-1");
+    await expect(dlg.getByRole("button", { name: "Simpan pembayaran" })).toBeDisabled(); // akun belum dipilih → tidak bisa disimpan
+    await dlg.getByLabel(/^Diterima di/).selectOption(bank);
     await dlg.getByRole("button", { name: "Simpan pembayaran" }).click();
     const warn = dlg.getByText("Pembayaran serupa sudah tercatat");
     await expect(warn).toBeVisible();
@@ -72,11 +77,13 @@ test.describe("pembayaran anti-ganda (UI + API)", () => {
   test("UI: koneksi putus setelah server menyimpan → kirim ulang aman (ID sama) → hanya 1 pembayaran", async ({ page }) => {
     await login(page, "finance");
     const inv = await newInvoice(page, "UI putus");
+    const { bank } = await moneyAccounts(page);
     await page.goto(`/invoices/${inv.id}`);
     await page.getByRole("button", { name: "Catat pembayaran" }).click();
     const dlg = page.getByRole("dialog", { name: /Catat pembayaran/ });
     await dlg.getByLabel(/^Nominal/).fill("2000000");
     await dlg.getByLabel("Referensi transfer").fill("E2E-NET-1");
+    await dlg.getByLabel(/^Diterima di/).selectOption(bank);
     let dropped = false;
     await page.route("**/api/payments", async (route) => {
       if (route.request().method() !== "POST" || dropped) return route.continue();
@@ -96,11 +103,13 @@ test.describe("pembayaran anti-ganda (UI + API)", () => {
   test("UI: halaman dimuat ulang setelah koneksi putus → dialog memulihkan isian dan 'Periksa status' menunjukkan sudah tersimpan", async ({ page }) => {
     await login(page, "finance");
     const inv = await newInvoice(page, "UI pulih");
+    const { bank } = await moneyAccounts(page);
     await page.goto(`/invoices/${inv.id}`);
     await page.getByRole("button", { name: "Catat pembayaran" }).click();
     const dlg = page.getByRole("dialog", { name: /Catat pembayaran/ });
     await dlg.getByLabel(/^Nominal/).fill("1000000");
     await dlg.getByLabel("Referensi transfer").fill("E2E-REC-1");
+    await dlg.getByLabel(/^Diterima di/).selectOption(bank);
     await page.route("**/api/payments", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
       await route.fetch();

@@ -178,6 +178,7 @@ export async function loadInvoiceDocument(actor: Actor, id: string): Promise<Inv
     customerName,
     lines,
     inword: terbilang(inwordAmount),
+    invoicePaymentNote: inv.paymentNote?.trim() || null,
     // Remark = teks PROGRAM tetap (bukan Product Description yang dinamis / berisi nama peserta).
     remark: resolveRemark(inv.remark, programTexts, descriptions),
     bank,

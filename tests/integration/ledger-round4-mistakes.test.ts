@@ -1,7 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/server/db";
-import { resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
+import { legacyPayment, resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
 import { cancelInvoice, createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment, reversePayment } from "@/server/services/payments";
 import { createCashAccount, listCashAccounts, updateCashAccount } from "@/server/services/cash-accounts";
@@ -62,11 +63,11 @@ describe("D1–D4 salah catat dan jalur koreksinya", () => {
 
   it("D2 pembayaran dicatat ganda: yang kedua melebihi sisa ditolak; ganda sebagian dikoreksi lewat pembalikan", async () => {
     const inv = await invoice("2026-01-13"); // 14.000.000
-    await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-01-20", amount: 14_000_000, method: "Transfer" });
-    expect((await err(recordPayment(fx.staff, { invoiceId: inv.id, paymentDate: "2026-01-20", amount: 14_000_000, method: "Transfer" })))?.code).toBe("CONFLICT"); // sudah lunas
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-20", amount: 14_000_000, method: "Transfer" });
+    expect((await err(recordPayment(fx.staff, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-20", amount: 14_000_000, method: "Transfer" })))?.code).toBe("CONFLICT"); // sudah lunas
     const inv2 = await invoice("2026-01-14", 7);
-    const p1 = await recordPayment(fx.finance, { invoiceId: inv2.id, paymentDate: "2026-01-21", amount: 6_000_000, method: "Transfer" });
-    const ganda = { invoiceId: inv2.id, paymentDate: "2026-01-21", amount: 6_000_000, method: "Transfer" };
+    const p1 = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv2.id, paymentDate: "2026-01-21", amount: 6_000_000, method: "Transfer" });
+    const ganda = { invoiceId: inv2.id, cashAccountId: fx.bankAcctId, paymentDate: "2026-01-21", amount: 6_000_000, method: "Transfer" };
     expect((await err(recordPayment(fx.staff, ganda)))?.code).toBe("DUPLICATE_SUSPECTED"); // kini DITAHAN: pembayaran serupa harus dikonfirmasi
     await recordPayment(fx.staff, { ...ganda, confirmDuplicate: true, duplicateReason: "Uji: dikonfirmasi lalu dikoreksi" }); // dilanjutkan paksa → ganda
     expect((await net())["4-1100"]).toBe(-(14_000_000 + 12_000_000));
@@ -126,7 +127,7 @@ describe("D5–D8 tanggal, saldo awal, kas negatif, invoice batal", () => {
     expect((await err(createEntry(fx.finance, { entryDate: "2025-12-31", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1600"), amount: 1000, description: "terlalu lama" })))).not.toBeNull();
     expect((await err(createEntry(fx.finance, { entryDate: tomorrow, cashAccountId: fx.bankAcctId, counterAccountId: c("6-1600"), amount: 1000, description: "besok" })))).not.toBeNull();
     expect((await err(createJournal(fx.finance, { journalDate: "2025-12-31", description: "terlalu lama", lines: [{ accountId: c("6-2000"), debit: 1, credit: 0 }, { accountId: c("1-2900"), debit: 0, credit: 1 }] })))?.code).toBe("VALIDATION");
-    expect((await err(recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: tomorrow, amount: 1000, method: "Transfer" })))?.code).toBe("VALIDATION");
+    expect((await err(recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: tomorrow, amount: 1000, method: "Transfer" })))?.code).toBe("VALIDATION");
     expect((await err(getTrialBalance(fx.finance, { to: tomorrow })))?.code).toBe("VALIDATION");
     expect((await err(getGlIncomeStatement(fx.finance, { from: "2026-03-01", to: "2026-02-01" })))?.code).toBe("VALIDATION");
     expect(await prisma.cashEntry.count()).toBe(0);
@@ -159,7 +160,7 @@ describe("D5–D8 tanggal, saldo awal, kas negatif, invoice batal", () => {
 
   it("D8 invoice dibatalkan setelah dibayar: tidak bisa sebelum pembayaran dibalikkan; sesudahnya pendapatan nol", async () => {
     const inv = await invoice("2026-01-13");
-    const pay = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-01-20", amount: 5_000_000, method: "Transfer" });
+    const pay = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-20", amount: 5_000_000, method: "Transfer" });
     expect(await err(cancelInvoice(fx.finance, inv.id, { reason: "Pelanggan batal ikut" }))).not.toBeNull();
     expect((await net())["4-1100"]).toBe(-5_000_000);
     await reversePayment(fx.finance, pay.id, { reason: "Dana dikembalikan ke pelanggan" });
@@ -206,7 +207,7 @@ describe("D9–D13 kondisi tepi laporan & konfigurasi", () => {
     expect(before.totalAssets).toBe(0);
     expect(before.balanced).toBe(true);
     const inv = await invoice("2025-07-01", 1);
-    await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2025-07-10", amount: 1_000_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2025-07-10", amount: 1_000_000, method: "Transfer" });
     // semua laporan dengan hanya `to` di tahun lalu: dari = 1 Jan tahun tsb (bukan 1 Jan tahun ini)
     expect((await getIncomeStatement(fx.finance, { to: "2025-12-31" })).revenue).toBe(1_000_000);
     expect((await getCashFlow(fx.finance, { to: "2025-12-31" })).operating.invoiceReceipts).toBe(1_000_000);
@@ -219,7 +220,7 @@ describe("D9–D13 kondisi tepi laporan & konfigurasi", () => {
     const d = await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-01-13", paymentTermDays: 30, lines: [{ ...demiChefInput(fx).lines[0]!, quantity: 1, taxConfigId: fx.ppnId }] }));
     const inv = await issueInvoice(fx.finance, d.id);
     expect(inv.amounts.total).toBe(2_220_000); // 2.000.000 + PPN 11% (eksklusif)
-    await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-01-20", amount: 2_220_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-20", amount: 2_220_000, method: "Transfer" });
     expect((await net())["4-1100"]).toBe(-2_000_000);
     expect((await net())["2-1210"]).toBe(-220_000);
     const stmt = await runStatement(fx.finance, "income-statement", { from: "2026-01-01", to: today });
@@ -235,10 +236,13 @@ describe("D9–D13 kondisi tepi laporan & konfigurasi", () => {
     expect(maySheet.totalAssets).toBe(11_000_000);
     expect(junSheet.totalAssets).toBe(16_000_000);
     expect(maySheet.balanced && junSheet.balanced).toBe(true);
-    // pembayaran ke akun baru sebelum tanggal pembukuannya dianggap sudah termasuk saldo awal (tidak menggandakan)
+    // pembayaran BARU ke akun itu sebelum tanggal pembukuannya DITOLAK (dianggap sudah termasuk saldo awal; tidak ada tombol timpa)
     const inv = await invoice("2026-01-13");
     const bca = (await listCashAccounts(fx.finance)).find((a) => a.name === "Bank BCA")!;
-    await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-05-20", amount: 1_000_000, method: "Transfer", cashAccountId: bca.id });
+    const tolak = await err(recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-05-20", amount: 1_000_000, method: "Transfer", cashAccountId: bca.id, requestKey: randomUUID() }));
+    expect(tolak?.message).toMatch(/saldo awal/i);
+    // data LAMA (dibuat lewat SQL; aplikasi tidak lagi menerimanya) tetap dilewati buku besar: tidak menggandakan saldo awal
+    await legacyPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-06-02", amount: 1_000_000, method: "Transfer", cashAccountId: bca.id }, { date: "2026-05-20" });
     expect((await listCashAccounts(fx.finance)).find((a) => a.name === "Bank BCA")!.balance).toBe(5_000_000);
     const n = await net();
     expect(n["1-1110"]).toBe(5_000_000);
@@ -257,7 +261,7 @@ describe("D24 rekonsiliasi atas kumpulan skenario campuran", () => {
     const inv = await invoice("2026-01-13");
     const p = await recordPayment(fx.staff, { invoiceId: inv.id, paymentDate: "2026-02-10", amount: 5_000_000, method: "Transfer", cashAccountId: fx.cashAcctId });
     await reversePayment(fx.finance, p.id, { reason: "Salah akun penerima" });
-    await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-02-10", amount: 5_000_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-02-10", amount: 5_000_000, method: "Transfer" });
     const e = await createEntry(fx.finance, { entryDate: "2026-03-01", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1300"), amount: 300_000, description: "Salah kategori" });
     await reverseEntry(fx.finance, e.id, { reason: "Kategori keliru" });
     const j = await createJournal(fx.finance, { journalDate: "2026-03-31", description: "Penyusutan", lines: [{ accountId: c("6-2000"), debit: 900_000, credit: 0 }, { accountId: c("1-2900"), debit: 0, credit: 900_000 }] });

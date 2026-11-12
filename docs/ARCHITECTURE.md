@@ -122,6 +122,10 @@ Satu-satunya pembulatan: **half-up ke Rupiah penuh** (pada langkah 1 dan 5). `DP
 **DP tidak pernah dihitung dua kali:** DP yang diisi pada draft disimpan sebagai `downPaymentAmount` dan, **saat terbit**, otomatis dibuat satu
 baris ledger `isDownPayment`. Sejak itu "uang diterima" hanya bersumber dari ledger.
 
+**Rincian DP di draft & penerbitan atomik (migrasi `20261119000000`):** kolom `invoices.dpReceivedDate / dpCashAccountId / dpMethod / dpReference / dpProofFileId / dpWithholdingAmount / dpWithholdingRef / dpOpeningConfirmed` (+ `paymentNote`, teks cetak opsional) menyimpan data penerimaan DP; ikut **dibekukan** oleh `trg_invoices_guard` pada SUBMITTED/ISSUED. `submitInvoice` dan `issueInvoice` memanggil `assertDpDetails` (tanggal, akun, metode wajib; tidak di masa depan; periode terbuka; `requireMoneyAccount`). `issueInvoice` — di dalam **satu transaksi** yang sama dengan penomoran — memeriksa DP serupa (`findSimilarForDp`: entri kas masuk atau pembayaran, akun & nominal sama, ±7 hari) lalu membuat baris ledger DP dari rincian itu; kegagalan mana pun membatalkan seluruhnya (invoice tetap draft, nomor tidak terpakai).
+
+**Akun wajib (`requireMoneyAccount`, `cash-accounts.ts`):** satu pintu untuk semua uang masuk/keluar baru (pembayaran, DP, refund uang) — akun harus dipilih, aktif, dan tanggal ≥ `openingDate`; tepat pada `openingDate` perlu `confirmOpeningDate` (`409 OPENING_DATE_CONFIRM_REQUIRED`). Trigger `trg_payments_reversal_check` mengulang aturan itu di basis data (PAYMENT wajib akun aktif & tanggal ≥ saldo awal; REFUND uang bertanggal ≥ saldo awal) sehingga SQL langsung pun ditolak. Pembalikan mengikuti akun transaksi yang dibalik; refund memakai akunnya sendiri.
+
 **Definisi laporan** (dashboard & laporan): *Nilai invoice* = Σ total invoice `ISSUED` (menurut tanggal invoice); *Penerimaan kas* = Σ ledger (termasuk DP,
 dikurangi pembalikan) menurut tanggal bayar; *Piutang* = Σ saldo invoice `ISSUED`. Draft & batal tidak pernah ikut. Laporan **bukan** laporan akuntansi.
 
@@ -283,7 +287,7 @@ Prinsip desain: **jurnal kejadian kas tidak disimpan — diturunkan** dari tabel
 | Kejadian | Jurnal turunan |
 |---|---|
 | Saldo awal akun kas/bank | Dr akun kas / **Cr 3-2100 Saldo Laba** (pada tanggal saldo awal) |
-| Pembayaran invoice | Dr akun kas / Cr 4-1100 Pendapatan Jasa (pembalikan: kebalikannya). Belum dialokasikan: Dr **1-1450** (penampung) / Cr 4-1100. Bertanggal **sebelum** saldo awal akunnya: dilewati (sudah termasuk saldo awal) |
+| Pembayaran invoice | Dr akun kas / Cr 4-1100 Pendapatan Jasa (pembalikan: kebalikannya). *Data lama* tanpa akun ("belum dialokasikan"; pembayaran baru wajib berakun): Dr **1-1450** (penampung) / Cr 4-1100. Bertanggal **sebelum** saldo awal akunnya: dilewati (sudah termasuk saldo awal) |
 | Entri kas manual berlaku | Uang keluar: Dr akun lawan / Cr akun kas · uang masuk: Dr akun kas / Cr akun lawan (hanya status `APPROVED`) |
 | Transfer | Dr akun tujuan / Cr akun asal |
 | Jurnal manual | Sebagaimana disimpan (`journal_entries` + `journal_lines`) |

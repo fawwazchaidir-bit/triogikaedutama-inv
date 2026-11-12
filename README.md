@@ -78,6 +78,7 @@ Panduan lengkap: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 | `npm run db:migrate:dev` | Buat migrasi baru saat mengembangkan skema |
 | `npm run db:seed` · `db:seed:dev` | Seed produksi · seed demo (lokal saja) |
 | `npm run db:backup` · `db:restore` | Backup/restore PostgreSQL (lihat DEPLOYMENT) |
+| `npm run db:audit-payments` | **Hanya-baca:** daftar pembayaran lama tanpa akun kas/bank beserta penanda penahan (sebelum saldo awal, rekonsiliasi FINAL terdampak, periode ditutup, mirip entri kas) — dijalankan sebelum go-live pada data riil |
 | `npm run db:reconcile` | Rekonsiliasi integritas (cache pembayaran = ledger, identitas total, nomor, kas, jurnal seimbang & akun cadangan, dst.) |
 | `npm run user:create` | Buat akun dari CLI (password lewat env `NEW_USER_PASSWORD`) |
 

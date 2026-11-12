@@ -9,7 +9,7 @@ import { parseInput } from "../validate";
 import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { lockInvoice } from "./invoice-lock";
-import { resolvePaymentAccount } from "./cash-accounts";
+import { requireMoneyAccount } from "./cash-accounts";
 import { derivePaymentStatus } from "@/lib/finance/calculate";
 import { vatForPayment } from "@/lib/accounting/tax";
 import { isValidIsoDate } from "@/lib/finance/due-date";
@@ -97,8 +97,10 @@ export const paymentInputSchema = z.object({
   reference: optionalText(120, "Referensi transfer"),
   note: optionalText(500, "Catatan"),
   proofFileId: z.preprocess((v) => (v === "" ? null : v ?? null), uuid.nullable()),
-  /** Akun kas/bank penerima; kosong → akun default menurut metode (Tunai → kas, lainnya → bank). */
+  /** Akun kas/bank penerima — WAJIB dipilih/dikonfirmasi (akun default hanya saran di layar, tidak diterapkan diam-diam oleh server). */
   cashAccountId: z.preprocess((v) => (v === "" ? null : v ?? null), uuid.nullable()),
+  /** Konfirmasi bahwa saldo awal akun belum memuat transaksi pada tanggal saldo awal itu (hanya diperlukan bila tanggal pembayaran = tanggal saldo awal akun). */
+  confirmOpeningDate: z.boolean().optional().default(false),
   /** ID permintaan (UUID) dari klien: pengiriman ulang yang SAMA tidak mencatat dua kali (lihat `recordPayment`). */
   requestKey: z.preprocess((v) => (v === "" || v === null ? undefined : v), uuid.optional()),
   /** Pengguna memastikan ini pembayaran TERPISAH walau ada pembayaran serupa; wajib disertai alasan. */
@@ -132,8 +134,11 @@ async function findSimilarPayment(tx: Tx, invoiceId: string, i: z.infer<typeof p
   const refNew = refKey(i.reference);
   const sameMethod = rows.filter((r) => norm(r.method) === norm(i.method));
   // Kecocokan referensi (kuat) didahulukan daripada kecocokan tanggal dengan referensi kosong (lemah).
+  // DP yang sudah dibukukan saat invoice terbit sama "keras"nya dengan pembayaran lain: nominal (uang + PPh) yang sama dengan DP aktif ditahan walau tanggal,
+  // referensi, atau metodenya berbeda (kesalahan paling umum: DP dicatat dua kali — di draft lalu manual). Cicilan sah bernominal sama tetap boleh dengan alasan.
   const hit = (refNew ? sameMethod.find((r) => refKey(r.reference) === refNew) : undefined)
-    ?? sameMethod.find((r) => (!refNew || !refKey(r.reference)) && dateToIso(r.paymentDate) === i.paymentDate);
+    ?? sameMethod.find((r) => (!refNew || !refKey(r.reference)) && dateToIso(r.paymentDate) === i.paymentDate)
+    ?? rows.find((r) => r.isDownPayment);
   return hit ? {
     id: hit.id, invoiceId: hit.invoiceId, amount: Number(hit.amount), method: hit.method, paymentDate: dateToIso(hit.paymentDate), reference: hit.reference,
     recordedByName: hit.recordedBy.name, createdAt: hit.createdAt.toISOString(), isDownPayment: hit.isDownPayment,
@@ -211,7 +216,7 @@ export async function recordPayment(actor: Actor, raw: unknown, opts: { requireK
       throw Errors.validation("Alasan pencatatan terpisah wajib diisi (minimal 5 karakter).", { duplicateReason: "Wajib diisi, minimal 5 karakter" });
     }
     const overrideReason = similar ? input.duplicateReason!.trim() : null;
-    const cashAccountId = await resolvePaymentAccount(tx, input.method, input.cashAccountId);
+    const cashAccountId = (await requireMoneyAccount(tx, input.cashAccountId, input.paymentDate, { noun: "penerimaan pembayaran", confirmOpeningDate: input.confirmOpeningDate })).id;
     const vatAmount = await vatForNewPayment(tx, inv.id, settled);
     const p = await tx.payment.create({
       data: {
@@ -334,6 +339,8 @@ export const refundSchema = z.object({
   method: requiredText(2, 40, "Metode refund"),
   /** Akun kas/bank yang membayar refund; kosong = akun penerima pembayaran asal. */
   cashAccountId: z.preprocess((v) => (v === "" ? null : v ?? null), uuid.nullable()),
+  /** Konfirmasi bahwa saldo awal akun belum memuat transaksi pada tanggal saldo awal itu (hanya bila tanggal refund = tanggal saldo awal akun). */
+  confirmOpeningDate: z.boolean().optional().default(false),
   reference: optionalText(120, "Referensi refund"),
   note: optionalText(500, "Catatan"),
   reason: z.string().trim().min(5, "Alasan refund wajib diisi (minimal 5 karakter)").max(300),
@@ -395,13 +402,11 @@ export async function refundPayment(actor: Actor, paymentId: string, raw: unknow
     if (input.withholdingAmount > remainingWh) throw Errors.validation(`PPh dipotong yang dibatalkan melebihi sisa (${formatRupiah(remainingWh, "PLAIN")}).`, { withholdingAmount: `Maksimal ${formatRupiah(remainingWh, "PLAIN")}` });
     if (input.refundDate < dateToIso(orig.paymentDate)) throw Errors.validation(`Tanggal refund tidak boleh mendahului tanggal pembayaran asal (${dateToIso(orig.paymentDate)}).`, { refundDate: `Minimal ${dateToIso(orig.paymentDate)}` });
     await assertBooksOpen(tx, input.refundDate, "refund", "refundDate");
-    // Akun kas hanya relevan bila ADA uang keluar. Refund khusus PPh (amount 0) tidak menyentuh kas: baris mengikuti akun pembayaran asal (boleh kosong).
-    const cashAccountId = input.amount > 0 ? (input.cashAccountId ?? orig.cashAccountId) : orig.cashAccountId;
-    if (input.amount > 0) {
-      if (!cashAccountId) throw Errors.validation("Pilih akun kas/bank asal uang refund (pembayaran asal belum dialokasikan ke akun).", { cashAccountId: "Wajib dipilih" });
-      const acct = await tx.cashAccount.findUnique({ where: { id: cashAccountId }, select: { isActive: true } });
-      if (!acct?.isActive) throw Errors.validation("Akun kas/bank refund tidak ditemukan atau tidak aktif.", { cashAccountId: "Pilih akun aktif" });
-    }
+    // Refund uang WAJIB memilih/mengonfirmasi akun yang benar-benar mengeluarkan uang (tidak harus akun pembayaran masuk; akun asal hanyalah saran di layar).
+    // Refund khusus PPh (uang 0) tidak menyentuh kas: baris mengikuti akun pembayaran asal (boleh kosong).
+    const cashAccountId = input.amount > 0
+      ? (await requireMoneyAccount(tx, input.cashAccountId, input.refundDate, { noun: "refund", dateField: "refundDate", confirmOpeningDate: input.confirmOpeningDate })).id
+      : orig.cashAccountId;
     if (input.proofFileId) {
       const f = await tx.storedFile.findUnique({ where: { id: input.proofFileId }, select: { kind: true } });
       if (f?.kind !== "PAYMENT_PROOF") throw Errors.validation("Bukti refund tidak valid.", { proofFileId: "File tidak valid" });

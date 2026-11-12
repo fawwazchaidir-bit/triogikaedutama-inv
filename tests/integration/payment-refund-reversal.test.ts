@@ -42,9 +42,9 @@ async function stmt(lines: L[]) {
 }
 const ppnLines = () => [{ productId: fx.productId, description: "Biaya Diklat & Uji Kompetensi", quantity: 7, unit: "Pax", unitPrice: 2_000_000, discount: 0, taxConfigId: fx.ppnId }];
 const invoice = async (extra: Record<string, unknown> = {}) => issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: `${YEAR}-01-02`, ...extra }))).id);
-const pay = (invoiceId: string, over: Record<string, unknown> = {}) => recordPayment(fx.finance, { invoiceId, paymentDate: OLD, amount: 14_000_000, method: "Transfer", reference: "IN-001", requestKey: randomUUID(), ...over });
+const pay = (invoiceId: string, over: Record<string, unknown> = {}) => recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId, paymentDate: OLD, amount: 14_000_000, method: "Transfer", reference: "IN-001", requestKey: randomUUID(), ...over });
 const refund = (paymentId: string, over: Record<string, unknown> = {}) =>
-  refundPayment(fx.finance, paymentId, { amount: 14_000_000, refundDate: TODAY, method: "Transfer", reason: "Program dibatalkan pelanggan", requestKey: randomUUID(), ...over }, { requireKey: true });
+  refundPayment(fx.finance, paymentId, { amount: 14_000_000, cashAccountId: fx.bankAcctId, refundDate: TODAY, method: "Transfer", reason: "Program dibatalkan pelanggan", requestKey: randomUUID(), ...over }, { requireKey: true });
 const undo = (id: string, reason = "Refund salah catat (nominal keliru)") => reversePayment(fx.finance, id, { reason });
 const inv = (id: string) => prisma.invoice.findUniqueOrThrow({ where: { id } });
 const state = async (id: string) => { const i = await inv(id); return { paid: Number(i.paidAmount), balance: Number(i.balanceAmount), pay: i.paymentStatus, status: i.status }; };

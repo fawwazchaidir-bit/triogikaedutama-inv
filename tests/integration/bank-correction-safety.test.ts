@@ -226,7 +226,7 @@ describe("K1. Koreksi tidak mengubah saldo kas pada tanggal mana pun", () => {
 
   it("baris yang dicocokkan dengan transaksi lain (mis. pembayaran invoice) tidak dapat dikoreksi di sini", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: `${YEAR}-01-02` }))).id);
-    const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: OLD, amount: 1_000_000, method: "Transfer", reference: "PAY-K1" });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: OLD, amount: 1_000_000, method: "Transfer", reference: "PAY-K1" });
     const { lines } = await stmt([{ date: OLD, desc: "SETORAN", in: 1_000_000 }]);
     await matchLine(fx.finance, lines[0]!, { items: [{ type: "PAYMENT", id: p.id }] });
     expect((await err(correct(fx.finance, lines[0]!, { counterAccountId: c("4-2100"), reason: "Coba koreksi pembayaran" })))?.extra).toMatchObject({ reason: "CORRECTION_NOT_APPLICABLE" });
@@ -269,7 +269,7 @@ describe("K2. Item yang sudah tercocok dengan bank tidak dibalik langsung", () =
 
   it("pembayaran invoice tercocok: pembalikan ditolak (draft dan final); jalur pelepasan membuatnya dapat dibalik", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: `${YEAR}-01-02` }))).id);
-    const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: OLD, amount: 1_000_000, method: "Transfer", reference: "PAY-K2" });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: OLD, amount: 1_000_000, method: "Transfer", reference: "PAY-K2" });
     const { st, lines } = await stmt([{ date: OLD, desc: "SETORAN", in: 1_000_000 }]);
     await matchLine(fx.finance, lines[0]!, { items: [{ type: "PAYMENT", id: p.id }] });
     const d = await err(reversePayment(fx.finance, p.id, { reason: "Salah invoice" }));

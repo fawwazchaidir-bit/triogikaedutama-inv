@@ -47,6 +47,14 @@ Dipakai bersama [STAGING.md](STAGING.md) §8–§9. **P0** = wajib lulus untuk g
 | C10 | Staf | Pada C9, muat ulang halaman sebelum menyimpan ulang, buka kembali "Catat pembayaran" | Muncul pemberitahuan pengiriman belum terkonfirmasi; **Periksa status** menunjukkan sudah/ belum tersimpan | |
 | C11 | Finance | Balikkan pembayaran lalu catat pembayaran pengganti yang sama | Tidak ada peringatan serupa; pembayaran pengganti tersimpan | |
 | C12 | Finance | Unduh PDF invoice bersaldo sebagian dan yang lunas | Blok "Status Pembayaran per <tanggal>" benar; kwitansi lunas: Sisa Tagihan Rp 0 | |
+| C13 | Staf | Buka "Catat pembayaran" | Kolom **Diterima di** KOSONG ("Pilih akun…"); tombol Simpan tertahan; ada saran bank/kas default dengan tombol "Pakai saran" — tidak terpilih sendiri | |
+| C14 | Staf | Pilih akun yang **saldo awalnya setelah** tanggal pembayaran | Pesan merah "mendahului saldo awal"; tidak bisa disimpan (API 422). Tanggal terima **lebih awal dari tanggal invoice** tetap diterima selama ≥ saldo awal | |
+| C15 | Staf | Tanggal = tanggal saldo awal akun | Muncul kotak konfirmasi "saldo awal belum memuat transaksi hari itu"; Simpan hanya aktif setelah dicentang | |
+| C16 | Finance | Draft invoice dengan **DP > 0**: isi kartu "Down Payment diterima" (tanggal uang masuk, rekening, metode, referensi); isi juga **Catatan pembayaran (dicetak)** "DP Rp500.000; pelunasan sebelum pelaksanaan." lalu terbitkan | Invoice terbit **dan** pembayaran DP muncul (tanggal & rekening sesuai isian, bukan tanggal invoice); catatan tercetak di PDF; status pembayaran tidak ikut berubah karena catatan | |
+| C17 | Staf | Ajukan draft ber-DP **tanpa** tanggal/rekening | Ditolak dengan pesan per kolom; draft tetap draft | |
+| C18 | Finance | Setujui invoice yang DP-nya **mirip** pembayaran/entri kas masuk lain (rekening & nominal sama, ±7 hari) | Muncul panel "DP mirip"; terbit hanya dengan centang konfirmasi + alasan; bila Batal, **tidak ada** nomor/DP yang terbentuk | |
+| C19 | Finance | Terbitkan invoice **tanpa** DP | Terbit normal, tidak ada rincian DP yang diminta | |
+| C20 | Finance | Setelah terbit, coba ubah Catatan pembayaran / rincian DP (UI & API) | Ditolak (dibekukan); PDF invoice lama tidak berubah | |
 
 ## D. Pengeluaran & kas — P0/P1
 
@@ -122,6 +130,7 @@ Invoice **tidak dibalik** saat uang dikembalikan; gunakan **Refund** (halaman in
 | R13 | Finance | **Batalkan refund yang salah catat:** catat refund Rp5.000.000 dengan nominal keliru (uang belum benar-benar keluar) → klik **Batalkan refund** (alasan wajib) → catat ulang refund yang benar dengan nominal & referensi yang sama | Pembalik (cermin persis, bertanggal hari ini) tercatat sekali; sisa tagihan, saldo kas, PPN, dan PPh **pulih**; refund asli tetap tampil "Sudah dibalik"; refund yang benar **tidak** ditahan sebagai "serupa". Batalkan refund kedua kali ditolak | |
 | R14 | Finance | Batalkan refund yang **sudah dicocokkan ke mutasi bank**; refund pada invoice yang **sudah dibatalkan**; pelanggan **sudah membayar ulang** setelah refund | Ditolak dengan pesan jelas: lepaskan pencocokan dulu (final: buka kembali rekonsiliasi); invoice dibatalkan → terbitkan draft pengganti; pembayaran berlebih → ditolak (tidak ada yang berubah) | |
 | R15 | Finance | **Batalkan PPh dipotong saja** (bukti potong dibatalkan pelanggan, tanpa uang keluar): pembayaran uang Rp13.720.000 + PPh Rp280.000 → refund uang dulu → Refund → "Batalkan PPh dipotong saja" | Dialog tanpa metode/akun/bukti; **tidak ada** uang keluar (saldo bank tak berubah), tidak muncul di rekonsiliasi maupun Buku Kas; register PPh neto 0; pendapatan & kredit pajak berkurang; sisa tagihan kembali; invoice dapat dibatalkan. Dapat pula dibatalkan (R13) | |
+| R16 | Finance | Refund uang: buka dialog Refund | Kolom **Dibayar dari** kosong; saran = akun pembayaran asal; refund boleh dibayar dari rekening **lain**; tanpa akun tidak bisa disimpan. **Refund PPh saja** tidak meminta akun | |
 
 ## F. Laporan & pajak — P1
 

@@ -414,14 +414,14 @@ describe("6. Koreksi atomik", () => {
 describe("7. setoran gabungan tetap berfungsi", () => {
   it("satu baris dicocokkan dengan beberapa pembayaran invoice (total persis); mutasi yang belum ada di buku dicatat sebagai SATU entri", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: `${YEAR}-01-02` }))).id);
-    const p1 = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: `${YEAR}-01-12`, amount: 5_000_000, method: "Transfer", reference: "SETOR-1" });
-    const p2 = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: `${YEAR}-01-12`, amount: 3_000_000, method: "Transfer", reference: "SETOR-2" });
+    const p1 = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: `${YEAR}-01-12`, amount: 5_000_000, method: "Transfer", reference: "SETOR-1" });
+    const p2 = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: `${YEAR}-01-12`, amount: 3_000_000, method: "Transfer", reference: "SETOR-2" });
     const { st, lines } = await stmt([{ date: `${YEAR}-01-13`, desc: "SETORAN GABUNGAN", in: 8_000_000 }, { date: `${YEAR}-01-20`, desc: "SETORAN LAIN", in: 4_000_000 }]);
     await matchLine(fx.finance, lines[0]!, { items: [{ type: "PAYMENT", id: p1.id }, { type: "PAYMENT", id: p2.id }] });
     let w = await ws(st.id);
     expect(w.lines[0]).toMatchObject({ matched: 8_000_000, claim: null });
     // total yang tidak persis sama dengan sisa baris ditolak (tidak ada pencocokan sebagian)
-    const p3 = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: `${YEAR}-01-20`, amount: 1_000_000, method: "Transfer", reference: "SETOR-3" });
+    const p3 = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: `${YEAR}-01-20`, amount: 1_000_000, method: "Transfer", reference: "SETOR-3" });
     expect((await err(matchLine(fx.finance, lines[1]!, { items: [{ type: "PAYMENT", id: p3.id }] })))?.code).toBe("VALIDATION");
     w = await ws(st.id);
     expect(w.lines[1]!.matched).toBe(0);

@@ -49,9 +49,9 @@ describe("PPN keluaran per pembayaran", () => {
     const inv = await taxedInvoice();
     expect(inv.amounts.total).toBe(15_540_000);
     expect(inv.amounts.tax).toBe(1_540_000);
-    const p1 = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-01-20", amount: 5_000_000, method: "Transfer" });
-    const p2 = await recordPayment(fx.staff, { invoiceId: inv.id, paymentDate: "2026-02-10", amount: 6_000_000, method: "Transfer" });
-    const p3 = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-10", amount: 4_540_000, method: "Transfer" });
+    const p1 = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-20", amount: 5_000_000, method: "Transfer" });
+    const p2 = await recordPayment(fx.staff, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-02-10", amount: 6_000_000, method: "Transfer" });
+    const p3 = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-03-10", amount: 4_540_000, method: "Transfer" });
     expect(p1.vatAmount).toBe(495_495); // floor(5.000.000 × 1.540.000 / 15.540.000)
     expect(p2.vatAmount).toBe(1_090_090 - 495_495); // kumulatif 11.000.000 → 1.090.090
     expect(p3.vatAmount).toBe(1_540_000 - 1_090_090); // pelunasan menutup selisih pembulatan
@@ -72,14 +72,14 @@ describe("PPN keluaran per pembayaran", () => {
 
   it("pembalikan mencerminkan PPN; pembayaran ulang memulihkan Σ PPN = PPN invoice", async () => {
     const inv = await taxedInvoice();
-    const p1 = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-01-20", amount: 7_770_000, method: "Transfer" });
+    const p1 = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-20", amount: 7_770_000, method: "Transfer" });
     expect(p1.vatAmount).toBe(770_000);
     const rev = await reversePayment(fx.finance, p1.id, { reason: "Transfer gagal" });
     expect(rev.vatAmount).toBe(-770_000);
     expect(rev.amount).toBe(-7_770_000);
     expect((await net())["2-1210"] ?? 0).toBe(0);
     expect((await net())["4-1100"] ?? 0).toBe(0);
-    const again = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-02-01", amount: 15_540_000, method: "Transfer" });
+    const again = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-02-01", amount: 15_540_000, method: "Transfer" });
     expect(again.vatAmount).toBe(1_540_000);
     expect((await net())["2-1210"]).toBe(-1_540_000);
     await sound("pembalikan PPN");
@@ -92,7 +92,7 @@ describe("PPN keluaran per pembayaran", () => {
     expect(pays[0]!.isDownPayment).toBe(true);
     expect(pays[0]!.vatAmount).toBe(308_000); // 3.108.000 × 1.540.000 / 15.540.000
     const plainInv = await plain();
-    const p = await recordPayment(fx.finance, { invoiceId: plainInv.id, paymentDate: "2026-02-01", amount: 14_000_000, method: "Transfer" });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: plainInv.id, paymentDate: "2026-02-01", amount: 14_000_000, method: "Transfer" });
     expect(p.vatAmount).toBe(0);
     await sound("DP PPN");
   });
@@ -101,7 +101,7 @@ describe("PPN keluaran per pembayaran", () => {
 describe("PPh dipotong pelanggan (kredit pajak)", () => {
   it("pelanggan membayar neto: invoice lunas, uang masuk lebih kecil, kredit pajak 1-1400 bertambah, pendapatan penuh", async () => {
     const inv = await plain(); // 14.000.000 tanpa PPN
-    const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-02-10", amount: 13_720_000, withholdingAmount: 280_000, withholdingRef: "BP-0001/2026", method: "Transfer" });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-02-10", amount: 13_720_000, withholdingAmount: 280_000, withholdingRef: "BP-0001/2026", method: "Transfer" });
     expect(p.withholdingAmount).toBe(280_000);
     expect(p.withholdingRef).toBe("BP-0001/2026");
     const row = await prisma.invoice.findUniqueOrThrow({ where: { id: inv.id } });
@@ -121,7 +121,7 @@ describe("PPh dipotong pelanggan (kredit pajak)", () => {
 
   it("PPN + PPh sekaligus: kas 15.260.000, kredit pajak 280.000, utang PPN 1.540.000, pendapatan 14.000.000; pembalikan menetralkan", async () => {
     const inv = await taxedInvoice();
-    const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-02-10", amount: 15_260_000, withholdingAmount: 280_000, method: "Transfer" });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-02-10", amount: 15_260_000, withholdingAmount: 280_000, method: "Transfer" });
     expect(p.vatAmount).toBe(1_540_000);
     expect(await net()).toMatchObject({ "1-1200": 25_260_000, "1-1400": 280_000, "2-1210": -1_540_000, "4-1100": -14_000_000 });
     await reversePayment(fx.finance, p.id, { reason: "Bukti potong ternyata salah" });
@@ -135,7 +135,7 @@ describe("PPh dipotong pelanggan (kredit pajak)", () => {
 
   it("validasi: melebihi sisa, melebihi DPP, bukti potong tanpa PPh, angka tidak sah — semuanya ditolak tanpa sisa data", async () => {
     const inv = await plain();
-    const pay = (o: Record<string, unknown>) => recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-02-10", amount: 1_000_000, method: "Transfer", ...o });
+    const pay = (o: Record<string, unknown>) => recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-02-10", amount: 1_000_000, method: "Transfer", ...o });
     expect((await err(pay({ amount: 13_900_000, withholdingAmount: 200_000 })))?.code).toBe("VALIDATION"); // uang + PPh > sisa
     expect((await err(pay({ amount: 1_000_000, withholdingAmount: 14_000_001 })))?.code).toBe("VALIDATION"); // > nilai invoice
     expect((await err(pay({ withholdingRef: "BP-1" })))?.code).toBe("VALIDATION"); // nomor tanpa PPh
@@ -152,7 +152,7 @@ describe("PPh dipotong pelanggan (kredit pajak)", () => {
 
   it("invoice batal hanya setelah seluruh pembayaran (uang + PPh) dibalikkan", async () => {
     const inv = await taxedInvoice();
-    const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-02-10", amount: 15_260_000, withholdingAmount: 280_000, method: "Transfer" });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-02-10", amount: 15_260_000, withholdingAmount: 280_000, method: "Transfer" });
     expect(await err(cancelInvoice(fx.finance, inv.id, { reason: "Salah terbit" }))).not.toBeNull();
     await reversePayment(fx.finance, p.id, { reason: "Dana dikembalikan" });
     expect(await err(cancelInvoice(fx.finance, inv.id, { reason: "Salah terbit" }))).toBeNull();
@@ -166,7 +166,7 @@ describe("PPh dipotong pelanggan (kredit pajak)", () => {
 describe("setoran pajak (kas keluar, utang pajak berkurang)", () => {
   it("setor PPN sebagian: utang 2-1210 turun, masuk arus kas operasi, tidak masuk laba rugi", async () => {
     const inv = await taxedInvoice();
-    await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-02-10", amount: 15_540_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-02-10", amount: 15_540_000, method: "Transfer" });
     const e = await err(createEntry(fx.finance, { entryDate: "2026-02-28", cashAccountId: fx.bankAcctId, counterAccountId: c("2-1210"), direction: "OUT", amount: 1_200_000, description: "Setor PPN Januari", reference: "NTPN-123" }));
     expect(e?.code).toBe("VALIDATION"); // di atas Rp1 juta wajib berbukti (billing/NTPN)
     const ok = await createEntry(fx.finance, { entryDate: "2026-02-28", cashAccountId: fx.bankAcctId, counterAccountId: c("2-1210"), direction: "OUT", amount: 1_200_000, description: "Setor PPN Januari", reference: "NTPN-123", proofFileId: await makeProof(fx.finance) });

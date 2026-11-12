@@ -22,3 +22,11 @@ export async function logout(page: Page) {
   await page.getByRole("menuitem", { name: "Keluar" }).click();
   await expect(page).toHaveURL(/\/login/);
 }
+
+/** Akun kas/bank aktif untuk penerimaan/refund uang (WAJIB dipilih sejak Tahap 1) — id akun BANK / KAS dari daftar pilihan. */
+export async function moneyAccounts(page: Page): Promise<{ bank: string; kas: string; all: { id: string; name: string; kind: string; openingDate: string; isDefault?: boolean }[] }> {
+  const all = (await (await page.request.get("/api/finance/cash-accounts/options")).json()).data as { id: string; name: string; kind: string; openingDate: string; isDefault?: boolean }[];
+  // Akun bawaan (isDefault) = Bank Mandiri IDR / Kas Kecil dari data demo (saldo awal 90 hari lalu); akun lain yang dibuat spesifikasi lain (mis. Bank E2E BCA, saldo awal HARI INI) sengaja dihindari.
+  const pick = (kind: string) => (all.find((a) => a.kind === kind && a.isDefault) ?? all.find((a) => a.kind === kind))!.id;
+  return { bank: pick("BANK"), kas: pick("KAS"), all };
+}

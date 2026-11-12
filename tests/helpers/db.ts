@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/server/db";
 import type { Actor } from "@/server/actor";
 import { hashPassword } from "@/server/auth/password";
@@ -82,6 +83,11 @@ export async function seedFixtures(opts: { confirmNumbering?: boolean; start?: n
 
 /** Input invoice contoh dari brief: 7 Pax × Rp2.000.000. */
 export function demiChefInput(fx: Fixtures, overrides: Record<string, unknown> = {}) {
+  // DP yang "diterima" kini wajib berrincian (tanggal uang diterima + akun penerima + metode): helper tes melengkapi bagian yang tidak diberikan pemanggil
+  // (isian yang diberikan — termasuk `undefined`/`null` yang disengaja — tetap menang karena `overrides` disebar terakhir).
+  const dp = Number(overrides.downPayment ?? 0) > 0
+    ? { dpReceivedDate: (overrides.invoiceDate as string | undefined) ?? "2026-01-13", dpCashAccountId: fx.bankAcctId, dpMethod: "Transfer", dpReference: "DP-UJI" }
+    : {};
   return {
     customerId: fx.customerId,
     invoiceDate: "2026-01-13",
@@ -98,6 +104,7 @@ export function demiChefInput(fx: Fixtures, overrides: Record<string, unknown> =
       quantity: 7, unit: "Pax", unitPrice: 2_000_000, discount: 0, taxConfigId: null,
     }],
     extraDiscount: 0, transport: 0, admin: 0, downPayment: 0,
+    ...dp,
     ...overrides,
   };
 }
@@ -106,4 +113,24 @@ export function demiChefInput(fx: Fixtures, overrides: Record<string, unknown> =
 export async function makeProof(actor: Actor, name = "bukti.pdf"): Promise<string> {
   const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0x25, 0x45, 0x4f, 0x46]);
   return (await storeFile(actor, "EXPENSE_PROOF", { name, bytes })).id;
+}
+
+/**
+ * Pembayaran "LAMA" yang tidak dapat lagi dibuat lewat aplikasi (akun kas/bank kini WAJIB dan tanggal ≥ saldo awal): dicatat sah lebih dulu, lalu dibelokkan
+ * lewat SQL (pemicu pengguna dimatikan sesaat) ke keadaan data lama — tanpa akun ("belum dialokasikan") dan/atau bertanggal sebelum saldo awal.
+ */
+export async function legacyPayment(
+  actor: Actor, input: Record<string, unknown>, legacy: { unallocated?: boolean; date?: string },
+): Promise<{ id: string }> {
+  const { recordPayment } = await import("@/server/services/payments");
+  const p = await recordPayment(actor, { requestKey: randomUUID(), ...input });
+  const sets: string[] = [];
+  if (legacy.unallocated) sets.push(`"cashAccountId" = NULL`);
+  if (legacy.date) sets.push(`"paymentDate" = '${legacy.date}'`);
+  if (sets.length > 0) {
+    await prisma.$executeRawUnsafe(`ALTER TABLE payments DISABLE TRIGGER USER`);
+    try { await prisma.$executeRawUnsafe(`UPDATE payments SET ${sets.join(", ")} WHERE id = '${p.id}'`); }
+    finally { await prisma.$executeRawUnsafe(`ALTER TABLE payments ENABLE TRIGGER USER`); }
+  }
+  return { id: p.id };
 }

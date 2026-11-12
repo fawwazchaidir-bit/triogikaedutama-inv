@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { prisma } from "@/server/db";
-import { resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
+import { legacyPayment, resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment, reversePayment } from "@/server/services/payments";
 import { listCashAccounts } from "@/server/services/cash-accounts";
@@ -99,11 +99,23 @@ async function fuzz(seed: number, ops: number): Promise<{ posts: Post[] }> {
         const amount = settled - wh;
         const explicit = r() < 0.35 ? pick(acctIds) : null;
         const method = r() < 0.7 ? "Transfer" : "Tunai";
-        const date = r() < 0.12 ? isoPlus(OPEN, -1 - Math.floor(r() * 60)) : rndDate(); // sebagian pembayaran pra-pembukuan
-        const p = await recordPayment(r() < 0.5 ? fx.staff : fx.finance, { invoiceId: t.id, paymentDate: date, amount, withholdingAmount: wh, withholdingRef: wh > 0 ? "BP-FUZZ" : null, method, cashAccountId: explicit });
+        // akun WAJIB dipilih pengguna: bank/kas menurut metode hanyalah "saran" yang di sini dipilih model
+        const chosen = explicit ?? (method === "Tunai" ? fx.cashAcctId : fx.bankAcctId);
+        // Keadaan DATA LAMA (tanpa akun / bertanggal sebelum saldo awal) tidak dapat lagi dibuat lewat aplikasi → dibuat lewat SQL (legacyPayment)
+        const legacyKind = r() < 0.12 ? "preopening" : r() < 0.1 ? "unallocated" : null;
+        const date = legacyKind === "preopening" ? isoPlus(OPEN, -1 - Math.floor(r() * 60)) : rndDate();
+        const input = { invoiceId: t.id, paymentDate: legacyKind === "preopening" ? isoPlus(OPEN, 1) : date, amount, withholdingAmount: wh, withholdingRef: wh > 0 ? "BP-FUZZ" : null, method, cashAccountId: chosen };
+        const actor = r() < 0.5 ? fx.staff : fx.finance;
+        let p: { id: string; cashAccountId: string | null; vatAmount: number };
+        if (legacyKind) {
+          const lp = await legacyPayment(actor, input, legacyKind === "preopening" ? { date } : { unallocated: true });
+          const row = await prisma.payment.findUniqueOrThrow({ where: { id: lp.id } });
+          p = { id: row.id, cashAccountId: row.cashAccountId, vatAmount: Number(row.vatAmount) };
+        } else {
+          p = await recordPayment(actor, input);
+        }
         const acctId = p.cashAccountId;
-        const expected = explicit ?? (method === "Tunai" ? fx.cashAcctId : bankDefault ? fx.bankAcctId : null);
-        expect(acctId).toBe(expected);
+        expect(acctId).toBe(legacyKind === "unallocated" ? null : chosen);
         t.balance -= settled; t.whUsed += wh; t.vatSum += p.vatAmount;
         if (t.balance === 0) expect(t.vatSum, "Σ PPN pembayaran = PPN invoice saat lunas").toBe(t.tax);
         payments.push({ id: p.id, date, amount, wh, vat: p.vatAmount, invoiceId: t.id, acctId, reversed: false, isReversal: false });

@@ -268,7 +268,10 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     await page.getByRole("button", { name: "Catat pembayaran" }).click();
     const dlg = page.getByRole("dialog", { name: /Catat pembayaran/ });
     await expect(dlg.getByLabel("Diterima di")).toBeVisible();
-    await expect(dlg.getByLabel("Diterima di").locator("option").first()).toContainText("Otomatis");
+    await expect(dlg.getByLabel("Diterima di").locator("option").first()).toContainText("Pilih akun"); // tidak dipilih diam-diam
+    await expect(dlg.getByLabel("Diterima di")).toHaveValue("");
+    await dlg.getByLabel("Nominal").fill("500000");
+    await expect(dlg.getByRole("button", { name: "Simpan pembayaran" })).toBeDisabled(); // akun wajib
     await dlg.getByLabel("Diterima di").selectOption({ label: "Kas Kecil" });
     await dlg.getByLabel("Nominal").fill("500000");
     await dlg.getByLabel("Referensi transfer").fill("KAS-E2E-1");
@@ -277,12 +280,15 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
 
     await page.goto("/payments?q=KAS-E2E-1");
     await expect(page.getByRole("row", { name: /KAS-E2E-1/ })).toContainText("Kas Kecil");
-    // otomatis (metode Transfer) → bank default
+    // metode Transfer → saran bank default (satu klik "Pakai saran"; tidak terpilih sendiri)
     await page.goto(`/invoices/${id}`);
     await page.getByRole("button", { name: "Catat pembayaran" }).click();
     const d2 = page.getByRole("dialog", { name: /Catat pembayaran/ });
     await d2.getByLabel("Nominal").fill("300000");
     await d2.getByLabel("Referensi transfer").fill("BANK-E2E-1");
+    await expect(d2.getByLabel("Diterima di")).toHaveValue("");
+    await expect(d2.getByTestId("account-suggestion")).toContainText("Bank Mandiri IDR");
+    await d2.getByTestId("account-suggestion").getByRole("button", { name: "Pakai saran" }).click();
     await d2.getByRole("button", { name: "Simpan pembayaran" }).click();
     await expect(page.getByText("Pembayaran dicatat.")).toBeVisible();
     await page.goto("/payments?q=BANK-E2E-1");
@@ -413,6 +419,7 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     await dlg.getByLabel(/PPh dipotong pelanggan/).fill("40000");
     await expect(dlg.getByLabel("Nominal")).toHaveValue("2.180.000");
     await dlg.getByLabel("Nomor bukti potong").fill("BP-E2E-0");
+    await dlg.getByLabel(/^Diterima di/).selectOption({ label: "Bank Mandiri IDR" });
     await dlg.getByRole("button", { name: "Simpan pembayaran" }).click();
     await expect(fp.getByText("Pembayaran dicatat.")).toBeVisible();
     await fp.goto("/payments?q=Bima");
@@ -485,7 +492,8 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     } });
     const iid = (await draft.json()).data.id as string;
     expect((await page.request.post(`/api/invoices/${iid}/issue`, { headers: ORIGIN, data: {} })).status()).toBe(200);
-    expect((await page.request.post("/api/payments", { headers: ORIGIN, data: { invoiceId: iid, paymentDate: wib(), amount: 100_000, method: "Transfer", reference: "BANK-E2E-REC", cashAccountId: bca.id, requestKey: randomUUID() } })).status()).toBe(201);
+    expect((await page.request.post("/api/payments", { headers: ORIGIN, data: { invoiceId: iid, paymentDate: wib(), amount: 100_000, method: "Transfer", reference: "BANK-E2E-REC", cashAccountId: bca.id, requestKey: randomUUID() } })).status()).toBe(409); // tepat pada tanggal saldo awal akun → wajib konfirmasi
+    expect((await page.request.post("/api/payments", { headers: ORIGIN, data: { invoiceId: iid, paymentDate: wib(), amount: 100_000, method: "Transfer", reference: "BANK-E2E-REC", cashAccountId: bca.id, confirmOpeningDate: true, requestKey: randomUUID() } })).status()).toBe(201);
 
     await page.goto("/reconciliation");
     await expect(page.getByRole("heading", { name: "Rekonsiliasi Bank" })).toBeVisible();

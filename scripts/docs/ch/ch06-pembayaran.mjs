@@ -20,6 +20,7 @@ export async function run({ S, F }) {
   await s.waitForTimeout(300);
   await d(s).getByLabel(/^Nominal/).fill("5000000");
   await d(s).getByLabel(/^Referensi transfer/).fill("TRX-2026-0501");
+  await d(s).getByLabel(/^Diterima di/).selectOption({ label: "Bank Mandiri IDR" }); // akun WAJIB dipilih (tidak terpilih sendiri)
   await d(s).getByLabel(/^Catatan/).fill("Pembayaran termin 1");
   await d(s).getByLabel(/^Bukti pembayaran/).setInputFiles({ name: "bukti-transfer-0501.png", mimeType: "image/png", buffer: await notaPng("BUKTI TRANSFER", ["Ref      : TRX-2026-0501", "Tanggal  : 06/11/2026", "Berita   : Pembayaran termin 1", "Status   : BERHASIL"]) });
   await shot(s, "pay-dialog", {
@@ -28,7 +29,7 @@ export async function run({ S, F }) {
       { at: d(s).getByLabel(/^Tanggal pembayaran/), text: "Tanggal uang diterima (bukan tanggal pencatatan)." },
       { at: d(s).getByLabel(/^Nominal/), text: "Jumlah yang diterima. Tidak boleh melebihi sisa tagihan." },
       { at: d(s).getByLabel(/^Metode/), text: "Transfer, Tunai, QRIS, Virtual Account, Cek/Giro, atau Lainnya." },
-      { at: d(s).getByLabel(/^Diterima di/), text: "Akun kas/bank penerima. “Otomatis” = bank default untuk Transfer/QRIS/VA, kas untuk Tunai." },
+      { at: d(s).getByLabel(/^Diterima di/), text: "Rekening yang BENAR-BENAR menerima uang — wajib dipilih (tidak terpilih sendiri). Tombol “Pakai saran” mengisi bank default untuk Transfer/QRIS/VA atau kas untuk Tunai. Tanggal sebelum saldo awal rekening ditolak." },
       { at: d(s).getByLabel(/^PPh dipotong pelanggan/), text: "Isi bila pelanggan memotong PPh (mis. PPh 23) — lihat contoh berikutnya." },
       { at: d(s).getByLabel(/^Referensi transfer/), text: "Nomor referensi transfer/bukti — mempermudah pencocokan dengan rekening koran." },
       { at: d(s).getByLabel(/^Bukti pembayaran/), text: "Unggah bukti transfer (PDF/JPG/PNG, opsional) lewat tombol “Choose file”. Batal memilih berkas tidak menutup formulir." },
@@ -50,6 +51,7 @@ export async function run({ S, F }) {
   await s.waitForTimeout(300);
   await d(s).getByLabel(/^Nominal/).fill("5000000");
   await d(s).getByLabel(/^Referensi transfer/).fill("TRX-2026-0501");
+  await d(s).getByLabel(/^Diterima di/).selectOption({ label: "Bank Mandiri IDR" });
   await d(s).getByRole("button", { name: "Simpan pembayaran" }).click();
   await d(s).getByText("Pembayaran serupa sudah tercatat").waitFor();
   await shot(s, "pay-dup-warn", { title: "Peringatan pembayaran serupa", caption: "Bila invoice yang sama sudah punya pembayaran aktif dengan nominal, metode, dan referensi (atau tanggal) yang sama, sistem menahan penyimpanan dan menampilkan pembayaran sebelumnya. Pembayaran yang sudah dibalik tidak dihitung.", dialog: true, h: 1300, marks: [
@@ -72,6 +74,7 @@ export async function run({ S, F }) {
   await d(s).getByLabel(/^Nominal/).fill("7000000");
   await d(s).getByLabel(/^PPh dipotong pelanggan/).fill("150000");
   await d(s).getByLabel(/^Referensi transfer/).fill("TRX-2026-0522");
+  await d(s).getByLabel(/^Diterima di/).selectOption({ label: "Bank Mandiri IDR" });
   await s.waitForTimeout(300);
   await shot(s, "pay-pph", { title: "Pembayaran dengan PPh dipotong pelanggan", caption: "Bila pelanggan (mis. instansi) memotong PPh 23, uang yang masuk lebih kecil dari tagihan. Isi nominal uang yang DITERIMA dan PPh yang dipotong — keduanya mengurangi sisa tagihan.", dialog: true, marks: [
     { at: d(s).getByLabel(/^Nominal/), text: "Uang yang benar-benar masuk ke rekening." },
@@ -113,6 +116,7 @@ export async function run({ S, F }) {
   await s.getByRole("button", { name: "Catat pembayaran" }).click();
   await s.waitForTimeout(300);
   await d(s).getByLabel(/^Nominal/).fill("99999999");
+  await d(s).getByLabel(/^Diterima di/).selectOption({ label: "Bank Mandiri IDR" });
   await d(s).getByRole("button", { name: "Simpan pembayaran" }).click();
   await d(s).getByText(/melebihi sisa tagihan/).first().waitFor();
   await shot(s, "pay-over", { title: "Pembayaran melebihi sisa tagihan ditolak", caption: "Aplikasi menolak nominal di atas sisa tagihan dan menyebutkan sisa yang benar.", dialog: true, marks: [{ at: d(s).getByText(/melebihi sisa tagihan/).first(), text: "Pesan kesalahan memuat sisa tagihan yang boleh dibayar." }] });
@@ -171,13 +175,14 @@ export async function run({ S, F }) {
   await d(f).getByLabel(/^Jenis refund/).selectOption("PARTIAL");
   await d(f).getByLabel(/^Uang dikembalikan/).fill("500000");
   await d(f).getByLabel(/^Metode/).selectOption({ label: "Tunai" });
+  await d(f).getByLabel(/^Dibayar dari/).selectOption({ label: "Kas Kecil" }); // akun WAJIB dipilih; saran = akun pembayaran asal
   await d(f).getByLabel(/^Referensi transfer refund/).fill("RF-0001");
   await d(f).getByLabel(/^Alasan refund/).fill("Peserta berkurang satu orang; selisih dikembalikan tunai.");
   await shot(f, "pay-refund-dialog", { title: "Refund pembayaran (Finance Manager)", caption: "Uang yang dikembalikan kepada pelanggan dicatat sebagai Refund pada pembayaran asalnya — satu kali, terhubung ke pembayaran itu, dan otomatis memperbarui sisa tagihan. Jangan dicatat sebagai pengeluaran biasa dan jangan membalik pembayarannya.", dialog: true, h: 1600, marks: [
     { at: d(f).getByText(/Jangan mencatatnya lagi sebagai pengeluaran biasa/), text: "Pengingat: refund dicatat sekali di sini, bukan sebagai pengeluaran biasa." },
     { at: d(f).getByLabel(/^Jenis refund/), text: "Refund penuh (seluruh sisa pembayaran ini) atau sebagian." },
     { at: d(f).getByLabel(/^Uang dikembalikan/), text: "Nominal uang yang keluar. Kumulatif tidak boleh melebihi pembayaran asal." },
-    { at: d(f).getByLabel(/^Dibayar dari/), text: "Akun kas/bank yang saldonya berkurang (kosong = akun pembayaran asal)." },
+    { at: d(f).getByLabel(/^Dibayar dari/), text: "Rekening yang BENAR-BENAR mengeluarkan uang — wajib dipilih. Saran: akun yang menerima pembayaran asal, tetapi tidak harus sama." },
     { at: d(f).getByLabel(/^Referensi transfer refund/), text: "Nomor referensi transfer refund — membantu pencocokan dengan mutasi pengembalian." },
     { at: d(f).getByLabel(/^Alasan refund/), text: "Alasan wajib dan tercatat di audit." },
     { at: d(f).getByRole("button", { name: "Simpan refund" }), text: "Simpan. Klik ganda atau kirim ulang tidak mencatat dua kali." },

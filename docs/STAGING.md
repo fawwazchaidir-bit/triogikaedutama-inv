@@ -100,7 +100,7 @@ docker compose run --rm -e DATABASE_URL="postgresql://trilogika:${POSTGRES_PASSW
 docker compose exec db dropdb -U trilogika trilogika_restore_check
 ```
 
-Lulus bila `db:reconcile` bersih. Catat tanggal & hasilnya di [UAT.md](UAT.md). Rekonsiliasi harian: `docker compose run --rm migrate npm run db:reconcile` (jadwalkan di cron host; alarm bila ≠ 0).
+Lulus bila `db:reconcile` bersih. Pada data yang sudah berisi pembayaran lama, jalankan juga `docker compose run --rm migrate npm run db:audit-payments` (hanya-baca; daftar pembayaran tanpa akun kas/bank dan penanda penahannya) dan simpan hasilnya sebagai bahan pemeriksaan Finance — **jangan** membalik/mencatat ulang pembayaran tersebut secara manual. Catat tanggal & hasilnya di [UAT.md](UAT.md). Rekonsiliasi harian: `docker compose run --rm migrate npm run db:reconcile` (jadwalkan di cron host; alarm bila ≠ 0).
 
 ## 8. Uji paralel (UAT) — 2 sampai 4 minggu
 

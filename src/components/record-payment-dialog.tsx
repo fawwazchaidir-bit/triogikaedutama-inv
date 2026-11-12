@@ -13,6 +13,7 @@ import { newRequestId } from "@/lib/request-id";
 import type { PaymentDto } from "@/lib/types";
 import type { SimilarPaymentDto } from "@/server/services/payments";
 import type { CashAccountOptionDto } from "@/lib/finance-types";
+import { MoneyAccountField, accountBlocked, suggestAccount } from "@/components/money-account-field";
 
 const METHODS = ["Transfer", "Tunai", "QRIS", "Virtual Account", "Cek/Giro", "Lainnya"];
 // Tanggal awal tampilan (WIB). Server tetap memvalidasi tanggal pembayaran.
@@ -30,7 +31,7 @@ export function RecordPaymentDialog(props: { open: boolean; onClose: () => void;
 }
 
 /** Bentuk isian dialog yang disimpan untuk pemulihan setelah koneksi terputus / halaman dimuat ulang. */
-interface PayForm { date: string; amount: number | null; withholding: number | null; withholdingRef: string; method: string; reference: string; note: string; cashAccountId: string }
+interface PayForm { date: string; amount: number | null; withholding: number | null; withholdingRef: string; method: string; reference: string; note: string; cashAccountId: string; confirmOpening: boolean }
 interface Pending { key: string; savedAt: number; form: PayForm; proofId: string | null; proofName: string | null }
 const PENDING_TTL_MS = 24 * 3_600_000;
 const pendingKey = (invoiceId: string) => `fms:pending-payment:${invoiceId}`;
@@ -48,7 +49,7 @@ function clearPending(invoiceId: string) { try { localStorage.removeItem(pending
 const jam = (iso: string) => new Date(iso).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false });
 
 function PaymentDialogBody({ onClose, invoice, onDone }: { open: boolean; onClose: () => void; invoice: PayableInvoice; onDone: () => void }) {
-  const blank = (): PayForm => ({ date: today(), amount: invoice.balanceAmount, withholding: null, withholdingRef: "", method: "Transfer", reference: "", note: "", cashAccountId: "" });
+  const blank = (): PayForm => ({ date: today(), amount: invoice.balanceAmount, withholding: null, withholdingRef: "", method: "Transfer", reference: "", note: "", cashAccountId: "", confirmOpening: false });
   // Pengiriman sebelumnya yang belum terkonfirmasi (koneksi putus / halaman dimuat ulang) → ID permintaan & isian dipulihkan.
   const [restored, setRestored] = useState<Pending | null>(() => loadPending(invoice.id));
   const [key, setKey] = useState<string>(() => restored?.key ?? newRequestId());
@@ -59,7 +60,13 @@ function PaymentDialogBody({ onClose, invoice, onDone }: { open: boolean; onClos
     api<CashAccountOptionDto[]>("/api/finance/cash-accounts/options").then((a) => { if (live) setAccounts(a); }, () => undefined);
     return () => { live = false; };
   }, []);
-  const autoAccount = accounts.find((a) => a.isDefault && a.kind === (pay.method === "Tunai" ? "KAS" : "BANK"));
+  const suggested = suggestAccount(accounts, pay.method); // hanya SARAN; akun harus dipilih/dikonfirmasi pengguna
+  const [recorded, setRecorded] = useState<PaymentDto[]>([]);
+  useEffect(() => {
+    let live = true;
+    api<{ items: PaymentDto[] }>(`/api/payments?invoiceId=${invoice.id}&pageSize=50`).then((r) => { if (live) setRecorded(r.items.filter((p) => p.entryType === "PAYMENT" && !p.reversedByPaymentId)); }, () => undefined);
+    return () => { live = false; };
+  }, [invoice.id]);
   const [proof, setProof] = useState<File | null>(null);
   const [proofId, setProofId] = useState<string | null>(restored?.proofId ?? null); // berkas bukti yang sudah terunggah (dipakai ulang saat kirim ulang)
   const [proofName, setProofName] = useState<string | null>(restored?.proofName ?? null);
@@ -109,7 +116,7 @@ function PaymentDialogBody({ onClose, invoice, onDone }: { open: boolean; onClos
       savePending(invoice.id, { key, savedAt: Date.now(), form: pay, proofId: proofFileId, proofName: proof?.name ?? proofName });
       await api("/api/payments", { body: {
         invoiceId: invoice.id, paymentDate: pay.date, amount: pay.amount ?? 0, withholdingAmount: pay.withholding ?? 0, withholdingRef: pay.withholding ? pay.withholdingRef : "",
-        method: pay.method, reference: pay.reference, note: pay.note, proofFileId, cashAccountId: pay.cashAccountId || null,
+        method: pay.method, reference: pay.reference, note: pay.note, proofFileId, cashAccountId: pay.cashAccountId || null, confirmOpeningDate: pay.confirmOpening,
         requestKey: key, confirmDuplicate: confirm, duplicateReason: confirm ? dupReason : undefined,
       } });
       clearPending(invoice.id);
@@ -134,7 +141,7 @@ function PaymentDialogBody({ onClose, invoice, onDone }: { open: boolean; onClos
     ? <Button variant="primary" onClick={() => { clearPending(invoice.id); onDone(); }}>Selesai</Button>
     : confirmDup
       ? <Button variant="primary" loading={busy} disabled={dupReason.trim().length < 5} onClick={() => void submit(true)}>Simpan sebagai pembayaran terpisah</Button>
-      : <Button variant="primary" loading={busy} disabled={dupBlocking} onClick={() => void submit(false)}>Simpan pembayaran</Button>;
+      : <Button variant="primary" loading={busy} disabled={dupBlocking || accountBlocked(accounts, pay.cashAccountId, pay.date, pay.confirmOpening)} onClick={() => void submit(false)}>Simpan pembayaran</Button>;
 
   return (
     <Dialog open onClose={() => !busy && onClose()} title={`Catat pembayaran${invoice.number ? ` — ${invoice.number}` : ""}`}
@@ -161,17 +168,24 @@ function PaymentDialogBody({ onClose, invoice, onDone }: { open: boolean; onClos
           </Notice>
         </div>
       )}
+      {recorded.length > 0 && !saved && (
+        <div className="mb-4" data-testid="recorded-payments">
+          <Notice tone="info">
+            <p className="font-semibold">Pembayaran yang sudah tercatat pada invoice ini</p>
+            <ul className="mt-1 space-y-0.5 text-sm">
+              {recorded.map((p) => <li key={p.id}>{formatDateLong(p.paymentDate)} · {formatRupiah(p.amount, "PLAIN")}{p.withholdingAmount ? ` + PPh ${formatRupiah(p.withholdingAmount, "PLAIN")}` : ""} · {p.method}{p.cashAccountName ? ` → ${p.cashAccountName}` : ""}{p.isDownPayment ? " · Down Payment" : ""}{p.reference ? ` · ${p.reference}` : ""}</li>)}
+            </ul>
+            <p className="mt-1 text-xs">Periksa agar uang yang sama (mis. DP yang sudah dibukukan saat invoice terbit) tidak dicatat dua kali.</p>
+          </Notice>
+        </div>
+      )}
       <div className={saved ? "pointer-events-none grid gap-4 opacity-50 sm:grid-cols-2" : "grid gap-4 sm:grid-cols-2"} aria-disabled={!!saved}>
         <TextField label="Tanggal pembayaran" type="date" required value={pay.date} onChange={(e) => setPay({ ...pay, date: e.target.value })} error={fe.paymentDate} />
         <MoneyInput label="Nominal" required value={pay.amount} onChange={(v) => setPay({ ...pay, amount: v })} error={fe.amount} hint="Uang yang benar-benar diterima. Uang + PPh dipotong tidak boleh melebihi sisa tagihan" />
         <SelectField label="Metode" value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })} error={fe.method}>{METHODS.map((m) => <option key={m}>{m}</option>)}</SelectField>
-        {accounts.length > 0 && (
-          <SelectField label="Diterima di" className="sm:col-span-2" value={pay.cashAccountId} onChange={(e) => setPay({ ...pay, cashAccountId: e.target.value })} error={fe.cashAccountId}
-            hint="Menentukan akun kas/bank yang saldonya bertambah">
-            <option value="">Otomatis{autoAccount ? ` — ${autoAccount.name}` : " (belum ada akun default untuk metode ini)"}</option>
-            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </SelectField>
-        )}
+        <MoneyAccountField className="sm:col-span-2" label="Diterima di" accounts={accounts} value={pay.cashAccountId} onChange={(v) => setPay({ ...pay, cashAccountId: v })} date={pay.date}
+          suggestion={suggested} suggestionNote={`default untuk metode ${pay.method}`} confirmOpening={pay.confirmOpening} onConfirmOpening={(v) => setPayRaw((p) => ({ ...p, confirmOpening: v }))} error={fe.cashAccountId ?? fe.paymentDate}
+          hint="Pilih rekening yang BENAR-BENAR menerima uang (sesuai bukti pembayaran); rekening di invoice belum tentu yang dipakai pelanggan." />
         <MoneyInput label="PPh dipotong pelanggan (opsional)" value={pay.withholding}
           onChange={(v) => setPay((p) => ({ ...p, withholding: v, amount: p.amount === invoice.balanceAmount - (p.withholding ?? 0) ? Math.max(invoice.balanceAmount - (v ?? 0), 0) : p.amount }))}
           error={fe.withholdingAmount} hint="Mis. PPh 23 sesuai bukti potong. Ikut melunasi invoice, tetapi bukan uang masuk" />

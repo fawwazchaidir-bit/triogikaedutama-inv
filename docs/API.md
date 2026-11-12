@@ -26,13 +26,13 @@ REST JSON di bawah `/api`. Dipakai oleh UI aplikasi; dapat dipakai pihak lain **
 | `POST /api/invoices/:id/submit` | `invoice:submit` | Ajukan draft sendiri untuk verifikasi → `SUBMITTED` (isi terkunci); `409` bila pajak nonaktif/pelanggan diarsipkan |
 | `POST /api/invoices/:id/recall` | `invoice:submit` | Tarik kembali pengajuan sendiri → `DRAFT` |
 | `POST /api/invoices/:id/reject` | `invoice:approve` | Kembalikan ke staff `{ reason }` (5–300 karakter) → `DRAFT` |
-| `POST /api/invoices/:id/issue` | `invoice:approve` | **Setujui & terbitkan** (`{ expectedTotalAmount? }`) dari `SUBMITTED` atau `DRAFT`; `409` bila sudah terbit, total berubah, atau hasil hitung berbeda dari yang diajukan |
+| `POST /api/invoices/:id/issue` | `invoice:approve` | **Setujui & terbitkan** (`{ expectedTotalAmount?, confirmDuplicate?, duplicateReason? }`; bila DP > 0, DP dibukukan dalam transaksi yang sama — lihat "DP diterima pada invoice") dari `SUBMITTED` atau `DRAFT`; `409` bila sudah terbit, total berubah, atau hasil hitung berbeda dari yang diajukan |
 | `POST /api/invoices/:id/cancel` | `invoice:cancel` | `{ reason, createReplacement? }` |
 | `POST /api/invoices/:id/duplicate` | `invoice:create` | Salin sebagai draft baru |
 | `GET /api/invoices/:id/pdf[?download=1]` | `invoice:pdf` / `invoice:preview_draft` | PDF **A4 landscape** dari data tersimpan. Draft/menunggu verifikasi → watermark DRAFT tanpa nomor/cap/tanda tangan; unduhan tercatat di audit |
 | `GET /api/invoices/:id/history` | `invoice:history` | Riwayat audit invoice |
 | `GET /api/invoices/export?format=csv\|xlsx&…filter` | lihat | Ekspor sesuai filter daftar |
-| `GET/POST /api/payments` · `GET /api/payments/request/:key` · `POST /api/payments/:id/reverse` · `POST /api/payments/:id/refund` · `POST /api/payments/proof` | `payment:view` · `payment:record` · `payment:reverse` (pembalikan & refund) | Ledger (`GET ?type=PAYMENT\|REVERSAL\|REFUND`); catat (`cashAccountId` opsional — default menurut metode; **`requestKey` UUID wajib**, lihat "Pembayaran anti-ganda"); cek pembayaran **atau refund** milik sendiri menurut ID permintaan (`data: null` bila belum ada); pembalikan (`{reason}`); **refund** (lihat "Refund pembayaran"); unggah bukti (multipart; berkas identik dari pengguna yang sama dipakai ulang) |
+| `GET/POST /api/payments` · `GET /api/payments/request/:key` · `POST /api/payments/:id/reverse` · `POST /api/payments/:id/refund` · `POST /api/payments/proof` | `payment:view` · `payment:record` · `payment:reverse` (pembalikan & refund) | Ledger (`GET ?type=PAYMENT\|REVERSAL\|REFUND`); catat (**`cashAccountId` wajib** — rekening yang benar-benar menerima uang; tanggal < saldo awal akun ditolak, tanggal = saldo awal perlu `confirmOpeningDate: true`; **`requestKey` UUID wajib**, lihat "Pembayaran anti-ganda" dan "Akun kas/bank wajib"); cek pembayaran **atau refund** milik sendiri menurut ID permintaan (`data: null` bila belum ada); pembalikan (`{reason}`); **refund** (lihat "Refund pembayaran"); unggah bukti (multipart; berkas identik dari pengguna yang sama dipakai ulang) |
 | `GET/POST /api/customers` · `GET/PUT/PATCH /api/customers/:id` · `GET /api/customers/search?q=` | `customer:*` | Master pelanggan (`PATCH {isActive}` = arsip/aktifkan); `409 needsConfirmation` untuk kemiripan |
 | `GET/POST /api/products` · `PUT /api/products/:id` · `GET /api/products/search?q=` | `product:*` | Master produk |
 | `GET/POST /api/tax` · `PATCH /api/tax/:id` | `tax:manage` (`?activeOnly=true` untuk pembuat invoice) | Konfigurasi pajak |
@@ -131,6 +131,31 @@ Berlaku untuk jalur UI/API (pengeluaran, penerimaan lain, non-operasional). Pema
 
 Pencarian serupa membaca **semua** kandidat (tanpa batas jumlah). Database: `cash_entries.requestKey` (unik, nullable), `requestHash`, `duplicateOverrideReason`; tabel `request_tombstones` (append-only) + trigger yang menolak entri baru ber-ID yang pernah dibatalkan.
 
+## Akun kas/bank wajib & tanggal saldo awal
+
+Berlaku untuk **pembayaran invoice, DP, dan refund uang** (bukan refund PPh saja). `GET /api/finance/cash-accounts/options` mengembalikan `{ id, name, kind, isDefault, openingDate }` — `isDefault` hanya **saran** untuk antarmuka; server tidak pernah memilihkan akun.
+
+| Kondisi | Respons |
+|---|---|
+| `cashAccountId` kosong | `422` (`fieldErrors.cashAccountId`: "Pilih akun kas/bank … (wajib)") |
+| Akun tidak ada / nonaktif | `422` |
+| Tanggal < saldo awal akun | `422` (`fieldErrors` pada tanggal dan akun) — tidak ada tombol timpa |
+| Tanggal = saldo awal akun, tanpa `confirmOpeningDate` | `409 CONFLICT`, `reason: "OPENING_DATE_CONFIRM_REQUIRED"` (+ `accountName`, `openingDate`); kirim ulang dengan `confirmOpeningDate: true` setelah memastikan saldo awal belum memuat transaksi hari itu |
+| Tanggal terima < tanggal invoice | **Boleh** selama ≥ saldo awal akun dan periode belum ditutup |
+
+Aturan yang sama dijaga trigger basis data (SQL langsung pun ditolak).
+
+## DP diterima pada invoice
+
+`POST/PUT /api/invoices` menerima rincian DP (semua opsional pada draft, **wajib lengkap saat diajukan/diterbitkan bila `downPayment` > 0**): `dpReceivedDate` (tanggal uang masuk, tidak di masa depan), `dpCashAccountId`, `dpMethod`, `dpReference`, `dpProofFileId` (bukti, jenis `PAYMENT_PROOF`), `dpWithholdingAmount` + `dpWithholdingRef` (PPh dipotong; < nilai DP), `dpOpeningConfirmed` (konfirmasi bila tanggal = saldo awal akun), serta `paymentNote` (≤ 500 karakter; dicetak di PDF, dibekukan saat terbit). Respons invoice memuat `paymentNote` dan `downPaymentDetail`.
+
+| Langkah | Perilaku |
+|---|---|
+| `submit` / `issue` dengan DP > 0 tanpa tanggal/akun/metode | `422` dengan `fieldErrors` (`dpReceivedDate`, `dpCashAccountId`, `dpMethod`); tidak ada yang terbit |
+| `issue` | Dalam **satu transaksi**: nomor dialokasikan **dan** DP dibukukan sebagai pembayaran (tanggal & akun dari rincian, `isDownPayment`). Gagal salah satu → semuanya dibatalkan |
+| DP serupa dengan entri kas masuk / pembayaran lain (akun & nominal sama, ±7 hari) | `409 DUPLICATE_SUSPECTED`, `reason: "DP_SIMILAR_BOOK_ITEM"` + `similar[]`; lanjut dengan `confirmDuplicate: true` + `duplicateReason` (≥ 5 karakter) |
+| Invoice tanpa DP | Terbit seperti biasa |
+
 ## Pembayaran anti-ganda (`POST /api/payments`)
 
 | Perilaku | Respons |
@@ -157,7 +182,7 @@ Uang yang **dikembalikan kepada pelanggan** atas satu pembayaran. Satu baris led
 | `withholdingAmount` (default 0) | PPh dipotong pelanggan yang **ikut dibatalkan** (bukan uang keluar). Kumulatif ≤ PPh pembayaran asal. Wajib disertakan bila ingin invoice kembali ke pembayaran Rp0 |
 | `refundDate` | Tidak di masa depan, tidak mendahului tanggal pembayaran asal, buku harus terbuka |
 | `method`, `reason` (≥ 5 karakter), `reference?`, `note?`, `proofFileId?` | `reason` wajib dan tercatat di audit |
-| `cashAccountId?` | Akun kas/bank yang membayar; kosong = akun pembayaran asal (pembayaran lama tanpa akun: wajib dipilih bila ada uang keluar) |
+| `cashAccountId` | Akun kas/bank yang membayar — **wajib bila `amount` > 0** (tidak harus sama dengan akun pembayaran asal); refund PPh saja (`amount` 0) tidak memakai akun. Tanggal refund < saldo awal akun ditolak; = saldo awal perlu `confirmOpeningDate: true` |
 | `requestKey` (UUID wajib), `confirmDuplicate?`, `duplicateReason?` | Anti-ganda, pola sama dengan pembayaran |
 | `cancelInvoice?` `{ reason, createReplacement? }` | Batalkan invoice dalam **transaksi yang sama**. Hanya bila setelah refund pembayaran aktif invoice = Rp0; jika tidak → `409 REFUND_INVOICE_NOT_CLEARED` dan **seluruh** transaksi dibatalkan (tidak ada refund tersisa). Respons memuat `invoiceCancelled`, `replacementId` |
 

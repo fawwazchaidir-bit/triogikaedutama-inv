@@ -15,6 +15,7 @@ import { formatDateLong } from "@/lib/format";
 import { clearPending, loadPending, savePending, type PendingBase } from "@/lib/pending-request";
 import { newRequestId } from "@/lib/request-id";
 import type { CashAccountOptionDto } from "@/lib/finance-types";
+import { MoneyAccountField, accountBlocked } from "@/components/money-account-field";
 import type { PaymentDto } from "@/lib/types";
 import type { SimilarRefundDto } from "@/server/services/payments";
 
@@ -25,12 +26,12 @@ const jam = (iso: string) => new Date(iso).toLocaleTimeString("id-ID", { timeZon
 /** Pembayaran yang dapat di-refund (sisa = jumlah asal − refund sebelumnya). */
 export interface RefundablePayment {
   id: string; invoiceId: string; invoiceNumber: string | null; paymentDate: string; method: string; reference: string | null;
-  amount: number; withholdingAmount: number; refundedAmount: number; refundedWithholding: number; cashAccountName: string | null;
+  amount: number; withholdingAmount: number; refundedAmount: number; refundedWithholding: number; cashAccountName: string | null; cashAccountId: string | null;
   /** Total dibayar invoice saat ini (menentukan apakah refund ini mengosongkan invoice → opsi membatalkan invoice). */
   invoicePaid: number;
 }
 type RefundMode = "FULL" | "PARTIAL" | "WITHHOLDING_ONLY";
-interface RefundForm { mode: RefundMode; date: string; amount: number | null; withholding: number | null; method: string; cashAccountId: string; reference: string; note: string; reason: string; cancel: boolean; cancelReason: string; replacement: boolean }
+interface RefundForm { mode: RefundMode; date: string; amount: number | null; withholding: number | null; method: string; cashAccountId: string; confirmOpening: boolean; reference: string; note: string; reason: string; cancel: boolean; cancelReason: string; replacement: boolean }
 interface PendingRefund extends PendingBase { form: RefundForm; proofId: string | null; proofName: string | null }
 const pendingKey = (paymentId: string) => `fms:pending-refund:${paymentId}`;
 
@@ -54,7 +55,7 @@ function RefundDialog({ payment, canCancelInvoice, onClose }: { payment: Refunda
   const remCash = payment.amount - payment.refundedAmount, remWh = payment.withholdingAmount - payment.refundedWithholding;
   const storageKey = pendingKey(payment.id);
   const whOnly0 = remCash <= 0; // uang sudah habis di-refund: tinggal membatalkan PPh dipotong (bukti potong dibatalkan)
-  const blank = (): RefundForm => ({ mode: whOnly0 ? "WITHHOLDING_ONLY" : "FULL", date: today(), amount: whOnly0 ? 0 : remCash, withholding: remWh || null, method: "Transfer", cashAccountId: "", reference: "", note: "", reason: "", cancel: false, cancelReason: "", replacement: false });
+  const blank = (): RefundForm => ({ mode: whOnly0 ? "WITHHOLDING_ONLY" : "FULL", date: today(), amount: whOnly0 ? 0 : remCash, withholding: remWh || null, method: "Transfer", cashAccountId: "", confirmOpening: false, reference: "", note: "", reason: "", cancel: false, cancelReason: "", replacement: false });
   const [restored, setRestored] = useState<PendingRefund | null>(() => loadPending<PendingRefund>(storageKey));
   const [key, setKey] = useState<string>(() => restored?.key ?? newRequestId());
   const [f, setFRaw] = useState<RefundForm>(() => restored?.form ?? blank());
@@ -111,7 +112,7 @@ function RefundDialog({ payment, canCancelInvoice, onClose }: { payment: Refunda
       // Simpan dulu: bila respons hilang di jalan, pengiriman ini dapat diperiksa/dikirim ulang dengan ID yang sama.
       savePending<PendingRefund>(storageKey, { key, savedAt: Date.now(), form: f, proofId: proofFileId, proofName: proof?.name ?? proofName });
       const r = await api<PaymentDto & { invoiceCancelled?: boolean; replacementId?: string | null }>(`/api/payments/${payment.id}/refund`, { body: {
-        amount: whOnly ? 0 : f.amount ?? 0, withholdingAmount: f.withholding ?? 0, refundDate: f.date, method: whOnly ? "Pembatalan bukti potong" : f.method, cashAccountId: whOnly ? null : f.cashAccountId || null,
+        amount: whOnly ? 0 : f.amount ?? 0, withholdingAmount: f.withholding ?? 0, refundDate: f.date, method: whOnly ? "Pembatalan bukti potong" : f.method, cashAccountId: whOnly ? null : f.cashAccountId || null, confirmOpeningDate: whOnly ? false : f.confirmOpening,
         reference: f.reference, note: f.note, reason: f.reason, proofFileId, requestKey: key, confirmDuplicate: confirm, duplicateReason: confirm ? dupReason : undefined,
         cancelInvoice: showCancel && f.cancel ? { reason: f.cancelReason, createReplacement: f.replacement } : undefined,
       } });
@@ -136,7 +137,7 @@ function RefundDialog({ payment, canCancelInvoice, onClose }: { payment: Refunda
     ? <Button variant="primary" onClick={() => { clearPending(storageKey); onClose(); router.refresh(); }}>Selesai</Button>
     : confirmDup
       ? <Button variant="primary" loading={busy} disabled={dupReason.trim().length < 5} onClick={() => void submit(true)}>Simpan sebagai refund terpisah</Button>
-      : <Button variant="primary" loading={busy} disabled={!!dup} onClick={() => void submit(false)}>{showCancel && f.cancel ? "Simpan refund & batalkan invoice" : whOnly ? "Simpan pembatalan PPh" : "Simpan refund"}</Button>;
+      : <Button variant="primary" loading={busy} disabled={!!dup || (!whOnly && accountBlocked(accounts, f.cashAccountId, f.date, f.confirmOpening))} onClick={() => void submit(false)}>{showCancel && f.cancel ? "Simpan refund & batalkan invoice" : whOnly ? "Simpan pembatalan PPh" : "Simpan refund"}</Button>;
 
   return (
     <Dialog open onClose={() => !busy && onClose()} title={`Refund pembayaran${payment.invoiceNumber ? ` — ${payment.invoiceNumber}` : ""}`} size="md"
@@ -164,11 +165,10 @@ function RefundDialog({ payment, canCancelInvoice, onClose }: { payment: Refunda
             hint={`Bukan uang keluar. Maksimal ${formatRupiah(remWh, "PLAIN")}. ${whOnly ? "Isi sesuai bukti potong yang dibatalkan pelanggan" : "Isi bila program batal dan bukti potong ikut batal"}`} />
         )}
         {!whOnly && <SelectField label="Metode" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })} error={fe.method}>{METHODS.map((m) => <option key={m}>{m}</option>)}</SelectField>}
-        {!whOnly && accounts.length > 0 && (
-          <SelectField label="Dibayar dari" value={f.cashAccountId} onChange={(e) => setF({ ...f, cashAccountId: e.target.value })} error={fe.cashAccountId} hint="Akun kas/bank yang saldonya berkurang">
-            <option value="">{payment.cashAccountName ? `Sama dengan pembayaran asal — ${payment.cashAccountName}` : "Pilih akun…"}</option>
-            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </SelectField>
+        {!whOnly && (
+          <MoneyAccountField className="sm:col-span-2" label="Dibayar dari" accounts={accounts} value={f.cashAccountId} onChange={(v) => setFRaw((p) => ({ ...p, cashAccountId: v }))} date={f.date}
+            suggestion={accounts.find((a) => a.id === payment.cashAccountId)} suggestionNote="akun yang menerima pembayaran asal" confirmOpening={f.confirmOpening} onConfirmOpening={(v) => setFRaw((p) => ({ ...p, confirmOpening: v }))}
+            error={fe.cashAccountId ?? fe.refundDate} hint="Pilih rekening yang BENAR-BENAR mengeluarkan uang; tidak harus sama dengan rekening yang menerima pembayaran." />
         )}
         <TextField label={whOnly ? "Referensi pembatalan bukti potong" : "Referensi transfer refund"} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} error={fe.reference} placeholder={whOnly ? "No. bukti potong / surat pembatalan" : "No. referensi / berita transfer"} />
         <TextAreaField className="sm:col-span-2" label="Alasan refund" required rows={2} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} error={fe.reason} placeholder="mis. Program dibatalkan oleh pelanggan" />

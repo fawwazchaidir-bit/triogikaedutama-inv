@@ -52,7 +52,7 @@ const CASES: Case[] = [
   { name: "catat investasi (pembelian aset)", run: (a) => entryIn(a, "1-2100", "OUT"), allow: FIN },
   { name: "catat prive", run: (a) => entryIn(a, "3-1200", "OUT"), allow: FIN },
   { name: "transfer antar akun", run: (a) => createTransfer(a, { transferDate: "2026-03-09", fromAccountId: fx.bankAcctId, toAccountId: fx.cashAcctId, amount: 1000 }), allow: ALL },
-  { name: "catat pembayaran invoice", run: async (a) => recordPayment(a, { invoiceId: (await issuedInvoice()).id, paymentDate: "2026-03-05", amount: 1_000_000, method: "Transfer" }), allow: ALL },
+  { name: "catat pembayaran invoice", run: async (a) => recordPayment(a, { cashAccountId: fx.bankAcctId, invoiceId: (await issuedInvoice()).id, paymentDate: "2026-03-05", amount: 1_000_000, method: "Transfer" }), allow: ALL },
   { name: "setoran pajak", run: (a) => recordTaxPayment(a, { kind: "PPN", taxPeriod: "2026-02", entryDate: "2026-03-09", cashAccountId: fx.bankAcctId, amount: 1000, reference: "NTPN-MATRIKS" }), allow: FIN },
   { name: "jurnal manual", run: (a) => createJournal(a, journalBody()), allow: FIN },
   // ── persetujuan & koreksi ──
@@ -61,7 +61,7 @@ const CASES: Case[] = [
   { name: "balikkan entri kas", run: async (a) => reverseEntry(a, (await approvedEntry()).id, { reason: "Uji matriks peran" }), allow: FIN },
   { name: "balikkan transfer", run: async (a) => reverseTransfer(a, (await createTransfer(fx.finance, { transferDate: "2026-03-09", fromAccountId: fx.bankAcctId, toAccountId: fx.cashAcctId, amount: 1000 })).id, { reason: "Uji matriks peran" }), allow: FIN },
   { name: "balikkan jurnal", run: async (a) => reverseJournal(a, (await createJournal(fx.finance, journalBody())).id, { reason: "Uji matriks peran" }), allow: FIN },
-  { name: "balikkan pembayaran invoice", run: async (a) => { const inv = await issuedInvoice(); const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-05", amount: 1_000_000, method: "Transfer" }); return reversePayment(a, p.id, { reason: "Uji matriks peran" }); }, allow: FIN },
+  { name: "balikkan pembayaran invoice", run: async (a) => { const inv = await issuedInvoice(); const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-03-05", amount: 1_000_000, method: "Transfer" }); return reversePayment(a, p.id, { reason: "Uji matriks peran" }); }, allow: FIN },
   { name: "terbitkan invoice (approval)", run: async (a) => { const d = await createDraft(fx.staff2, demiChefInput(fx)); await submitInvoice(fx.staff2, d.id); return issueInvoice(a, d.id); }, allow: FIN },
   { name: "batalkan invoice terbit", run: async (a) => cancelInvoice(a, (await issuedInvoice()).id, { reason: "Uji matriks peran" }), allow: FIN },
   // ── rekonsiliasi bank ──

@@ -99,15 +99,15 @@ async function main() {
 
   // Invoice referensi dari dokumen contoh (7 Pax Demi Chef).
   const ref = await mk(bima, ago(40), [demiLine(7)]);
-  await recordPayment(finance, { invoiceId: ref.id, paymentDate: ago(36), amount: 5_000_000, method: "Transfer", reference: "TRX-0001" });
-  await recordPayment(finance, { invoiceId: ref.id, paymentDate: ago(30), amount: 9_000_000, method: "Transfer", reference: "TRX-0002" });
+  await recordPayment(finance, { invoiceId: ref.id, paymentDate: ago(36), amount: 5_000_000, method: "Transfer", cashAccountId: bankAcc.id, reference: "TRX-0001" });
+  await recordPayment(finance, { invoiceId: ref.id, paymentDate: ago(30), amount: 9_000_000, method: "Transfer", cashAccountId: bankAcc.id, reference: "TRX-0002" });
 
   const a = await mk(nusantara, ago(75), [baristaLine(10), { ...line(tot, 2, 3_500_000, "Orang", "Training of Trainers (TOT) Berstandar BNSP\nBidang Pengembangan SDM"), discount: 500_000 }], { transport: 250_000, admin: 100_000 });
-  await recordPayment(finance, { invoiceId: a.id, paymentDate: ago(60), amount: a.amounts.total, method: "Transfer", reference: "TRX-0003" });
-  await mk(tirta, ago(20), [line(prima, 1, 12_500_000, "Paket", "Pelatihan Pelayanan Prima\nBidang Pelayanan")], { downPayment: 5_000_000, paymentTermDays: 14 });
+  await recordPayment(finance, { invoiceId: a.id, paymentDate: ago(60), amount: a.amounts.total, method: "Transfer", cashAccountId: bankAcc.id, reference: "TRX-0003" });
+  await mk(tirta, ago(20), [line(prima, 1, 12_500_000, "Paket", "Pelatihan Pelayanan Prima\nBidang Pelayanan")], { downPayment: 5_000_000, dpReceivedDate: ago(20), dpCashAccountId: bankAcc.id, dpMethod: "Transfer", dpReference: "TRX-DP-TIRTA", paymentTermDays: 14 });
   await mk(smk, ago(33), [demiLine(12)]); // belum dibayar & sudah lewat jatuh tempo
   const partial = await mk(nusantara, ago(12), [baristaLine(6)], { paymentTermDays: 30, transport: 150_000 });
-  await recordPayment(finance, { invoiceId: partial.id, paymentDate: ago(8), amount: 4_000_000, method: "Transfer", reference: "TRX-0004" });
+  await recordPayment(finance, { invoiceId: partial.id, paymentDate: ago(8), amount: 4_000_000, method: "Transfer", cashAccountId: bankAcc.id, reference: "TRX-0004" });
   const wrong = await mk(bima, ago(5), [demiLine(2)]);
   await cancelInvoice(finance, wrong.id, { reason: "Salah pelanggan — diterbitkan ulang" });
   await mk(bima, ago(2), [demiLine(3)], { paymentTermDays: 7 });

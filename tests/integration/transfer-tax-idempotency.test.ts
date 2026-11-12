@@ -314,7 +314,7 @@ describe("serupa tidak boleh terlewat: spasi/tanda baca di tengah referensi, dan
 
   it("pembayaran invoice: referensi dengan spasi/tanda baca berbeda tetap serupa, dan terdeteksi walau sudah lebih dari 50 pembayaran sejenis", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: `${YEAR}-01-02` }))).id);
-    const pay = (over: Record<string, unknown>) => recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: D_B, amount: 1_000, method: "Transfer", ...over });
+    const pay = (over: Record<string, unknown>) => recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: D_B, amount: 1_000, method: "Transfer", ...over });
     const first = await pay({ reference: "BI-FAST 0001" });
     for (let i = 0; i < 55; i++) await pay({ reference: `BI-${i + 10}` });
     for (const ref of ["bifast0001", "BI-FAST-0001", " bi fast 0001 "]) {
