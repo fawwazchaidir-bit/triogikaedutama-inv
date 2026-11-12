@@ -2,14 +2,17 @@ import "server-only";
 import { z } from "zod";
 import { prisma, transaction, type Tx } from "../db";
 import { env } from "../env";
-import { Errors } from "../errors";
+import { AppError, Errors } from "../errors";
 import { parseInput } from "../validate";
 import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import type { ReportTable } from "../export";
 import { loadGl } from "./finance-ledger";
-import { createEntry } from "./cash-entries";
+import { createHash } from "node:crypto";
+import { createEntryTx, getEntryDtoById, parseEntryInput } from "./cash-entries";
+import { formatRupiah } from "@/lib/finance/money";
+import type { CashEntryDto } from "@/lib/finance-types";
 import { createJournalTx, getJournalDto, journalInputSchema } from "./journals";
 import { getBooksLock } from "./books-lock";
 import { glIncome, type GlLine } from "@/lib/accounting/ledger";
@@ -311,20 +314,106 @@ export const taxPaymentSchema = z.object({
   /** NTPN / ID billing. */
   reference: requiredText(3, 60, "NTPN / ID billing"),
   proofFileId: z.preprocess((v) => (v === "" ? null : v ?? undefined), uuid.optional()),
+  /** ID permintaan (UUID) dari klien: pengiriman ulang yang SAMA tidak mencatat dua kali (lihat `recordTaxPayment`). */
+  requestKey: z.preprocess((v) => (v === "" || v === null ? undefined : v), uuid.optional()),
+  /** Pengguna memastikan ini setoran TERPISAH walau ada setoran serupa; wajib disertai alasan. */
+  confirmDuplicate: z.boolean().optional().default(false),
+  duplicateReason: optionalText(300, "Alasan setoran terpisah"),
 });
 
-/** Setoran pajak = kas keluar dengan akun lawan utang pajak (utang berkurang; bukan beban). Aturan bukti > Rp1 juta tetap berlaku. */
-export async function recordTaxPayment(actor: Actor, raw: unknown) {
+/** Ringkasan setoran serupa yang ditampilkan pada peringatan. `matchedBy`: NTPN sama, atau masa pajak + nominal + tanggal sama. */
+export interface SimilarTaxPaymentDto {
+  id: string; kind: "PPN" | "PPH_BADAN"; entryDate: string; amount: number; reference: string | null; description: string; accountName: string;
+  createdByName: string; createdAt: string; matchedBy: "NTPN" | "MASA_NOMINAL_TANGGAL";
+}
+const normText = (v: string | null | undefined) => (v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+/** Sidik jari isi permintaan (tanpa ID dan tanpa konfirmasi) untuk mendeteksi ID sama dengan isi berbeda. */
+const taxHash = (i: z.infer<typeof taxPaymentSchema>) =>
+  createHash("sha256").update(JSON.stringify([i.kind, normText(i.taxPeriod), i.entryDate, i.cashAccountId, i.amount, normText(i.reference), i.proofFileId ?? null])).digest("hex");
+
+/**
+ * Setoran pajak AKTIF (belum dibalik; menunggu atau berlaku) yang mirip:
+ *  • NTPN / ID billing yang sama — nomor itu unik per setoran ke negara, jadi dicatat dua kali hampir pasti ganda (nominal/tanggal/jenis apa pun); ATAU
+ *  • jenis + masa/tahun pajak + nominal + tanggal sama (NTPN berbeda/salah ketik).
+ * Setoran yang sudah dibalik TIDAK dihitung (setoran pengganti sah).
+ */
+async function findSimilarTaxPayment(tx: Tx, i: z.infer<typeof taxPaymentSchema>, description: string): Promise<SimilarTaxPaymentDto | null> {
+  const rows = await tx.cashEntry.findMany({
+    where: {
+      entryType: "ENTRY", direction: "OUT", status: { in: ["APPROVED", "PENDING"] }, reversal: { is: null }, counterAccount: { code: { in: [CODE_VAT_OUT, CODE_PPH_BADAN_PAYABLE] } },
+      OR: [
+        { reference: { equals: i.reference.trim(), mode: "insensitive" } },
+        { description: { equals: description, mode: "insensitive" }, amount: BigInt(i.amount), entryDate: isoToDate(i.entryDate) },
+      ],
+    },
+    include: { counterAccount: { select: { code: true } }, cashAccount: { select: { name: true } }, createdBy: { select: { name: true } } },
+    orderBy: { createdAt: "desc" }, take: 5,
+  });
+  const hit = rows.find((r) => normText(r.reference) === normText(i.reference)) ?? rows[0];
+  return hit ? {
+    id: hit.id, kind: hit.counterAccount.code === CODE_VAT_OUT ? "PPN" : "PPH_BADAN", entryDate: dateToIso(hit.entryDate), amount: Number(hit.amount), reference: hit.reference, description: hit.description,
+    accountName: hit.cashAccount.name, createdByName: hit.createdBy.name, createdAt: hit.createdAt.toISOString(),
+    matchedBy: normText(hit.reference) === normText(i.reference) ? "NTPN" : "MASA_NOMINAL_TANGGAL",
+  } : null;
+}
+
+/** Cari setoran milik pengguna ini menurut ID permintaannya (pemulihan setelah koneksi terputus / halaman dimuat ulang). */
+export async function getTaxPaymentByRequestKey(actor: Actor, key: string): Promise<CashEntryDto | null> {
+  assertCan(actor, "cash:record");
+  const k = parseInput(z.object({ key: uuid }), { key }).key;
+  const e = await prisma.cashEntry.findFirst({ where: { requestKey: k, createdById: actor.userId }, select: { id: true } });
+  return e ? getEntryDtoById(e.id) : null;
+}
+
+/**
+ * Setoran pajak = kas keluar dengan akun lawan utang pajak (utang berkurang; bukan beban). Aturan bukti > Rp1 juta tetap berlaku.
+ * ANTI-GANDA (berlapis, di server, dalam transaksi yang diserialkan dengan kunci penasihat):
+ *  1. ID permintaan (`requestKey`): ID sama + isi sama → mengembalikan setoran yang SUDAH tercatat (`replayed: true`) tanpa menambah entri/mengubah kas.
+ *     ID sama + isi berbeda → 409 REQUEST_KEY_MISMATCH.
+ *  2. Setoran serupa (ID berbeda): 409 DUPLICATE_SUSPECTED + ringkasan; dilanjutkan dengan `confirmDuplicate` + alasan (tercatat di entri dan audit).
+ *  `requireKey`: jalur UI/API mewajibkan ID; pemanggil internal/tes boleh tanpa ID.
+ */
+export async function recordTaxPayment(actor: Actor, raw: unknown, opts: { requireKey?: boolean } = {}): Promise<CashEntryDto & { replayed?: boolean }> {
   assertCan(actor, "cash:record");
   const input = parseInput(taxPaymentSchema, raw);
+  if (opts.requireKey && !input.requestKey) throw Errors.validation("ID permintaan wajib disertakan.", { requestKey: "Muat ulang halaman lalu coba lagi" });
   const code = input.kind === "PPN" ? CODE_VAT_OUT : CODE_PPH_BADAN_PAYABLE;
+  const description = `Setoran ${input.kind === "PPN" ? "PPN" : "PPh badan"} masa/tahun ${input.taxPeriod}`;
   const acct = await prisma.coaAccount.findUnique({ where: { code }, select: { id: true } });
   if (!acct) throw Errors.conflict("Bagan akun belum siap: akun utang pajak tidak ditemukan.");
-  return createEntry(actor, {
+  const entryInput = parseEntryInput(actor, {
     entryDate: input.entryDate, cashAccountId: input.cashAccountId, counterAccountId: acct.id, direction: "OUT", amount: input.amount,
-    description: `Setoran ${input.kind === "PPN" ? "PPN" : "PPh badan"} masa/tahun ${input.taxPeriod}`, reference: input.reference, payee: "Kas Negara", proofFileId: input.proofFileId,
+    description, reference: input.reference, payee: "Kas Negara", proofFileId: input.proofFileId,
   });
+  const hash = taxHash(input);
+  const res = await transaction(async (tx): Promise<{ id: string; replayed: boolean }> => {
+    if (input.requestKey) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`taxpay-key:${input.requestKey}`}, 0))`; // ID sama diserialkan: yang kedua melihat yang pertama
+      const prev = await tx.cashEntry.findUnique({ where: { requestKey: input.requestKey } });
+      if (prev) {
+        if (prev.createdById !== actor.userId || prev.requestHash !== hash) {
+          throw Errors.conflict("ID permintaan ini sudah dipakai untuk setoran lain (jenis, masa, nominal, atau isi berbeda). Periksa daftar setoran pajak sebelum mengirim ulang.", { reason: "REQUEST_KEY_MISMATCH" });
+        }
+        return { id: prev.id, replayed: true }; // sudah tercatat: tanpa efek baru
+      }
+    }
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('taxpay-dup', 0))`; // setoran serupa dari ID berbeda diserialkan
+    const similar = await findSimilarTaxPayment(tx, input, description);
+    if (similar && !input.confirmDuplicate) {
+      throw new AppError("DUPLICATE_SUSPECTED", similar.matchedBy === "NTPN"
+        ? `NTPN / ID billing ini sudah tercatat pada setoran ${rpTax(similar.amount)} tanggal ${similar.entryDate} (oleh ${similar.createdByName}). Periksa apakah ini setoran yang sama.`
+        : `Setoran serupa sudah tercatat (${similar.description}, ${rpTax(similar.amount)} tanggal ${similar.entryDate}, oleh ${similar.createdByName}). Periksa apakah ini setoran yang sama.`, undefined, { similar });
+    }
+    if (similar && (input.duplicateReason ?? "").trim().length < 5) {
+      throw Errors.validation("Alasan setoran terpisah wajib diisi (minimal 5 karakter).", { duplicateReason: "Wajib diisi, minimal 5 karakter" });
+    }
+    const overrideReason = similar ? input.duplicateReason!.trim() : undefined;
+    const e = await createEntryTx(tx, actor, entryInput, { requestKey: input.requestKey, requestHash: input.requestKey ? hash : undefined, duplicateOverrideReason: overrideReason });
+    return { id: e.id, replayed: false };
+  });
+  return { ...(await getEntryDtoById(res.id)), ...(res.replayed ? { replayed: true } : {}) };
 }
+const rpTax = (n: number) => formatRupiah(n, "PLAIN");
 
 export interface TaxPaymentRow { id: string; date: string; kind: "PPN" | "PPH_BADAN"; amount: number; description: string; reference: string | null; accountName: string; entryType: "ENTRY" | "REVERSAL"; status: string }
 export async function listTaxPayments(actor: Actor, limit = 50): Promise<TaxPaymentRow[]> {

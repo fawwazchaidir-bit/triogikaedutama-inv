@@ -3550,6 +3550,42 @@
    ]
   }
  },
+ "cash-transfer-dup": {
+  "title": "Peringatan transfer serupa",
+  "caption": "Transfer dengan akun asal, akun tujuan, dan nominal yang sama (referensi sama, atau tanggal sama bila referensi kosong) ditahan dan transfer sebelumnya ditampilkan. Bila ternyata transaksi yang sama, tutup dialog. Bila memang terpisah, pilih ‘Tetap catat…’ dan isi alasan.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Transfer sebelumnya: nominal, akun, tanggal, siapa yang mencatat dan pukul berapa."
+   },
+   {
+    "n": 2,
+    "text": "Hanya bila memang transfer terpisah; alasan wajib dan tercatat di audit log."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Transfer antar akun"
+   ],
+   "tombol": [
+    "Tutup",
+    "Tetap catat sebagai transfer terpisah",
+    "Batal",
+    "Simpan transfer"
+   ],
+   "isian": [
+    "Tanggal *",
+    "Nominal *",
+    "Dari akun *",
+    "Ke akun *",
+    "Keterangan"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
  "cash-receipt-staff": {
   "title": "Catat penerimaan lain (Pelaksana)",
   "caption": "Untuk uang masuk yang bukan pembayaran invoice. Kategori terbatas pada akun pendapatan; arah otomatis ‘Masuk’. Entri menunggu persetujuan Finance Manager.",
@@ -5399,6 +5435,45 @@
    ],
    "tombol": [
     "Tutup",
+    "Batal",
+    "Simpan"
+   ],
+   "isian": [
+    "Jenis",
+    "Masa / tahun pajak *",
+    "Tanggal setor *",
+    "Dibayar dari",
+    "Nominal *",
+    "NTPN / ID billing *",
+    "Bukti setor (wajib di atas Rp 1.000.000)"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": PPN (kurangi utang PPN) | PPh badan (angsuran / kurang bayar)",
+    ": Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
+ "tax-payment-dup": {
+  "title": "Peringatan setoran pajak serupa",
+  "caption": "NTPN/ID billing yang sama (atau jenis, masa, nominal, dan tanggal yang sama) ditahan dan setoran sebelumnya ditampilkan. Satu NTPN hanya untuk satu setoran ke negara; mencatatnya dua kali hampir pasti ganda. Pilih ‘Tetap catat…’ hanya bila memang terpisah, dengan alasan.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Setoran sebelumnya: jenis, nominal, akun, tanggal, NTPN, pencatat."
+   },
+   {
+    "n": 2,
+    "text": "Hanya bila memang setoran terpisah; alasan wajib dan tercatat di audit log."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat setoran pajak"
+   ],
+   "tombol": [
+    "Tutup",
+    "Tetap catat sebagai setoran terpisah",
     "Batal",
     "Simpan"
    ],

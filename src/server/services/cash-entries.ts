@@ -3,7 +3,8 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma, transaction, type Tx } from "../db";
 import { env } from "../env";
-import { Errors } from "../errors";
+import { createHash } from "node:crypto";
+import { AppError, Errors } from "../errors";
 import { parseInput } from "../validate";
 import { actorCan, assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
@@ -84,6 +85,11 @@ export function parseEntryInput(actor: Actor, raw: unknown): EntryInput {
   return input;
 }
 
+/** DTO sebuah entri kas menurut id (dipakai pemanggil yang membuat entri lewat `createEntryTx` dalam transaksinya sendiri). */
+export async function getEntryDtoById(id: string): Promise<CashEntryDto> {
+  return toEntryDto(await prisma.cashEntry.findUniqueOrThrow({ where: { id }, include: entryInclude }));
+}
+
 export async function createEntry(actor: Actor, raw: unknown): Promise<CashEntryDto> {
   const input = parseEntryInput(actor, raw);
   const { id } = await transaction((tx) => createEntryTx(tx, actor, input));
@@ -94,7 +100,7 @@ export async function createEntry(actor: Actor, raw: unknown): Promise<CashEntry
  * Pembuatan entri DI DALAM transaksi pemanggil (agar dapat digabung atomik dengan langkah lain, mis. pencocokan mutasi bank).
  * `extra.bankLineId` mengikat entri ke baris rekening koran asalnya (satu baris hanya boleh punya satu pengajuan menunggu — indeks unik parsial).
  */
-export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, extra: { bankLineId?: string; copyProof?: boolean } = {}): Promise<{ id: string; status: "PENDING" | "APPROVED" }> {
+export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, extra: { bankLineId?: string; copyProof?: boolean; requestKey?: string; requestHash?: string; duplicateOverrideReason?: string } = {}): Promise<{ id: string; status: "PENDING" | "APPROVED" }> {
   {
     await assertBooksOpen(tx, input.entryDate, "entri kas", "entryDate");
     const counter = await tx.coaAccount.findUnique({ where: { id: input.counterAccountId } });
@@ -137,6 +143,7 @@ export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, ext
           entryDate: isoToDate(input.entryDate), direction: input.direction, amount: BigInt(input.amount),
           cashAccountId: acct.id, counterAccountId: counter.id, description: input.description, payee: input.payee, reference: input.reference,
           proofFileId: input.proofFileId, createdById: actor.userId, bankLineId: extra.bankLineId ?? null,
+          requestKey: extra.requestKey ?? null, requestHash: extra.requestKey ? (extra.requestHash ?? null) : null, duplicateOverrideReason: extra.duplicateOverrideReason ?? null,
           ...(approvedDirectly ? { status: "APPROVED", approvedById: actor.userId, approvedAt: now } : { status: "PENDING" }),
         },
       });
@@ -150,7 +157,7 @@ export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, ext
     await writeAudit(tx, actor, {
       action: isExpense ? "expense.create" : "cash.entry_create", entityType: "CashEntry", entityId: e.id,
       summary: `${isExpense ? "Pengeluaran" : input.direction === "IN" ? "Penerimaan" : "Pengeluaran non-operasional"} ${rp(input.amount)} (${counter.code} ${counter.name}) pada ${acct.name}${approvedDirectly ? "" : " — menunggu persetujuan"}`,
-      after: { date: input.entryDate, direction: input.direction, amount: input.amount, account: acct.name, counter: counter.code, status: e.status, payee: input.payee, reference: input.reference },
+      after: { date: input.entryDate, direction: input.direction, amount: input.amount, account: acct.name, counter: counter.code, status: e.status, payee: input.payee, reference: input.reference, ...(extra.requestKey ? { requestKey: extra.requestKey } : {}), ...(extra.duplicateOverrideReason ? { duplicateOverride: { reason: extra.duplicateOverrideReason } } : {}) },
     });
     return { id: e.id, status: e.status as "PENDING" | "APPROVED" };
   }
@@ -303,6 +310,11 @@ export const transferInputSchema = z.object({
   amount: cashAmount("Nominal"),
   description: optionalText(200, "Keterangan"),
   reference: optionalText(120, "Referensi"),
+  /** ID permintaan (UUID) dari klien: pengiriman ulang yang SAMA tidak mencatat dua kali (lihat `createTransfer`). */
+  requestKey: z.preprocess((v) => (v === "" || v === null ? undefined : v), uuid.optional()),
+  /** Pengguna memastikan ini transfer TERPISAH walau ada transfer serupa; wajib disertai alasan. */
+  confirmDuplicate: z.boolean().optional().default(false),
+  duplicateReason: optionalText(300, "Alasan transfer terpisah"),
 });
 
 const transferInclude = {
@@ -314,13 +326,76 @@ const toTransferDto = (t: Prisma.CashTransferGetPayload<{ include: typeof transf
   amount: Number(t.amount), description: t.description, reference: t.reference, reason: t.reason, createdByName: t.createdBy.name, createdAt: t.createdAt.toISOString(),
 });
 
-export async function createTransfer(actor: Actor, raw: unknown): Promise<CashTransferDto> {
+/** Ringkasan transfer serupa yang ditampilkan pada peringatan. */
+export interface SimilarTransferDto { id: string; transferDate: string; amount: number; fromName: string; toName: string; reference: string | null; description: string | null; createdByName: string; createdAt: string }
+
+const norm = (s: string | null | undefined) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+/** Sidik jari isi permintaan (tanpa ID dan tanpa konfirmasi) untuk mendeteksi ID sama dengan isi berbeda. */
+const transferHash = (i: z.infer<typeof transferInputSchema>) =>
+  createHash("sha256").update(JSON.stringify([i.transferDate, i.fromAccountId, i.toAccountId, i.amount, norm(i.description), norm(i.reference)])).digest("hex");
+const keyLock = (tx: Tx, scope: string, key: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${scope}:${key}`}, 0))`;
+
+/**
+ * Transfer AKTIF (belum dibalik) dengan akun asal, akun tujuan, dan nominal sama, dan:
+ *  • nomor referensi sama (tidak kosong) — transfer yang sama; ATAU
+ *  • tanggal sama dan salah satu referensi kosong — kemungkinan input ganda.
+ * Transfer yang sudah dibalik TIDAK dihitung (transfer pengganti sah).
+ */
+async function findSimilarTransfer(tx: Tx, i: z.infer<typeof transferInputSchema>): Promise<SimilarTransferDto | null> {
+  const rows = await tx.cashTransfer.findMany({
+    where: { entryType: "ENTRY", fromAccountId: i.fromAccountId, toAccountId: i.toAccountId, amount: BigInt(i.amount), reversal: { is: null } },
+    include: { fromAccount: { select: { name: true } }, toAccount: { select: { name: true } }, createdBy: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 50,
+  });
+  const refNew = norm(i.reference);
+  const hit = rows.find((r) => {
+    const refOld = norm(r.reference);
+    if (refNew && refOld) return refNew === refOld;
+    return dateToIso(r.transferDate) === i.transferDate;
+  });
+  return hit ? {
+    id: hit.id, transferDate: dateToIso(hit.transferDate), amount: Number(hit.amount), fromName: hit.fromAccount.name, toName: hit.toAccount.name,
+    reference: hit.reference, description: hit.description, createdByName: hit.createdBy.name, createdAt: hit.createdAt.toISOString(),
+  } : null;
+}
+
+const loadTransferDto = async (id: string) => toTransferDto(await prisma.cashTransfer.findUniqueOrThrow({ where: { id }, include: transferInclude }));
+
+/** Cari transfer milik pengguna ini menurut ID permintaannya (pemulihan setelah koneksi terputus / halaman dimuat ulang). */
+export async function getTransferByRequestKey(actor: Actor, key: string): Promise<CashTransferDto | null> {
+  assertCan(actor, "cash:transfer");
+  const k = parseInput(z.object({ key: uuid }), { key }).key;
+  const t = await prisma.cashTransfer.findFirst({ where: { requestKey: k, createdById: actor.userId }, include: transferInclude });
+  return t ? toTransferDto(t) : null;
+}
+
+/**
+ * Catat transfer. ANTI-GANDA (berlapis, di server, di dalam transaksi yang diserialkan dengan kunci penasihat):
+ *  1. ID permintaan (`requestKey`): ID sama + isi sama → mengembalikan transfer yang SUDAH tercatat (`replayed: true`) tanpa mengubah saldo.
+ *     Diperiksa SEBELUM pengecekan "buku ditutup", agar pengiriman ulang tetap menemukan transfer aslinya. ID sama + isi berbeda → 409.
+ *  2. Transfer serupa (ID berbeda — dua tab/perangkat/pengguna): 409 DUPLICATE_SUSPECTED beserta ringkasan transfer sebelumnya;
+ *     dapat dilanjutkan dengan `confirmDuplicate` + alasan (tercatat di baris transfer dan audit log).
+ *  `requireKey`: jalur UI/API mewajibkan ID; pemanggil internal/tes boleh tanpa ID.
+ */
+export async function createTransfer(actor: Actor, raw: unknown, opts: { requireKey?: boolean } = {}): Promise<CashTransferDto & { replayed?: boolean }> {
   assertCan(actor, "cash:transfer");
   const input = parseInput(transferInputSchema, raw);
+  if (opts.requireKey && !input.requestKey) throw Errors.validation("ID permintaan wajib disertakan.", { requestKey: "Muat ulang halaman lalu coba lagi" });
   const today = todayIso(env().APP_TIMEZONE);
   if (input.transferDate > today) throw Errors.validation("Tanggal tidak boleh di masa depan.", { transferDate: "Tidak boleh di masa depan" });
   if (input.fromAccountId === input.toAccountId) throw Errors.validation("Akun asal dan tujuan harus berbeda.", { toAccountId: "Harus berbeda dari akun asal" });
-  const id = await transaction(async (tx) => {
+  const hash = transferHash(input);
+  const res = await transaction(async (tx): Promise<{ id: string; replayed: boolean }> => {
+    if (input.requestKey) {
+      await keyLock(tx, "transfer-key", input.requestKey); // dua pengiriman dengan ID sama diserialkan: yang kedua melihat yang pertama
+      const prev = await tx.cashTransfer.findUnique({ where: { requestKey: input.requestKey } });
+      if (prev) {
+        if (prev.createdById !== actor.userId || prev.requestHash !== hash) {
+          throw Errors.conflict("ID permintaan ini sudah dipakai untuk transfer lain (nominal, akun, atau isi berbeda). Periksa daftar transfer sebelum mengirim ulang.", { reason: "REQUEST_KEY_MISMATCH" });
+        }
+        return { id: prev.id, replayed: true }; // sudah tercatat: tanpa efek baru
+      }
+    }
+    await keyLock(tx, "transfer-dup", `${input.fromAccountId}:${input.toAccountId}:${input.amount}`); // penyisipan serupa dari ID berbeda diserialkan
     await assertBooksOpen(tx, input.transferDate, "transfer", "transferDate");
     for (const aid of [input.fromAccountId, input.toAccountId].sort()) await shareLockCashAccount(tx, aid);
     const [from, to] = await Promise.all([
@@ -329,19 +404,28 @@ export async function createTransfer(actor: Actor, raw: unknown): Promise<CashTr
     if (!from.isActive || !to.isActive) throw Errors.validation("Akun kas/bank tidak aktif.", { fromAccountId: "Pilih akun aktif" });
     const floor = [dateToIso(from.openingDate), dateToIso(to.openingDate)].sort().at(-1)!;
     if (input.transferDate < floor) throw Errors.validation(`Tanggal mendahului saldo awal salah satu akun (${floor}).`, { transferDate: `Minimal ${floor}` });
+    const similar = await findSimilarTransfer(tx, input);
+    if (similar && !input.confirmDuplicate) {
+      throw new AppError("DUPLICATE_SUSPECTED", `Transfer serupa sudah tercatat (${rp(similar.amount)} dari ${similar.fromName} ke ${similar.toName} pada ${similar.transferDate}, oleh ${similar.createdByName}). Periksa apakah ini transfer yang sama.`, undefined, { similar });
+    }
+    if (similar && (input.duplicateReason ?? "").trim().length < 5) {
+      throw Errors.validation("Alasan transfer terpisah wajib diisi (minimal 5 karakter).", { duplicateReason: "Wajib diisi, minimal 5 karakter" });
+    }
+    const overrideReason = similar ? input.duplicateReason!.trim() : null;
     const t = await tx.cashTransfer.create({
       data: {
         transferDate: isoToDate(input.transferDate), fromAccountId: from.id, toAccountId: to.id, amount: BigInt(input.amount),
         description: input.description, reference: input.reference, createdById: actor.userId,
+        requestKey: input.requestKey ?? null, requestHash: input.requestKey ? hash : null, duplicateOverrideReason: overrideReason,
       },
     });
     await writeAudit(tx, actor, {
       action: "cash.transfer", entityType: "CashTransfer", entityId: t.id, summary: `Transfer ${rp(input.amount)} dari ${from.name} ke ${to.name}`,
-      after: { date: input.transferDate, from: from.name, to: to.name, amount: input.amount },
+      after: { date: input.transferDate, from: from.name, to: to.name, amount: input.amount, requestKey: input.requestKey ?? null, ...(similar ? { duplicateOverride: { ofTransferId: similar.id, reason: overrideReason } } : {}) },
     });
-    return t.id;
+    return { id: t.id, replayed: false };
   });
-  return toTransferDto(await prisma.cashTransfer.findUniqueOrThrow({ where: { id }, include: transferInclude }));
+  return { ...(await loadTransferDto(res.id)), ...(res.replayed ? { replayed: true } : {}) };
 }
 
 export async function reverseTransfer(actor: Actor, id: string, raw: unknown): Promise<CashTransferDto> {

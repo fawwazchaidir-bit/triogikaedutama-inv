@@ -824,6 +824,10 @@ model CashEntry {
   /// Baris rekening koran asal (entri dibuat lewat "Catat dari mutasi"). Tanpa FK: baris dapat terhapus bersama draft rekening koran tanpa menyentuh entri
   /// (tabel ini append-only). Indeks unik parsial di migrasi: satu baris hanya boleh punya SATU pengajuan menunggu persetujuan.
   bankLineId       String?         @db.Uuid
+  /// Anti-ganda (setoran pajak dan pencatatan lain yang memakai ID permintaan): UUID klien + sidik jari isi + alasan pengecualian entri serupa. NULL untuk entri lama.
+  requestKey              String?         @unique @db.Uuid
+  requestHash             String?
+  duplicateOverrideReason String?
 
   cashAccount    CashAccount @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
   counterAccount CoaAccount  @relation(fields: [counterAccountId], references: [id], onDelete: Restrict)
@@ -854,6 +858,10 @@ model CashTransfer {
   description        String?
   reference          String?
   reason             String?
+  /// Anti-ganda: ID permintaan dari klien (UUID) + sidik jari isi + alasan bila dicatat walau ada transfer serupa. NULL untuk transfer lama.
+  requestKey              String?         @unique @db.Uuid
+  requestHash             String?
+  duplicateOverrideReason String?
   createdById        String          @db.Uuid
   createdAt          DateTime        @default(now())
 

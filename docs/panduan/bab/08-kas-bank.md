@@ -17,6 +17,16 @@ Memindahkan dana antar kas/bank (mis. isi kas kecil). Total kas tidak berubah da
 
 {{fig:cash-transfer}}
 
+### Perlindungan dari transfer ganda
+
+Seperti pembayaran invoice, transfer dilindungi dari pencatatan ganda (klik ganda, koneksi terputus, atau dua orang/dua tab memasukkan transfer yang sama):
+
+- **Kirim ulang aman.** Setiap dialog membawa **ID permintaan**. Bila koneksi terputus saat menyimpan, klik **Simpan transfer** lagi (atau **Periksa status** lebih dulu): server mengembalikan transfer yang sudah tersimpan, bukan mencatat lagi. Bila halaman dimuat ulang, buka kembali dialog: isian dipulihkan dan Anda dapat memeriksa statusnya.
+- **Peringatan transfer serupa.** Transfer **aktif** dengan akun asal, akun tujuan, dan nominal yang sama — dan referensi yang sama, atau tanggal yang sama bila referensi kosong — ditahan, lalu transfer sebelumnya ditampilkan (nominal, akun, tanggal, pencatat, jam). Bila ternyata transaksi yang sama, tutup dialog. Bila memang terpisah (mis. dua isi ulang kas kecil pada hari yang sama), pilih **Tetap catat sebagai transfer terpisah** dan isi **alasan** (tercatat di audit log).
+- Transfer yang **sudah dibalik** tidak dihitung, sehingga transfer pengganti dapat dicatat tanpa peringatan.
+
+{{fig:cash-transfer-dup}}
+
 ## 8.3 Penerimaan lain
 
 Untuk uang masuk yang **bukan** pembayaran invoice (bunga, jasa giro, hibah).

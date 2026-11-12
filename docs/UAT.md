@@ -58,6 +58,12 @@ Dipakai bersama [STAGING.md](STAGING.md) §8–§9. **P0** = wajib lulus untuk g
 | D4 | Staf | Transfer antar akun kas/bank | Saldo satu akun turun, lainnya naik, total tetap | P1 | |
 | D5 | Finance | Penerimaan non-operasional; jurnal manual seimbang | Tercatat; jurnal tak seimbang ditolak | P1 | |
 | D6 | Finance | Balikkan entri kas yang sudah berlaku | Entri pembalik; saldo kembali | P0 | |
+| D7 | Staf/Finance | **Transfer**: klik "Simpan transfer" dua kali cepat; lalu kirim ulang setelah memutus jaringan (DevTools → Offline sesaat saat menyimpan) | Hanya **satu** transfer; setelah koneksi pulih "Periksa status"/Simpan lagi tidak menambah transfer; saldo kedua akun berubah sekali | P0 | |
+| D8 | Dua pengguna | **Transfer serupa**: dua orang (dua peramban) memasukkan transfer yang sama (akun, nominal, tanggal) hampir bersamaan | Hanya satu tercatat; yang lain mendapat peringatan "Transfer serupa sudah tercatat" dengan ringkasan; "Tetap catat…" wajib beralasan dan tercatat di audit | P0 | |
+| D9 | Finance | **Setoran pajak**: simpan dua kali cepat / respons hilang; lalu masukkan **NTPN yang sama** dari tab lain (nominal boleh beda) | Satu setoran; NTPN sama ditahan dengan ringkasan setoran sebelumnya; "Tetap catat…" wajib beralasan | P0 | |
+| D10 | Finance | Setoran serupa tanpa NTPN sama: jenis + masa + nominal + tanggal sama, NTPN beda | Ditahan sebagai "Setoran serupa"; ubah masa/nominal/tanggal → lolos | P1 | |
+| D11 | Finance | Balikkan transfer/setoran yang tercatat, lalu catat ulang dengan isi sama | Pengganti sah tanpa peringatan (yang sudah dibalik tidak dihitung) | P1 | |
+| D12 | Finance | Muat ulang halaman setelah pengiriman terputus; buka kembali dialog | Isian dipulihkan, pemberitahuan "belum terkonfirmasi" + "Periksa status" menemukan data tersimpan; tidak perlu mencatat ulang | P1 | |
 
 ## E. Rekonsiliasi bank — P1
 

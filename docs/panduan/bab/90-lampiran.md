@@ -143,6 +143,9 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 | “Koreksi tidak dapat dilakukan: Buku sudah ditutup …” | Tanggal entri/pembalikan jatuh pada periode tertutup | Tidak ada yang berubah. Buka kembali periode di Tutup Buku bila memang perlu, lalu ulangi |
 | “Baris mutasi ini sudah diproses pengguna lain. Muat ulang …” / “… sudah dicocokkan penuh — kemungkinan sudah diproses pengguna lain” | Dua pengguna memproses baris yang sama hampir bersamaan; satu sudah menyelesaikannya | Muat ulang halaman dan periksa entri/pencocokan yang sudah ada; jangan mencatat ulang |
 | Peringatan kuning “… pembalikan … membalik transaksi yang sudah dicocokkan dengan mutasi bank” | Ada pembalik atas transaksi yang sudah tercocok (data lama) | Periksa apakah uang benar-benar kembali (refund). Tidak menghalangi finalisasi |
+| “Transfer serupa sudah tercatat …” | Ada transfer aktif dengan akun asal, tujuan, dan nominal sama (referensi sama, atau tanggal sama bila referensi kosong) | Periksa transfer sebelumnya; bila sama, tutup dialog. Bila memang terpisah, **Tetap catat sebagai transfer terpisah** + alasan |
+| “NTPN / ID billing ini sudah tercatat …” / “Setoran serupa sudah tercatat …” | NTPN sama, atau jenis + masa + nominal + tanggal sama dengan setoran pajak aktif | Periksa setoran sebelumnya; bila sama, tutup dialog. Bila memang terpisah, **Tetap catat sebagai setoran terpisah** + alasan |
+| “ID permintaan ini sudah dipakai untuk transfer/setoran lain” | Isian diubah setelah pengiriman yang terputus (mungkin sudah tersimpan) | Periksa daftar transfer/setoran; bila belum ada, tutup dialog dan catat ulang dari awal |
 | “Koneksi terputus” saat menyimpan | Jaringan putus; pembayaran mungkin sudah tersimpan | Klik **Periksa status**, atau Simpan lagi (aman) |
 | Bukti wajib | Pengeluaran > Rp 1.000.000 | Lampirkan nota |
 | “Anda tidak dapat menyetujui entri yang Anda catat sendiri” | Pemisahan tugas | Minta Finance Manager lain |

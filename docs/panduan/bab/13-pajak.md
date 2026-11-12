@@ -40,6 +40,15 @@ Kas keluar yang mengurangi utang PPN atau utang PPh badan (**bukan beban**). NTP
 
 {{fig:tax-payment-new}}
 
+**Perlindungan dari setoran ganda.** NTPN/ID billing unik untuk setiap setoran ke negara, sehingga mencatat NTPN yang sama dua kali hampir pasti ganda. Sistem menahan penyimpanan dan menampilkan setoran sebelumnya bila:
+
+- **NTPN/ID billing sama** (huruf besar-kecil dan spasi diabaikan), berapa pun nominal, tanggal, atau jenisnya; atau
+- **jenis, masa/tahun pajak, nominal, dan tanggal sama** walau NTPN berbeda (mis. salah ketik).
+
+Bila ternyata setoran yang sama, tutup dialog. Bila memang terpisah, pilih **Tetap catat sebagai setoran terpisah** dan isi **alasan** (tercatat di audit log). Setoran yang sudah **dibalik** tidak dihitung. Seperti pembayaran invoice, kirim ulang setelah koneksi terputus aman (ID permintaan) dan **Periksa status** tersedia setelah halaman dimuat ulang.
+
+{{fig:tax-payment-dup}}
+
 ## 13.6 Profil pajak (Administrator)
 
 {{fig:tax-profile-admin}}

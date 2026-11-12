@@ -30,6 +30,21 @@ export async function run({ S, F }) {
   ] });
   await d(s).getByRole("button", { name: "Simpan transfer" }).click();
   await s.waitForTimeout(1000);
+  // transfer yang sama dikirim lagi (mis. dua tab / klik di perangkat lain): ditahan dan ditampilkan transfer sebelumnya
+  await s.getByRole("button", { name: "Transfer antar akun" }).click();
+  await s.waitForTimeout(300);
+  await d(s).getByLabel(/^Dari akun/).selectOption({ index: 0 });
+  await d(s).getByLabel(/^Ke akun/).selectOption({ index: 1 });
+  await d(s).getByLabel(/^Nominal/).fill("2000000");
+  await d(s).getByLabel(/^Keterangan/).fill("Isi kas kecil bulan November");
+  await d(s).getByRole("button", { name: "Simpan transfer" }).click();
+  await d(s).getByTestId("transfer-similar").waitFor();
+  await shot(s, "cash-transfer-dup", { title: "Peringatan transfer serupa", caption: "Transfer dengan akun asal, akun tujuan, dan nominal yang sama (referensi sama, atau tanggal sama bila referensi kosong) ditahan dan transfer sebelumnya ditampilkan. Bila ternyata transaksi yang sama, tutup dialog. Bila memang terpisah, pilih ‘Tetap catat…’ dan isi alasan.", dialog: true, marks: [
+    { at: d(s).getByTestId("transfer-similar"), text: "Transfer sebelumnya: nominal, akun, tanggal, siapa yang mencatat dan pukul berapa." },
+    { at: d(s).getByRole("button", { name: "Tetap catat sebagai transfer terpisah" }), text: "Hanya bila memang transfer terpisah; alasan wajib dan tercatat di audit log." },
+  ] });
+  await d(s).getByRole("button", { name: "Batal" }).click();
+  await s.waitForTimeout(400);
   await s.getByRole("button", { name: /Catat penerimaan lain/ }).click();
   await s.waitForTimeout(300);
   await d(s).getByLabel(/^Akun kas\/bank/).selectOption({ index: 1 });

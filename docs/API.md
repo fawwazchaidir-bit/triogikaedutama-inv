@@ -97,6 +97,23 @@ window.open(`/api/invoices/${issued.id}/pdf`);   // pratinjau; ?download=1 untuk
 ```
 
 
+## Transfer & setoran pajak anti-ganda (`POST /api/finance/transfers`, `POST /api/finance/taxes/payments`)
+
+Pola sama dengan pembayaran invoice; pemeriksaan dijalankan di server di dalam transaksi yang diserialkan kunci penasihat (permintaan bersamaan diproses satu per satu).
+
+| Perilaku | Respons |
+|---|---|
+| `requestKey` (UUID) **wajib**; satu per percobaan pencatatan, **dipertahankan saat mengirim ulang** | tanpa ID → `422` (`fieldErrors.requestKey`) |
+| Baru | `201` + data |
+| ID sama + isi sama (kirim ulang) | `200` + data yang sudah tercatat, `replayed: true`; tidak ada efek baru. Diperiksa **sebelum** pengecekan buku ditutup, dan tetap berlaku walau yang asli sudah dibalik |
+| ID sama + isi berbeda / pengguna lain | `409 CONFLICT`, `reason: "REQUEST_KEY_MISMATCH"` |
+| **Transfer serupa**: transfer aktif (belum dibalik) dengan akun asal, akun tujuan, nominal sama, dan referensi sama (tidak kosong), atau tanggal sama bila salah satu referensi kosong; ID berbeda | `409 DUPLICATE_SUSPECTED` + `similar` (id, tanggal, nominal, akun, referensi, keterangan, pencatat, waktu) |
+| **Setoran pajak serupa**: setoran aktif dengan **NTPN sama** (tanpa peduli huruf/spasi/nominal/tanggal/jenis), atau jenis + masa + nominal + tanggal sama | `409 DUPLICATE_SUSPECTED` + `similar` (…, `matchedBy`: `NTPN` \| `MASA_NOMINAL_TANGGAL`) |
+| Melanjutkan dari peringatan | kirim ulang dengan `confirmDuplicate: true` + `duplicateReason` (≥ 5 karakter); disimpan pada baris dan audit log |
+| Pemulihan setelah respons hilang | `GET /api/finance/transfers/request/:key` · `GET /api/finance/taxes/payments/request/:key` → data milik pengguna itu, atau `data: null` |
+
+Database: kolom `requestKey` (unik, nullable), `requestHash`, `duplicateOverrideReason` pada `cash_transfers` dan `cash_entries` (entri lama tetap NULL); trigger guard `cash_entries` menolak perubahan ID/alasan saat keputusan persetujuan.
+
 ## Pembayaran anti-ganda (`POST /api/payments`)
 
 | Perilaku | Respons |

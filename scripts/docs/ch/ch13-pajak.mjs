@@ -54,6 +54,21 @@ export async function run({ S, F, A }) {
     { at: d(f).getByLabel(/^Nominal/), text: "Nominal disetor." },
     { at: d(f).getByLabel(/^NTPN/), text: "Bukti setor (wajib)." },
   ] });
+  await d(f).getByRole("button", { name: "Simpan" }).click();
+  await f.waitForTimeout(1200);
+  await f.waitForLoadState("networkidle");
+  // NTPN yang sama dimasukkan lagi (mis. dua tab): ditahan dan setoran sebelumnya ditampilkan
+  await f.getByRole("button", { name: "Catat setoran pajak" }).click();
+  await f.waitForTimeout(300);
+  await d(f).getByLabel(/^Masa \/ tahun pajak/).fill("2026-09");
+  await d(f).getByLabel(/^Nominal/).fill("500000");
+  await d(f).getByLabel(/^NTPN/).fill("NTPN-2026-09-000123");
+  await d(f).getByRole("button", { name: "Simpan" }).click();
+  await d(f).getByTestId("tax-similar").waitFor();
+  await shot(f, "tax-payment-dup", { title: "Peringatan setoran pajak serupa", caption: "NTPN/ID billing yang sama (atau jenis, masa, nominal, dan tanggal yang sama) ditahan dan setoran sebelumnya ditampilkan. Satu NTPN hanya untuk satu setoran ke negara; mencatatnya dua kali hampir pasti ganda. Pilih ‘Tetap catat…’ hanya bila memang terpisah, dengan alasan.", dialog: true, marks: [
+    { at: d(f).getByTestId("tax-similar"), text: "Setoran sebelumnya: jenis, nominal, akun, tanggal, NTPN, pencatat." },
+    { at: d(f).getByRole("button", { name: "Tetap catat sebagai setoran terpisah" }), text: "Hanya bila memang setoran terpisah; alasan wajib dan tercatat di audit log." },
+  ] });
   await d(f).getByRole("button", { name: "Batal" }).click();
 
   await a.goto(`${BASE}/taxes`);
