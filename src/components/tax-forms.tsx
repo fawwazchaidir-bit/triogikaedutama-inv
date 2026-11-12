@@ -217,7 +217,7 @@ function TaxPaymentDialog({ onClose }: { onClose: () => void }) {
           {accounts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </SelectField>
         <MoneyInput label="Nominal" required value={f.amount} onChange={(v) => setF({ ...f, amount: v })} error={fe.amount} />
-        <TextField label="NTPN / ID billing" required value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} error={fe.reference} />
+        <TextField label="NTPN / ID billing" required value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} error={fe.reference} hint="Catat setelah uang benar-benar dibayarkan. NTPN terbit setelah pembayaran berhasil; kode billing saja belum membuktikan pembayaran." />
         <div className="sm:col-span-2">
           <label htmlFor="taxproof" className="mb-1.5 block text-sm font-medium text-ink-soft">Bukti setor (wajib di atas Rp 1.000.000)</label>
           <input id="taxproof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => { setProof(e.target.files?.[0] ?? null); setDup(null); setConfirmDup(false); if (e.target.files?.[0]) { setProofId(null); setProofName(null); setUploadedSig(null); } }} className={FILE_INPUT} />

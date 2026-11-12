@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { resetDb, seedFixtures, type Fixtures } from "../helpers/db";
+import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { createDraft, issueInvoice } from "@/server/services/invoices";
+import { recordPayment } from "@/server/services/payments";
 import { createTransfer, getTransferByRequestKey, reverseEntry, reverseTransfer } from "@/server/services/cash-entries";
 import { getTaxPaymentByRequestKey, recordTaxPayment } from "@/server/services/finance-tax";
 import { listCashAccounts } from "@/server/services/cash-accounts";
@@ -259,4 +261,66 @@ describe("guard database: ID permintaan tidak dapat diubah / dipakai ganda", () 
     expect(a.id).toBeTruthy(); // ID yang sama pada tabel LAIN tidak bentrok
     await expect(prisma.cashEntry.update({ where: { id: a.id }, data: { requestKey: randomUUID() } })).rejects.toThrow(/append-only|tidak boleh diubah/);
   });
+});
+
+describe("serupa tidak boleh terlewat: spasi/tanda baca di tengah referensi, dan lebih dari 50 transaksi sejenis", () => {
+  const tr = (over: Record<string, unknown> = {}) => ({ transferDate: D_B, fromAccountId: fx.bankAcctId, toAccountId: fx.cashAcctId, amount: 500_000, requestKey: randomUUID(), ...over });
+  const tax = (over: Record<string, unknown> = {}) => ({ kind: "PPN", taxPeriod: `${YEAR}-01`, entryDate: D_B, cashAccountId: fx.bankAcctId, amount: 500_000, reference: "ABC123", requestKey: randomUUID(), ...over });
+
+  it("NTPN: 'ABC123' ≡ 'ABC 123' ≡ 'abc-123' ≡ ' A B C 1 2 3 ' ≡ 'A.B.C/123' walau nominal, tanggal, dan jenis pajak berbeda", async () => {
+    const first = await recordTaxPayment(fx.finance, tax());
+    let n = 0;
+    for (const ref of ["ABC 123", "abc-123", " A B C 1 2 3 ", "A.B.C/123", "abc\t123"]) {
+      const e = await err(recordTaxPayment(fx.finance, tax({ reference: ref, amount: 310_000 + ++n, kind: "PPH_BADAN", taxPeriod: String(YEAR), entryDate: D_A })));
+      expect(e?.code, ref).toBe("DUPLICATE_SUSPECTED");
+      expect(e?.extra?.similar, ref).toMatchObject({ id: first.id, matchedBy: "NTPN" });
+    }
+    expect((await recordTaxPayment(fx.finance, tax({ reference: "ABC124", amount: 410_000, taxPeriod: `${YEAR}-02` }))).id).toBeTruthy(); // angka berbeda = bukan
+    expect(await prisma.cashEntry.count({ where: { entryType: "ENTRY" } })).toBe(2);
+  });
+
+  it("transfer: referensi dengan spasi/tanda baca berbeda tetap serupa ('TRF777' ≡ 'trf 777' ≡ 'TRF-777' ≡ 'T.R.F 777')", async () => {
+    const first = await createTransfer(fx.finance, tr({ reference: "TRF777" }));
+    for (const ref of ["trf 777", "TRF-777", "T.R.F 777", " trf777 "]) {
+      const e = await err(createTransfer(fx.finance, tr({ reference: ref, transferDate: D_A })));
+      expect(e?.code, ref).toBe("DUPLICATE_SUSPECTED");
+      expect((e?.extra?.similar as { id: string }).id, ref).toBe(first.id);
+    }
+    expect(await prisma.cashTransfer.count()).toBe(1);
+  });
+
+  it("setoran pajak: transaksi yang sama di urutan ke-61 dari yang terbaru (lebih dari 50) tetap terdeteksi — lewat NTPN maupun lewat masa+nominal+tanggal", async () => {
+    const oldest = await recordTaxPayment(fx.finance, tax({ reference: "NTPN-PALING-LAMA", amount: 777_000, taxPeriod: `${YEAR}-12` }));
+    for (let i = 0; i < 60; i++) await recordTaxPayment(fx.finance, tax({ reference: `NTPN-LAIN-${i}`, amount: 100_000 + i, taxPeriod: `${YEAR}-06` }));
+    expect(await prisma.cashEntry.count({ where: { entryType: "ENTRY" } })).toBe(61);
+    const byNtpn = await err(recordTaxPayment(fx.finance, tax({ reference: "ntpn paling lama", amount: 1, taxPeriod: `${YEAR}-02` })));
+    expect(byNtpn?.extra?.similar).toMatchObject({ id: oldest.id, matchedBy: "NTPN" });
+    const bySame = await err(recordTaxPayment(fx.finance, tax({ reference: "NTPN-BEDA-TOTAL", amount: 777_000, taxPeriod: `${YEAR}-12` })));
+    expect(bySame?.extra?.similar).toMatchObject({ id: oldest.id, matchedBy: "MASA_NOMINAL_TANGGAL" });
+  }, 120_000);
+
+  it("transfer: transaksi yang sama di urutan ke-56 dari yang terbaru (lebih dari 50) tetap terdeteksi — lewat referensi maupun lewat tanggal+referensi kosong", async () => {
+    const oldRef = await createTransfer(fx.finance, tr({ reference: "REF-PALING-LAMA" }));
+    const oldNoRef = D_A === D_B ? null : await createTransfer(fx.finance, tr({ transferDate: D_A }));
+    for (let i = 0; i < 55; i++) await createTransfer(fx.finance, tr({ reference: `REF-${i}` }));
+    expect(await prisma.cashTransfer.count()).toBe(57 - (D_A === D_B ? 1 : 0));
+    const e1 = await err(createTransfer(fx.finance, tr({ reference: "ref paling-lama", transferDate: D_A })));
+    expect((e1?.extra?.similar as { id: string }).id).toBe(oldRef.id);
+    if (oldNoRef) {
+      const e2 = await err(createTransfer(fx.finance, tr({ transferDate: D_A })));
+      expect((e2?.extra?.similar as { id: string }).id).toBe(oldNoRef.id);
+    }
+  }, 120_000);
+
+  it("pembayaran invoice: referensi dengan spasi/tanda baca berbeda tetap serupa, dan terdeteksi walau sudah lebih dari 50 pembayaran sejenis", async () => {
+    const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: `${YEAR}-01-02` }))).id);
+    const pay = (over: Record<string, unknown>) => recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: D_B, amount: 1_000, method: "Transfer", ...over });
+    const first = await pay({ reference: "BI-FAST 0001" });
+    for (let i = 0; i < 55; i++) await pay({ reference: `BI-${i + 10}` });
+    for (const ref of ["bifast0001", "BI-FAST-0001", " bi fast 0001 "]) {
+      const e = await err(pay({ reference: ref }));
+      expect(e?.code, ref).toBe("DUPLICATE_SUSPECTED");
+      expect((e?.extra?.similar as { id: string }).id, ref).toBe(first.id);
+    }
+  }, 120_000);
 });

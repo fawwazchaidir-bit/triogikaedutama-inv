@@ -14,6 +14,7 @@ import { derivePaymentStatus } from "@/lib/finance/calculate";
 import { vatForPayment } from "@/lib/accounting/tax";
 import { isValidIsoDate } from "@/lib/finance/due-date";
 import { formatRupiah } from "@/lib/finance/money";
+import { refKey } from "@/lib/finance/reference";
 import { todayIso } from "@/lib/format";
 import { isoToDate, dateToIso } from "../json";
 import { assertBooksOpen } from "./books-lock";
@@ -121,17 +122,16 @@ function requestHash(i: z.infer<typeof paymentInputSchema>): string {
  * Pembayaran yang sudah dibalik TIDAK dihitung (pembayaran pengganti sah).
  */
 async function findSimilarPayment(tx: Tx, invoiceId: string, i: z.infer<typeof paymentInputSchema>): Promise<SimilarPaymentDto | null> {
+  // Semua pembayaran aktif pada invoice ini dengan nominal, PPh, dan metode sama dibaca (tanpa batas jumlah), lalu dibandingkan di aplikasi.
   const rows = await tx.payment.findMany({
     where: { invoiceId, entryType: "PAYMENT", amount: BigInt(i.amount), withholdingAmount: BigInt(i.withholdingAmount), reversal: { is: null } },
-    include: { recordedBy: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 50,
+    include: { recordedBy: { select: { name: true } } }, orderBy: { createdAt: "desc" },
   });
-  const refNew = norm(i.reference);
-  const hit = rows.find((r) => {
-    if (norm(r.method) !== norm(i.method)) return false;
-    const refOld = norm(r.reference);
-    if (refNew && refOld) return refNew === refOld;
-    return dateToIso(r.paymentDate) === i.paymentDate;
-  });
+  const refNew = refKey(i.reference);
+  const sameMethod = rows.filter((r) => norm(r.method) === norm(i.method));
+  // Kecocokan referensi (kuat) didahulukan daripada kecocokan tanggal dengan referensi kosong (lemah).
+  const hit = (refNew ? sameMethod.find((r) => refKey(r.reference) === refNew) : undefined)
+    ?? sameMethod.find((r) => (!refNew || !refKey(r.reference)) && dateToIso(r.paymentDate) === i.paymentDate);
   return hit ? {
     id: hit.id, invoiceId: hit.invoiceId, amount: Number(hit.amount), method: hit.method, paymentDate: dateToIso(hit.paymentDate), reference: hit.reference,
     recordedByName: hit.recordedBy.name, createdAt: hit.createdAt.toISOString(), isDownPayment: hit.isDownPayment,

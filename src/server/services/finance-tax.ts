@@ -12,6 +12,7 @@ import { loadGl } from "./finance-ledger";
 import { createHash } from "node:crypto";
 import { createEntryTx, getEntryDtoById, parseEntryInput } from "./cash-entries";
 import { formatRupiah } from "@/lib/finance/money";
+import { refKey } from "@/lib/finance/reference";
 import type { CashEntryDto } from "@/lib/finance-types";
 import { createJournalTx, getJournalDto, journalInputSchema } from "./journals";
 import { getBooksLock } from "./books-lock";
@@ -338,23 +339,25 @@ const taxHash = (i: z.infer<typeof taxPaymentSchema>) =>
  * Setoran yang sudah dibalik TIDAK dihitung (setoran pengganti sah).
  */
 async function findSimilarTaxPayment(tx: Tx, i: z.infer<typeof taxPaymentSchema>, description: string): Promise<SimilarTaxPaymentDto | null> {
+  // Semua setoran aktif dibaca (jumlahnya kecil; tanpa batas) dan dibandingkan di aplikasi: NTPN dibandingkan dengan `refKey` (spasi/tanda baca
+  // di mana pun diabaikan), sesuatu yang tidak dapat dilakukan perbandingan basis data biasa.
   const rows = await tx.cashEntry.findMany({
-    where: {
-      entryType: "ENTRY", direction: "OUT", status: { in: ["APPROVED", "PENDING"] }, reversal: { is: null }, counterAccount: { code: { in: [CODE_VAT_OUT, CODE_PPH_BADAN_PAYABLE] } },
-      OR: [
-        { reference: { equals: i.reference.trim(), mode: "insensitive" } },
-        { description: { equals: description, mode: "insensitive" }, amount: BigInt(i.amount), entryDate: isoToDate(i.entryDate) },
-      ],
-    },
-    include: { counterAccount: { select: { code: true } }, cashAccount: { select: { name: true } }, createdBy: { select: { name: true } } },
-    orderBy: { createdAt: "desc" }, take: 5,
+    where: { entryType: "ENTRY", direction: "OUT", status: { in: ["APPROVED", "PENDING"] }, reversal: { is: null }, counterAccount: { code: { in: [CODE_VAT_OUT, CODE_PPH_BADAN_PAYABLE] } } },
+    select: { id: true, reference: true, description: true, amount: true, entryDate: true }, orderBy: { createdAt: "desc" },
   });
-  const hit = rows.find((r) => normText(r.reference) === normText(i.reference)) ?? rows[0];
-  return hit ? {
+  const key = refKey(i.reference);
+  const byNtpn = key ? rows.find((r) => refKey(r.reference) === key) : undefined;
+  const bySame = rows.find((r) => normText(r.description) === normText(description) && Number(r.amount) === i.amount && dateToIso(r.entryDate) === i.entryDate);
+  const hitRow = byNtpn ?? bySame;
+  if (!hitRow) return null;
+  const hit = await tx.cashEntry.findUniqueOrThrow({
+    where: { id: hitRow.id }, include: { counterAccount: { select: { code: true } }, cashAccount: { select: { name: true } }, createdBy: { select: { name: true } } },
+  });
+  return {
     id: hit.id, kind: hit.counterAccount.code === CODE_VAT_OUT ? "PPN" : "PPH_BADAN", entryDate: dateToIso(hit.entryDate), amount: Number(hit.amount), reference: hit.reference, description: hit.description,
     accountName: hit.cashAccount.name, createdByName: hit.createdBy.name, createdAt: hit.createdAt.toISOString(),
-    matchedBy: normText(hit.reference) === normText(i.reference) ? "NTPN" : "MASA_NOMINAL_TANGGAL",
-  } : null;
+    matchedBy: byNtpn ? "NTPN" : "MASA_NOMINAL_TANGGAL",
+  };
 }
 
 /** Cari setoran milik pengguna ini menurut ID permintaannya (pemulihan setelah koneksi terputus / halaman dimuat ulang). */

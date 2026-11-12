@@ -15,6 +15,7 @@ import { isValidIsoDate } from "@/lib/finance/due-date";
 import { formatRupiah } from "@/lib/finance/money";
 import { todayIso } from "@/lib/format";
 import { isoDate, optionalText, requiredText, rupiah, uuid } from "@/lib/validation/common";
+import { refKey } from "@/lib/finance/reference";
 import type { Paged } from "@/lib/types";
 import type { CashEntryDto, CashTransferDto } from "@/lib/finance-types";
 import { assertBooksOpen } from "./books-lock";
@@ -337,25 +338,27 @@ const keyLock = (tx: Tx, scope: string, key: string) => tx.$executeRaw`SELECT pg
 
 /**
  * Transfer AKTIF (belum dibalik) dengan akun asal, akun tujuan, dan nominal sama, dan:
- *  • nomor referensi sama (tidak kosong) — transfer yang sama; ATAU
+ *  • nomor referensi sama (tidak kosong; spasi/tanda baca/huruf besar-kecil diabaikan) — transfer yang sama; ATAU
  *  • tanggal sama dan salah satu referensi kosong — kemungkinan input ganda.
  * Transfer yang sudah dibalik TIDAK dihitung (transfer pengganti sah).
+ * SEMUA kandidat dengan akun+nominal sama dibaca (tanpa batas jumlah), hanya kolom ringkas; rincian dimuat untuk yang cocok saja —
+ * agar transaksi yang sama tidak terlewat hanya karena sudah tergeser dari N transaksi terbaru.
  */
 async function findSimilarTransfer(tx: Tx, i: z.infer<typeof transferInputSchema>): Promise<SimilarTransferDto | null> {
   const rows = await tx.cashTransfer.findMany({
     where: { entryType: "ENTRY", fromAccountId: i.fromAccountId, toAccountId: i.toAccountId, amount: BigInt(i.amount), reversal: { is: null } },
-    include: { fromAccount: { select: { name: true } }, toAccount: { select: { name: true } }, createdBy: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 50,
+    select: { id: true, transferDate: true, reference: true }, orderBy: { createdAt: "desc" },
   });
-  const refNew = norm(i.reference);
-  const hit = rows.find((r) => {
-    const refOld = norm(r.reference);
-    if (refNew && refOld) return refNew === refOld;
-    return dateToIso(r.transferDate) === i.transferDate;
-  });
-  return hit ? {
-    id: hit.id, transferDate: dateToIso(hit.transferDate), amount: Number(hit.amount), fromName: hit.fromAccount.name, toName: hit.toAccount.name,
-    reference: hit.reference, description: hit.description, createdByName: hit.createdBy.name, createdAt: hit.createdAt.toISOString(),
-  } : null;
+  const refNew = refKey(i.reference);
+  // Kecocokan referensi (kuat) didahulukan daripada kecocokan tanggal dengan referensi kosong (lemah).
+  const hit = (refNew ? rows.find((r) => refKey(r.reference) === refNew) : undefined)
+    ?? rows.find((r) => (!refNew || !refKey(r.reference)) && dateToIso(r.transferDate) === i.transferDate);
+  if (!hit) return null;
+  const t = await tx.cashTransfer.findUniqueOrThrow({ where: { id: hit.id }, include: { fromAccount: { select: { name: true } }, toAccount: { select: { name: true } }, createdBy: { select: { name: true } } } });
+  return {
+    id: t.id, transferDate: dateToIso(t.transferDate), amount: Number(t.amount), fromName: t.fromAccount.name, toName: t.toAccount.name,
+    reference: t.reference, description: t.description, createdByName: t.createdBy.name, createdAt: t.createdAt.toISOString(),
+  };
 }
 
 const loadTransferDto = async (id: string) => toTransferDto(await prisma.cashTransfer.findUniqueOrThrow({ where: { id }, include: transferInclude }));

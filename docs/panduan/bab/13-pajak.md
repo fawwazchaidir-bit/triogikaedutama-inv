@@ -36,13 +36,15 @@ Bila rezim dan tarif sudah diaktifkan Administrator, halaman menampilkan perhitu
 
 Kas keluar yang mengurangi utang PPN atau utang PPh badan (**bukan beban**). NTPN/ID billing wajib sebagai bukti.
 
+> **Catat setelah uang benar-benar dibayarkan.** Kode billing hanya menandakan tagihan pajak sudah dibuat; yang membuktikan pembayaran berhasil adalah **NTPN** (Nomor Transaksi Penerimaan Negara) yang terbit sesudah pembayaran. Jangan mencatat setoran hanya dengan kode billing sebelum dibayar.
+
 {{fig:tax-payments-fm}}
 
 {{fig:tax-payment-new}}
 
 **Perlindungan dari setoran ganda.** NTPN/ID billing unik untuk setiap setoran ke negara, sehingga mencatat NTPN yang sama dua kali hampir pasti ganda. Sistem menahan penyimpanan dan menampilkan setoran sebelumnya bila:
 
-- **NTPN/ID billing sama** (huruf besar-kecil dan spasi diabaikan), berapa pun nominal, tanggal, atau jenisnya; atau
+- **NTPN/ID billing sama** (huruf besar-kecil, spasi di mana pun, tanda hubung, titik, dan garis miring diabaikan — `ABC123`, `abc 123`, dan `ABC-123` dianggap sama), berapa pun nominal, tanggal, atau jenisnya; atau
 - **jenis, masa/tahun pajak, nominal, dan tanggal sama** walau NTPN berbeda (mis. salah ketik).
 
 Bila ternyata setoran yang sama, tutup dialog. Bila memang terpisah, pilih **Tetap catat sebagai setoran terpisah** dan isi **alasan** (tercatat di audit log). Setoran yang sudah **dibalik** tidak dihitung. Seperti pembayaran invoice, kirim ulang setelah koneksi terputus aman (ID permintaan) dan **Periksa status** tersedia setelah halaman dimuat ulang.
