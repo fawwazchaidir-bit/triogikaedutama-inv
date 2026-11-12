@@ -1567,6 +1567,7 @@
     "Diskon baris",
     "Pajak",
     "Remark (tetap mengikuti program)",
+    "Catatan pembayaran (dicetak)",
     "Catatan internal (tidak dicetak)",
     "Diskon tambahan",
     "Transport",
@@ -1645,6 +1646,7 @@
     "Diskon baris",
     "Pajak",
     "Remark (tetap mengikuti program)",
+    "Catatan pembayaran (dicetak)",
     "Catatan internal (tidak dicetak)",
     "Diskon tambahan",
     "Transport",
@@ -1726,6 +1728,7 @@
     "Diskon baris",
     "Pajak",
     "Remark (tetap mengikuti program)",
+    "Catatan pembayaran (dicetak)",
     "Catatan internal (tidak dicetak)",
     "Diskon tambahan",
     "Transport",
@@ -1738,6 +1741,89 @@
     ": Hari kalender | Hari kerja",
     ": MANDIRI-IDR — 137-00-2072139-1 a.n. Trilogika Edutama",
     ": Tanpa pajak | PPN 11%"
+   ]
+  }
+ },
+ "inv-new-dp": {
+  "title": "Rincian DP yang sudah diterima",
+  "caption": "Bila Down Payment diisi, muncul kartu rincian penerimaan. DP dibukukan SEKALI saat Finance Manager menyetujui, memakai tanggal dan rekening yang Anda isi di sini — bukan tanggal invoice.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Tanggal uang benar-benar diterima (boleh lebih awal dari tanggal invoice, tidak boleh mendahului saldo awal rekening)."
+   },
+   {
+    "n": 2,
+    "text": "Rekening yang BENAR-BENAR menerima uang. Tidak terpilih sendiri; gunakan tombol “Pakai saran” bila sesuai. Wajib diisi sebelum invoice dapat diajukan."
+   },
+   {
+    "n": 3,
+    "text": "Nomor referensi/berita transfer untuk pencocokan dengan rekening koran."
+   },
+   {
+    "n": 4,
+    "text": "Catatan pembayaran (dicetak): syarat DP/pelunasan yang tertulis di invoice. Opsional; tidak mengubah status pembayaran; dibekukan saat terbit."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Buat invoice",
+    "Informasi utama",
+    "Rincian transaksi",
+    "Down Payment (DP) diterima — rincian penerimaan",
+    "Catatan",
+    "Ringkasan biaya"
+   ],
+   "tombol": [
+    "Tambah baris",
+    "Naikkan baris 1",
+    "Turunkan baris 1",
+    "Hapus baris 1",
+    "Naikkan baris 2",
+    "Turunkan baris 2",
+    "Hapus baris 2",
+    "Pakai saran",
+    "Simpan & ajukan verifikasi",
+    "Simpan draft",
+    "Simpan & pratinjau PDF"
+   ],
+   "isian": [
+    "Pelanggan *",
+    "Tanggal invoice *",
+    "Metode pembayaran",
+    "Jangka waktu (hari) *",
+    "Hitungan hari",
+    "Tanggal jatuh tempo",
+    "Referensi / No. kontrak",
+    "Transfer ke rekening",
+    "Produk / layanan",
+    "Qty",
+    "Satuan",
+    "Harga satuan",
+    "Product Description (dinamis)",
+    "Diskon baris",
+    "Pajak",
+    "Tanggal uang diterima *",
+    "Metode *",
+    "Diterima di *",
+    "Referensi transfer",
+    "PPh dipotong pelanggan pada DP (opsional)",
+    "Bukti penerimaan DP (opsional)",
+    "Remark (tetap mengikuti program)",
+    "Catatan pembayaran (dicetak)",
+    "Catatan internal (tidak dicetak)",
+    "Diskon tambahan",
+    "Transport",
+    "Administrasi",
+    "Down Payment (DP) diterima"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro",
+    ": Hari kalender | Hari kerja",
+    ": MANDIRI-IDR — 137-00-2072139-1 a.n. Trilogika Edutama",
+    ": Tanpa pajak | PPN 11%",
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -1783,6 +1869,7 @@
     "Buat invoice",
     "Informasi utama",
     "Rincian transaksi",
+    "Down Payment (DP) diterima — rincian penerimaan",
     "Catatan",
     "Ringkasan biaya"
    ],
@@ -1814,7 +1901,14 @@
     "Product Description (dinamis)",
     "Diskon baris",
     "Pajak",
+    "Tanggal uang diterima *",
+    "Metode *",
+    "Diterima di *",
+    "Referensi transfer",
+    "PPh dipotong pelanggan pada DP (opsional)",
+    "Bukti penerimaan DP (opsional)",
     "Remark (tetap mengikuti program)",
+    "Catatan pembayaran (dicetak)",
     "Catatan internal (tidak dicetak)",
     "Diskon tambahan",
     "Transport",
@@ -1826,7 +1920,8 @@
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro",
     ": Hari kalender | Hari kerja",
     ": MANDIRI-IDR — 137-00-2072139-1 a.n. Trilogika Edutama",
-    ": Tanpa pajak | PPN 11%"
+    ": Tanpa pajak | PPN 11%",
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -2114,6 +2209,7 @@
     "Edit draft invoice",
     "Informasi utama",
     "Rincian transaksi",
+    "Down Payment (DP) diterima — rincian penerimaan",
     "Catatan",
     "Ringkasan biaya"
    ],
@@ -2145,7 +2241,14 @@
     "Product Description (dinamis)",
     "Diskon baris",
     "Pajak",
+    "Tanggal uang diterima *",
+    "Metode *",
+    "Diterima di *",
+    "Referensi transfer",
+    "PPh dipotong pelanggan pada DP (opsional)",
+    "Bukti penerimaan DP (opsional)",
     "Remark (tetap mengikuti program)",
+    "Catatan pembayaran (dicetak)",
     "Catatan internal (tidak dicetak)",
     "Diskon tambahan",
     "Transport",
@@ -2157,7 +2260,8 @@
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro",
     ": Hari kalender | Hari kerja",
     ": MANDIRI-IDR — 137-00-2072139-1 a.n. Trilogika Edutama",
-    ": Tanpa pajak | PPN 11%"
+    ": Tanpa pajak | PPN 11%",
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -2424,6 +2528,7 @@
     "Diskon baris",
     "Pajak",
     "Remark (tetap mengikuti program)",
+    "Catatan pembayaran (dicetak)",
     "Catatan internal (tidak dicetak)",
     "Diskon tambahan",
     "Transport",
@@ -2480,7 +2585,7 @@
    },
    {
     "n": 4,
-    "text": "Akun kas/bank penerima. “Otomatis” = bank default untuk Transfer/QRIS/VA, kas untuk Tunai."
+    "text": "Rekening yang BENAR-BENAR menerima uang — wajib dipilih (tidak terpilih sendiri). Tombol “Pakai saran” mengisi bank default untuk Transfer/QRIS/VA atau kas untuk Tunai. Tanggal sebelum saldo awal rekening ditolak."
    },
    {
     "n": 5,
@@ -2512,7 +2617,7 @@
     "Tanggal pembayaran *",
     "Nominal *",
     "Metode",
-    "Diterima di",
+    "Diterima di *",
     "PPh dipotong pelanggan (opsional)",
     "Referensi transfer",
     "Catatan",
@@ -2521,7 +2626,7 @@
    "kolom": [],
    "pilihan": [
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
-    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -2612,7 +2717,7 @@
     "Tanggal pembayaran *",
     "Nominal *",
     "Metode",
-    "Diterima di",
+    "Diterima di *",
     "PPh dipotong pelanggan (opsional)",
     "Referensi transfer",
     "Catatan",
@@ -2621,7 +2726,7 @@
    "kolom": [],
    "pilihan": [
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
-    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -2651,7 +2756,7 @@
     "Tanggal pembayaran *",
     "Nominal *",
     "Metode",
-    "Diterima di",
+    "Diterima di *",
     "PPh dipotong pelanggan (opsional)",
     "Referensi transfer",
     "Catatan",
@@ -2661,7 +2766,7 @@
    "kolom": [],
    "pilihan": [
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
-    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -2691,7 +2796,7 @@
     "Tanggal pembayaran *",
     "Nominal *",
     "Metode",
-    "Diterima di",
+    "Diterima di *",
     "PPh dipotong pelanggan (opsional)",
     "Nomor bukti potong",
     "Referensi transfer",
@@ -2701,7 +2806,7 @@
    "kolom": [],
    "pilihan": [
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
-    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -2732,7 +2837,7 @@
     "Tanggal pembayaran *",
     "Nominal *",
     "Metode",
-    "Diterima di",
+    "Diterima di *",
     "PPh dipotong pelanggan (opsional)",
     "Nomor bukti potong",
     "Referensi transfer",
@@ -2742,7 +2847,7 @@
    "kolom": [],
    "pilihan": [
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
-    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -2778,7 +2883,7 @@
     "Tanggal pembayaran *",
     "Nominal *",
     "Metode",
-    "Diterima di",
+    "Diterima di *",
     "PPh dipotong pelanggan (opsional)",
     "Nomor bukti potong",
     "Referensi transfer",
@@ -2788,7 +2893,7 @@
    "kolom": [],
    "pilihan": [
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
-    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -2818,7 +2923,7 @@
     "Tanggal pembayaran *",
     "Nominal *",
     "Metode",
-    "Diterima di",
+    "Diterima di *",
     "PPh dipotong pelanggan (opsional)",
     "Nomor bukti potong",
     "Referensi transfer",
@@ -2828,7 +2933,7 @@
    "kolom": [],
    "pilihan": [
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
-    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -2854,7 +2959,7 @@
     "Tanggal pembayaran *",
     "Nominal *",
     "Metode",
-    "Diterima di",
+    "Diterima di *",
     "PPh dipotong pelanggan (opsional)",
     "Referensi transfer",
     "Catatan",
@@ -2863,7 +2968,7 @@
    "kolom": [],
    "pilihan": [
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
-    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -3089,7 +3194,7 @@
    },
    {
     "n": 4,
-    "text": "Akun kas/bank yang saldonya berkurang (kosong = akun pembayaran asal)."
+    "text": "Rekening yang BENAR-BENAR mengeluarkan uang — wajib dipilih. Saran: akun yang menerima pembayaran asal, tetapi tidak harus sama."
    },
    {
     "n": 5,
@@ -3118,7 +3223,7 @@
     "Tanggal refund *",
     "Uang dikembalikan *",
     "Metode",
-    "Dibayar dari",
+    "Dibayar dari *",
     "Referensi transfer refund",
     "Alasan refund *",
     "Catatan",
@@ -3128,7 +3233,7 @@
    "pilihan": [
     ": Refund penuh (seluruh sisa pembayaran ini) | Refund sebagian",
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
-    ": Sama dengan pembayaran asal — Kas Kecil | Kas Kecil | Bank Mandiri IDR"
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
