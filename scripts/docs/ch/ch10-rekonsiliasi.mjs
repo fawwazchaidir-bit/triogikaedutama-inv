@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -88,7 +89,7 @@ export async function run({ S, F }) {
     const opts = (await (await f.request.get(`${BASE}/api/finance/cash-accounts/options`)).json()).data;
     const coa = (await (await f.request.get(`${BASE}/api/finance/coa`)).json()).data;
     const made = await f.request.post(`${BASE}/api/finance/entries`, { headers: { Origin: BASE }, data: {
-      entryDate: meta.end, cashAccountId: opts.find((a) => a.name === "Bank Mandiri IDR").id, counterAccountId: coa.find((c) => c.code === "6-1800").id, amount: 10000, description: "Bea materai (dicatat lebih dulu)",
+      requestKey: randomUUID(), entryDate: meta.end, cashAccountId: opts.find((a) => a.name === "Bank Mandiri IDR").id, counterAccountId: coa.find((c) => c.code === "6-1800").id, amount: 10000, description: "Bea materai (dicatat lebih dulu)",
     } });
     if (made.status() !== 201) throw new Error(`transaksi serupa gagal dibuat: ${made.status()} ${await made.text()}`);
     await s.reload();

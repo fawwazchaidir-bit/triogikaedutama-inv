@@ -1,6 +1,6 @@
 # Panduan Pengguna FMS
 
-Panduan bergambar untuk **Pelaksana (Staf Administrasi Keuangan)** dan **Finance Manager**: 147 tangkapan layar bernomor, 16 bab + 5 lampiran.
+Panduan bergambar untuk **Pelaksana (Staf Administrasi Keuangan)** dan **Finance Manager**: 148 tangkapan layar bernomor, 16 bab + 5 lampiran.
 
 - `dist/Panduan-Pengguna-FMS.pdf` — versi cetak/bagikan
 - `dist/Panduan-Pengguna-FMS-mandiri.html` — satu berkas HTML (gambar tertanam)

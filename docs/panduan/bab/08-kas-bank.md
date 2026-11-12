@@ -32,6 +32,7 @@ Seperti pembayaran invoice, transfer dilindungi dari pencatatan ganda (klik gand
 Untuk uang masuk yang **bukan** pembayaran invoice (bunga, jasa giro, hibah).
 
 - **Pelaksana:** kategori terbatas pada akun pendapatan; arah otomatis *Masuk*; entri **menunggu persetujuan**.
+- Perlindungan dari entri ganda (kirim ulang aman, pengajuan yang dibatalkan tidak hidup lagi, peringatan entri serupa) sama dengan pengeluaran — lihat 7.4b.
 - **Finance Manager:** dapat memilih kategori non-operasional (modal, prive, pinjaman, aset); entri **langsung berlaku**.
 
 {{fig:cash-receipt-staff}}

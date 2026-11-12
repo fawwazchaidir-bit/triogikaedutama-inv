@@ -110,7 +110,7 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     // entri non-pengeluaran selain penerimaan lain (mis. modal) lewat API langsung → 403
     const coa = (await (await page.request.get("/api/finance/coa")).json()).data as { id: string; code: string }[];
     const accts = (await (await page.request.get("/api/finance/cash-accounts/options")).json()).data as { id: string }[];
-    const capital = await page.request.post("/api/finance/entries", { headers: ORIGIN, data: { entryDate: new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10), cashAccountId: accts[0]!.id, counterAccountId: coa.find((c) => c.code === "3-1100")!.id, direction: "IN", amount: 1000, description: "Modal lewat API (ditolak)" } });
+    const capital = await page.request.post("/api/finance/entries", { headers: ORIGIN, data: { requestKey: randomUUID(), entryDate: new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10), cashAccountId: accts[0]!.id, counterAccountId: coa.find((c) => c.code === "3-1100")!.id, direction: "IN", amount: 1000, description: "Modal lewat API (ditolak)" } });
     expect(capital.status()).toBe(403);
   });
 
@@ -143,7 +143,7 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     const cats = (await (await page.request.get("/api/finance/coa")).json()).data as { id: string; code: string }[];
     const accts = (await (await page.request.get("/api/finance/cash-accounts/options")).json()).data as { id: string }[];
     const res = await page.request.post("/api/finance/entries", { headers: ORIGIN, data: {
-      entryDate: new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10), cashAccountId: accts[0]!.id,
+      requestKey: randomUUID(), entryDate: new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10), cashAccountId: accts[0]!.id,
       counterAccountId: cats.find((c) => c.code === "5-1100")!.id, amount: 1_000_001, description: "Tanpa bukti lewat API",
     } });
     expect(res.status()).toBe(422);
@@ -616,7 +616,7 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
 
     const accts = (await (await page.request.get("/api/finance/cash-accounts/options")).json()).data as { id: string }[];
     const cats = (await (await page.request.get("/api/finance/coa")).json()).data as { id: string; code: string }[];
-    const entry = (entryDate: string) => page.request.post("/api/finance/entries", { headers: ORIGIN, data: { entryDate, cashAccountId: accts[0]!.id, counterAccountId: cats.find((c) => c.code === "6-1600")!.id, amount: 5000, description: "ATK uji penutupan" } });
+    const entry = (entryDate: string) => page.request.post("/api/finance/entries", { headers: ORIGIN, data: { requestKey: randomUUID(), entryDate, cashAccountId: accts[0]!.id, counterAccountId: cats.find((c) => c.code === "6-1600")!.id, amount: 5000, description: "ATK uji penutupan" } });
     const back = await entry(lastDay);
     expect(back.status()).toBe(422);
     expect((await back.json()).error.message).toMatch(/Buku sudah ditutup sampai/);

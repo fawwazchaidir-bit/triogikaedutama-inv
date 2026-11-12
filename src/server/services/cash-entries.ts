@@ -45,6 +45,11 @@ export const entryInputSchema = z.object({
   payee: optionalText(120, "Penerima/pemberi"),
   reference: optionalText(120, "No. bukti"),
   proofFileId: z.preprocess(emptyToNull, uuid.nullable()),
+  /** ID permintaan (UUID) dari klien — hanya jalur UI/API (lihat `createEntry`): pengiriman ulang yang SAMA tidak mencatat dua kali. */
+  requestKey: z.preprocess((v) => (v === "" || v === null ? undefined : v), uuid.optional()),
+  /** Pengguna memastikan ini entri TERPISAH walau ada entri serupa; wajib disertai alasan. */
+  confirmDuplicate: z.boolean().optional().default(false),
+  duplicateReason: optionalText(300, "Alasan pencatatan terpisah"),
 });
 
 const entryInclude = {
@@ -91,10 +96,104 @@ export async function getEntryDtoById(id: string): Promise<CashEntryDto> {
   return toEntryDto(await prisma.cashEntry.findUniqueOrThrow({ where: { id }, include: entryInclude }));
 }
 
-export async function createEntry(actor: Actor, raw: unknown): Promise<CashEntryDto> {
+/** Ringkasan entri serupa yang ditampilkan pada peringatan. `matchedBy`: nomor bukti sama, atau tanggal + kategori + penerima/pemberi sama. */
+export interface SimilarEntryDto {
+  id: string; entryDate: string; amount: number; direction: "IN" | "OUT"; status: "PENDING" | "APPROVED"; counterCode: string; counterName: string; cashAccountName: string;
+  payee: string | null; reference: string | null; description: string; createdByName: string; createdAt: string; matchedBy: "NO_BUKTI" | "TANGGAL_KATEGORI";
+}
+/** Sidik jari isi permintaan (tanpa ID dan tanpa konfirmasi) untuk mendeteksi ID sama dengan isi berbeda. */
+const entryHash = (i: EntryInput) =>
+  createHash("sha256").update(JSON.stringify([i.entryDate, i.cashAccountId, i.counterAccountId, i.direction, i.amount, norm(i.description), norm(i.payee), norm(i.reference), i.proofFileId ?? null])).digest("hex");
+
+/**
+ * Entri AKTIF (menunggu persetujuan, atau berlaku dan belum dibalik) pada akun dan arah yang sama dengan nominal sama, dan:
+ *  • nomor bukti sama (tidak kosong; spasi/tanda baca/huruf besar-kecil diabaikan) — kuitansi/nota yang sama; ATAU
+ *  • tanggal + kategori sama dan penerima/pemberi sama (atau keduanya kosong), kecuali kedua nomor bukti terisi dan berbeda (dua nota berbeda).
+ * Entri yang ditolak atau sudah dibalik TIDAK dihitung. Semua kandidat dibaca (kolom ringkas, tanpa batas jumlah); rincian dimuat untuk yang cocok saja.
+ */
+async function findSimilarEntry(tx: Tx, i: EntryInput): Promise<SimilarEntryDto | null> {
+  const rows = await tx.cashEntry.findMany({
+    where: { entryType: "ENTRY", status: { in: ["PENDING", "APPROVED"] }, cashAccountId: i.cashAccountId, direction: i.direction, amount: BigInt(i.amount), reversal: { is: null } },
+    select: { id: true, entryDate: true, counterAccountId: true, payee: true, reference: true }, orderBy: { createdAt: "desc" },
+  });
+  const refNew = refKey(i.reference);
+  const strong = refNew ? rows.find((r) => refKey(r.reference) === refNew) : undefined;
+  const weak = rows.find((r) => {
+    const refOld = refKey(r.reference);
+    if (refNew && refOld) return false; // dua nomor bukti berbeda = dua transaksi berbeda
+    return dateToIso(r.entryDate) === i.entryDate && r.counterAccountId === i.counterAccountId && refKey(r.payee) === refKey(i.payee);
+  });
+  const hitRow = strong ?? weak;
+  if (!hitRow) return null;
+  const e = await tx.cashEntry.findUniqueOrThrow({
+    where: { id: hitRow.id }, include: { counterAccount: { select: { code: true, name: true } }, cashAccount: { select: { name: true } }, createdBy: { select: { name: true } } },
+  });
+  return {
+    id: e.id, entryDate: dateToIso(e.entryDate), amount: Number(e.amount), direction: e.direction, status: e.status as "PENDING" | "APPROVED", counterCode: e.counterAccount.code, counterName: e.counterAccount.name,
+    cashAccountName: e.cashAccount.name, payee: e.payee, reference: e.reference, description: e.description, createdByName: e.createdBy.name, createdAt: e.createdAt.toISOString(),
+    matchedBy: strong ? "NO_BUKTI" : "TANGGAL_KATEGORI",
+  };
+}
+
+/** Status ID permintaan milik pengguna ini (pemulihan setelah koneksi terputus / halaman dimuat ulang): tersimpan, dibatalkan, atau belum ada (`null`). */
+export type EntryRequestStatus = { state: "SAVED"; entry: CashEntryDto } | { state: "CANCELLED"; cancelledAt: string; summary: string };
+export async function getEntryByRequestKey(actor: Actor, key: string): Promise<EntryRequestStatus | null> {
+  if (!actorCan(actor, "expense:record") && !actorCan(actor, "cash:record") && !actorCan(actor, "cash:receipt")) throw Errors.forbidden();
+  const k = parseInput(z.object({ key: uuid }), { key }).key;
+  const e = await prisma.cashEntry.findFirst({ where: { requestKey: k, createdById: actor.userId }, select: { id: true } });
+  if (e) return { state: "SAVED", entry: await getEntryDtoById(e.id) };
+  const t = await prisma.requestTombstone.findFirst({ where: { requestKey: k, actorId: actor.userId } });
+  return t ? { state: "CANCELLED", cancelledAt: t.createdAt.toISOString(), summary: t.summary } : null;
+}
+
+/**
+ * Catat entri kas.
+ *  • Jalur internal (tanpa `requireKey`: layanan lain, seed, tes) = perilaku dasar, tanpa lapisan anti-ganda.
+ *  • Jalur UI/API (`requireKey: true`) memakai ANTI-GANDA berlapis, di server, dalam transaksi yang diserialkan kunci penasihat:
+ *    1. ID permintaan: ID sama + isi sama → mengembalikan entri yang SUDAH tercatat (`replayed: true`; apa pun statusnya sekarang — menunggu,
+ *       berlaku, ditolak, sudah dibalik) tanpa efek baru. ID yang pengajuannya sudah DIBATALKAN pencatat (entri dihapus; jejak ID disimpan di
+ *       `request_tombstones`) → 409 REQUEST_CANCELLED, tidak membuat pengajuan baru. ID sama + isi berbeda / pengguna lain → 409 REQUEST_KEY_MISMATCH.
+ *    2. Entri serupa (ID berbeda — dua tab/perangkat/pengguna): 409 DUPLICATE_SUSPECTED + ringkasan; dilanjutkan dengan `confirmDuplicate` + alasan.
+ */
+export async function createEntry(actor: Actor, raw: unknown, opts: { requireKey?: boolean } = {}): Promise<CashEntryDto & { replayed?: boolean }> {
   const input = parseEntryInput(actor, raw);
-  const { id } = await transaction((tx) => createEntryTx(tx, actor, input));
-  return toEntryDto(await prisma.cashEntry.findUniqueOrThrow({ where: { id }, include: entryInclude }));
+  if (!opts.requireKey) {
+    const { id } = await transaction((tx) => createEntryTx(tx, actor, input));
+    return getEntryDtoById(id);
+  }
+  if (!input.requestKey) throw Errors.validation("ID permintaan wajib disertakan.", { requestKey: "Muat ulang halaman lalu coba lagi" });
+  const key = input.requestKey;
+  const hash = entryHash(input);
+  const res = await transaction(async (tx): Promise<{ id: string; replayed: boolean }> => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`entry-key:${key}`}, 0))`; // ID sama diserialkan: yang kedua melihat yang pertama
+    const prev = await tx.cashEntry.findUnique({ where: { requestKey: key } });
+    if (prev) {
+      if (prev.createdById !== actor.userId || prev.requestHash !== hash) {
+        throw Errors.conflict("ID permintaan ini sudah dipakai untuk entri lain (nominal, kategori, atau isi berbeda). Periksa daftar entri sebelum mengirim ulang.", { reason: "REQUEST_KEY_MISMATCH" });
+      }
+      return { id: prev.id, replayed: true }; // sudah tercatat: tanpa efek baru
+    }
+    const gone = await tx.requestTombstone.findUnique({ where: { requestKey: key } });
+    if (gone) {
+      if (gone.actorId !== actor.userId || (gone.requestHash && gone.requestHash !== hash)) {
+        throw Errors.conflict("ID permintaan ini sudah dipakai untuk entri lain (nominal, kategori, atau isi berbeda). Periksa daftar entri sebelum mengirim ulang.", { reason: "REQUEST_KEY_MISMATCH" });
+      }
+      throw Errors.conflict("Pengajuan ini sudah dibatalkan oleh pencatat. Mulai pengajuan baru bila masih diperlukan.", { reason: "REQUEST_CANCELLED" });
+    }
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`entry-dup:${input.cashAccountId}:${input.direction}:${input.amount}`}, 0))`; // entri serupa dari ID berbeda diserialkan
+    const similar = await findSimilarEntry(tx, input);
+    if (similar && !input.confirmDuplicate) {
+      throw new AppError("DUPLICATE_SUSPECTED", similar.matchedBy === "NO_BUKTI"
+        ? `Nomor bukti ini sudah tercatat pada entri ${rp(similar.amount)} tanggal ${similar.entryDate} (${similar.counterName}, oleh ${similar.createdByName}). Periksa apakah ini transaksi yang sama.`
+        : `Entri serupa sudah tercatat (${similar.counterName}, ${rp(similar.amount)} pada ${similar.entryDate}, oleh ${similar.createdByName}). Periksa apakah ini transaksi yang sama.`, undefined, { similar });
+    }
+    if (similar && (input.duplicateReason ?? "").trim().length < 5) {
+      throw Errors.validation("Alasan pencatatan terpisah wajib diisi (minimal 5 karakter).", { duplicateReason: "Wajib diisi, minimal 5 karakter" });
+    }
+    const e = await createEntryTx(tx, actor, input, { requestKey: key, requestHash: hash, duplicateOverrideReason: similar ? input.duplicateReason!.trim() : undefined });
+    return { id: e.id, replayed: false };
+  });
+  return { ...(await getEntryDtoById(res.id)), ...(res.replayed ? { replayed: true } : {}) };
 }
 
 /**
@@ -221,6 +320,10 @@ export async function cancelPendingEntry(actor: Actor, id: string): Promise<void
     const e = await tx.cashEntry.findUniqueOrThrow({ where: { id } });
     if (e.createdById !== actor.userId) throw Errors.notFound("Entri kas");
     if (e.entryType !== "ENTRY" || e.status !== "PENDING") throw Errors.conflict("Hanya pengajuan yang masih menunggu yang dapat dibatalkan.");
+    // Pengajuan dihapus, tetapi ID permintaannya disimpan selamanya: kirim ulang dengan ID itu dijawab "sudah dibatalkan", bukan membuat pengajuan baru.
+    if (e.requestKey) {
+      await tx.requestTombstone.create({ data: { requestKey: e.requestKey, scope: "CASH_ENTRY", actorId: actor.userId, requestHash: e.requestHash, outcome: "CANCELLED", summary: `Pengajuan ${rp(Number(e.amount))} — ${e.description}`.slice(0, 300) } });
+    }
     await tx.cashEntry.delete({ where: { id } });
     await writeAudit(tx, actor, {
       action: "expense.cancel_pending", entityType: "CashEntry", entityId: id, summary: `Pengajuan pengeluaran ${rp(Number(e.amount))} dibatalkan oleh pencatat`,

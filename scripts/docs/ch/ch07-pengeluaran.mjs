@@ -45,6 +45,24 @@ export async function run({ S, F }) {
     { at: bukti.getByRole("link", { name: "Lihat" }), text: "Lihat: membuka bukti di tab baru tanpa mengunduh." },
     { at: bukti.getByRole("link", { name: "Unduh" }), text: "Unduh: menyimpan berkas bukti ke komputer." },
   ] });
+  // nota yang sama dimasukkan lagi (mis. dua tab / rekan lain; ejaan nomor bukti sedikit berbeda): ditahan dan entri sebelumnya ditampilkan
+  await s.getByRole("button", { name: "Catat pengeluaran" }).click();
+  await s.waitForTimeout(300);
+  await d(s).getByLabel(/^Dibayar dari/).selectOption({ label: "Bank Mandiri IDR" });
+  await d(s).getByLabel(/^Kategori/).selectOption({ label: "5-1400 — Konsumsi & Akomodasi Kegiatan" });
+  await d(s).getByLabel(/^Nominal/).fill("1500000");
+  await d(s).getByLabel(/^Penerima/).fill("Katering Bu Sri");
+  await d(s).getByLabel(/^No\. bukti/).fill("nota 0457");
+  await d(s).getByLabel(/^Keterangan/).fill("Konsumsi pelatihan Barista angkatan 3");
+  await d(s).locator('input[type="file"]').setInputFiles({ name: "nota-katering-0457.png", mimeType: "image/png", buffer: await notaPng("NOTA KATERING BU SRI", ["No. nota : NOTA-0457", "Tanggal  : 06/11/2026", "Konsumsi pelatihan Barista angkatan 3", "Total    : Rp 1.500.000"]) });
+  await d(s).getByRole("button", { name: "Simpan" }).click();
+  await d(s).getByTestId("entry-similar").waitFor();
+  await shot(s, "exp-dup-warn", { title: "Peringatan entri serupa", caption: "Nomor bukti yang sama (huruf besar-kecil, spasi, dan tanda hubung diabaikan) pada akun dan nominal yang sama — atau tanggal, kategori, penerima, dan nominal yang sama — ditahan, lalu entri sebelumnya ditampilkan. Bila ternyata transaksi yang sama, tutup dialog. Bila memang terpisah, pilih ‘Tetap catat…’ dan isi alasan.", dialog: true, marks: [
+    { at: d(s).getByTestId("entry-similar"), text: "Entri sebelumnya: keterangan, nominal, kategori, tanggal, pencatat, jam, dan statusnya." },
+    { at: d(s).getByRole("button", { name: "Tetap catat sebagai entri terpisah" }), text: "Hanya bila memang transaksi terpisah; alasan wajib dan tercatat di audit log." },
+  ] });
+  await d(s).getByRole("button", { name: "Batal" }).click();
+  await s.waitForTimeout(400);
   const tab = await s.context().newPage();
   await tab.goto(`${BASE}${await bukti.getByRole("link", { name: "Lihat" }).getAttribute("href")}`);
   await tab.waitForLoadState("networkidle");

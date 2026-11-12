@@ -847,6 +847,21 @@ model CashEntry {
 }
 
 /// Pemindahan dana antar akun kas/bank (tidak memengaruhi laba rugi). Append-only; koreksi = transfer pembalik.
+/// Jejak ID permintaan (anti-ganda) untuk entitas yang sudah DIHAPUS (pengajuan entri kas yang dibatalkan pencatat). Append-only (trigger DB).
+/// Kirim ulang dengan ID ini dijawab "sudah dibatalkan" dan tidak membuat pengajuan baru.
+model RequestTombstone {
+  requestKey  String   @id @db.Uuid
+  scope       String
+  actorId     String   @db.Uuid
+  requestHash String?
+  outcome     String
+  summary     String
+  createdAt   DateTime @default(now())
+
+  @@index([actorId])
+  @@map("request_tombstones")
+}
+
 model CashTransfer {
   id                 String          @id @default(uuid()) @db.Uuid
   entryType          LedgerEntryType @default(ENTRY)

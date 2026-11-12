@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { login } from "./helpers";
 
 /**
@@ -69,7 +70,7 @@ test("Pengajuan menunggu: pencocokan otomatis melewati baris, Cocokkan hilang, F
   expect((await del.json()).error.reason).toBe("STATEMENT_HAS_PENDING_ENTRIES");
   // API: mencocokkan baris itu dengan transaksi buku lain ditolak selama pengajuan menunggu
   const w0 = await workspace(f.page.request, id);
-  const other = await f.page.request.post("/api/finance/entries", { headers: ORIGIN, data: { entryDate: wib(), cashAccountId: (await bankAccount(f.page.request)).id, counterAccountId: await coaId(f.page.request, "6-1800"), amount: 33_333, description: "Biaya lama E2E tunda" } });
+  const other = await f.page.request.post("/api/finance/entries", { headers: ORIGIN, data: { requestKey: randomUUID(), entryDate: wib(), cashAccountId: (await bankAccount(f.page.request)).id, counterAccountId: await coaId(f.page.request, "6-1800"), amount: 33_333, description: "Biaya lama E2E tunda", confirmDuplicate: true, duplicateReason: "Uji: entri sengaja dibuat serupa dengan pengajuan dari mutasi" } });
   expect(other.status(), await other.text()).toBe(201);
   const blocked = await f.page.request.post(`/api/finance/bank/lines/${w0.lines[0]!.id}/match`, { headers: ORIGIN, data: { items: [{ type: "CASH_ENTRY", id: (await other.json()).data.id }] } });
   expect(blocked.status()).toBe(409);
@@ -94,7 +95,7 @@ test("Peringatan transaksi serupa: kandidat tampil; cocokkan ke transaksi lama =
   const cat = await coaId(f.page.request, "6-1800");
   const bank = await bankAccount(f.page.request);
   // transaksi lama yang sudah ada di buku (Finance Manager, berlaku langsung) bernominal sama
-  const old = await f.page.request.post("/api/finance/entries", { headers: ORIGIN, data: { entryDate: wib(), cashAccountId: bank.id, counterAccountId: cat, amount: 44_444, description: "Biaya admin lama E2E" } });
+  const old = await f.page.request.post("/api/finance/entries", { headers: ORIGIN, data: { requestKey: randomUUID(), entryDate: wib(), cashAccountId: bank.id, counterAccountId: cat, amount: 44_444, description: "Biaya admin lama E2E" } });
   expect(old.status(), await old.text()).toBe(201);
   const oldId = (await old.json()).data.id as string;
   const { id } = await draft(f.page.request, [{ desc: "BIAYA E2E SERUPA", out: 44_444 }], "E2E serupa");

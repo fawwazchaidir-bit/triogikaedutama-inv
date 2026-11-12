@@ -114,6 +114,23 @@ Pola sama dengan pembayaran invoice; pemeriksaan dijalankan di server di dalam t
 
 Database: kolom `requestKey` (unik, nullable), `requestHash`, `duplicateOverrideReason` pada `cash_transfers` dan `cash_entries` (entri lama tetap NULL); trigger guard `cash_entries` menolak perubahan ID/alasan saat keputusan persetujuan.
 
+## Entri kas biasa anti-ganda (`POST /api/finance/entries`)
+
+Berlaku untuk jalur UI/API (pengeluaran, penerimaan lain, non-operasional). Pemanggil internal (layanan lain, seed) memakai perilaku dasar tanpa lapisan ini.
+
+| Perilaku | Respons |
+|---|---|
+| `requestKey` (UUID) **wajib**; satu per percobaan pencatatan, dipertahankan saat mengirim ulang | tanpa ID → `422` (`fieldErrors.requestKey`) |
+| Baru | `201` + entri |
+| ID sama + isi sama (kirim ulang) | `200` + entri yang sudah tercatat, `replayed: true` — apa pun statusnya sekarang (menunggu, berlaku, ditolak, sudah dibalik); tanpa efek baru |
+| ID sama + isi berbeda / pengguna lain | `409`, `reason: "REQUEST_KEY_MISMATCH"` |
+| ID yang pengajuannya sudah **dibatalkan** pencatat (entri dihapus; jejak ID disimpan di `request_tombstones`, append-only) | `409`, `reason: "REQUEST_CANCELLED"` — tidak membuat pengajuan baru; ID baru diperlukan |
+| **Entri serupa** aktif (menunggu/berlaku, belum dibalik) pada akun + arah + nominal sama, dengan nomor bukti sama (spasi/tanda baca/huruf diabaikan), atau tanggal + kategori + penerima/pemberi sama kecuali kedua nomor bukti terisi dan berbeda; ID berbeda | `409 DUPLICATE_SUSPECTED` + `similar` (…, `matchedBy`: `NO_BUKTI` \| `TANGGAL_KATEGORI`, `status`) |
+| Melanjutkan dari peringatan | `confirmDuplicate: true` + `duplicateReason` (≥ 5 karakter); disimpan pada baris dan audit log |
+| Pemulihan | `GET /api/finance/entries/request/:key` → `{ state: "SAVED", entry }`, `{ state: "CANCELLED", cancelledAt, summary }`, atau `data: null` |
+
+Pencarian serupa membaca **semua** kandidat (tanpa batas jumlah). Database: `cash_entries.requestKey` (unik, nullable), `requestHash`, `duplicateOverrideReason`; tabel `request_tombstones` (append-only) + trigger yang menolak entri baru ber-ID yang pernah dibatalkan.
+
 ## Pembayaran anti-ganda (`POST /api/payments`)
 
 | Perilaku | Respons |

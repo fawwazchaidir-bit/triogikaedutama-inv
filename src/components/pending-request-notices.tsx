@@ -2,15 +2,17 @@
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/card";
 
-export type RecoveryState = { state: "checking" | "notsaved" | "saved" } | null;
+export type RecoveryState = { state: "checking" | "notsaved" | "saved" | "cancelled" } | null;
 
 /**
  * Pemberitahuan pemulihan untuk dialog dengan ID permintaan: (1) ada pengiriman terputus yang belum terkonfirmasi, (2) hasil "Periksa status",
  * (3) petunjuk setelah galat jaringan. `noun` = kata benda ("transfer" / "setoran"); `savedDetail` = ringkasan data yang sudah tersimpan.
  */
-export function PendingRequestNotices({ noun, restoredSummary, recovery, savedDetail, networkError, onCheck, onFresh }: {
+export function PendingRequestNotices({ noun, restoredSummary, recovery, savedDetail, cancelledDetail, networkError, onCheck, onFresh, onResubmitNew }: {
   noun: string; restoredSummary: React.ReactNode | null; recovery: RecoveryState; savedDetail: React.ReactNode | null; networkError: boolean;
   onCheck: () => void; onFresh: () => void;
+  /** Pengajuan dengan ID ini sudah DIBATALKAN pencatat: ringkasan + tombol memakai isian yang sama dengan ID baru. */
+  cancelledDetail?: React.ReactNode | null; onResubmitNew?: () => void;
 }) {
   const saved = recovery?.state === "saved";
   return (
@@ -24,6 +26,15 @@ export function PendingRequestNotices({ noun, restoredSummary, recovery, savedDe
               <Button size="sm" loading={recovery?.state === "checking"} onClick={onCheck}>Periksa status</Button>
               <Button size="sm" onClick={onFresh}>Mulai {noun} baru</Button>
             </div>
+          </Notice>
+        </div>
+      )}
+      {recovery?.state === "cancelled" && (
+        <div className="mb-4" data-testid="pending-cancelled">
+          <Notice tone="info">
+            <p className="font-semibold">Pengajuan ini sudah dibatalkan</p>
+            <p className="mt-1">{cancelledDetail ?? `Pengajuan ${noun} dengan ID ini sudah dibatalkan oleh pencatat, jadi tidak dikirim ulang.`} Bila masih diperlukan, buat pengajuan baru.</p>
+            {onResubmitNew && <div className="mt-2"><Button size="sm" onClick={onResubmitNew}>Ajukan lagi dengan isian ini</Button></div>}
           </Notice>
         </div>
       )}

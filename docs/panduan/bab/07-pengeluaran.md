@@ -53,6 +53,17 @@ Periksa nominal, kategori, dan bukti (klik **Lihat** untuk membukanya di tab bar
 
 {{fig:exp-reject-dialog}}
 
+## 7.4b Perlindungan dari pengeluaran ganda
+
+Seperti pembayaran invoice, pencatatan pengeluaran dan penerimaan lain dilindungi dari entri ganda (klik ganda, koneksi terputus, dua tab, atau dua orang memasukkan nota yang sama):
+
+- **Kirim ulang aman.** Setiap dialog membawa **ID permintaan**. Bila koneksi terputus saat menyimpan, klik **Simpan** lagi (atau **Periksa status** lebih dulu): server mengembalikan entri yang sudah tersimpan — apa pun statusnya sekarang (menunggu, berlaku, ditolak) — bukan mencatat lagi. Bila halaman dimuat ulang, buka kembali dialog: isian dan bukti yang sudah terunggah dipulihkan.
+- **Pengajuan yang sudah dibatalkan tidak hidup lagi.** Bila pengajuan dibatalkan (tombol **Batalkan**) lalu dialog yang lama mengirim ulang, sistem menjawab *“Pengajuan ini sudah dibatalkan”* dan **tidak** membuat pengajuan baru. Jika memang masih diperlukan, pilih **Ajukan lagi dengan isian ini** (ID baru).
+- **Peringatan entri serupa.** Entri aktif (menunggu persetujuan atau berlaku, belum dibalik) pada akun, arah, dan nominal yang sama ditahan bila: **nomor bukti sama** (huruf besar-kecil, spasi, tanda hubung diabaikan — `KW-0012` sama dengan `kw 0012`), atau **tanggal, kategori, dan penerima/pemberi sama** (kecuali kedua entri punya nomor bukti berbeda — itu dua nota berbeda). Entri sebelumnya ditampilkan lengkap. Bila ternyata transaksi yang sama, tutup dialog. Bila memang terpisah (mis. dua kali parkir dengan nominal sama), pilih **Tetap catat sebagai entri terpisah** dan isi **alasan** (tercatat di audit log).
+- Entri yang **ditolak** atau **sudah dibalik** tidak dihitung.
+
+{{fig:exp-dup-warn}}
+
 ## 7.5 Membalikkan pengeluaran berlaku (Finance Manager)
 
 {{fig:exp-reverse-dialog}}

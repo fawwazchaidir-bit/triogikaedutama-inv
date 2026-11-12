@@ -3269,6 +3269,46 @@
    ]
   }
  },
+ "exp-dup-warn": {
+  "title": "Peringatan entri serupa",
+  "caption": "Nomor bukti yang sama (huruf besar-kecil, spasi, dan tanda hubung diabaikan) pada akun dan nominal yang sama — atau tanggal, kategori, penerima, dan nominal yang sama — ditahan, lalu entri sebelumnya ditampilkan. Bila ternyata transaksi yang sama, tutup dialog. Bila memang terpisah, pilih ‘Tetap catat…’ dan isi alasan.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Entri sebelumnya: keterangan, nominal, kategori, tanggal, pencatat, jam, dan statusnya."
+   },
+   {
+    "n": 2,
+    "text": "Hanya bila memang transaksi terpisah; alasan wajib dan tercatat di audit log."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat pengeluaran"
+   ],
+   "tombol": [
+    "Tutup",
+    "Tetap catat sebagai entri terpisah",
+    "Batal",
+    "Simpan"
+   ],
+   "isian": [
+    "Tanggal *",
+    "Dibayar dari *",
+    "Kategori *",
+    "Nominal *",
+    "Penerima",
+    "No. bukti / kuitansi",
+    "Keterangan *",
+    "Bukti transaksi *"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Kas Kecil | Bank Mandiri IDR",
+    ": Pilih kategori… | 5-1100 — Honor Instruktur, Asesor & Narasumber | 5-1200 — Bahan Praktik & Perlengkapan Pelatihan | 5-1300 — Sewa Tempat & Fasilitas Kegiatan | 5-1400 — Konsumsi & Akomodasi Kegiatan | 5-1500 — Biaya Sertifikasi, Lisensi & Uji Kompetensi | 6-1100 — Gaji & Tunjangan Karyawan | 6-1200 — Sewa Kantor | 6-1300 — Listrik, Air, Internet & Telepon | 6-1400 — Pemasaran & Iklan | 6-1500 — Transportasi & Perjalanan Dinas | 6-1600 — ATK & Perlengkapan Kantor | 6-1700 — Pemeliharaan & Perbaikan | 6-1800 — Administrasi & Biaya Bank | 6-1900 — Perizinan, Legalitas & Profesional | 6-9000 — Beban Lain-lain"
+   ]
+  }
+ },
  "exp-proof-view": {
   "title": "Bukti dibuka lewat tombol Lihat",
   "caption": "Lihat membuka bukti di tab baru peramban (PDF tampil di penampil PDF peramban, gambar tampil langsung). Tutup tab untuk kembali ke aplikasi.",

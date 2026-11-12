@@ -65,6 +65,12 @@ Dipakai bersama [STAGING.md](STAGING.md) §8–§9. **P0** = wajib lulus untuk g
 | D11 | Finance | Balikkan transfer/setoran yang tercatat, lalu catat ulang dengan isi sama | Pengganti sah tanpa peringatan (yang sudah dibalik tidak dihitung) | P1 | |
 | D12 | Finance | Muat ulang halaman setelah pengiriman terputus; buka kembali dialog | Isian dipulihkan, pemberitahuan "belum terkonfirmasi" + "Periksa status" menemukan data tersimpan; tidak perlu mencatat ulang | P1 | |
 | D13 | Finance | **Banyak transaksi sejenis**: catat >50 transfer (atau setoran) dengan akun/nominal sama tetapi referensi berbeda, lalu masukkan lagi yang paling awal (referensi sama) | Tetap ditahan sebagai serupa (pencarian tidak terbatas pada 50 terbaru) | P1 | |
+| D14 | Staf | **Pengeluaran**: klik "Simpan" dua kali cepat; lalu kirim ulang setelah memutus jaringan sesaat saat menyimpan | Satu pengajuan "Menunggu persetujuan"; kirim ulang/"Periksa status" tidak menambah pengajuan | P0 | |
+| D15 | Dua pengguna | Dua orang (dua peramban) memasukkan nota yang sama (nomor bukti sama, atau tanggal+kategori+penerima+nominal sama) hampir bersamaan | Satu tercatat; yang lain mendapat peringatan dengan ringkasan; "Tetap catat…" wajib beralasan dan tercatat di audit | P0 | |
+| D16 | Staf | **Pengajuan dibatalkan lalu dikirim ulang**: kirim pengajuan dengan jaringan diputus saat menyimpan; batalkan pengajuannya dari tab lain; kembali ke dialog pertama dan klik Simpan | Dijawab "Pengajuan ini sudah dibatalkan"; **tidak ada** pengajuan baru; "Ajukan lagi dengan isian ini" membuat pengajuan baru | P0 | |
+| D17 | Staf + Finance | Pengajuan disetujui/ditolak Finance saat dialog staf masih menunggu respons; staf kirim ulang | Dijawab dengan entri yang sudah ada (status Berlaku/Ditolak), tanpa entri baru | P1 | |
+| D18 | Finance | Nomor bukti sama dengan ejaan beda (`KW-0012` vs `kw 0012` vs `K.W/0012`), tanggal/kategori/penerima berbeda | Ditahan sebagai serupa; dua nomor bukti berbeda (nominal sama) tidak ditahan | P1 | |
+| D19 | Finance | Entri serupa yang sudah **ditolak** atau **dibalik**, lalu dicatat ulang dengan isi sama | Sah tanpa peringatan | P1 | |
 
 ## E. Rekonsiliasi bank — P1
 
