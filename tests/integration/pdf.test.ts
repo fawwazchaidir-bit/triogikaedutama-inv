@@ -152,6 +152,30 @@ describe("PDF invoice: tata letak Remark & Inword (hanging indent)", () => {
   });
 });
 
+describe("PDF invoice: Product Description sejajar dengan isi Inword/Remark (satu garis tegak)", () => {
+  it("header 'Product Description', setiap baris deskripsi, serta isi Inword dan Remark (termasuk baris lanjutannya) dimulai pada x yang sama", async () => {
+    const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx))).id);
+    const { buffer } = await renderInvoicePdf(fx.finance, inv.id);
+    const f = path.join(tmp, "desc-align.pdf");
+    writeFileSync(f, buffer);
+    const html = execFileSync("pdftotext", ["-bbox", f, "-"], { encoding: "utf8" });
+    const words = [...html.matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)<\/word>/g)].map((m) => ({ x: +m[1]!, y: +m[2]!, t: m[5]! }));
+    const firstWordOnLine = (label: string, minDx: number) => { const l = words.find((w) => w.t === label)!; return words.filter((w) => Math.abs(w.y - l.y) < 1.5 && w.x > l.x + minDx && w.t !== ":").sort((a, b) => a.x - b.x)[0]!; };
+    const header = words.find((w) => w.t === "Product")!;           // "Product Description"
+    const inword = firstWordOnLine("Inword", 20);                   // isi Inword (setelah titik dua)
+    const remark = firstWordOnLine("Remark", 20);                   // isi Remark baris pertama
+    expect(Math.abs(header.x - inword.x)).toBeLessThan(0.6);
+    expect(Math.abs(remark.x - inword.x)).toBeLessThan(0.6);
+    // baris-baris deskripsi di tabel (di bawah header, di atas blok Inword): semuanya dimulai pada x yang sama dengan header
+    const descTop = header.y + 6, descBottom = words.find((w) => w.t === "Inword")!.y - 4;
+    // hanya kolom deskripsi (angka urut "No." di kiri tidak ikut)
+    const lineStarts = new Map<number, number>();
+    for (const w of words.filter((x) => x.y > descTop && x.y < descBottom && x.x > header.x - 10 && x.x < 330)) { const k = Math.round(w.y); lineStarts.set(k, Math.min(lineStarts.get(k) ?? 1e9, w.x)); }
+    expect(lineStarts.size).toBeGreaterThan(0);
+    for (const x of lineStarts.values()) expect(Math.abs(x - header.x)).toBeLessThan(0.6);
+  });
+});
+
 describe("PDF invoice LUNAS (kwitansi)", () => {
   const OUTDIR = process.env.PDF_OUT_DIR;
   const render = async (id: string, name: string) => {

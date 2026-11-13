@@ -48,6 +48,14 @@ Font.registerHyphenationCallback((word) => [word]);
 
 const INK = "#000000";
 
+/**
+ * Satu garis tegak untuk isi dokumen: kolom "Product Description" (header dan semua baris deskripsinya) dimulai tepat di tepi kiri NILAI "Inword"/"Remark"
+ * (label + titik dua). Karena itu lebar kolom "No." = lebar label + titik dua — keduanya memakai konstanta yang sama agar tidak pernah bergeser sendiri-sendiri.
+ */
+const LABEL_W = 50;
+const COLON_W = 8;
+const VALUE_X = LABEL_W + COLON_W;
+
 const s = StyleSheet.create({
   page: { paddingTop: 30, paddingBottom: 52, paddingHorizontal: 40, fontFamily: "Times-Roman", fontSize: 10.5, color: INK },
   // lineHeight sengaja BUKAN di Page: pada react-pdf, lineHeight tingkat-halaman membuat teks `render` (nomor halaman) berukuran nol.
@@ -79,7 +87,7 @@ const s = StyleSheet.create({
   customerLabel: { width: 62 },
 
   tableHead: { flexDirection: "row", paddingVertical: 5, borderTopWidth: 1.6, borderBottomWidth: 1.6, borderStyle: "dashed", borderColor: INK },
-  cNo: { width: 34 },
+  cNo: { width: VALUE_X },
   cDesc: { flex: 1, paddingRight: 10 },
   cQty: { width: 90 },
   cPrice: { width: 118, textAlign: "right" },
@@ -92,8 +100,8 @@ const s = StyleSheet.create({
   bottomMid: { flex: 1, alignItems: "center" },
   bottomRight: { width: 236 },
   lr: { flexDirection: "row", marginBottom: 2 },
-  lrLabel: { width: 50 },
-  lrColon: { width: 8 },
+  lrLabel: { width: LABEL_W },
+  lrColon: { width: COLON_W },
   // Kolom isi terpisah dari label & titik dua: baris kedua dst. (mis. "(Skema …)") otomatis sejajar dengan huruf pertama baris pertama.
   lrValue: { flex: 1 },
   transfer: { marginTop: 8 },
