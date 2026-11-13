@@ -8,6 +8,9 @@ import { login, openUserMenu } from "./helpers";
  * sehingga `PushManager.subscribe` digantikan langganan tiruan berendpoint FCM; enkripsi + pengiriman server diuji di tes integrasi/unit.
  */
 test.describe.configure({ mode: "serial" });
+// Wajib Chromium PENUH (headless baru), bukan chrome-headless-shell bawaan Playwright: headless shell selalu melaporkan izin notifikasi "denied" (tidak ada UI notifikasi),
+// sehingga tombol Aktifkan memang nonaktif dan service worker tidak dapat menampilkan notifikasi. Di CI `playwright install chromium` memasang kedua varian.
+test.use({ channel: "chromium" });
 const ORIGIN = { Origin: "http://127.0.0.1:3100" };
 const KEYS = { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" };
 
@@ -46,6 +49,7 @@ test("Finance Manager: menu pengguna → halaman; izin diberikan → perangkat t
   await fakePushManager(ctx, "fm");
   const page = await ctx.newPage();
   await login(page, "finance");
+  expect(await page.evaluate(() => Notification.permission), "peramban uji harus Chromium penuh (headless shell menolak izin notifikasi)").toBe("granted");
 
   await openUserMenu(page);
   await page.getByRole("menuitem", { name: "Notifikasi desktop" }).click();
@@ -116,6 +120,7 @@ test("service worker nyata menampilkan push yang diterima dan membuka tautan lok
   await fakePushManager(ctx, "sw");
   const page = await ctx.newPage();
   await login(page, "finance");
+  expect(await page.evaluate(() => Notification.permission), "peramban uji harus Chromium penuh (headless shell menolak izin notifikasi)").toBe("granted");
   await page.goto("/notifications");
   await page.getByTestId("push-enable").click();
   await toast(page, /Notifikasi desktop aktif/);
