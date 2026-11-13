@@ -100,18 +100,24 @@ export async function run({ S, F, A }) {
     });
 
     // ───────── C. Jurnal serupa ─────────
-    await f.goto(`${BASE}/journals`);
-    await f.waitForLoadState("networkidle");
-    await f.getByRole("button", { name: "Catat jurnal" }).click();
-    await f.waitForTimeout(400);
-    await d(f).getByLabel(/^Keterangan/).fill("Penyusutan peralatan kantor Oktober 2026");
-    await d(f).getByLabel(/^Referensi/).fill("PNY-2026-10");
-    await d(f).getByLabel("Akun baris 1").selectOption({ label: "6-2000 — Beban Penyusutan" });
-    await d(f).getByLabel("Debit baris 1").fill("250000");
-    await d(f).getByLabel("Akun baris 2").selectOption({ label: "1-2900 — Akumulasi Penyusutan" });
-    await d(f).getByLabel("Kredit baris 2").fill("250000");
-    await d(f).getByRole("button", { name: "Simpan jurnal" }).click();
-    await d(f).getByTestId("journal-similar").waitFor();
+    // Isi sama dengan jurnal Bab 9. Bila ternyata belum ada pembanding, percobaan pertama tersimpan; percobaan kedua pasti diperingatkan.
+    let warned = false;
+    for (let attempt = 1; attempt <= 2 && !warned; attempt++) {
+      await f.goto(`${BASE}/journals`);
+      await f.waitForLoadState("networkidle");
+      await f.getByRole("button", { name: "Catat jurnal" }).click();
+      await f.waitForTimeout(500);
+      await d(f).getByLabel(/^Keterangan/).fill("Penyusutan peralatan kantor Oktober 2026");
+      await d(f).getByLabel(/^Referensi/).fill("PNY-2026-10");
+      await d(f).getByLabel("Akun baris 1").selectOption({ label: "6-2000 — Beban Penyusutan" });
+      await d(f).getByLabel("Debit baris 1").fill("250000");
+      await d(f).getByLabel("Akun baris 2").selectOption({ label: "1-2900 — Akumulasi Penyusutan" });
+      await d(f).getByLabel("Kredit baris 2").fill("250000");
+      await d(f).getByRole("button", { name: "Simpan jurnal" }).click();
+      warned = await d(f).getByTestId("journal-similar").waitFor({ timeout: 10_000 }).then(() => true, () => false);
+      console.log(`  jurnal serupa: percobaan ${attempt} → ${warned ? "peringatan tampil" : "tersimpan/tanpa peringatan"}`);
+    }
+    if (!warned) throw new Error("peringatan jurnal serupa tidak muncul setelah dua percobaan");
     await shot(f, "jrn-dup-warn", {
       title: "Peringatan jurnal serupa", dialog: true,
       caption: "Jurnal dengan isi baris yang sama (±7 hari) atau referensi dan nilai yang sama ditahan. Dua orang yang menyimpan hampir bersamaan pun diperiksa bergantian.",
