@@ -87,4 +87,6 @@ Sistem memiliki tiga peran. Tiap peran punya panduan sendiri:
 | Dashboard, Invoice, Pembayaran, Pengeluaran, Kas & Bank, Jurnal, Rekonsiliasi, Laporan, Pajak, Tutup Buku | Seluruh izin operasional Finance Manager | {{ref:22}} |
 <!--/role-->
 
+Di luar menu samping, **menu pengguna** (nama lembaga di kanan atas) berisi *Password*, *Notifikasi desktop* (pop-up di layar komputer untuk pekerjaan yang menunggu Anda — Bab {{ref:1.5}}), *Keamanan (2FA)*, dan *Keluar*.
+
 > Rincian lengkap hak akses ada di **Lampiran C**.
