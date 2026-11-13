@@ -85,7 +85,7 @@ export const toPaymentDto = (p: PaymentRow): PaymentDto => ({
   reversedByPaymentId: p.reversal?.id ?? null, reversesPaymentId: p.reversesPaymentId,
   refundsPaymentId: p.refundsPaymentId, refundedAmount: 0 - p.refunds.reduce((a, r) => a + Number(r.amount), 0), refundedWithholding: 0 - p.refunds.reduce((a, r) => a + Number(r.withholdingAmount), 0), // "0 −" menghindari -0
   cashAccountId: p.cashAccountId, cashAccountName: p.cashAccount?.name ?? null,
-  // Berakun & bertanggal SEBELUM saldo awal akunnya: buku melewatinya (dianggap sudah termasuk saldo awal). Dipakai dialog pembalikan: wajib dinyatakan salah catat atau gunakan Refund.
+  // Berakun & bertanggal SEBELUM saldo awal akunnya: buku melewatinya (diperlakukan sebagai bagian saldo awal; belum tentu terbukti). Dipakai dialog pembalikan: wajib dinyatakan salah catat atau gunakan Refund.
   beforeOpening: p.cashAccount ? dateToIso(p.paymentDate) < dateToIso(p.cashAccount.openingDate) : false,
   accountOpeningDate: p.cashAccount ? dateToIso(p.cashAccount.openingDate) : null,
 });
@@ -293,7 +293,7 @@ export async function reversePayment(actor: Actor, paymentId: string, raw: unkno
     const origIsPreOpening = !!acct && dateToIso(orig.paymentDate) < dateToIso(acct.openingDate) && today >= dateToIso(acct.openingDate);
     if (origIsPreOpening && preOpeningKind !== "RECORDING_ERROR") {
       throw Errors.conflict(
-        `Pembayaran ini bertanggal ${dateToIso(orig.paymentDate)}, sebelum saldo awal akun ${acct!.name} (${dateToIso(acct!.openingDate)}): buku tidak pernah menghitungnya (dianggap sudah termasuk saldo awal). `
+        `Pembayaran ini bertanggal ${dateToIso(orig.paymentDate)}, sebelum saldo awal akun ${acct!.name} (${dateToIso(acct!.openingDate)}): buku tidak pernah menghitungnya (diperlakukan sebagai bagian saldo awal; belum tentu terbukti). `
         + "Membaliknya tanpa keterangan membuat uang tercatat keluar tanpa pasangan dan saldo akun kurang. Pilih: (1) SALAH CATAT — uang tidak pernah bergerak pada akun ini (mis. salah tanggal); pembalik ikut dilewati bersama aslinya; "
         + "atau (2) uang memang sudah masuk lalu dikembalikan ke pelanggan → jangan dibalik, gunakan Refund (uang keluar nyata) dengan akun dan tanggal sebenarnya.",
         { reason: "PRE_OPENING_REVERSAL_KIND_REQUIRED", originalDate: dateToIso(orig.paymentDate), openingDate: dateToIso(acct!.openingDate), accountName: acct!.name },

@@ -92,13 +92,23 @@ export interface PaymentCheckItemDto {
     /** Penerimaan lain (entri kas masuk) bernominal sama ±7 hari. */
     similarEntries: { id: string; date: string; accountName: string; description: string; status: string }[];
     reversal: { id: string; date: string; amount: number } | null;
-    refunds: { date: string; amount: number; accountName: string | null }[];
+    /** Riwayat refund atas pembayaran ini. `reversed` = refund sudah dibatalkan (dibalik): tidak dihitung dalam `refundNet`. */
+    refunds: { date: string; amount: number; withholding: number; accountName: string | null; reversed: boolean }[];
+    /** Uang yang BENAR-BENAR keluar sebagai refund setelah dikurangi refund yang dibatalkan, dan PPh dipotong yang dibatalkan (refund khusus PPh). */
+    refundNet: { money: number; withholding: number };
   };
   /** Tindakan yang sudah tercatat (append-only). */
   checks: { kind: PaymentCheckKindValue; accountName: string | null; reason: string; byName: string; at: string }[];
 }
 
-export interface PaymentCheckSummary { total: number; openByCategory: Record<PaymentCheckCategory, number>; open: number }
+export interface PaymentCheckSummary {
+  total: number;
+  /** Perlu tindakan (belum dikonfirmasi/dialokasikan). Kelompok "pembalikan/refund" selalu 0: hanya informasi. */
+  openByCategory: Record<PaymentCheckCategory, number>;
+  /** Jumlah pembayaran yang BERBENDERA pada kelompok itu (termasuk yang sudah ditangani / hanya informasi) — dipakai kartu ringkasan. */
+  flaggedByCategory: Record<PaymentCheckCategory, number>;
+  open: number;
+}
 
 export interface AllocationHold { code: "ACCOUNT_INACTIVE" | "BEFORE_OPENING" | "PERIOD_CLOSED" | "RECON_FINAL" | "ALREADY_ALLOCATED" | "NOT_ALLOCATABLE"; message: string }
 export interface AllocationWarning { code: "AT_OPENING" | "POSSIBLE_DUPLICATE" | "METHOD_KIND" | "NO_BANK_EVIDENCE" | "BANK_EVIDENCE" | "REFUND_OTHER_ACCOUNT" | "DRAFT_RECON"; message: string; requires?: "confirmOpeningDate" | "notDuplicateReason" }
@@ -121,7 +131,11 @@ export interface InvoiceDpCheckDto {
     paymentId: string; date: string; amount: number; accountName: string | null; accountOpeningDate: string | null;
     /** sebelum | tepat | sesudah saldo awal akun (null = belum berakun). */
     openingRelation: "BEFORE" | "AT" | "AFTER" | null;
+    /** Dampak pada buku: saldo rekening · hanya akun penampung 1-1450 (belum berakun; masuk pendapatan, belum masuk saldo rekening mana pun) · dilewati (sebelum saldo awal akun) · dibalik. */
+    bookEffect: "ACCOUNT_BALANCE" | "UNALLOCATED_ONLY" | "SKIPPED_BEFORE_OPENING" | "REVERSED";
     countedInBooks: boolean;
+    /** Konfirmasi Finance bahwa DP ini sudah termasuk saldo awal rekeningnya (jejak CONFIRM_IN_OPENING); null = belum dikonfirmasi. */
+    confirmedInOpening: { byName: string; at: string; reason: string } | null;
     reversed: boolean;
     bankLines: { accountName: string; date: string; amount: number; description: string; matched: boolean }[];
     conclusion: string;

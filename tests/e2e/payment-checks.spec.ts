@@ -6,7 +6,7 @@ import { login } from "./helpers";
 /**
  * Tahap 2 — Pemeriksaan pembayaran (Kas & Bank → Pemeriksaan pembayaran) pada build produksi:
  * pengaitan beraudit untuk pembayaran lama TANPA akun (pratinjau dampak, penahan keras tanpa tombol timpa, pemeriksaan ulang di server), konfirmasi yang tidak mengubah angka,
- * dan pemeriksaan DP invoice (kasus 01151: DP bertanggal sebelum saldo awal akunnya → sudah termasuk saldo awal, TIDAK dicatat ulang). Data lama dibentuk lewat SQL.
+ * dan pemeriksaan DP invoice (kasus 01151: DP bertanggal sebelum saldo awal akunnya → perlu pemeriksaan; "sudah termasuk" hanya setelah konfirmasi Finance; TIDAK dibalik/dicatat ulang otomatis). Data lama dibentuk lewat SQL.
  */
 test.describe.configure({ mode: "serial" });
 const ORIGIN = { Origin: "http://127.0.0.1:3100" };
@@ -142,7 +142,7 @@ test("API: parameter paksa/timpa diabaikan — pengaitan ke akun yang tertahan t
   await sctx.close();
 });
 
-test("DP 01151-like: DP bertanggal SEBELUM saldo awal BNI → 'sudah termasuk saldo awal, tidak dicatat ulang'; konfirmasi dengan bukti tidak menggeser saldo & tidak membuat uang masuk baru", async ({ page }) => {
+test("DP 01151-like: DP bertanggal SEBELUM saldo awal BNI → 'sebelum saldo awal — perlu pemeriksaan' (bukan langsung 'sudah termasuk'); baru setelah Finance mengonfirmasi dengan bukti dinyatakan sudah termasuk; saldo tak bergeser & tidak ada uang masuk baru", async ({ page }) => {
   await login(page, "finance");
   // jalan masuk dari halaman invoice
   await page.goto(`/invoices/${invB}`);
@@ -151,12 +151,16 @@ test("DP 01151-like: DP bertanggal SEBELUM saldo awal BNI → 'sudah termasuk sa
   const dp = page.getByTestId("dp-check");
   await expect(dp).toContainText(`Pemeriksaan DP — invoice ${invBNo}`);
   await expect(dp).toContainText(NEW);
-  await expect(dp).toContainText("SUDAH TERMASUK saldo awal");
-  await expect(dp).toContainText("TIDAK perlu dicatat kembali");
-  await expect(dp).toContainText("sudah termasuk saldo awal — tidak dicatat ulang");
+  await expect(dp).toContainText("PERLU PEMERIKSAAN");
+  await expect(dp).toContainText("Jangan dibalik atau dicatat ulang otomatis");
+  await expect(dp).toContainText("sebelum saldo awal — perlu pemeriksaan");
+  await expect(dp).toContainText("Dampak buku: tidak dihitung di saldo rekening");
+  await expect(dp).not.toContainText("DIKONFIRMASI Finance"); // belum ada konfirmasi
 
   const item = page.getByTestId("payment-check-item");
-  await expect(item).toContainText("Sebelum saldo awal");
+  await expect(item).toContainText("Sebelum saldo awal — perlu pemeriksaan");
+  // rekening belum terbukti (tanpa mutasi bank) → tombol konfirmasi rekening tersedia walau tanpa petunjuk keliru (bukan hanya yang berbendera merah)
+  await expect(item.getByRole("button", { name: "Konfirmasi rekening benar" })).toBeVisible();
   const bal = await balance(page, newId);
   const count = await db.payment.count({ where: { invoiceId: invB } });
   await item.getByRole("button", { name: "Konfirmasi sudah termasuk saldo awal" }).click();
@@ -167,6 +171,7 @@ test("DP 01151-like: DP bertanggal SEBELUM saldo awal BNI → 'sudah termasuk sa
   await save.click();
   await expect(page.getByText("Konfirmasi tercatat.")).toBeVisible();
   await expect(item.getByRole("button", { name: "Konfirmasi sudah termasuk saldo awal" })).toHaveCount(0);
+  await expect(page.getByTestId("dp-check")).toContainText("DIKONFIRMASI Finance"); // baru sekarang dinyatakan sudah termasuk saldo awal
   expect(await balance(page, newId)).toBe(bal); // tidak ada angka yang bergeser
   expect(await db.payment.count({ where: { invoiceId: invB } })).toBe(count); // tidak ada uang masuk baru
   expect((await db.paymentAccountCheck.findMany({ where: { paymentId: dpPayId } })).map((c) => c.kind)).toEqual(["CONFIRM_IN_OPENING"]);
@@ -180,6 +185,9 @@ test("daftar: kelompok & ringkasan; filter 'rekening belum terbukti'; ringkasan 
   const noAcct = Number(await page.getByTestId("sum-NO_ACCOUNT").innerText());
   const dbNoAcct = await db.payment.count({ where: { entryType: "PAYMENT", cashAccountId: null } });
   expect(noAcct).toBe(dbNoAcct);
+  // kartu "pembalikan/refund" menghitung pembayaran berbendera (bukan "perlu tindakan" yang selalu 0)
+  const dbRevRefund = await db.payment.count({ where: { entryType: "PAYMENT", OR: [{ reversal: { isNot: null } }, { refunds: { some: { entryType: "REFUND" } } }] } });
+  expect(Number(await page.getByTestId("sum-REVERSAL_REFUND").innerText())).toBe(dbRevRefund);
   await page.getByRole("link", { name: "Rekening belum terbukti", exact: true }).click();
   await expect(page).toHaveURL(/proof=NONE/);
   for (const t of await page.getByTestId("payment-check-item").allInnerTexts()) expect(t).toMatch(/belum terbukti|belum berakun|—/);

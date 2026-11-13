@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 const R = (n: number) => formatRupiah(n, "PLAIN");
 const CATS: [PaymentCheckCategory | "", string][] = [["", "Semua"], ["NO_ACCOUNT", "Tanpa akun"], ["ACCOUNT", "Rekening mungkin salah"], ["OPENING", "Sebelum/tepat saldo awal"], ["REVERSAL_REFUND", "Ada pembalikan/refund"], ["DUPLICATE", "Mungkin sudah dicatat juga"]];
 const FLAG: Record<PaymentCheckFlag, [string, "amber" | "red" | "blue" | "gray" | "purple"]> = {
-  NO_ACCOUNT: ["Tanpa akun", "red"], ACCOUNT_UNPROVEN: ["Rekening belum terbukti", "amber"], BEFORE_OPENING: ["Sebelum saldo awal", "purple"], AT_OPENING: ["Tepat saldo awal", "purple"],
+  NO_ACCOUNT: ["Tanpa akun", "red"], ACCOUNT_UNPROVEN: ["Rekening belum terbukti", "amber"], BEFORE_OPENING: ["Sebelum saldo awal — perlu pemeriksaan", "purple"], AT_OPENING: ["Tepat saldo awal", "purple"],
   HAS_REVERSAL: ["Ada pembalikan", "blue"], HAS_REFUND: ["Ada refund", "blue"], POSSIBLE_DUPLICATE: ["Mungkin ganda", "amber"],
 };
 
@@ -45,8 +45,8 @@ export default async function PaymentChecksPage({ searchParams }: { searchParams
         {([["NO_ACCOUNT", "Tanpa akun"], ["ACCOUNT", "Rekening belum terbukti & ada petunjuk keliru"], ["OPENING", "Sebelum/tepat saldo awal"], ["REVERSAL_REFUND", "Punya pembalikan/refund (info)"], ["DUPLICATE", "Mungkin ganda"]] as [PaymentCheckCategory, string][]).map(([c, label]) => (
           <Link key={c} href={qs({ category: c, open: c === "REVERSAL_REFUND" ? undefined : "1", page: undefined })} className="rounded-lg border border-line bg-surface p-3 shadow-sm hover:bg-canvas">
             <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
-            <p className="tabular mt-1 text-xl font-semibold" data-testid={`sum-${c}`}>{res.summary.openByCategory[c]}</p>
-            <p className="text-xs text-muted">{c === "REVERSAL_REFUND" ? "informasi" : "perlu tindakan"}</p>
+            <p className="tabular mt-1 text-xl font-semibold" data-testid={`sum-${c}`}>{c === "REVERSAL_REFUND" ? res.summary.flaggedByCategory[c] : res.summary.openByCategory[c]}</p>
+            <p className="text-xs text-muted">{c === "REVERSAL_REFUND" ? "pembayaran, hanya informasi" : "perlu tindakan"}</p>
           </Link>
         ))}
       </section>
@@ -62,7 +62,8 @@ export default async function PaymentChecksPage({ searchParams }: { searchParams
           {dp.payments.length === 0 && <p className="text-muted">Tidak ada baris pembayaran DP.</p>}
           {dp.payments.map((p) => (
             <div key={p.paymentId} className="rounded-md border border-line p-3">
-              <p><strong>{R(p.amount)}</strong> · {formatDateShort(p.date)} · {p.accountName ? `akun ${p.accountName} (saldo awal ${p.accountOpeningDate})` : <Badge tone="red">belum berakun</Badge>} {p.reversed && <Badge tone="blue">sudah dibalik</Badge>} {p.openingRelation === "BEFORE" && <Badge tone="purple">sudah termasuk saldo awal — tidak dicatat ulang</Badge>}</p>
+              <p><strong>{R(p.amount)}</strong> · {formatDateShort(p.date)} · {p.accountName ? `akun ${p.accountName} (saldo awal ${p.accountOpeningDate})` : <Badge tone="red">belum berakun</Badge>} {p.reversed && <Badge tone="blue">sudah dibalik</Badge>} {p.openingRelation === "BEFORE" && (p.confirmedInOpening ? <Badge tone="blue">dikonfirmasi Finance: sudah termasuk saldo awal</Badge> : <Badge tone="purple">sebelum saldo awal — perlu pemeriksaan</Badge>)}</p>
+              <p className="mt-1 text-xs text-muted" data-testid="dp-book-effect">{p.bookEffect === "ACCOUNT_BALANCE" ? "Dampak buku: dihitung di saldo rekening." : p.bookEffect === "UNALLOCATED_ONLY" ? "Dampak buku: hanya di akun penampung 1-1450 (pendapatan) — belum masuk saldo rekening mana pun." : p.bookEffect === "SKIPPED_BEFORE_OPENING" ? "Dampak buku: tidak dihitung di saldo rekening (sebelum saldo awal akun)." : "Dampak buku: sudah dibalik."}</p>
               <p className="mt-1">{p.conclusion}</p>
               {p.bankLines.length > 0 && <p className="mt-1 text-xs text-muted">Mutasi bank bernominal sama (±10 hari): {p.bankLines.map((l) => `${l.accountName} ${l.date}${l.matched ? " (tercocok)" : ""}`).join("; ")}</p>}
             </div>
@@ -83,7 +84,7 @@ export default async function PaymentChecksPage({ searchParams }: { searchParams
                   <div className="flex flex-wrap items-center gap-2">
                     {it.flags.map((f) => <Badge key={f} tone={FLAG[f][1]}>{FLAG[f][0]}</Badge>)}
                     {canAct && it.open.includes("NO_ACCOUNT") && <AllocateButton item={it} accounts={accounts.map((a) => ({ id: a.id, name: a.name }))} />}
-                    {canAct && it.open.includes("ACCOUNT") && <ConfirmCheckButton paymentId={it.paymentId} kind="CONFIRM_ACCOUNT" />}
+                    {canAct && it.accountId && it.accountProof === "NONE" && <ConfirmCheckButton paymentId={it.paymentId} kind="CONFIRM_ACCOUNT" />}
                     {canAct && it.open.includes("OPENING") && it.accountId && it.flags.includes("BEFORE_OPENING") && <ConfirmCheckButton paymentId={it.paymentId} kind="CONFIRM_IN_OPENING" />}
                     {canAct && it.open.includes("OPENING") && it.accountId && it.flags.includes("AT_OPENING") && <ConfirmCheckButton paymentId={it.paymentId} kind="CONFIRM_OPENING_EXCLUDES" />}
                     {canAct && it.open.includes("DUPLICATE") && <ConfirmCheckButton paymentId={it.paymentId} kind="CONFIRM_NOT_DUPLICATE" />}

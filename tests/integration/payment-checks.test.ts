@@ -90,6 +90,9 @@ describe("DAFTAR PEMERIKSAAN — lima kelompok pada SEMUA pembayaran (bukan hany
     expect(by[P.G!]!.evidence.refunds[0]).toMatchObject({ amount: 500_000, accountName: "Kas Kecil" });
     expect(by[P.H!]!.flags).toContain("POSSIBLE_DUPLICATE");
     expect(all.summary.openByCategory).toEqual({ NO_ACCOUNT: 1, ACCOUNT: 2, OPENING: 2, REVERSAL_REFUND: 0, DUPLICATE: 1 }); // pembalikan/refund = informasi, tidak pernah 'perlu tindakan' sendiri
+    // kartu ringkasan "pembalikan/refund" menghitung pembayaran yang BERBENDERA (F dibalik, G di-refund) — bukan "perlu tindakan" (selalu 0) yang membuatnya tampil 0
+    expect(all.summary.flaggedByCategory.REVERSAL_REFUND).toBe(2);
+    expect(by[P.G!]!.evidence.refundNet).toEqual({ money: 500_000, withholding: 0 });
     // filter kelompok & 'rekening belum terbukti'
     expect((await checks({ category: "OPENING" })).items.map((i) => i.paymentId).sort()).toEqual([P.D, P.E].sort());
     expect((await checks({ category: "REVERSAL_REFUND" })).items.map((i) => i.paymentId).sort()).toEqual([P.F, P.G].sort());
@@ -115,6 +118,46 @@ describe("DAFTAR PEMERIKSAAN — lima kelompok pada SEMUA pembayaran (bukan hany
     expect(text).toMatch(/Bank BNI: DITAHAN \(BEFORE_OPENING\)/); // tanggal Maret < saldo awal BNI 9 Nov: tertahan, tanpa tombol timpa
     expect(text).toMatch(/Bank Mandiri: boleh/);
     expect(text).toContain("HANYA-BACA");
+  });
+});
+
+describe("RINGKASAN & REFUND NETO & konfirmasi rekening", () => {
+  it("refund yang sudah DIBATALKAN tidak dihitung (neto Rp0, dengan catatan), refund aktif dihitung neto; kartu ringkasan menghitung pembayaran berbendera; konfirmasi rekening tersedia untuk yang belum terbukti tanpa petunjuk keliru", async () => {
+    await setup();
+    const iR = await invoice("Refund dibatalkan"), iN = await invoice("Tanpa petunjuk keliru");
+    const R1 = await pay(iR.id, fx.bankAcctId, 3_000_000, "2026-03-10");
+    const rf1 = await refundPayment(fx.finance, R1.id, { amount: 1_000_000, refundDate: "2026-03-12", method: "Transfer", cashAccountId: fx.bankAcctId, reason: "Peserta mundur", requestKey: randomUUID() });
+    let it1 = await item(R1.id);
+    expect(it1.evidence.refundNet).toEqual({ money: 1_000_000, withholding: 0 });
+    expect(it1.notes.join(" ")).toMatch(/Di-refund neto/);
+    // refund salah catat dibatalkan → neto Rp0 dan dikatakan jelas (bukan "di-refund")
+    await reversePayment(fx.finance, rf1.id, { reason: "Refund salah catat: uang belum pernah keluar" });
+    it1 = await item(R1.id);
+    expect(it1.evidence.refunds).toHaveLength(1);
+    expect(it1.evidence.refunds[0]).toMatchObject({ amount: 1_000_000, reversed: true });
+    expect(it1.evidence.refundNet).toEqual({ money: 0, withholding: 0 });
+    expect(it1.notes.join(" ")).toMatch(/sudah DIBATALKAN.*refund neto Rp0/s);
+    expect(it1.notes.join(" ")).not.toMatch(/Di-refund neto/);
+    // refund baru yang aktif: neto = hanya yang aktif
+    await refundPayment(fx.finance, R1.id, { amount: 400_000, refundDate: "2026-03-14", method: "Transfer", cashAccountId: fx.bankAcctId, reason: "Peserta berkurang", requestKey: randomUUID() });
+    it1 = await item(R1.id);
+    expect(it1.evidence.refundNet).toEqual({ money: 400_000, withholding: 0 });
+    expect(it1.evidence.refunds.map((r) => r.reversed).sort()).toEqual([false, true]);
+    expect(it1.notes.join(" ")).toMatch(/Di-refund neto.*400\.000/s);
+    // kartu ringkasan: pembayaran berbendera dihitung; "perlu tindakan" tetap 0 (hanya informasi)
+    const sum = (await checks()).summary;
+    expect(sum.flaggedByCategory.REVERSAL_REFUND).toBe(1);
+    expect(sum.openByCategory.REVERSAL_REFUND).toBe(0);
+    // konfirmasi rekening untuk pembayaran berakun yang belum terbukti TANPA petunjuk keliru (tidak ada bendera ACCOUNT): tetap dapat dikonfirmasi; angka tidak bergeser
+    const N = await pay(iN.id, bniId, 2_000_000, "2026-11-09");
+    const n = await item(N.id);
+    expect(n).toMatchObject({ accountProof: "NONE" });
+    expect(n.flags).not.toContain("ACCOUNT_UNPROVEN");
+    expect(n.open).not.toContain("ACCOUNT");
+    const before = JSON.stringify([await balance(fx.bankAcctId), await balance(bniId), await gl("1-1450"), await gl("4-1100"), await prisma.payment.count()]);
+    await confirmPaymentCheck(fx.finance, N.id, { kind: "CONFIRM_ACCOUNT", reason: "Rekening BNI diperiksa pada rekening koran" });
+    expect((await item(N.id)).accountProof).toBe("CONFIRMED");
+    expect(JSON.stringify([await balance(fx.bankAcctId), await balance(bniId), await gl("1-1450"), await gl("4-1100"), await prisma.payment.count()])).toBe(before);
   });
 });
 
@@ -327,7 +370,7 @@ describe("KONFIRMASI (tidak mengubah angka)", () => {
 });
 
 describe("PEMERIKSAAN DP — kasus invoice 01151: rekening yang benar-benar menerima & apakah sudah termasuk saldo awal", () => {
-  it("DP bertanggal SEBELUM saldo awal rekeningnya: dinyatakan sudah termasuk saldo awal, TIDAK dicatat ulang; mutasi bank di akun lain ditunjukkan sebagai petunjuk rekening", async () => {
+  it("DP bertanggal SEBELUM saldo awal rekeningnya: \"sebelum saldo awal — perlu pemeriksaan\" (BUKAN langsung \"sudah termasuk\"), tidak dibalik/dicatat ulang otomatis; \"sudah termasuk\" baru setelah Finance mengonfirmasi; mutasi bank di akun lain ditunjukkan sebagai petunjuk rekening", async () => {
     await setup();
     // invoice dengan DP 5jt diterbitkan (DP dibukukan dari rincian draft); data lama: tanggal DP digeser ke 7 Nov (BNI baru dibuka 9 Nov)
     const inv = await invoice("Invoice 01151", { invoiceDate: "2026-11-06", transport: 5_500_000, downPayment: 5_000_000, dpReceivedDate: "2026-11-09", dpCashAccountId: bniId, dpMethod: "Transfer", dpReference: "DP-01151", dpOpeningConfirmed: true });
@@ -338,9 +381,13 @@ describe("PEMERIKSAAN DP — kasus invoice 01151: rekening yang benar-benar mene
     const out = (await checkInvoiceDp(prisma, inv.number!))!;
     expect(out).toMatchObject({ dpAmount: 5_000_000 });
     const p = out.payments[0]!;
-    expect(p).toMatchObject({ accountName: "Bank BNI", openingRelation: "BEFORE", countedInBooks: false, reversed: false });
-    expect(p.conclusion).toMatch(/SUDAH TERMASUK saldo awal/);
-    expect(p.conclusion).toMatch(/TIDAK perlu dicatat kembali sebagai uang masuk/);
+    expect(p).toMatchObject({ accountName: "Bank BNI", openingRelation: "BEFORE", countedInBooks: false, reversed: false, bookEffect: "SKIPPED_BEFORE_OPENING", confirmedInOpening: null });
+    // belum ada konfirmasi Finance → HANYA "perlu pemeriksaan"; tidak boleh sudah menyatakan "sudah termasuk saldo awal" sebagai kesimpulan
+    expect(p.conclusion).toMatch(/sebelum saldo awal.*PERLU PEMERIKSAAN/is);
+    expect(p.conclusion).toMatch(/BELUM terbukti/);
+    expect(p.conclusion).toMatch(/Jangan dibalik atau dicatat ulang otomatis/);
+    expect(p.conclusion).not.toMatch(/DIKONFIRMASI/);
+    expect(p.conclusion).not.toMatch(/DP ini sudah termasuk saldo awal|tidak perlu dicatat kembali/i);
     expect(p.bankLines.map((l) => l.accountName)).toContain("Bank Mandiri"); // mutasi bernominal sama justru di akun lain → periksa rekening yang benar-benar menerima
     expect(out.notes.join(" ")).toMatch(/akun lain \(Bank Mandiri\)/);
     expect(out.declaredAtDraft).toMatchObject({ accountName: "Bank BNI", date: "2026-11-09" });
@@ -348,13 +395,21 @@ describe("PEMERIKSAAN DP — kasus invoice 01151: rekening yang benar-benar mene
     expect(await prisma.payment.count()).toBe(before); // pemeriksaan HANYA-BACA: tidak mencatat uang masuk baru
     const text = audit("--invoice", inv.number!);
     expect(text).toContain("PEMERIKSAAN DP");
-    expect(text).toContain("DP SEBELUM saldo awal");
-    expect(text).toContain("TIDAK perlu dicatat kembali");
+    expect(text).toContain("DP SEBELUM saldo awal — PERLU PEMERIKSAAN");
+    expect(text).toContain("Jangan dibalik atau dicatat ulang otomatis");
+    expect(text).not.toMatch(/DIKONFIRMASI Finance/);
     expect(await prisma.payment.count()).toBe(before);
     // DP ini berakun (BNI) dan bertanggal sebelum saldo awal → butir 'sebelum saldo awal' dapat dikonfirmasi dengan bukti
     expect((await item(dp.id)).open).toContain("OPENING");
     await confirmPaymentCheck(fx.finance, dp.id, { kind: "CONFIRM_IN_OPENING", reason: "Per rekening koran BNI saldo awal 9 Nov sudah memuat DP 7 Nov" });
     expect((await item(dp.id)).open).not.toContain("OPENING");
+    // SESUDAH konfirmasi Finance (rekening + bukti): barulah dinyatakan "sudah termasuk saldo awal", dengan nama pengonfirmasi & alasan; angka & jumlah baris tidak berubah
+    const after = (await checkInvoiceDp(prisma, inv.number!))!.payments[0]!;
+    expect(after.confirmedInOpening).toMatchObject({ reason: "Per rekening koran BNI saldo awal 9 Nov sudah memuat DP 7 Nov" });
+    expect(after.conclusion).toMatch(/DIKONFIRMASI Finance.*sudah termasuk saldo awal rekening itu/s);
+    expect(after).toMatchObject({ bookEffect: "SKIPPED_BEFORE_OPENING", countedInBooks: false });
+    expect(audit("--invoice", inv.number!)).toContain("DIKONFIRMASI Finance");
+    expect(await prisma.payment.count()).toBe(before);
   });
 
   it("DP tanpa akun: pengaitan ke akun yang sah dimungkinkan, ke rekening yang saldo awalnya sesudah tanggal DP DITAHAN; tidak ada tombol 'catat ulang sebagai uang masuk'", async () => {
@@ -364,6 +419,10 @@ describe("PEMERIKSAAN DP — kasus invoice 01151: rekening yang benar-benar mene
     await sql(`ALTER TABLE payments DISABLE TRIGGER USER`); await sql(`UPDATE payments SET "cashAccountId" = NULL, "paymentDate" = '2026-11-07' WHERE id = '${dp.id}'`); await sql(`ALTER TABLE payments ENABLE TRIGGER USER`);
     const out = (await checkInvoiceDp(prisma, inv.number!))!;
     expect(out.payments[0]!.conclusion).toMatch(/BELUM berakun/);
+    // belum berakun ≠ dilewati buku: DP ini TETAP masuk buku besar lewat akun penampung 1-1450 (dihitung pendapatan), hanya belum di saldo rekening mana pun
+    expect(out.payments[0]!).toMatchObject({ bookEffect: "UNALLOCATED_ONLY", countedInBooks: true });
+    expect(out.payments[0]!.conclusion).toMatch(/akun penampung 1-1450/);
+    expect(out.payments[0]!.conclusion).toMatch(/Jangan dibalik atau dicatat ulang otomatis/);
     expect((await previewPaymentAllocation(fx.finance, dp.id, { accountId: bniId })).holds.map((h) => h.code)).toEqual(["BEFORE_OPENING"]);
     const pv = await previewPaymentAllocation(fx.finance, dp.id, { accountId: fx.bankAcctId });
     expect(pv.allowed).toBe(true);

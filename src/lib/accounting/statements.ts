@@ -173,7 +173,7 @@ export interface IncomeStatement {
 export const isDirectCost = (code: string) => code.startsWith("5");
 
 export function buildIncomeStatement(data: StmtData, from: string, to: string): IncomeStatement {
-  // Penerimaan yang mendahului tanggal saldo awal akunnya adalah PRA-PEMBUKUAN (sudah termasuk saldo awal) — tidak menjadi pendapatan periode pembukuan.
+  // Penerimaan yang mendahului tanggal saldo awal akunnya adalah PRA-PEMBUKUAN (diperlakukan sebagai bagian saldo awal; belum tentu terbukti) — tidak menjadi pendapatan periode pembukuan.
   const open = new Map(data.accounts.map((a) => [a.id, a.openingDate]));
   const counted = data.payments.filter((p) => inRange(p.date, from, to) && !p.excluded && !(p.accountId && open.has(p.accountId) && p.date < open.get(p.accountId)!));
   // Pendapatan = uang masuk + PPh yang dipotong pelanggan − PPN (PPN bukan pendapatan; ia titipan kepada negara).

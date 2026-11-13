@@ -10,7 +10,7 @@ import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import { lockInvoice } from "./invoice-lock";
 import { lockBankItems } from "./bank-match-guard";
-import { getBooksLock } from "./books-lock";
+import { getBooksLock, shareLockFreeze } from "./books-lock";
 import { shareLockCashAccount } from "./cash-accounts";
 import { loadStmtData } from "./finance-data";
 import { accountBalance } from "@/lib/accounting/statements";
@@ -33,7 +33,8 @@ import type {
  *  • Satu-satunya perubahan pada baris pembayaran: ISI-SEKALI akun (NULL → akun) pada PAYMENT dan pembaliknya, bersama baris jejak append-only (alasan + cuplikan bukti).
  *    Pembayaran yang sudah berakun TIDAK dipindah-pindah: dikonfirmasi dengan bukti, atau dikoreksi lewat pembalikan + pencatatan ulang seperti biasa.
  *  • Pratinjau dampak → pemeriksaan ULANG saat menyimpan (token pratinjau): rekening tujuan, periode tertutup, rekonsiliasi final, dan bukti dibaca ulang di dalam transaksi.
- *  • DP bukan "uang masuk baru": DP bertanggal sebelum saldo awal akun dianggap sudah termasuk saldo awal dan tidak dicatat ulang.
+ *  • DP bukan "uang masuk baru" dan TIDAK otomatis dibalik/dicatat ulang. DP bertanggal sebelum saldo awal akun "PERLU PEMERIKSAAN": rekening penerima dan apakah nilainya benar-benar
+ *    sudah masuk saldo awal harus dibuktikan; "sudah termasuk saldo awal" hanya dinyatakan setelah Finance mengonfirmasinya (jejak CONFIRM_IN_OPENING).
  */
 type Client = PrismaClient | Prisma.TransactionClient;
 const DAY = 86_400_000;
@@ -48,7 +49,7 @@ const checkInclude = {
   invoice: { select: { id: true, number: true, customerNameSnapshot: true, status: true } },
   cashAccount: { select: { id: true, name: true, kind: true, openingDate: true, isActive: true } },
   reversal: { select: { id: true, paymentDate: true, amount: true } },
-  refunds: { select: { id: true, entryType: true, paymentDate: true, amount: true, cashAccount: { select: { name: true } } } },
+  refunds: { select: { id: true, entryType: true, paymentDate: true, amount: true, withholdingAmount: true, cashAccount: { select: { name: true } }, reversal: { select: { id: true, paymentDate: true } } } },
   accountChecks: { orderBy: { seq: "asc" }, include: { decidedBy: { select: { name: true } }, account: { select: { name: true } } } },
 } satisfies Prisma.PaymentInclude;
 
@@ -103,7 +104,9 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
     const similarEntries = entries
       .filter((e) => e.amount === p.amount && dayDiff(dateToIso(e.entryDate), date) <= 7)
       .slice(0, 5).map((e) => ({ id: e.id, date: dateToIso(e.entryDate), accountName: e.cashAccount.name, description: e.description, status: e.status }));
-    const refunds = p.refunds.filter((r) => r.entryType === "REFUND").map((r) => ({ date: dateToIso(r.paymentDate), amount: Math.abs(Number(r.amount)), accountName: r.cashAccount?.name ?? null }));
+    const refunds = p.refunds.filter((r) => r.entryType === "REFUND").map((r) => ({ date: dateToIso(r.paymentDate), amount: Math.abs(Number(r.amount)), withholding: Math.abs(Number(r.withholdingAmount)), accountName: r.cashAccount?.name ?? null, reversed: !!r.reversal, reversedOn: r.reversal ? dateToIso(r.reversal.paymentDate) : null }));
+    const activeRefunds = refunds.filter((r) => !r.reversed);
+    const refundNet = { money: activeRefunds.reduce((a, r) => a + r.amount, 0), withholding: activeRefunds.reduce((a, r) => a + r.withholding, 0) };
 
     // 1. tanpa akun
     if (!acct) {
@@ -116,8 +119,15 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
       const where = acct ? `akun ${acct.name}` : "semua akun (tanggal paling awal)";
       if (date < opening) {
         flags.push("BEFORE_OPENING");
-        notes.push(`Bertanggal ${date}, SEBELUM saldo awal ${where} (${opening}): buku melewatinya (dianggap sudah termasuk saldo awal). Tidak dicatat ulang sebagai uang masuk${acct ? "" : "; tidak ada akun tujuan yang sah"}.`);
-        if (!(acct && has("CONFIRM_IN_OPENING"))) open.push("OPENING");
+        const confirmed = acct ? p.accountChecks.find((c) => c.kind === "CONFIRM_IN_OPENING") : undefined;
+        if (acct) {
+          notes.push(confirmed
+            ? `Bertanggal ${date}, sebelum saldo awal akun ${acct.name} (${opening}). DIKONFIRMASI Finance (${confirmed.decidedBy.name}): sudah termasuk saldo awal rekening itu — “${confirmed.reason}”. Buku kas akun tidak menghitungnya; tidak dibalik atau dicatat ulang.`
+            : `Bertanggal ${date}, SEBELUM saldo awal akun ${acct.name} (${opening}) — PERLU PEMERIKSAAN. Buku kas akun ini hanya menghitung mutasi sejak saldo awal, jadi pembayaran ini tidak muncul di saldo/laporan akun itu. Rekening yang benar-benar menerima dan apakah nilainya sudah masuk saldo awal BELUM terbukti: periksa rekening koran dan saldo awal. Nyatakan “sudah termasuk saldo awal” hanya setelah dipastikan. Jangan dibalik atau dicatat ulang otomatis.`);
+        } else {
+          notes.push(`Bertanggal ${date}, sebelum saldo awal semua akun (${opening}) — PERLU PEMERIKSAAN. Karena belum berakun, pembayaran ini MASUK buku besar lewat akun penampung 1-1450 (dihitung sebagai pendapatan) dan belum masuk saldo rekening mana pun. Belum ada akun tujuan yang sah untuk dikaitkan (semua rekening dibuka sesudah tanggal ini): tentukan dari rekening koran apakah uangnya sudah termasuk saldo awal rekening tertentu, dan putuskan penanganannya bersama akuntan. Jangan dibalik atau dicatat ulang otomatis.`);
+        }
+        if (!(acct && confirmed)) open.push("OPENING");
       } else if (date === opening) {
         flags.push("AT_OPENING");
         notes.push(`Bertanggal TEPAT pada saldo awal ${where} (${opening}): buku menghitungnya sebagai mutasi sesudah saldo awal. Pastikan saldo awal belum memuat transaksi hari itu agar tidak terhitung dua kali.`);
@@ -126,7 +136,14 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
     }
     // 4. pembalikan / refund
     if (p.reversal) { flags.push("HAS_REVERSAL"); notes.push(`Sudah dibalik pada ${dateToIso(p.reversal.paymentDate)} (${R(Number(p.reversal.amount))}).`); }
-    if (refunds.length > 0) { flags.push("HAS_REFUND"); notes.push(`Di-refund ${R(refunds.reduce((s, r) => s + r.amount, 0))} (${refunds.map((r) => `${r.date}${r.accountName ? ` dari ${r.accountName}` : ""}`).join("; ")}).`); }
+    if (refunds.length > 0) {
+      flags.push("HAS_REFUND");
+      if (activeRefunds.length > 0) {
+        const parts = activeRefunds.map((r) => `${r.date}${r.accountName ? ` dari ${r.accountName}` : ""}${r.amount === 0 && r.withholding > 0 ? ` (pembatalan PPh ${R(r.withholding)})` : ""}`).join("; ");
+        notes.push(refundNet.money > 0 ? `Di-refund neto ${R(refundNet.money)} (${parts}).` : `Ada refund khusus PPh dipotong (${R(refundNet.withholding)}) tanpa uang keluar (${parts}).`);
+      }
+      for (const r of refunds.filter((x) => x.reversed)) notes.push(`Refund ${R(r.amount)} tanggal ${r.date}${r.accountName ? ` dari ${r.accountName}` : ""} sudah DIBATALKAN (dibalik ${r.reversedOn}) — tidak dihitung${activeRefunds.length === 0 ? "; refund neto Rp0" : ""}.`);
+    }
     // 5. mungkin sudah dicatat sebagai penerimaan lain
     if (similarEntries.length > 0) {
       flags.push("POSSIBLE_DUPLICATE");
@@ -157,7 +174,7 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
       evidence: {
         matchedToBank: ms ? { statementStatus: ms.status as "DRAFT" | "FINALIZED", periodStart: dateToIso(ms.periodStart), periodEnd: dateToIso(ms.periodEnd), accountName: ms.cashAccount.name } : null,
         otherAccountLines, otherAccountsOnInvoice, similarEntries,
-        reversal: p.reversal ? { id: p.reversal.id, date: dateToIso(p.reversal.paymentDate), amount: Number(p.reversal.amount) } : null, refunds,
+        reversal: p.reversal ? { id: p.reversal.id, date: dateToIso(p.reversal.paymentDate), amount: Number(p.reversal.amount) } : null, refunds: refunds.map(({ reversedOn: _x, ...r }) => r), refundNet,
       },
       checks: checks.map((c) => ({ kind: c.kind, accountName: c.accountName, reason: c.reason, byName: c.byName, at: c.at })),
     });
@@ -171,8 +188,12 @@ const CATEGORY_FLAGS: Record<PaymentCheckCategory, PaymentCheckFlag[]> = {
 
 export function summarizeChecks(items: PaymentCheckItemDto[]): PaymentCheckSummary {
   const openByCategory: PaymentCheckSummary["openByCategory"] = { NO_ACCOUNT: 0, ACCOUNT: 0, OPENING: 0, REVERSAL_REFUND: 0, DUPLICATE: 0 };
-  for (const it of items) for (const c of it.open) openByCategory[c]++;
-  return { total: items.length, openByCategory, open: items.filter((i) => i.open.length > 0).length };
+  const flaggedByCategory: PaymentCheckSummary["flaggedByCategory"] = { NO_ACCOUNT: 0, ACCOUNT: 0, OPENING: 0, REVERSAL_REFUND: 0, DUPLICATE: 0 };
+  for (const it of items) {
+    for (const c of it.open) openByCategory[c]++;
+    for (const c of Object.keys(CATEGORY_FLAGS) as PaymentCheckCategory[]) if (CATEGORY_FLAGS[c].some((f) => it.flags.includes(f))) flaggedByCategory[c]++;
+  }
+  return { total: items.length, openByCategory, flaggedByCategory, open: items.filter((i) => i.open.length > 0).length };
 }
 
 export async function listPaymentChecks(actor: Actor, raw: unknown = {}): Promise<{ items: PaymentCheckItemDto[]; summary: PaymentCheckSummary; page: number; pageSize: number; filtered: number }> {
@@ -199,7 +220,7 @@ interface Row { id: string; type: "PAYMENT" | "REVERSAL"; date: string; amount: 
 export async function buildAllocationPreview(db: Client, paymentId: string, accountId: string): Promise<AllocationPreview> {
   const p = await db.payment.findUnique({
     where: { id: paymentId },
-    include: { invoice: { select: { number: true } }, reversal: { select: { id: true, paymentDate: true, amount: true, cashAccountId: true } }, refunds: { select: { entryType: true, amount: true, cashAccountId: true, cashAccount: { select: { name: true } } } } },
+    include: { invoice: { select: { number: true } }, reversal: { select: { id: true, paymentDate: true, amount: true, cashAccountId: true } }, refunds: { select: { entryType: true, amount: true, cashAccountId: true, cashAccount: { select: { name: true } }, reversal: { select: { id: true } } } } },
   });
   if (!p || p.entryType !== "PAYMENT") throw Errors.notFound("Pembayaran");
   const acct = await db.cashAccount.findUnique({ where: { id: accountId } });
@@ -215,7 +236,7 @@ export async function buildAllocationPreview(db: Client, paymentId: string, acco
     else rows.push({ id: p.reversal.id, type: "REVERSAL", date: dateToIso(p.reversal.paymentDate), amount: Number(p.reversal.amount) });
   }
   if (!acct.isActive) holds.push({ code: "ACCOUNT_INACTIVE", message: `Akun ${acct.name} tidak aktif.` });
-  for (const r of rows) if (r.date < opening) holds.push({ code: "BEFORE_OPENING", message: `${r.type === "PAYMENT" ? "Pembayaran" : "Pembalikan"} bertanggal ${formatDateLong(r.date)} mendahului saldo awal akun ${acct.name} (${formatDateLong(opening)}). DITAHAN: transaksi sebelum saldo awal dianggap sudah termasuk saldo awal — tidak ada jalur timpa. Perbaiki saldo awal hanya bila terbukti keliru, dan tinjau dampaknya terhadap akun penampung, pendapatan, PPN, dan PPh bersama akuntan.` });
+  for (const r of rows) if (r.date < opening) holds.push({ code: "BEFORE_OPENING", message: `${r.type === "PAYMENT" ? "Pembayaran" : "Pembalikan"} bertanggal ${formatDateLong(r.date)} mendahului saldo awal akun ${acct.name} (${formatDateLong(opening)}). DITAHAN (tidak ada jalur timpa): buku kas akun ini hanya menghitung mutasi sejak saldo awalnya, sehingga pembayaran ini akan hilang dari saldo dan laporan akun itu — padahal belum terbukti uangnya sudah masuk saldo awal. Tentukan dari rekening koran rekening mana yang benar-benar menerima; perbaikan saldo awal hanya lewat jalur resmi bila terbukti keliru, dan tinjau dampaknya terhadap akun penampung, pendapatan, PPN, dan PPh bersama akuntan.` });
   const minDate = rows.map((r) => r.date).sort()[0]!;
   const lock = await getBooksLock(db);
   if (lock && minDate <= lock) holds.push({ code: "PERIOD_CLOSED", message: `Buku sudah ditutup sampai ${formatDateLong(lock)}: angka periode yang memuat tanggal ${formatDateLong(minDate)} sudah dibekukan, sedangkan pengaitan memindahkan nilai dari akun penampung 1-1450 ke kas/bank. DITAHAN sampai periode dibuka kembali lewat prosedur Tutup Buku.` });
@@ -242,7 +263,7 @@ export async function buildAllocationPreview(db: Client, paymentId: string, acco
   if (drafts > 0) warnings.push({ code: "DRAFT_RECON", message: `Ada rekening koran DRAFT pada ${acct.name} yang memuat tanggal ini: pembayaran ini akan tampil sebagai transaksi buku yang dapat dicocokkan.` });
   const m = p.method.trim().toLowerCase();
   if ((m === "tunai" && acct.kind === "BANK") || (/^(transfer|qris|virtual account|va)$/.test(m) && acct.kind === "KAS")) warnings.push({ code: "METHOD_KIND", message: `Metode ${p.method} tidak lazim untuk akun berjenis ${acct.kind === "BANK" ? "Bank" : "Kas"}.` });
-  const refunded = p.refunds.filter((r) => r.entryType === "REFUND" && r.cashAccountId && r.cashAccountId !== acct.id);
+  const refunded = p.refunds.filter((r) => r.entryType === "REFUND" && !r.reversal && r.cashAccountId && r.cashAccountId !== acct.id);
   if (refunded.length > 0) warnings.push({ code: "REFUND_OTHER_ACCOUNT", message: `Refund atas pembayaran ini dibayar dari akun lain (${[...new Set(refunded.map((r) => r.cashAccount!.name))].join(", ")}). Refund tidak harus dari rekening yang sama; periksa bahwa rekening penerima memang ${acct.name}.` });
 
   // dampak (nilai kas pada akun tujuan sejak tanggal baris; pendapatan & PPN tidak berubah karena baris sudah dibukukan ke 1-1450)
@@ -290,6 +311,7 @@ export async function allocatePayment(actor: Actor, paymentId: string, raw: unkn
     if (!pre) throw Errors.notFound("Pembayaran");
     await lockInvoice(tx, pre.invoiceId);
     await shareLockCashAccount(tx, input.accountId);
+    await shareLockFreeze(tx, input.accountId); // sebelum kunci item bank: tidak lolos di sela penutupan buku / finalisasi rekonsiliasi yang sedang berjalan
     await lockBankItems(tx, [{ type: "PAYMENT", id }, ...(pre.reversal ? [{ type: "PAYMENT" as const, id: pre.reversal.id }] : [])]);
     const preview = await buildAllocationPreview(tx, id, input.accountId);
     if (!preview.allowed) {
@@ -360,17 +382,17 @@ export async function confirmPaymentCheck(actor: Actor, paymentId: string, raw: 
 // ───────────────────────────── Pemeriksaan DP sebuah invoice ─────────────────────────────
 /**
  * Untuk sebuah invoice (nomor atau id): rekening yang BENAR-BENAR menerima DP (petunjuk dari pembayaran, rincian draft, dan mutasi bank di SEMUA akun) dan apakah nilainya sudah
- * termasuk saldo awal rekening itu. DP yang sudah termasuk saldo awal TIDAK dicatat ulang sebagai uang masuk — keluaran ini tidak menawarkan pencatatan ulang.
+ * termasuk saldo awal rekening itu. DP sebelum saldo awal PERLU PEMERIKSAAN dan TIDAK dibalik/dicatat ulang otomatis — keluaran ini tidak menawarkan pencatatan ulang.
  */
 export async function checkInvoiceDp(db: Client, ref: string): Promise<InvoiceDpCheckDto | null> {
   const inv = await db.invoice.findFirst({
     where: { OR: [{ number: ref }, ...(uuid.safeParse(ref).success ? [{ id: ref }] : [])] },
-    include: { dpCashAccount: { select: { name: true } }, payments: { where: { entryType: "PAYMENT" }, include: { cashAccount: { select: { name: true, openingDate: true } }, reversal: { select: { id: true } } }, orderBy: [{ paymentDate: "asc" }, { createdAt: "asc" }] } },
+    include: { dpCashAccount: { select: { name: true } }, payments: { where: { entryType: "PAYMENT" }, include: { cashAccount: { select: { name: true, openingDate: true } }, reversal: { select: { id: true } }, accountChecks: { where: { kind: "CONFIRM_IN_OPENING" }, orderBy: { seq: "desc" }, take: 1, include: { decidedBy: { select: { name: true } } } } }, orderBy: [{ paymentDate: "asc" }, { createdAt: "asc" }] } },
   });
   if (!inv) return null;
   const dps = inv.payments.filter((p) => p.isDownPayment);
   const dpAmount = Number(inv.downPaymentAmount);
-  const notes: string[] = ["DP yang sudah termasuk saldo awal rekening TIDAK otomatis dicatat kembali sebagai uang masuk. Pencatatan ulang hanya bila terbukti uangnya masuk SESUDAH saldo awal rekening yang benar."];
+  const notes: string[] = ["Pemeriksaan ini hanya membaca. DP tidak otomatis dibalik atau dicatat kembali sebagai uang masuk; pencatatan ulang hanya bila terbukti uangnya masuk SESUDAH saldo awal rekening yang benar. “Sudah termasuk saldo awal” baru dinyatakan setelah Finance memastikan rekening dan buktinya (konfirmasi pada halaman Pemeriksaan pembayaran)."];
   if (dps.length === 0) notes.push(dpAmount > 0 ? `Invoice mencantumkan DP ${R(dpAmount)} tetapi tidak ada baris pembayaran DP: periksa pembayaran biasa pada invoice ini dan rincian draft.` : "Invoice ini tidak memiliki DP.");
   const out: InvoiceDpCheckDto["payments"] = [];
   for (const p of dps) {
@@ -384,12 +406,17 @@ export async function checkInvoiceDp(db: Client, ref: string): Promise<InvoiceDp
     const rel = opening === null ? null : date < opening ? "BEFORE" : date === opening ? "AT" : "AFTER";
     const reversed = !!p.reversal;
     const name = p.cashAccount?.name ?? null;
+    const confirmedChk = p.accountChecks[0] ?? null;
+    const confirmedInOpening = confirmedChk && rel === "BEFORE" ? { byName: confirmedChk.decidedBy.name, at: confirmedChk.createdAt.toISOString(), reason: confirmedChk.reason } : null;
+    const bookEffect: InvoiceDpCheckDto["payments"][number]["bookEffect"] = reversed ? "REVERSED" : rel === null ? "UNALLOCATED_ONLY" : rel === "BEFORE" ? "SKIPPED_BEFORE_OPENING" : "ACCOUNT_BALANCE";
     const conclusion = reversed ? "Sudah dibalik: tidak lagi dihitung sebagai uang masuk; periksa pembayaran pengganti (bila ada)."
-      : rel === null ? "BELUM berakun: tentukan rekening yang benar-benar menerima DP lewat Pemeriksaan pembayaran → Alokasikan. Bila tanggalnya sebelum saldo awal semua akun, DP dianggap sudah termasuk saldo awal dan tidak dialokasikan atau dicatat ulang."
-      : rel === "BEFORE" ? `DP bertanggal ${date}, sebelum saldo awal ${name} (${opening}): nilainya dianggap SUDAH TERMASUK saldo awal rekening itu → TIDAK perlu dicatat kembali sebagai uang masuk. Cocokkan dengan mutasi bank: bila uangnya ternyata masuk ke rekening lain atau sesudah saldo awal, koreksi lewat pembalikan (salah catat) dan catat di rekening/tanggal yang benar.`
+      : rel === null ? "BELUM berakun: DP ini masuk buku besar lewat akun penampung 1-1450 (dihitung sebagai pendapatan) tetapi belum masuk saldo rekening mana pun. Tentukan rekening yang benar-benar menerima lewat Pemeriksaan pembayaran → Alokasikan. Bila tanggalnya sebelum saldo awal semua akun, pengaitan ditahan: periksa dari rekening koran apakah uangnya sudah termasuk saldo awal rekening tertentu. Jangan dibalik atau dicatat ulang otomatis."
+      : rel === "BEFORE" ? (confirmedInOpening
+        ? `DP bertanggal ${date}, sebelum saldo awal ${name} (${opening}). DIKONFIRMASI Finance (${confirmedInOpening.byName}): sudah termasuk saldo awal rekening itu — “${confirmedInOpening.reason}”. Buku kas ${name} tidak menghitungnya; tidak dibalik atau dicatat ulang.`
+        : `DP bertanggal ${date}, sebelum saldo awal ${name} (${opening}) — PERLU PEMERIKSAAN. Buku kas ${name} hanya menghitung mutasi sejak saldo awal, jadi DP ini tidak muncul di saldo rekening itu. Rekening yang benar-benar menerima dan apakah nilainya sudah masuk saldo awal ${name} BELUM terbukti: cocokkan dengan rekening koran dan saldo awal. Nyatakan “sudah termasuk saldo awal” hanya setelah Finance memastikan rekening dan buktinya. Jangan dibalik atau dicatat ulang otomatis.`)
       : rel === "AT" ? `DP bertanggal tepat pada saldo awal ${name} (${opening}): buku menghitungnya. Pastikan saldo awal rekening belum memuat DP ini agar tidak ganda.`
       : `DP bertanggal ${date}, sesudah saldo awal ${name} (${opening}): dihitung buku pada rekening ini. Pastikan dengan mutasi bank bahwa uangnya memang masuk ke ${name}.`;
-    out.push({ paymentId: p.id, date, amount: Number(p.amount), accountName: name, accountOpeningDate: opening, openingRelation: rel, countedInBooks: !reversed && rel !== null && rel !== "BEFORE", reversed, bankLines: near, conclusion });
+    out.push({ paymentId: p.id, date, amount: Number(p.amount), accountName: name, accountOpeningDate: opening, openingRelation: rel, bookEffect, countedInBooks: !reversed && rel !== "BEFORE", confirmedInOpening, reversed, bankLines: near, conclusion });
     const others = [...new Set(near.filter((l) => l.accountName !== name).map((l) => l.accountName))];
     if (others.length > 0) notes.push(`Mutasi bank bernominal sama (±10 hari) juga ada pada akun lain (${others.join(", ")}): pastikan rekening yang benar-benar menerima DP.`);
   }

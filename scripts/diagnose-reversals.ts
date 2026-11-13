@@ -30,6 +30,8 @@ const EXCLUDED = `(SELECT r."id" FROM payments r JOIN payments o ON o."id" = r."
 const NEEDS = `(SELECT r."id" FROM payments r JOIN payments o ON o."id" = r."reversesPaymentId" JOIN cash_accounts oa ON oa."id" = o."cashAccountId"
    WHERE r."entryType" = 'REVERSAL' AND o."cashAccountId" = r."cashAccountId" AND o."paymentDate" < oa."openingDate" AND r."paymentDate" >= oa."openingDate")`;
 
+interface GapPair { inv: string | null; acct: string; acctId: string; od: Date; oamt: bigint; rd: Date; omatched: bigint }
+
 interface RevRow { id: string; inv: string | null; customer: string; acct: string; acctId: string; opening: Date; od: Date; oamt: bigint; rd: Date; ramt: bigint; kind: string | null; matched: bigint; repl: bigint }
 
 async function main() {
@@ -57,6 +59,22 @@ async function main() {
     console.log(`• invoice ${r.inv ?? "—"} (${r.customer}) akun ${r.acct} [saldo awal ${iso(r.opening)}]: asli ${iso(r.od)} ${rp(r.oamt)} | pembalik ${iso(r.rd)} ${rp(r.ramt)} | ${hint}`);
   }
   if (mine.length === 0) console.log("Tidak ada.");
+
+  // ───────────── pasangan pembayaran → pembalik BEDA HARI, keduanya sesudah saldo awal ─────────────
+  // Klasifikasi di atas hanya berlaku bila pembayaran ASAL sebelum saldo awal. Pasangan ini dihitung buku seutuhnya: saldo harian memuat pembayarannya sejak tanggal asli sampai
+  // sehari sebelum pembalik. Bila pembayaran asli tidak punya mutasi bank, saldo buku di rentang itu lebih tinggi daripada bank sebesar nominalnya, lalu kembali cocok pada tanggal pembalik.
+  const gaps = (await prisma.$queryRawUnsafe<GapPair[]>(`
+    SELECT i."number" AS inv, a."name" AS acct, a."id"::text AS "acctId", o."paymentDate" AS od, o."amount" AS oamt, r."paymentDate" AS rd,
+           (SELECT COUNT(*) FROM bank_matches m WHERE m."sourceType" = 'PAYMENT' AND m."sourceId" = o."id") AS omatched
+      FROM payments r JOIN payments o ON o."id" = r."reversesPaymentId" JOIN cash_accounts a ON a."id" = o."cashAccountId" JOIN invoices i ON i."id" = r."invoiceId"
+     WHERE r."entryType" = 'REVERSAL' AND o."cashAccountId" = r."cashAccountId" AND o."paymentDate" >= a."openingDate" AND r."paymentDate" > o."paymentDate"
+     ORDER BY o."paymentDate", r."paymentDate"`)).filter((g) => pick.some((a) => a.id === g.acctId));
+  console.log(`\nPasangan pembayaran → pembalik pada HARI BERBEDA (keduanya sesudah saldo awal; dihitung buku seutuhnya): ${gaps.length}`);
+  for (const g of gaps) {
+    const days = Math.round((g.rd.getTime() - g.od.getTime()) / 86_400_000);
+    console.log(`• invoice ${g.inv ?? "—"} akun ${g.acct}: pembayaran ${iso(g.od)} ${rp(g.oamt)} → dibalik ${iso(g.rd)} (${days} hari). Saldo harian ${iso(g.od)}–${iso(new Date(g.rd.getTime() - 86_400_000))} MEMUAT pembayaran ini; ${g.omatched > 0n ? "pembayaran asli tercocok mutasi bank (uang nyata sempat masuk)" : "pembayaran asli TANPA mutasi bank: pada rentang itu saldo buku lebih tinggi dari bank sebesar nominalnya"}. Tidak ada tindakan otomatis — Finance memutuskan penanganannya bersama akuntan.`);
+  }
+  if (gaps.length === 0) console.log("Tidak ada.");
 
   // ───────────── saldo buku per tanggal (hitung ulang SQL) ─────────────
   for (const a of pick) {
@@ -90,6 +108,7 @@ async function main() {
     console.log(`\nSaldo buku ${a.name} per tanggal (saldo awal ${rp(a.openingBalance)} pada ${opening}; mutasi sesudahnya dihitung):`);
     console.log("tanggal      mutasi buku   saldo buku    jika pembalik belum diputuskan=salah catat" + (csv ? "     mutasi bank   selisih kumulatif buku−bank" : ""));
     let cumBook = 0, cumBank = 0, firstBad: string | null = null;
+    const seenDiffs = new Set<number>();
     for (const d of days) {
       const m = byDay.get(d);
       const dm = Number(m?.amt ?? 0n), du = Number(m?.unrev ?? 0n);
@@ -99,18 +118,24 @@ async function main() {
         const b = bankDay.get(d) ?? 0; cumBank += b;
         const diff = cumBook - cumBank;
         if (diff !== 0 && !firstBad) firstBad = d;
+        if (diff !== 0) seenDiffs.add(Math.abs(diff));
         tail = `   ${rp(b).padStart(14)}   ${diff === 0 ? "0" : rp(diff)}`;
       }
-      console.log(`${d}  ${rp(dm).padStart(14)}  ${rp(bal).padStart(14)}  ${rp(alt).padStart(14)}${tail}`);
+      const inGap = gaps.filter((g) => g.acctId === a.id && iso(g.od) <= d && d < iso(g.rd));
+      const note = inGap.length ? `   ← memuat pembayaran ${inGap.map((g) => `${rp(g.oamt)} (invoice ${g.inv ?? "—"}, dibalik ${iso(g.rd)})`).join("; ")}` : "";
+      console.log(`${d}  ${rp(dm).padStart(14)}  ${rp(bal).padStart(14)}  ${rp(alt).padStart(14)}${tail}${note}`);
     }
     if (csv) {
       if (!firstBad) console.log("→ Mutasi buku = mutasi bank pada semua tanggal di rentang.");
       else {
         const diff = cumBook - cumBank;
-        console.log(`→ Menyimpang sejak ${firstBad}. Selisih kumulatif akhir (buku − bank): ${rp(diff)}.`);
-        const cand = mine.filter((r) => r.acctId === a.id && !r.kind && Math.abs(Number(r.ramt)) === Math.abs(diff));
-        for (const r of cand) console.log(`  kandidat penyebab: pembalik ${iso(r.rd)} ${rp(r.ramt)} atas invoice ${r.inv ?? "—"} (nilai sama dengan selisih) — periksa & klasifikasikan di Kas & Bank → Pembalikan perlu klasifikasi.`);
-        if (cand.length === 0) console.log("  Tidak ada pembalik belum-diputuskan yang nilainya sama dengan selisih: periksa sumber lain (entri kas, transfer, pembayaran lain).");
+        console.log(`→ Menyimpang sejak ${firstBad}. Selisih kumulatif akhir (buku − bank): ${rp(diff)}${diff === 0 ? " (kembali cocok; penyimpangan sementara pada tanggal bertanda di atas)" : ""}.`);
+        // selisih yang pernah teramati (bukan hanya yang akhir): penyebab sementara — mis. pembayaran yang baru dibalik beberapa hari kemudian — hilang dari selisih akhir.
+        const cand = mine.filter((r) => r.acctId === a.id && !r.kind && seenDiffs.has(Math.abs(Number(r.ramt))));
+        for (const r of cand) console.log(`  kandidat penyebab: pembalik ${iso(r.rd)} ${rp(r.ramt)} atas invoice ${r.inv ?? "—"} (nilai sama dengan selisih yang teramati) — periksa & klasifikasikan di Kas & Bank → Pembalikan perlu klasifikasi.`);
+        const gapCand = gaps.filter((g) => g.acctId === a.id && seenDiffs.has(Math.abs(Number(g.oamt))) && g.omatched === 0n);
+        for (const g of gapCand) console.log(`  kandidat penyebab: pembayaran ${iso(g.od)} ${rp(g.oamt)} atas invoice ${g.inv ?? "—"} tanpa mutasi bank, baru dibalik ${iso(g.rd)} (nilai sama dengan selisih yang teramati).`);
+        if (cand.length === 0 && gapCand.length === 0) console.log("  Tidak ada pembalik belum-diputuskan atau pasangan beda-hari yang nilainya sama dengan selisih: periksa sumber lain (entri kas, transfer, pembayaran lain).");
       }
     }
   }

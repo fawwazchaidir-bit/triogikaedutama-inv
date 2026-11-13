@@ -287,7 +287,7 @@ async function main() {
   const unalloc = await q<{ n: bigint; total: bigint | null }>(`SELECT COUNT(*) AS n, SUM("amount") AS total FROM payments WHERE "cashAccountId" IS NULL`);
   if (unalloc[0] && unalloc[0].n > 0n) warnings.push(`${unalloc[0].n} baris pembayaran invoice belum dialokasikan ke akun kas/bank (saldo penampung 1-1450 = ${unalloc[0].total})`);
   const preOpen = await q<{ n: bigint }>(`SELECT COUNT(*) AS n FROM payments p JOIN cash_accounts a ON a."id" = p."cashAccountId" WHERE p."paymentDate" < a."openingDate"`);
-  if (preOpen[0] && preOpen[0].n > 0n) warnings.push(`${preOpen[0].n} baris pembayaran bertanggal sebelum saldo awal akunnya (dianggap sudah termasuk saldo awal; tidak masuk buku besar & laba rugi)`);
+  if (preOpen[0] && preOpen[0].n > 0n) warnings.push(`${preOpen[0].n} baris pembayaran berakun bertanggal sebelum saldo awal akunnya — PERLU PEMERIKSAAN: buku tidak menghitungnya (tidak masuk saldo akun, buku besar & laba rugi), tetapi belum tentu uangnya sudah termasuk saldo awal; periksa lewat db:audit-payments / halaman Pemeriksaan pembayaran`);
   const unrev = await q<{ n: bigint; total: bigint | null }>(`
     SELECT COUNT(*) AS n, SUM(r."amount") AS total FROM payments r JOIN payments o ON o."id" = r."reversesPaymentId" JOIN cash_accounts a ON a."id" = o."cashAccountId"
      WHERE r."entryType" = 'REVERSAL' AND o."cashAccountId" = r."cashAccountId" AND o."paymentDate" < a."openingDate" AND r."paymentDate" >= a."openingDate"

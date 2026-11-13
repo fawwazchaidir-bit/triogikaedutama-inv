@@ -9,7 +9,7 @@ import { writeAudit } from "../audit";
 import { dateToIso } from "../json";
 import { lockInvoice } from "./invoice-lock";
 import { lockBankItems } from "./bank-match-guard";
-import { getBooksLock } from "./books-lock";
+import { getBooksLock, shareLockFreeze } from "./books-lock";
 import { reversalIsExcluded, reversalNeedsReview, type ReversalKindValue } from "@/lib/accounting/reversal";
 import { formatRupiah } from "@/lib/finance/money";
 import { formatDateLong } from "@/lib/format";
@@ -183,6 +183,9 @@ export async function recordReversalDecisionTx(tx: Tx, actor: Actor, reversalId:
   const current = rev.reviews[0]?.kind ?? null;
   if (current === kind) throw Errors.conflict(`Pembalikan ini sudah diputuskan sebagai ${KIND_LABEL[kind]}.`, { reason: "REVIEW_ALREADY_DECIDED" });
   const willExclude = kind === "RECORDING_ERROR", wasExcluded = current === "RECORDING_ERROR";
+  // Keputusan yang mengubah status dihitung/dilewati menggeser angka sejak tanggal pembalik → kunci pembekuan BERSAMA (sebelum kunci item bank): tidak lolos di sela penutupan buku /
+  // finalisasi rekonsiliasi yang sedang berjalan. Keputusan yang dicatat satu transaksi dengan pembaliknya (onCreate) tidak menggeser angka beku apa pun.
+  if (willExclude !== wasExcluded && !opts.onCreate) await shareLockFreeze(tx, acct.id);
   if (willExclude) {
     // Bukti uang nyata: pembalik yang sudah dicocokkan dengan mutasi bank bukan salah catat.
     await lockBankItems(tx, [{ type: "PAYMENT", id: reversalId }]);

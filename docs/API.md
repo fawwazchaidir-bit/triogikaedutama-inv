@@ -147,7 +147,7 @@ Aturan yang sama dijaga trigger basis data (SQL langsung pun ditolak).
 
 ## Pembalikan atas pembayaran sebelum saldo awal
 
-Pembayaran yang bertanggal **sebelum saldo awal akunnya** dilewati buku; pembaliknya (bertanggal hari pembalikan) dihitung kecuali dinyatakan **salah catat**. Tidak ada aturan otomatis.
+Pembayaran **berakun** yang bertanggal **sebelum saldo awal akunnya** dilewati buku (diperlakukan sebagai bagian saldo awal; belum tentu terbukti); pembaliknya (bertanggal hari pembalikan) dihitung kecuali dinyatakan **salah catat**. Pembayaran tanpa akun tidak dilewati (masuk 1-1450). Pasangan pembayaran → pembalik pada hari berbeda yang keduanya sesudah saldo awal tidak termasuk klasifikasi ini. Tidak ada aturan otomatis.
 
 | Endpoint | Izin | Perilaku |
 |---|---|---|
@@ -182,11 +182,11 @@ Memeriksa **semua** pembayaran dalam lima kelompok (`NO_ACCOUNT`, `ACCOUNT`, `OP
 
 | Endpoint | Izin | Perilaku |
 |---|---|---|
-| `GET /api/finance/payment-checks?category=&invoice=&accountId=&q=&proof=NONE&open=1&page=&pageSize=` | `finance:view` | Daftar pembayaran + bendera (`NO_ACCOUNT`, `ACCOUNT_UNPROVEN`, `BEFORE_OPENING`, `AT_OPENING`, `HAS_REVERSAL`, `HAS_REFUND`, `POSSIBLE_DUPLICATE`), `accountProof` (`BANK_MATCHED` \| `CONFIRMED` \| `NONE` \| `N/A`), butir `open` yang masih perlu tindakan, bukti (`evidence`), jejak pemeriksaan, dan `summary` (jumlah per kelompok). `proof=NONE` = rekening terisi yang belum terbukti. |
+| `GET /api/finance/payment-checks?category=&invoice=&accountId=&q=&proof=NONE&open=1&page=&pageSize=` | `finance:view` | Daftar pembayaran + bendera (`NO_ACCOUNT`, `ACCOUNT_UNPROVEN`, `BEFORE_OPENING`, `AT_OPENING`, `HAS_REVERSAL`, `HAS_REFUND`, `POSSIBLE_DUPLICATE`), `accountProof` (`BANK_MATCHED` \| `CONFIRMED` \| `NONE` \| `N/A`), butir `open` yang masih perlu tindakan, bukti (`evidence`), jejak pemeriksaan, dan `summary` (`openByCategory` = perlu tindakan; `flaggedByCategory` = pembayaran berbendera pada kelompok itu, dipakai kartu "pembalikan/refund" yang hanya informasi). `evidence.refunds[]` memuat `reversed` (refund sudah dibatalkan) dan `evidence.refundNet` = uang/PPh refund **neto** (refund yang dibatalkan tidak dihitung). `proof=NONE` = rekening terisi yang belum terbukti. |
 | `POST /api/finance/payment-checks/:id/preview` `{ accountId }` | `finance:view` | Pratinjau pengaitan: `allowed`, `holds[]` (penahan keras), `warnings[]` (+`requires`), `impact` (saldo akun, 1-1450, pendapatan, PPN), `rows` (pembayaran + pembaliknya), `token`. |
 | `POST /api/finance/payment-checks/:id/allocate` `{ accountId, reason, token, confirmOpeningDate?, notDuplicateReason? }` | `payment:reverse` | Mengisi akun yang **kosong** (pembayaran + pembaliknya) dengan jejak append-only + audit log, setelah pemeriksaan ulang di dalam transaksi. `409`: `ALLOCATION_HELD` (`details.holds`: `BEFORE_OPENING`, `PERIOD_CLOSED`, `RECON_FINAL`, `ACCOUNT_INACTIVE`, `ALREADY_ALLOCATED`, `NOT_ALLOCATABLE`), `PREVIEW_STALE` (bukti berubah sejak pratinjau), `OPENING_DATE_CONFIRM_REQUIRED`; `422` bila peringatan `POSSIBLE_DUPLICATE` tanpa `notDuplicateReason`. |
 | `POST /api/finance/payment-checks/:id/confirm` `{ kind, reason }` | `payment:reverse` | `kind`: `CONFIRM_ACCOUNT`, `CONFIRM_IN_OPENING`, `CONFIRM_OPENING_EXCLUDES`, `CONFIRM_NOT_DUPLICATE`. Mencatat bahwa butir sudah diperiksa dengan bukti; **tidak mengubah angka**. `409`: `CHECK_NOT_APPLICABLE`, `CHECK_ALREADY_CONFIRMED`. |
-| `GET /api/finance/payment-checks/invoice/:ref` | `finance:view` | Pemeriksaan DP invoice (nomor atau id): tiap DP → akun penerima, tanggal, hubungan dengan saldo awal (`BEFORE` \| `AT` \| `AFTER`), dihitung/tidak oleh buku, sudah dibalik, mutasi bank bernominal sama di akun mana pun, kesimpulan; rincian DP di draft; catatan. **Hanya-baca.** |
+| `GET /api/finance/payment-checks/invoice/:ref` | `finance:view` | Pemeriksaan DP invoice (nomor atau id): tiap DP → akun penerima, tanggal, hubungan dengan saldo awal (`BEFORE` \| `AT` \| `AFTER`), `bookEffect` (`ACCOUNT_BALANCE` \| `UNALLOCATED_ONLY` = hanya akun penampung 1-1450 \| `SKIPPED_BEFORE_OPENING` \| `REVERSED`), `confirmedInOpening` (hanya terisi setelah Finance mengonfirmasi; DP sebelum saldo awal tanpa konfirmasi = "perlu pemeriksaan"), sudah dibalik, mutasi bank bernominal sama di akun mana pun, kesimpulan; rincian DP di draft; catatan. **Hanya-baca.** |
 
 Audit baca-saja untuk salinan data: `npm run db:audit-payments [-- --invoice 01151] [-- --all]`.
 

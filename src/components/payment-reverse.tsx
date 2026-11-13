@@ -52,7 +52,7 @@ export function PaymentReverseButton({ paymentId, amount, invoiceNumber, beforeO
           <div className="mb-4 space-y-3" data-testid="pre-opening-reversal">
             <Notice tone="warn">
               Pembayaran ini bertanggal <strong>{paymentDate ? formatDateLong(paymentDate) : "—"}</strong>, sebelum saldo awal akun <strong>{accountName ?? "—"}</strong>
-              {openingDate ? ` (${formatDateLong(openingDate)})` : ""}. Buku <strong>tidak pernah menghitungnya</strong> (dianggap sudah termasuk saldo awal), jadi pembaliknya harus dinyatakan jelas — bila tidak, uang tampak keluar tanpa pasangan dan saldo akun kurang.
+              {openingDate ? ` (${formatDateLong(openingDate)})` : ""}. Buku <strong>tidak pernah menghitungnya</strong> (diperlakukan sebagai bagian saldo awal; belum tentu terbukti), jadi pembaliknya harus dinyatakan jelas — bila tidak, uang tampak keluar tanpa pasangan dan saldo akun kurang.
             </Notice>
             <fieldset className="space-y-2 text-sm">
               <legend className="mb-1 font-medium text-ink-soft">Sifat pembalikan <span className="text-red-600">*</span></legend>

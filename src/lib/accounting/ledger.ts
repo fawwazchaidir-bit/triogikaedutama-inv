@@ -5,7 +5,7 @@
  *   • saldo awal akun kas        : Dr akun kas              / Cr 3-2100 Saldo Laba (ekuitas awal)
  *   • pembayaran invoice (+)      : Dr akun kas              / Cr 4-1100 Pendapatan Jasa        (pembalikan: kebalikannya)
  *       - belum dialokasikan      : Dr 1-1450 (penampung)    / Cr 4-1100
- *       - mendahului saldo awal   : dilewati (sudah termasuk saldo awal; pra-pembukuan)
+ *       - mendahului saldo awal   : dilewati (diperlakukan sebagai bagian saldo awal / pra-pembukuan; belum tentu terbukti — lihat Pemeriksaan pembayaran)
  *   • entri kas manual disetujui  : uang keluar Dr akun lawan / Cr akun kas ; uang masuk Dr akun kas / Cr akun lawan
  *   • transfer antar akun         : Dr akun kas tujuan       / Cr akun kas asal
  *   • jurnal manual               : sebagaimana disimpan (seimbang, dijaga trigger DB)
@@ -89,7 +89,7 @@ export function deriveLines(input: GlInput): GlLine[] {
     else {
       const a = acct.get(p.accountId);
       if (!a) throw new Error(`Akun kas ${p.accountId} tidak ditemukan`);
-      if (p.date < a.openingDate) continue; // pra-pembukuan: sudah termasuk saldo awal
+      if (p.date < a.openingDate) continue; // pra-pembukuan: diperlakukan sebagai bagian saldo awal (yang BERAKUN saja; tanpa akun tidak dilewati → 1-1450)
       cashSide = a.coaAccountId;
     }
     // Pembayaran: Dr kas (uang) + Dr 1-1400 (PPh dipotong) / Cr 2-1210 (PPN) + Cr 4-1100 (pendapatan = sisanya). Pembalikan: kebalikannya.

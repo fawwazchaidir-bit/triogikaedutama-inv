@@ -1,7 +1,7 @@
 /**
  * Pembalikan pembayaran yang pembayaran ASLINYA bertanggal sebelum saldo awal akunnya — aturan MURNI (tanpa IO), dipakai semua penghitung lewat satu pemuat.
  *
- * Latar belakang: buku MELEWATI baris pembayaran bertanggal sebelum saldo awal akun (dianggap sudah termasuk saldo awal), tetapi pembaliknya bertanggal HARI
+ * Latar belakang: buku MELEWATI baris pembayaran bertanggal sebelum saldo awal akun (diperlakukan sebagai bagian saldo awal; belum tentu terbukti), tetapi pembaliknya bertanggal HARI
  * KOREKSI (≥ saldo awal) sehingga tetap dihitung → uang "keluar" tanpa pasangan (terbukti pada invoice 01151: pembayaran salah tanggal 8 Nov dibalik 11 Nov).
  * TIDAK ADA aturan umum "semua pembalikan setelah saldo awal diabaikan": pembalik bisa saja berkaitan dengan uang yang benar-benar keluar. Yang diputuskan
  * Finance PER PEMBALIKAN:
