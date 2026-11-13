@@ -1,11 +1,24 @@
 # Bab 1 — Memulai: Masuk, Keamanan, dan Mengenal Tampilan
 
-> **Peran:** Pelaksana ✔ · Finance Manager ✔ (Finance Manager **wajib** mengaktifkan 2FA)
+<!--role:STAFF-->
+> **Peran:** Staf Administrasi Keuangan ✔ (2FA **opsional**, tetapi dianjurkan)
+<!--/role-->
+<!--role:FINANCE-->
+> **Peran:** Finance Manager ✔ (**wajib** mengaktifkan 2FA)
+<!--/role-->
+<!--role:ADMIN-->
+> **Peran:** Administrator ✔ (**wajib** mengaktifkan 2FA; jaga minimal **dua** Administrator)
+<!--/role-->
 
 ## 1.1 Masuk ke aplikasi
 
 1. Buka alamat aplikasi di Chrome, Edge, atau Safari.
+<!--role:STAFF,FINANCE-->
 2. Isi **Email** dan **Password** yang diberikan Administrator, lalu klik **Masuk**.
+<!--/role-->
+<!--role:ADMIN-->
+2. Isi **Email** dan **Password** Anda, lalu klik **Masuk**. Akun Administrator pertama dibuat saat instalasi; Administrator tambahan dibuat dari Pengaturan → Pengguna (Bab {{ref:16}}) atau, untuk pemulihan akses, lewat baris perintah di server (`npm run user:create`).
+<!--/role-->
 3. Bila salah 5 kali berturut-turut, akun dikunci sementara 15 menit. Tunggu atau minta bantuan Administrator.
 
 {{fig:login}}
@@ -28,7 +41,12 @@ Semua halaman memiliki kerangka yang sama. **Menu yang tampil mengikuti peran An
 
 ### Lonceng notifikasi
 
-Berisi antrean pekerjaan sesuai peran, misalnya *invoice menunggu verifikasi* (Finance Manager) atau *invoice dikembalikan* dan *invoice jatuh tempo*. Klik butirnya untuk langsung membuka daftar yang sudah terfilter. **Titik merah** artinya ada yang perlu ditindak.
+<!--role:STAFF-->
+Berisi antrean pekerjaan sesuai peran, misalnya *invoice dikembalikan* untuk diperbaiki dan *invoice jatuh tempo*.
+<!--/role-->
+<!--role:FINANCE,ADMIN-->
+Berisi antrean pekerjaan sesuai peran, misalnya *invoice menunggu verifikasi*, pengeluaran *menunggu persetujuan*, *pembalikan perlu klasifikasi*, serta *invoice jatuh tempo*.
+<!--/role--> Klik butirnya untuk langsung membuka daftar yang sudah terfilter. **Titik merah** artinya ada yang perlu ditindak.
 
 {{fig:shell-bell}}
 
@@ -56,7 +74,12 @@ Aplikasi menyesuaikan layar kecil. Menu utama dibuka dari tombol tiga garis.
 
 ## 1.4 Autentikasi dua langkah (2FA)
 
-2FA menambah lapisan keamanan: selain password, Anda memasukkan kode 6 digit dari aplikasi autentikator di ponsel (Google Authenticator, Microsoft Authenticator, Aegis, dsb.). **Finance Manager dan Administrator wajib mengaktifkannya**; mereka diarahkan ke halaman ini saat pertama masuk. Pelaksana boleh mengaktifkan secara sukarela.
+2FA menambah lapisan keamanan: selain password, Anda memasukkan kode 6 digit dari aplikasi autentikator di ponsel (Google Authenticator, Microsoft Authenticator, Aegis, dsb.). <!--role:STAFF-->
+Peran Staf Administrasi Keuangan **boleh** mengaktifkannya secara sukarela (Finance Manager dan Administrator **wajib**).
+<!--/role-->
+<!--role:FINANCE,ADMIN-->
+Peran Anda **wajib** mengaktifkannya; Anda diarahkan ke halaman ini saat pertama masuk. (Staf Administrasi Keuangan boleh mengaktifkan secara sukarela.)
+<!--/role-->
 
 ### Mengaktifkan 2FA
 
@@ -87,7 +110,12 @@ Tindakan sensitif meminta password **dan** satu kode. Buat ulang kode pemulihan 
 
 {{fig:sec-regen}}
 
+<!--role:STAFF,FINANCE-->
 > **Ponsel hilang?** Masuk dengan kode pemulihan, lalu daftarkan ponsel baru. Bila kode pun hilang, hubungi Administrator untuk mereset 2FA Anda.
+<!--/role-->
+<!--role:ADMIN-->
+> **Ponsel hilang?** Masuk dengan kode pemulihan, lalu daftarkan ponsel baru. Bila kode pun hilang, **Administrator lain** mereset 2FA Anda (Pengaturan → Pengguna → Reset 2FA; Bab {{ref:16}}). Bila Anda **satu-satunya** Administrator, pemulihan hanya lewat akses server/database — karena itu jaga minimal dua Administrator dan simpan kode pemulihan di brankas.
+<!--/role-->
 
 ## Tips & Kesalahan Umum
 

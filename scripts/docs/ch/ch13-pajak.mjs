@@ -5,7 +5,7 @@ export async function run({ S, F, A }) {
   const d = (p) => p.locator("dialog[open]");
   await s.goto(`${BASE}/taxes`);
   await s.waitForLoadState("networkidle");
-  await shot(s, "tax-summary-staff", { title: "Pajak: Ringkasan (Pelaksana, hanya lihat)", caption: "Ringkasan saldo pajak dan profil pajak. Pelaksana hanya melihat; mengubah profil (Administrator) dan mencatat setoran pajak (Finance Manager) tidak tersedia baginya.", fit: true, marks: [
+  await shot(s, "tax-summary-staff", { title: "Pajak: Ringkasan (Staf Administrasi Keuangan, hanya lihat)", caption: "Ringkasan saldo pajak dan profil pajak. Staf Administrasi Keuangan hanya melihat; mengubah profil (Administrator) dan mencatat setoran pajak (Finance Manager) tidak tersedia baginya.", fit: true, marks: [
     { at: s.getByRole("link", { name: "PPN", exact: true }), text: "Tab: Ringkasan, PPN, PPh dipotong pelanggan, Estimasi PPh badan, Setoran pajak." },
     { at: s.getByText("Utang PPN (2-1210)"), text: "Saldo utang PPN dari penerimaan kas." },
     { at: s.getByText("Kredit PPh dipotong (1-1400)"), text: "Total PPh yang dipotong pelanggan (kredit pajak)." },

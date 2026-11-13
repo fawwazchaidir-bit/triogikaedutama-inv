@@ -1,6 +1,12 @@
+<!--roles:STAFF,FINANCE-->
 # Bab 6 — Pembayaran
 
-> **Peran:** Pelaksana ✔ catat pembayaran · Finance Manager ✔ catat + **balikkan** + **refund**
+<!--role:STAFF-->
+> **Peran:** Staf Administrasi Keuangan ✔ catat pembayaran · Membalikkan dan refund: **Finance Manager**
+<!--/role-->
+<!--role:FINANCE-->
+> **Peran:** Finance Manager ✔ catat + **balikkan** + **refund** + pemeriksaan rekening/DP
+<!--/role-->
 
 Pembayaran hanya dapat dicatat untuk **invoice terbit** dengan sisa tagihan.
 
@@ -28,7 +34,7 @@ Untuk melampirkan bukti, klik tombol **Choose file** (berborder) pada kolom *Buk
 
 ## 6.2 Pembayaran dengan PPh dipotong pelanggan
 
-Bila pelanggan (mis. instansi) memotong PPh 23, uang yang masuk lebih kecil dari tagihan. Isi **nominal uang yang diterima** dan **PPh yang dipotong**; keduanya mengurangi sisa tagihan. Nomor bukti potong dapat diisi kemudian di menu Pajak (Bab 13).
+Bila pelanggan (mis. instansi) memotong PPh 23, uang yang masuk lebih kecil dari tagihan. Isi **nominal uang yang diterima** dan **PPh yang dipotong**; keduanya mengurangi sisa tagihan. Nomor bukti potong dapat diisi kemudian di menu Pajak (Bab {{ref:13}}).
 
 {{fig:pay-pph}}
 
@@ -54,6 +60,19 @@ Mencatat dari menu ini: klik **Catat pembayaran**, cari invoice, lalu isi formul
 
 {{fig:pay-pick}}
 
+<!--role:STAFF-->
+## 6.6 Pembayaran salah? Laporkan ke Finance Manager
+
+Pembayaran **tidak dapat diedit atau dihapus**. Hanya Finance Manager yang dapat membalikkannya (salah nominal, salah akun, uang tidak jadi masuk), dan hanya Finance Manager yang dapat mencatat **refund** bila uang dikembalikan ke pelanggan.
+
+> Staf Administrasi Keuangan yang menemukan kesalahan pembayaran: laporkan ke Finance Manager dengan nomor invoice dan alasannya, lalu catat ulang pembayaran yang benar setelah dibalikkan.
+
+Dua hal yang perlu Anda ketahui agar tidak salah langkah:
+
+- **Pembayaran yang sudah dicocokkan dengan mutasi bank tidak dapat dibalik langsung.** Bila salah invoice atau salah catat, **Lepas** pencocokannya di Rekonsiliasi (Bab {{ref:10}}), lalu minta Finance Manager membalikkan.
+- **Uang dikembalikan ke pelanggan?** Jangan catat sebagai pengeluaran biasa. Minta Finance Manager mencatat **Refund** pada pembayaran asalnya.
+<!--/role-->
+<!--role:FINANCE-->
 ## 6.6 Membalikkan pembayaran (Finance Manager)
 
 Pembayaran **tidak dapat diedit atau dihapus**. Kesalahan (salah nominal, salah akun, uang tidak jadi masuk) dikoreksi dengan pembalikan.
@@ -64,20 +83,18 @@ Pembayaran **tidak dapat diedit atau dihapus**. Kesalahan (salah nominal, salah 
 
 ### Membalikkan pembayaran yang bertanggal sebelum saldo awal akun
 
-Pembayaran yang tanggalnya **sebelum saldo awal akun** dianggap sudah termasuk saldo awal, sehingga buku tidak pernah menghitungnya. Karena pembaliknya bertanggal hari ini, membaliknya begitu saja membuat uang tampak **keluar tanpa pasangan** dan saldo akun kurang. Dialog Balikkan karena itu meminta Anda menyatakan sifatnya:
+Pembayaran berakun yang tanggalnya **sebelum saldo awal akun** dilewati buku (diperlakukan sebagai bagian saldo awal; **belum tentu terbukti** — ditandai "perlu pemeriksaan"), sehingga buku tidak pernah menghitungnya. Karena pembaliknya bertanggal hari ini, membaliknya begitu saja membuat uang tampak **keluar tanpa pasangan** dan saldo akun kurang. Dialog Balikkan karena itu meminta Anda menyatakan sifatnya:
 
 - **Salah catat** — uang tidak pernah bergerak pada akun ini (mis. salah tanggal). Pembalik ikut dilewati bersama pembayaran aslinya; saldo, laporan, dan rekonsiliasi tetap cocok dengan bank.
-- **Uang memang sudah masuk lalu dikembalikan** ke pelanggan — itu bukan pembalikan: gunakan **Refund** (6.7) dengan rekening dan tanggal pengembalian sebenarnya.
+- **Uang memang sudah masuk lalu dikembalikan** ke pelanggan — itu bukan pembalikan: gunakan **Refund** ({{ref:6.7}}) dengan rekening dan tanggal pengembalian sebenarnya.
 
-Pembalikan lama yang dibuat sebelum aturan ini tidak diubah otomatis; Finance Manager memeriksanya satu per satu di **Kas & Bank → Pembalikan perlu klasifikasi** (lihat Bab 8.7).
+Pembalikan lama yang dibuat sebelum aturan ini tidak diubah otomatis; Finance Manager memeriksanya satu per satu di **Kas & Bank → Pembalikan perlu klasifikasi** (lihat Bab {{ref:8.7}}).
 
 ### Memeriksa rekening penerima dan DP (Finance Manager)
 
-Di kartu **Pembayaran** pada halaman invoice, klik **Periksa rekening & DP** untuk melihat akun yang tercatat menerima tiap pembayaran/DP, hubungannya dengan saldo awal akun itu, dan mutasi bank bernominal sama di akun mana pun. **DP bertanggal sebelum saldo awal akunnya dianggap sudah termasuk saldo awal dan tidak dicatat ulang sebagai uang masuk.** Pembayaran lama yang belum berakun dikaitkan lewat Kas & Bank → Pemeriksaan pembayaran (Bab 8.8); tidak ada tombol untuk memaksakan yang tertahan.
+Di kartu **Pembayaran** pada halaman invoice, klik **Periksa rekening & DP** untuk melihat akun yang tercatat menerima tiap pembayaran/DP, hubungannya dengan saldo awal akun itu, dan mutasi bank bernominal sama di akun mana pun. **DP bertanggal sebelum saldo awal akunnya ditandai "sebelum saldo awal — perlu pemeriksaan"** (belum terbukti sudah termasuk saldo awal; tidak otomatis dibalik atau dicatat ulang sebagai uang masuk — bukti dan konfirmasi ada di Bab {{ref:8.8}}). Pembayaran lama yang belum berakun dikaitkan lewat Kas & Bank → Pemeriksaan pembayaran (Bab {{ref:8.8}}); tidak ada tombol untuk memaksakan yang tertahan.
 
-> Pelaksana yang menemukan kesalahan pembayaran: laporkan ke Finance Manager dengan nomor invoice dan alasannya, lalu catat ulang pembayaran yang benar setelah dibalikkan.
-
-> **Pembayaran yang sudah dicocokkan dengan mutasi bank tidak dapat dibalik langsung** (rekening koran draft maupun final): pembaliknya akan membuat saldo buku menyimpang dari bank. Bila salah invoice/salah catat, **Lepas** pencocokannya di Rekonsiliasi (atau Finance Manager membuka kembali rekonsiliasi terakhir bila sudah final), lalu balikkan dan catat ulang. Bila uang benar-benar dikembalikan ke pelanggan, jangan balikkan dan **jangan catat sebagai pengeluaran biasa**: gunakan **Refund** (bagian 6.7). Lihat Bab 10.
+> **Pembayaran yang sudah dicocokkan dengan mutasi bank tidak dapat dibalik langsung** (rekening koran draft maupun final): pembaliknya akan membuat saldo buku menyimpang dari bank. Bila salah invoice/salah catat, **Lepas** pencocokannya di Rekonsiliasi (atau Finance Manager membuka kembali rekonsiliasi terakhir bila sudah final), lalu balikkan dan catat ulang. Bila uang benar-benar dikembalikan ke pelanggan, jangan balikkan dan **jangan catat sebagai pengeluaran biasa**: gunakan **Refund** (bagian {{ref:6.7}}). Lihat Bab {{ref:10}}.
 
 ## 6.7 Refund: uang dikembalikan kepada pelanggan (Finance Manager)
 
@@ -107,7 +124,7 @@ Aturan penting:
 - Refund tidak boleh melebihi pembayaran asal (kumulatif), tidak boleh bertanggal di masa depan atau sebelum tanggal pembayaran, dan buku pada tanggal itu harus terbuka.
 - Selama ada refund yang masih berlaku, pembayaran asal **tidak dapat dibalikkan**; pembayaran yang **sudah dibalikkan tidak dapat di-refund**.
 - Perlindungan ganda sama dengan pembayaran: klik dua kali atau kirim ulang tidak mencatat dua kali, dan refund serupa (nominal dan referensi sama) ditahan sampai Anda memberi alasan.
-- Di Rekonsiliasi, baris uang keluar yang belum cocok menampilkan petunjuk agar refund pelanggan tidak dicatat sebagai pengeluaran biasa (Bab 10).
+- Di Rekonsiliasi, baris uang keluar yang belum cocok menampilkan petunjuk agar refund pelanggan tidak dicatat sebagai pengeluaran biasa (Bab {{ref:10}}).
 
 ### Refund salah catat? Batalkan refund
 
@@ -131,6 +148,7 @@ Bila pelanggan membatalkan bukti potong PPh yang tadinya dipotong — sering ter
 {{fig:pay-refund-pph-only}}
 
 **Batasan yang diketahui (catat sebagai temuan UAT):** tidak ada penyesuaian nilai invoice (credit note) — alternatifnya refund, batalkan invoice, lalu terbitkan draft pengganti.
+<!--/role-->
 
 ## 6.8 Perlindungan dari pembayaran ganda
 
@@ -169,6 +187,14 @@ Aturan penting:
 - Bukti yang sama tidak terunggah berulang: berkas yang sama oleh pengguna yang sama dipakai kembali.
 - Pemulihan hanya menyimpan data di perangkat Anda selama 24 jam dan hanya berlaku untuk pengiriman Anda sendiri.
 
+### c. Uang yang sama lewat pintu lain (DP, pembayaran, penerimaan lain)
+
+Uang yang sama dapat dicatat lewat **tiga pintu**: DP saat invoice diterbitkan, pembayaran invoice, dan **penerimaan lain** (menu Kas & Bank). Sistem membandingkan ketiganya pada **semua urutan**: bila rekening, nominal uang yang sama (setelah PPh dipotong), dan tanggal dalam ±7 hari sudah tercatat lewat pintu lain — walau masih *menunggu persetujuan* — penyimpanan **ditahan** dan sistem menampilkan catatan yang sudah ada (jenis, tanggal, nominal, pencatat). Dua orang yang menyimpan uang yang sama hampir bersamaan pun diperiksa bergantian: yang kedua selalu mendapat peringatan.
+
+{{fig:pay-cross-warn}}
+
+Bila memang dua penerimaan yang berbeda, klik **Tetap catat sebagai pembayaran terpisah** dan tulis **alasan** (minimal 5 karakter); alasan tersimpan pada catatan dan audit log. Pembayaran atau penerimaan yang sudah dibalik tidak dihitung.
+
 ## Tips & Kesalahan Umum
 
 - Isi **tanggal uang diterima**, bukan tanggal Anda mengetik.
@@ -176,4 +202,9 @@ Aturan penting:
 - Pastikan **akun penerima** benar — pilih sendiri sesuai bukti transfer; “Pakai saran” hanya membantu. Pembayaran bertanggal sebelum saldo awal rekening ditolak.
 - PPh dipotong: jangan memasukkan nominal tagihan penuh sebagai uang diterima.
 - Muncul peringatan “pembayaran serupa”? Periksa dulu; jangan langsung memilih “tetap catat”. Pembayaran ganda hanya bisa dikoreksi lewat pembalikan oleh Finance Manager.
-- Uang dikembalikan ke pelanggan? Gunakan **Refund** pada pembayaran itu (6.7), bukan pengeluaran biasa. Refund keliru? **Batalkan refund** lalu catat ulang.
+<!--role:STAFF-->
+- Uang dikembalikan ke pelanggan? Jangan catat sebagai pengeluaran biasa: minta Finance Manager mencatat **Refund** pada pembayaran asalnya.
+<!--/role-->
+<!--role:FINANCE-->
+- Uang dikembalikan ke pelanggan? Gunakan **Refund** pada pembayaran itu (bagian {{ref:6.7}}), bukan pengeluaran biasa. Refund keliru? **Batalkan refund** lalu catat ulang.
+<!--/role-->

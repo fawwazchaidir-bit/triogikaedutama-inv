@@ -6,7 +6,7 @@ export async function run({ S, F }) {
   await s.goto(`${BASE}/products`);
   await s.waitForLoadState("networkidle");
   await shot(s, "prod-list", {
-    title: "Produk & Layanan (katalog)", caption: "Katalog yang dipilih saat membuat invoice. Pelaksana dan Finance Manager dapat menambah dan mengubah produk (Administrator juga).", fit: true,
+    title: "Produk & Layanan (katalog)", caption: "Katalog yang dipilih saat membuat invoice. Staf Administrasi Keuangan dan Finance Manager dapat menambah dan mengubah produk (Administrator juga).", fit: true,
     marks: [
       { at: s.getByLabel(/^Cari/), text: "Cari kode atau nama produk." },
       { at: s.getByRole("button", { name: "Tambah produk" }), text: "Menambah produk/layanan baru ke katalog." },

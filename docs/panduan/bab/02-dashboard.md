@@ -1,6 +1,7 @@
+<!--roles:FINANCE-->
 # Bab 2 — Dashboard Keuangan
 
-> **Peran:** Finance Manager ✔ · Pelaksana ✘ (menu tidak tersedia)
+> **Peran:** Finance Manager ✔ (juga Administrator) · Staf Administrasi Keuangan ✘ (menu tidak tersedia)
 
 Dashboard memberi gambaran cepat kondisi penagihan. Semua angka dihitung langsung dari database, bukan input manual, sehingga selalu sama dengan daftar dan laporan.
 

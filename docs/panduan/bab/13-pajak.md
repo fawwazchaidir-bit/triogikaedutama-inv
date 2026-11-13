@@ -1,6 +1,12 @@
+<!--roles:STAFF,FINANCE-->
 # Bab 13 — Pajak
 
-> **Peran:** Pelaksana ✔ lihat, **isi nomor bukti potong** · Finance Manager ✔ + **catat setoran pajak** dan masukan tahunan · Profil pajak: Administrator
+<!--role:STAFF-->
+> **Peran:** Staf Administrasi Keuangan ✔ lihat, **isi nomor bukti potong** · Setoran pajak dan masukan tahunan: **Finance Manager** · Profil pajak: **Administrator**
+<!--/role-->
+<!--role:FINANCE-->
+> **Peran:** Finance Manager ✔ lihat + **catat setoran pajak** dan masukan tahunan (Staf Administrasi Keuangan juga mengisi nomor bukti potong) · Profil pajak: **Administrator**
+<!--/role-->
 
 Rekap PPN, PPh yang dipotong pelanggan, estimasi PPh badan, dan setoran pajak. Ini **estimasi manajemen** dari pembukuan basis kas, **bukan SPT**. Sistem tidak mengasumsikan tarif.
 
@@ -32,6 +38,7 @@ Dapat diisi **satu kali**. Untuk koreksi, minta Finance Manager membalikkan pemb
 
 Bila rezim dan tarif sudah diaktifkan Administrator, halaman menampilkan perhitungan dan **jurnal penyesuaian yang disarankan**, yang dapat dicatat Finance Manager. Untuk tarif umum, Finance Manager menginput **masukan tahun** (koreksi fiskal, kompensasi kerugian, pengurang) dari akuntan.
 
+<!--role:FINANCE-->
 ## 13.5 Setoran pajak (Finance Manager)
 
 Kas keluar yang mengurangi utang PPN atau utang PPh badan (**bukan beban**). NTPN/ID billing wajib sebagai bukti.
@@ -50,10 +57,11 @@ Kas keluar yang mengurangi utang PPN atau utang PPh badan (**bukan beban**). NTP
 Bila ternyata setoran yang sama, tutup dialog. Bila memang terpisah, pilih **Tetap catat sebagai setoran terpisah** dan isi **alasan** (tercatat di audit log). Setoran yang sudah **dibalik** tidak dihitung. Seperti pembayaran invoice, kirim ulang setelah koneksi terputus aman (ID permintaan) dan **Periksa status** tersedia setelah halaman dimuat ulang.
 
 {{fig:tax-payment-dup}}
+<!--/role-->
 
 ## 13.6 Profil pajak (Administrator)
 
-{{fig:tax-profile-admin}}
+Rezim pajak, status PKP, dan tarif diatur oleh **Administrator** pada Pengaturan → Pajak. Hubungi Administrator bila angka estimasi tampak tidak sesuai profil lembaga.
 
 ## Tips
 

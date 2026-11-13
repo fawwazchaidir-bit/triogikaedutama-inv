@@ -1,6 +1,12 @@
+<!--roles:STAFF,FINANCE-->
 # Bab 12 — Laporan Keuangan
 
-> **Peran:** Pelaksana ✔ **hanya lihat & ekspor** · Finance Manager ✔ lihat & ekspor
+<!--role:STAFF-->
+> **Peran:** Staf Administrasi Keuangan ✔ **hanya lihat & ekspor**
+<!--/role-->
+<!--role:FINANCE-->
+> **Peran:** Finance Manager ✔ lihat & ekspor (Staf Administrasi Keuangan: hanya lihat & ekspor)
+<!--/role-->
 
 Laporan basis kas dari buku besar: pendapatan diakui saat uang diterima, beban saat dibayar. Hanya entri **berlaku (disetujui)** yang dihitung.
 

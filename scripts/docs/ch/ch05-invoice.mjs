@@ -14,11 +14,11 @@ async function pickCombobox(page, loc, text) {
 
 export async function run({ S, F }) {
   const s = S.page, f = F.page;
-  // ───────── Daftar invoice (Pelaksana) ─────────
+  // ───────── Daftar invoice (Staf Administrasi Keuangan) ─────────
   await s.goto(`${BASE}/invoices`);
   await s.waitForLoadState("networkidle");
   await shot(s, "inv-list", {
-    title: "Daftar invoice", caption: "Menu Invoice. Pelaksana melihat seluruh invoice; Finance Manager juga.", fit: true,
+    title: "Daftar invoice", caption: "Menu Invoice. Staf Administrasi Keuangan melihat seluruh invoice; Finance Manager juga.", fit: true,
     marks: [
       { at: s.getByRole("link", { name: "Buat invoice" }), text: "Membuat invoice baru." },
       { at: s.getByRole("link", { name: "CSV" }), text: "Ekspor daftar (sesuai filter) ke CSV atau Excel." },
@@ -41,7 +41,7 @@ export async function run({ S, F }) {
   await shot(s, "inv-row-menu", { title: "Menu aksi pada baris", caption: "Pada draft: Duplikasi dan Hapus draft. Pada invoice terbit: Duplikasi (dan Batalkan invoice untuk Finance Manager).", marks: [{ at: s.getByRole("menuitem", { name: "Duplikasi" }), text: "Salin invoice menjadi draft baru (tanpa nomor & pembayaran)." }] });
   await s.keyboard.press("Escape");
 
-  // ───────── Membuat invoice (Pelaksana) ─────────
+  // ───────── Membuat invoice (Staf Administrasi Keuangan) ─────────
   await s.goto(`${BASE}/invoices/new`);
   await s.waitForLoadState("networkidle");
   await s.getByRole("button", { name: "Simpan draft" }).click();
@@ -133,14 +133,14 @@ export async function run({ S, F }) {
   writeFileSync(path.join(TMP, "draft.pdf"), await pdf.body());
   pdfShot(path.join(TMP, "draft.pdf"), "inv-pdf-draft", { title: "PDF draft (pratinjau)", caption: "Pratinjau draft berwatermark DRAFT; tanda tangan dan cap baru muncul setelah disetujui." });
 
-  // ───────── Mengajukan (Pelaksana) ─────────
+  // ───────── Mengajukan (Staf Administrasi Keuangan) ─────────
   await s.getByRole("button", { name: "Ajukan untuk verifikasi" }).click();
   await s.waitForTimeout(250);
   await shot(s, "inv-submit-dialog", { title: "Mengajukan untuk verifikasi", caption: "Setelah diajukan, isi invoice terkunci. Draft tetap berwatermark sampai Finance Manager menyetujui.", dialog: true, marks: [{ at: s.getByRole("button", { name: "Ya, ajukan" }), text: "Konfirmasi pengajuan." }] });
   await s.getByRole("button", { name: "Ya, ajukan" }).click();
   await s.getByText("Menunggu Verifikasi").first().waitFor();
   await s.waitForLoadState("networkidle");
-  await shot(s, "inv-submitted", { title: "Invoice menunggu verifikasi", caption: "Status berubah menjadi “Menunggu Verifikasi”. Pelaksana tidak dapat mengubah isinya, tetapi masih boleh menarik kembali selama belum diperiksa.", fit: true, marks: [
+  await shot(s, "inv-submitted", { title: "Invoice menunggu verifikasi", caption: "Status berubah menjadi “Menunggu Verifikasi”. Staf Administrasi Keuangan tidak dapat mengubah isinya, tetapi masih boleh menarik kembali selama belum diperiksa.", fit: true, marks: [
     { at: s.getByText("Menunggu Verifikasi").first(), text: "Status dokumen." },
     { at: s.getByRole("button", { name: "Tarik kembali" }), text: "Tarik kembali pengajuan (invoice kembali menjadi draft yang dapat diedit)." },
   ] });
@@ -171,7 +171,7 @@ export async function run({ S, F }) {
   // ───────── Diperbaiki pelaksana ─────────
   await s.goto(draftUrl);
   await s.waitForLoadState("networkidle");
-  await shot(s, "inv-returned", { title: "Invoice dikembalikan oleh Finance Manager", caption: "Pelaksana melihat catatan perbaikan pada halaman invoice (juga di riwayat). Draft dapat diedit lagi.", fit: true, marks: [
+  await shot(s, "inv-returned", { title: "Invoice dikembalikan oleh Finance Manager", caption: "Staf Administrasi Keuangan melihat catatan perbaikan pada halaman invoice (juga di riwayat). Draft dapat diedit lagi.", fit: true, marks: [
     { at: s.getByText(/Jumlah peserta Barista/).first(), text: "Catatan dari Finance Manager." },
     { at: s.getByText("Edit draft", { exact: true }), text: "Perbaiki isi draft." },
   ] });

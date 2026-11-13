@@ -17,7 +17,7 @@ export async function run({ A, F, S, mk }) {
 
   // ── Login pertama: wajib ganti password (akun baru dibuat Administrator) ──
   const mail = "pelaksana.baru@trilogika.test";
-  const r = await A.page.request.post(`${BASE}/api/users`, { headers: ORIGIN, data: { email: mail, name: "Pelaksana Baru", role: "STAFF", password: "Awal-Sementara-7391!" } });
+  const r = await A.page.request.post(`${BASE}/api/users`, { headers: ORIGIN, data: { email: mail, name: "Staf Administrasi Keuangan Baru", role: "STAFF", password: "Awal-Sementara-7391!" } });
   if (!r.ok() && r.status() !== 409) throw new Error(`gagal membuat akun contoh: ${r.status()} ${await r.text()}`);
   await T.page.goto(`${BASE}/login`);
   await T.page.getByLabel("Email").fill(mail);

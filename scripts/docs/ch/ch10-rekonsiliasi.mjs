@@ -14,7 +14,7 @@ export async function run({ S, F }) {
   const csvPath = join(dir, "mutasi-mandiri.csv");
   const line = (p, txt) => p.getByTestId("bank-line").filter({ hasText: txt }).first();
 
-  // ── Pelaksana: impor ──
+  // ── Staf Administrasi Keuangan: impor ──
   await s.goto(`${BASE}/reconciliation`);
   await s.waitForLoadState("networkidle");
   await shot(s, "rec-list-empty", { title: "Rekonsiliasi Bank (awal)", caption: "Kartu per akun menunjukkan terakhir direkonsiliasi sampai kapan dan periode berikutnya. Daftar rekening koran masih kosong.", fit: true, marks: [
@@ -84,7 +84,7 @@ export async function run({ S, F }) {
   await d(s).getByRole("button", { name: "Cocokkan", exact: true }).click();
   await s.waitForTimeout(1200);
 
-  // transaksi serupa: Finance Manager lebih dulu mencatat bea materai secara manual; Pelaksana tidak tahu lalu mencatat dari mutasi
+  // transaksi serupa: Finance Manager lebih dulu mencatat bea materai secara manual; Staf Administrasi Keuangan tidak tahu lalu mencatat dari mutasi
   {
     const opts = (await (await f.request.get(`${BASE}/api/finance/cash-accounts/options`)).json()).data;
     const coa = (await (await f.request.get(`${BASE}/api/finance/coa`)).json()).data;
@@ -109,15 +109,15 @@ export async function run({ S, F }) {
     await s.waitForLoadState("networkidle");
   }
 
-  // catat dari mutasi (Pelaksana → menunggu persetujuan)
+  // catat dari mutasi (Staf Administrasi Keuangan → menunggu persetujuan)
   await line(s, /BIAYA ADM/).getByRole("button", { name: "Catat dari mutasi" }).click();
   await s.waitForTimeout(400);
   await d(s).getByLabel(/^Kategori/).selectOption({ label: "6-1800 — Administrasi & Biaya Bank" });
-  await shot(s, "rec-entry-staff", { title: "Catat dari mutasi (Pelaksana)", caption: "Untuk mutasi yang hanya ada di bank (biaya admin, bunga). Pelaksana mencatat entri kas dari mutasi; entri menunggu persetujuan Finance Manager, setelah itu baris dicocokkan.", dialog: true, marks: [
+  await shot(s, "rec-entry-staff", { title: "Catat dari mutasi (Staf Administrasi Keuangan)", caption: "Untuk mutasi yang hanya ada di bank (biaya admin, bunga). Staf Administrasi Keuangan mencatat entri kas dari mutasi; entri menunggu persetujuan Finance Manager, setelah itu baris dicocokkan.", dialog: true, marks: [
     { at: d(s).getByTestId("refund-hint"), text: "Petunjuk pada uang keluar: pengembalian dana ke pelanggan dicatat sebagai Refund di invoice, bukan pengeluaran biasa (Bab 6.7)." },
     { at: d(s).getByLabel(/^Kategori/), text: "Kategori biaya/pendapatan." },
     { at: d(s).getByLabel(/^Uraian/), text: "Uraian (terisi dari mutasi)." },
-    { at: d(s).getByRole("button", { name: /^Catat/ }), text: "Pelaksana: ‘Catat (menunggu persetujuan)’." },
+    { at: d(s).getByRole("button", { name: /^Catat/ }), text: "Staf Administrasi Keuangan: ‘Catat (menunggu persetujuan)’." },
   ] });
   await d(s).getByRole("button", { name: /^Catat/ }).click();
   await s.waitForTimeout(1500);

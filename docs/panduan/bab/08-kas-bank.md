@@ -1,12 +1,23 @@
+<!--roles:STAFF,FINANCE-->
 # Bab 8 — Kas & Bank
 
-> **Peran:** Pelaksana ✔ transfer, penerimaan lain (diajukan) · Finance Manager ✔ + penerimaan/non-operasional langsung berlaku, balikkan transfer
+<!--role:STAFF-->
+> **Peran:** Staf Administrasi Keuangan ✔ transfer, penerimaan lain (diajukan), buku kas, lihat pemeriksaan pembayaran · Membalikkan, klasifikasi, dan pemeriksaan/pengaitan: **Finance Manager**
+<!--/role-->
+<!--role:FINANCE-->
+> **Peran:** Finance Manager ✔ transfer, penerimaan/non-operasional langsung berlaku, **balikkan transfer**, **pembalikan perlu klasifikasi**, **pemeriksaan pembayaran lama**
+<!--/role-->
 
 Saldo = saldo awal (diinput Administrator) + seluruh mutasi **berlaku** sejak tanggal saldo awal.
 
 ## 8.1 Tampilan utama
 
+<!--role:STAFF-->
 {{fig:cash-overview-staff}}
+<!--/role-->
+<!--role:FINANCE-->
+{{fig:cash-overview-fm}}
+<!--/role-->
 
 - Kartu akun menampilkan saldo dan saldo awal. Klik kartu untuk melihat buku kas akun itu.
 - Pemberitahuan di atas halaman: **saldo negatif** (merah; periksa penerimaan yang belum dicatat atau salah input), **pembayaran invoice lama yang belum dialokasikan ke akun** (kuning; pembayaran baru wajib berakun sehingga peringatan ini hanya untuk data lama), dan **entri menunggu persetujuan** (biru; belum dihitung dalam saldo).
@@ -31,25 +42,35 @@ Seperti pembayaran invoice, transfer dilindungi dari pencatatan ganda (klik gand
 
 Untuk uang masuk yang **bukan** pembayaran invoice (bunga, jasa giro, hibah).
 
-- **Pelaksana:** kategori terbatas pada akun pendapatan; arah otomatis *Masuk*; entri **menunggu persetujuan**.
-- Perlindungan dari entri ganda (kirim ulang aman, pengajuan yang dibatalkan tidak hidup lagi, peringatan entri serupa) sama dengan pengeluaran — lihat 7.4b.
-- **Finance Manager:** dapat memilih kategori non-operasional (modal, prive, pinjaman, aset); entri **langsung berlaku**.
+<!--role:STAFF-->
+- Kategori terbatas pada akun pendapatan; arah otomatis *Masuk*; entri **menunggu persetujuan** Finance Manager dan belum dihitung dalam saldo sampai disetujui.
+<!--/role-->
+<!--role:FINANCE-->
+- Anda dapat memilih kategori non-operasional (modal, prive, pinjaman, aset); entri **langsung berlaku**. Penerimaan yang diajukan Staf Administrasi Keuangan terbatas pada akun pendapatan dan menunggu persetujuan Anda.
+<!--/role-->
+- Perlindungan dari entri ganda (kirim ulang aman, pengajuan yang dibatalkan tidak hidup lagi, peringatan entri serupa) sama dengan pengeluaran — lihat bagian {{ref:7.4b}}.
+- Penerimaan lain juga **dibandingkan dengan DP dan pembayaran invoice** (rekening, nominal uang, dan tanggal ±7 hari sama): bila serupa, penyimpanan ditahan dan catatan yang sudah ada ditampilkan; lanjutkan hanya dengan konfirmasi dan alasan (lihat Bab {{ref:6}}, perlindungan pembayaran ganda).
 
+<!--role:STAFF-->
 {{fig:cash-receipt-staff}}
 
 {{fig:cash-after-staff}}
-
+<!--/role-->
+<!--role:FINANCE-->
 ### Finance Manager menyetujui penerimaan lain
 
-Penerimaan yang diajukan Pelaksana tampil di menu **Pengeluaran** (status Menunggu persetujuan) dan disetujui seperti pengeluaran.
+Penerimaan yang diajukan Staf Administrasi Keuangan tampil di menu **Pengeluaran** (status Menunggu persetujuan) dan disetujui seperti pengeluaran.
 
 {{fig:cash-receipt-pending-fm}}
+<!--/role-->
 
-## 8.4 Tampilan Finance Manager
+<!--role:FINANCE-->
+## 8.4 Penerimaan dan non-operasional langsung berlaku (Finance Manager)
 
-{{fig:cash-overview-fm}}
+Pada dialog **Catat penerimaan / non-operasional**, kategori mencakup pendapatan lain, modal, prive, pinjaman, dan aset; arah (Masuk/Keluar) dapat dipilih untuk kategori non-pendapatan.
 
 {{fig:cash-other-fm}}
+<!--/role-->
 
 ## 8.5 Buku kas per akun
 
@@ -57,6 +78,14 @@ Setiap mutasi (pembayaran invoice, pengeluaran, penerimaan, transfer) tampil den
 
 {{fig:cash-ledger}}
 
+<!--role:STAFF-->
+## 8.6 Pemeriksaan pembayaran dan pembalikan (hanya lihat)
+
+Halaman **Kas & Bank → Pemeriksaan pembayaran** dan **Pembalikan perlu klasifikasi** dapat Anda **lihat** tetapi tidak dapat Anda ubah: pengaitan akun untuk pembayaran lama, konfirmasi dengan bukti, dan klasifikasi pembalikan adalah wewenang **Finance Manager**. Bila Anda menemukan pembayaran yang rekeningnya diragukan, sebut nomor invoicenya kepada Finance Manager.
+
+Dua hal yang perlu Anda ingat: pembayaran bertanggal **sebelum saldo awal** rekening ditandai *"sebelum saldo awal — perlu pemeriksaan"* (jangan dibalik atau dicatat ulang sendiri), dan pembayaran baru **wajib** memilih akun penerima.
+<!--/role-->
+<!--role:FINANCE-->
 ## 8.6 Membalikkan transfer (Finance Manager)
 
 {{fig:cash-transfer-reverse}}
@@ -66,6 +95,8 @@ Setiap mutasi (pembayaran invoice, pengeluaran, penerimaan, transfer) tampil den
 ## 8.7 Pembalikan perlu klasifikasi (Finance Manager)
 
 Bila ada **pembalikan atas pembayaran yang bertanggal sebelum saldo awal akun**, muncul pemberitahuan kuning di Kas & Bank (juga di lonceng dan pada pemeriksaan Tutup Buku). Buku tidak pernah menghitung pembayaran aslinya, tetapi pembaliknya dihitung — saldo bisa kurang bila itu sebenarnya **salah catat**. Buka halaman **Pembalikan perlu klasifikasi**:
+
+{{fig:cash-reversals}}
 
 - Setiap pembalikan menampilkan pembayaran asli, pembalik, pembayaran pengganti, bukti bank (apakah pembalik sudah tercocok dengan mutasi), dan **dampak angka** bila dinyatakan salah catat. Sistem hanya memberi **saran**; tidak ada yang diputuskan otomatis.
 - **Salah catat** → pembalik dilewati bersama aslinya (saldo akun, buku besar, laba rugi, arus kas, dan rekonsiliasi menjadi benar).
@@ -77,10 +108,12 @@ Bila ada **pembalikan atas pembayaran yang bertanggal sebelum saldo awal akun**,
 
 Halaman **Kas & Bank → Pemeriksaan pembayaran** memeriksa **semua** pembayaran invoice — bukan hanya yang belum berakun — dalam lima kelompok:
 
+{{fig:cash-checks}}
+
 1. **Tanpa akun** — uang tercatat di akun penampung (1-1450): masuk pendapatan tetapi belum masuk saldo rekening mana pun.
 2. **Rekening mungkin salah** — sudah berakun, tetapi ada petunjuk keliru (mis. metode *Tunai* pada akun Bank, mutasi bank bernominal sama justru di akun lain).
-3. **Sebelum atau tepat pada saldo awal** akun — pembayaran sebelum saldo awal dianggap **sudah termasuk** saldo awal dan tidak dicatat ulang.
-4. **Punya pembalikan atau refund** — informasi, tidak perlu tindakan sendiri.
+3. **Sebelum atau tepat pada saldo awal** akun — pembayaran sebelum saldo awal ditandai **"sebelum saldo awal — perlu pemeriksaan"**: buku kas akun itu tidak menghitungnya, tetapi belum terbukti uangnya sudah termasuk saldo awal. Jangan dibalik atau dicatat ulang otomatis; buktikan dulu dari rekening koran.
+4. **Punya pembalikan atau refund** — informasi, tidak perlu tindakan sendiri. Kartu ini menghitung pembayaran yang berbendera; refund diringkas **neto** (refund yang sudah dibatalkan tidak dihitung).
 5. **Mungkin sudah dicatat sebagai penerimaan lain** — nominal sama ±7 hari.
 
 Setiap baris juga menyebut **bukti rekening**: *tercocok mutasi bank*, *dikonfirmasi Finance*, atau *belum terbukti*. Tidak ada petunjuk keliru **bukan** berarti rekeningnya terbukti benar.
@@ -89,13 +122,16 @@ Setiap baris juga menyebut **bukti rekening**: *tercocok mutasi bank*, *dikonfir
 
 **Tertahan tidak bisa dipaksa.** Bila akun tujuan saldo awalnya sesudah tanggal pembayaran, periode sudah ditutup, rekonsiliasi **FINAL** sudah memuat tanggal itu, atau akun nonaktif, pengaitan **ditahan** dan tidak ada tombol timpa — selesaikan lewat jalur resminya (buka kembali periode/rekonsiliasi, atau koreksi saldo awal yang terbukti keliru). Pembayaran yang **tepat pada tanggal saldo awal** perlu centang konfirmasi; yang **mirip penerimaan lain** perlu alasan bahwa itu bukan ganda.
 
-**Sudah berakun?** Akun tidak dipindah. Klik **Konfirmasi…** (rekening benar / sudah termasuk saldo awal / saldo awal belum memuatnya / bukan ganda) dengan alasan dan bukti — ini **tidak mengubah angka**. Bila memang keliru, koreksi lewat pembalikan lalu catat ulang seperti biasa.
+**Sudah berakun?** Akun tidak dipindah. Klik **Konfirmasi…** (rekening benar / sudah termasuk saldo awal / saldo awal belum memuatnya / bukan ganda) dengan alasan dan bukti — ini **tidak mengubah angka**. **Konfirmasi rekening benar** tersedia untuk semua pembayaran berakun yang belum terbukti (bukan hanya yang berpetunjuk keliru). Kalimat "sudah termasuk saldo awal" baru muncul setelah Anda mengonfirmasinya. Bila memang keliru, koreksi lewat pembalikan lalu catat ulang seperti biasa.
 
-**Pemeriksaan DP (kasus invoice 01151)** — di halaman invoice klik **Periksa rekening & DP**. Terlihat akun yang tercatat menerima DP, hubungannya dengan saldo awal akun itu, dan mutasi bank bernominal sama di akun mana pun. **DP bertanggal sebelum saldo awal akunnya dianggap sudah termasuk saldo awal dan tidak dicatat ulang sebagai uang masuk.**
+**Pemeriksaan DP (kasus invoice 01151)** — di halaman invoice klik **Periksa rekening & DP**. Terlihat akun yang tercatat menerima DP, hubungannya dengan saldo awal akun itu, dan mutasi bank bernominal sama di akun mana pun. **DP bertanggal sebelum saldo awal akunnya ditandai "sebelum saldo awal — perlu pemeriksaan".** Buku kas akun itu tidak menghitungnya, tetapi rekening yang benar-benar menerima dan apakah nilainya sudah masuk saldo awal belum terbukti: cocokkan dengan rekening koran.
+
+{{fig:cash-checks-dp}} Setelah Anda memastikan, tekan **Konfirmasi sudah termasuk saldo awal** — barulah tampil "DIKONFIRMASI Finance". DP **tidak otomatis dibalik atau dicatat ulang**. DP yang belum berakun tetap dihitung lewat akun penampung 1-1450 (pendapatan) tetapi belum di saldo rekening mana pun.
+<!--/role-->
 
 ## Tips & Kesalahan Umum
 
-- Transfer salah akun → minta Finance Manager membalikkan, lalu catat ulang. Transfer yang **sudah cocok dengan mutasi bank** tidak dapat dibalik langsung: Lepas pencocokannya di Rekonsiliasi dulu (atau buka kembali rekonsiliasi terakhir bila sudah final). Lihat Bab 10.
+- Transfer salah akun → minta Finance Manager membalikkan, lalu catat ulang. Transfer yang **sudah cocok dengan mutasi bank** tidak dapat dibalik langsung: Lepas pencocokannya di Rekonsiliasi dulu (atau buka kembali rekonsiliasi terakhir bila sudah final). Lihat Bab {{ref:10}}.
 - Saldo negatif hampir selalu berarti ada penerimaan yang belum dicatat.
 - Jangan mencatat penerimaan invoice di sini; catat sebagai **pembayaran** pada invoice (Bab 6).
 - Pembayaran lama tanpa akun atau rekening yang diragukan → jangan dibalik/dicatat ulang manual; periksa lewat **Pemeriksaan pembayaran** (8.8).

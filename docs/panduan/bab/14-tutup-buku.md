@@ -1,14 +1,23 @@
+<!--roles:STAFF,FINANCE-->
 # Bab 14 — Tutup Buku
 
-> **Peran:** Pelaksana ✔ lihat · Finance Manager ✔ **tutup** dan **buka kembali**
+<!--role:STAFF-->
+> **Peran:** Staf Administrasi Keuangan ✔ lihat · Menutup dan membuka kembali periode: **Finance Manager**
+<!--/role-->
+<!--role:FINANCE-->
+> **Peran:** Finance Manager ✔ lihat, **tutup**, dan **buka kembali**
+<!--/role-->
 
 Penutupan menyimpan **foto neraca saldo + hash** dan mengunci transaksi bertanggal sampai akhir bulan itu. Bulan ditutup **berurutan** dari yang paling awal.
 
 ## 14.1 Daftar periode
 
+<!--role:STAFF-->
 {{fig:close-staff}}
-
+<!--/role-->
+<!--role:FINANCE-->
 {{fig:close-fm}}
+<!--/role-->
 
 | Status | Artinya |
 |---|---|
@@ -17,6 +26,12 @@ Penutupan menyimpan **foto neraca saldo + hash** dan mengunci transaksi bertangg
 | Ditutup | Terkunci, ada foto & hash |
 | Dibuka kembali | Pernah ditutup lalu dibuka (alasan tercatat) |
 
+<!--role:STAFF-->
+## 14.2 Menutup bulan (oleh Finance Manager)
+
+Anda tidak dapat menutup atau membuka kembali periode. Yang perlu Anda ketahui: setelah sebuah bulan ditutup, transaksi bertanggal pada bulan itu **ditolak** (pesan jelas di bawah kolom tanggal). Pastikan semua pekerjaan bulan itu lengkap **sebelum** Finance Manager menutupnya: invoice terbit, pembayaran tercatat, pengeluaran yang Anda ajukan sudah disetujui, dan rekonsiliasi bank sudah siap. Bila bulan sudah ditutup dan ada kekeliruan, sampaikan kepada Finance Manager — koreksi dilakukan lewat pembalikan bertanggal hari ini.
+<!--/role-->
+<!--role:FINANCE-->
 ## 14.2 Menutup bulan
 
 1. Pastikan transaksi bulan itu lengkap: invoice, pembayaran, pengeluaran **sudah disetujui**, rekonsiliasi bank selesai.
@@ -37,6 +52,7 @@ Penutupan menyimpan **foto neraca saldo + hash** dan mengunci transaksi bertangg
 Hanya periode yang paling akhir ditutup. Alasan wajib dan tercatat di audit log.
 
 {{fig:close-reopen}}
+<!--/role-->
 
 ## Tips & Kesalahan Umum
 

@@ -1,114 +1,194 @@
 # Lampiran A — Alur Kerja End-to-End
 
-Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
+<!--role:STAFF-->
+Contoh satu siklus lengkap. **Anda** = Staf Administrasi Keuangan, **FM** = Finance Manager. Kolom *Bab* menunjuk bagian panduan ini (— = langkah Finance Manager yang tidak dibahas rinci di panduan ini).
 
 | # | Langkah | Siapa | Bab |
 |---|---|---|---|
-| 1 | Pelanggan baru? Cari dulu, tambah bila belum ada | P | 3 |
-| 2 | Buat invoice → simpan draft → periksa PDF draft | P | 5.3–5.4 |
-| 3 | Ajukan untuk verifikasi | P | 5.4 |
-| 4 | Periksa; setujui & terbitkan **atau** kembalikan dengan catatan | FM | 5.5 |
-| 5 | (Bila dikembalikan) perbaiki dan ajukan ulang | P | 5.5 |
-| 6 | Kirim PDF invoice terbit ke pelanggan | P/FM | 5.6 |
-| 7 | Uang masuk → catat pembayaran (DP/termin/pelunasan), isi referensi dan PPh dipotong bila ada | P | 6 |
-| 8 | Invoice lunas → unduh kwitansi | P/FM | 6.4 |
-| 9 | Pengeluaran operasional: catat + lampirkan bukti | P | 7 |
-| 10 | Setujui atau tolak pengeluaran | FM | 7.4 |
-| 11 | Isi kas kecil / pindah dana antar akun | P | 8.2 |
-| 12 | Bunga bank, jasa giro: catat penerimaan lain | P (diajukan) / FM | 8.3 |
-| 13 | Akhir bulan: impor rekening koran, cocokkan, catat biaya admin/bunga | P | 10 |
-| 14 | Finalisasi rekonsiliasi | FM | 10.5 |
-| 15 | Isi nomor bukti potong PPh yang masuk | P | 13.3 |
-| 16 | Jurnal penyesuaian (mis. penyusutan) | FM | 9.2 |
-| 17 | Setoran pajak bila ada | FM | 13.5 |
-| 18 | Periksa laporan keuangan & arus kas = neraca | FM (P melihat) | 12 |
-| 19 | Tutup buku bulan itu | FM | 14 |
+| 1 | Pelanggan baru? Cari dulu, tambah bila belum ada | Anda | {{ref:3}} |
+| 2 | Buat invoice → simpan draft → periksa PDF draft | Anda | {{ref:5.3}}–{{ref:5.4}} |
+| 3 | Ajukan untuk verifikasi | Anda | {{ref:5.4}} |
+| 4 | Periksa; setujui & terbitkan **atau** kembalikan dengan catatan | FM | {{ref:5.5}} |
+| 5 | (Bila dikembalikan) perbaiki dan ajukan ulang | Anda | {{ref:5.5}} |
+| 6 | Kirim PDF invoice terbit ke pelanggan | Anda/FM | {{ref:5.6}} |
+| 7 | Uang masuk → catat pembayaran (DP/termin/pelunasan), isi referensi dan PPh dipotong bila ada | Anda | {{ref:6}} |
+| 8 | Invoice lunas → unduh kwitansi | Anda/FM | {{ref:6.4}} |
+| 9 | Pengeluaran operasional: catat + lampirkan bukti | Anda | {{ref:7}} |
+| 10 | Setujui atau tolak pengeluaran | FM | — |
+| 11 | Isi kas kecil / pindah dana antar akun | Anda | {{ref:8.2}} |
+| 12 | Bunga bank, jasa giro: catat penerimaan lain | Anda (diajukan) / FM | {{ref:8.3}} |
+| 13 | Akhir bulan: impor rekening koran, cocokkan, catat biaya admin/bunga | Anda | {{ref:10}} |
+| 14 | Finalisasi rekonsiliasi | FM | {{ref:10.5}} |
+| 15 | Isi nomor bukti potong PPh yang masuk | Anda | {{ref:13.3}} |
+| 16 | Jurnal penyesuaian (mis. penyusutan) dan setoran pajak | FM | — |
+| 17 | Periksa laporan keuangan (arus kas = neraca) | FM (Anda melihat) | {{ref:12}} |
+| 18 | Tutup buku bulan itu | FM | {{ref:14}} |
 
 ## Skenario koreksi
 
 | Kesalahan | Penanganan |
 |---|---|
-| Invoice draft salah | Pelaksana ubah (atau hapus) draft |
-| Invoice diajukan, salah | Pelaksana **tarik kembali**, perbaiki, ajukan ulang |
-| Invoice terbit, salah | FM **batalkan** (balikkan pembayaran dulu bila ada) → duplikasi → ajukan baru |
-| Pembayaran salah catat | FM **balikkan** → P catat ulang yang benar |
-| Uang dikembalikan ke pelanggan (program batal / peserta berkurang) | FM **Refund** pada pembayarannya (penuh/sebagian; opsional batalkan invoice) — **bukan** pengeluaran biasa dan bukan pembalikan |
-| Refund salah catat (nominal/akun/PPh keliru atau uang belum keluar) | FM **Batalkan refund** (alasan wajib; dilepas dari rekonsiliasi dulu bila sudah tercocok) → catat ulang refund yang benar |
-| Bukti potong PPh dibatalkan pelanggan | FM **Refund → Batalkan PPh dipotong saja** (tanpa uang keluar) |
-| Pengeluaran salah, belum disetujui | P **batalkan** pengajuan, catat ulang |
-| Pengeluaran salah, sudah berlaku | FM **balikkan** → P catat ulang |
-| Transfer salah | FM **balikkan** → P catat ulang |
-| Jurnal manual salah | FM **balikkan** → catat ulang |
-| Rekonsiliasi final tapi ada koreksi | FM **buka kembali** (periode terakhir) |
-| Bulan sudah ditutup | FM **buka kembali** periode terakhir, atau koreksi bertanggal hari ini |
+| Invoice draft salah | Anda ubah (atau hapus) draft |
+| Invoice diajukan, salah | Anda **tarik kembali**, perbaiki, ajukan ulang |
+| Invoice terbit, salah | FM **membatalkan** (membalikkan pembayaran dulu bila ada) → Anda duplikasi → ajukan baru |
+| Pembayaran salah catat | FM **membalikkan** → Anda catat ulang yang benar |
+| Uang dikembalikan ke pelanggan (program batal / peserta berkurang) | FM mencatat **Refund** pada pembayarannya — **bukan** pengeluaran biasa dan bukan pembalikan |
+| Pengeluaran salah, belum disetujui | Anda **batalkan** pengajuan, catat ulang |
+| Pengeluaran salah, sudah berlaku | FM **membalikkan** → Anda catat ulang |
+| Transfer salah | FM **membalikkan** → Anda catat ulang |
+| Pencocokan bank salah (draft) | Anda **Lepas** pencocokan, cocokkan ulang |
+| Rekonsiliasi final tapi ada koreksi | FM **membuka kembali** (periode terakhir) |
+| Bulan sudah ditutup | FM **membuka kembali** periode terakhir, atau koreksi bertanggal hari ini |
+<!--/role-->
+<!--role:FINANCE-->
+Contoh satu siklus lengkap. **SAK** = Staf Administrasi Keuangan, **Anda** = Finance Manager.
+
+| # | Langkah | Siapa | Bab |
+|---|---|---|---|
+| 1 | Pelanggan baru? Cari dulu, tambah bila belum ada | SAK | {{ref:3}} |
+| 2 | Buat invoice → simpan draft → periksa PDF draft | SAK | {{ref:5.3}}–{{ref:5.4}} |
+| 3 | Ajukan untuk verifikasi | SAK | {{ref:5.4}} |
+| 4 | Periksa; setujui & terbitkan **atau** kembalikan dengan catatan | Anda | {{ref:5.5}} |
+| 5 | (Bila dikembalikan) perbaiki dan ajukan ulang | SAK | {{ref:5.5}} |
+| 6 | Kirim PDF invoice terbit ke pelanggan | SAK/Anda | {{ref:5.6}} |
+| 7 | Uang masuk → catat pembayaran (DP/termin/pelunasan), isi referensi dan PPh dipotong bila ada | SAK | {{ref:6}} |
+| 8 | Invoice lunas → unduh kwitansi | SAK/Anda | {{ref:6.4}} |
+| 9 | Pengeluaran operasional: catat + lampirkan bukti | SAK | {{ref:7}} |
+| 10 | Setujui atau tolak pengeluaran | Anda | {{ref:7.4}} |
+| 11 | Isi kas kecil / pindah dana antar akun | SAK | {{ref:8.2}} |
+| 12 | Bunga bank, jasa giro: catat penerimaan lain | SAK (diajukan) / Anda | {{ref:8.3}} |
+| 13 | Akhir bulan: impor rekening koran, cocokkan, catat biaya admin/bunga | SAK | {{ref:10}} |
+| 14 | Finalisasi rekonsiliasi | Anda | {{ref:10.5}} |
+| 15 | Isi nomor bukti potong PPh yang masuk | SAK | {{ref:13.3}} |
+| 16 | Jurnal penyesuaian (mis. penyusutan) | Anda | {{ref:9.2}} |
+| 17 | Setoran pajak bila ada | Anda | {{ref:13.5}} |
+| 18 | Periksa laporan keuangan & arus kas = neraca | Anda (SAK melihat) | {{ref:12}} |
+| 19 | Tutup buku bulan itu | Anda | {{ref:14}} |
+
+## Skenario koreksi
+
+| Kesalahan | Penanganan |
+|---|---|
+| Invoice draft salah | SAK ubah (atau hapus) draft |
+| Invoice diajukan, salah | SAK **tarik kembali**, perbaiki, ajukan ulang |
+| Invoice terbit, salah | Anda **batalkan** (balikkan pembayaran dulu bila ada) → duplikasi → ajukan baru |
+| Pembayaran salah catat | Anda **balikkan** → SAK catat ulang yang benar |
+| Uang dikembalikan ke pelanggan (program batal / peserta berkurang) | Anda **Refund** pada pembayarannya (penuh/sebagian; opsional batalkan invoice) — **bukan** pengeluaran biasa dan bukan pembalikan |
+| Refund salah catat (nominal/akun/PPh keliru atau uang belum keluar) | Anda **Batalkan refund** (alasan wajib; dilepas dari rekonsiliasi dulu bila sudah tercocok) → catat ulang refund yang benar |
+| Bukti potong PPh dibatalkan pelanggan | Anda **Refund → Batalkan PPh dipotong saja** (tanpa uang keluar) |
+| Pengeluaran salah, belum disetujui | SAK **batalkan** pengajuan, catat ulang |
+| Pengeluaran salah, sudah berlaku | Anda **balikkan** → SAK catat ulang |
+| Transfer salah | Anda **balikkan** → SAK catat ulang |
+| Jurnal manual salah | Anda **balikkan** → catat ulang |
+| Pembalikan atas pembayaran sebelum saldo awal | Anda **klasifikasikan** (salah catat / uang nyata) — Bab {{ref:8.7}} |
+| Pembayaran lama tanpa akun / rekening diragukan | Anda **kaitkan/konfirmasi** dengan bukti — Bab {{ref:8.8}} |
+| Rekonsiliasi final tapi ada koreksi | Anda **buka kembali** (periode terakhir) |
+| Bulan sudah ditutup | Anda **buka kembali** periode terakhir, atau koreksi bertanggal hari ini |
+<!--/role-->
+<!--role:ADMIN-->
+Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Administrator **menyiapkan dan menjaga** fondasinya. Ringkasnya:
+
+| # | Langkah | Siapa | Bab |
+|---|---|---|---|
+| 1 | Pasang sistem, buat akun Administrator, aktifkan 2FA, simpan kode pemulihan | Administrator | {{ref:1}} |
+| 2 | Tambah pengguna dan tetapkan peran (least privilege) | Administrator | {{ref:16}} |
+| 3 | Isi identitas lembaga, logo, cap, tanda tangan, rekening bank, format nomor | Administrator | {{ref:17}} |
+| 4 | Siapkan bagan akun, akun kas/bank, dan **saldo awal** | Administrator | {{ref:18}} |
+| 5 | Atur profil pajak (PKP, rezim, tarif) | Administrator | {{ref:19}} |
+| 6 | (Bila ada) buat kredensial integrasi untuk website/Portal | Administrator | {{ref:20}} |
+| 7 | Siklus bulanan: invoice → pembayaran → pengeluaran → rekonsiliasi → laporan → tutup buku | Staf Administrasi Keuangan + Finance Manager | {{ref:22}} |
+| 8 | Pantau audit log, "Foto berubah!", "KAS TIDAK COCOK", dan keamanan akun | Administrator | {{ref:21}} |
+
+## Skenario yang menjadi tugas Administrator
+
+| Kejadian | Penanganan |
+|---|---|
+| Pengguna lupa password / akun terkunci | Pengaturan → Pengguna → **Reset password** (pengguna wajib menggantinya saat masuk) |
+| Pengguna kehilangan ponsel dan kode pemulihan | **Reset 2FA** (Administrator lain bila yang terkunci adalah Administrator) |
+| Karyawan keluar | **Nonaktifkan** pengguna (sesi berakhir); jangan menghapus — riwayat tetap utuh |
+| Salah saldo awal / akun kas baru | Pengaturan → Keuangan (sebelum ada transaksi atau pada periode yang belum ditutup) |
+| Format nomor invoice perlu diubah | Pengaturan → Penomoran invoice |
+| Kredensial integrasi bocor | Pengaturan → Integrasi → **Cabut** / rotasi rahasia |
+| "Foto berubah!" atau "KAS TIDAK COCOK" | Periksa Audit Log segera; jangan menutup buku sebelum jelas |
+<!--/role-->
 
 ---
 
 # Lampiran B — Rutinitas Kerja
 
-## Pelaksana
-
+<!--role:STAFF-->
 | Kapan | Kegiatan |
 |---|---|
 | **Harian** | Cek lonceng (invoice dikembalikan, jatuh tempo). Input invoice baru & ajukan. Catat pembayaran yang masuk (isi referensi). Catat pengeluaran dengan bukti. Tindak lanjuti draft yang dikembalikan. |
 | **Mingguan** | Tinjau *Daftar Piutang* dan *Invoice Jatuh Tempo*; tagih pelanggan. Pastikan tidak ada pengajuan menggantung. Rapikan pelanggan duplikat/arsip. |
 | **Bulanan** | Impor rekening koran tiap akun bank; cocokkan otomatis lalu manual; catat biaya admin/bunga. Lengkapi nomor bukti potong PPh. Siapkan bahan penutupan bulan bagi Finance Manager. |
-
-## Finance Manager
-
+<!--/role-->
+<!--role:FINANCE-->
 | Kapan | Kegiatan |
 |---|---|
 | **Harian** | Lonceng & Dashboard. Verifikasi/terbitkan atau kembalikan invoice. Setujui/tolak pengeluaran & penerimaan lain. |
-| **Mingguan** | Tinjau piutang & jatuh tempo; evaluasi arus kas; cek pengajuan yang tertunda. |
+| **Mingguan** | Tinjau piutang & jatuh tempo; evaluasi arus kas; cek pengajuan yang tertunda; tinjau *Pembalikan perlu klasifikasi* dan *Pemeriksaan pembayaran* bila ada. |
 | **Bulanan** | Finalisasi rekonsiliasi. Jurnal penyesuaian. Setoran pajak. Periksa Laba Rugi, Arus Kas, Neraca (arus kas = neraca). **Tutup buku**. |
 | **Tahunan** | Masukan tahun PPh badan bersama akuntan; cetak laporan tahunan (PDF/Excel). |
+<!--/role-->
+<!--role:ADMIN-->
+| Kapan | Kegiatan |
+|---|---|
+| **Harian** | Tangani permintaan reset password/2FA. Periksa lonceng dan peringatan sistem ("Foto berubah!", "KAS TIDAK COCOK"). |
+| **Mingguan** | Tinjau Audit Log: login gagal berulang, perubahan peran, reset 2FA, perubahan pengaturan. Pastikan tidak ada akun yang tidak seharusnya aktif. |
+| **Bulanan** | Pastikan bulan yang sudah selesai ditutup Finance Manager. Tinjau daftar pengguna (peran masih sesuai, akun mantan karyawan nonaktif). Uji bahwa cadangan basis data dapat dipulihkan (lihat runbook staging/produksi). |
+| **Berkala** | Putar rahasia integrasi sesuai kebijakan. Pastikan ada minimal **dua** Administrator dan semua Administrator & Finance Manager memakai 2FA dengan kode pemulihan tersimpan. Tinjau profil pajak bila ada perubahan regulasi. |
+<!--/role-->
 
 ---
 
 # Lampiran C — Matriks Hak Akses
 
-✔ = boleh · ✘ = tidak ada tombol/ditolak sistem · (A) = hanya Administrator.
+✔ = boleh · ✘ = tidak ada tombol/ditolak sistem.
 
-| Fitur | Pelaksana | Finance Manager |
-|---|:-:|:-:|
-| Dashboard | ✘ | ✔ |
-| Lihat daftar & detail invoice | ✔ | ✔ |
-| Buat / ubah / hapus draft | ✔ (milik sendiri) | ✔ |
-| Harga satuan, baris bebas, diskon | ✔ | ✔ |
-| Ajukan / tarik kembali pengajuan | ✔ (milik sendiri) | — |
-| Setujui & terbitkan, kembalikan | ✘ | ✔ |
-| Batalkan invoice terbit | ✘ | ✔ |
-| Duplikasi invoice | ✔ | ✔ |
-| PDF draft / PDF invoice terbit / riwayat | ✔ | ✔ |
-| Catat pembayaran | ✔ | ✔ |
-| Balikkan pembayaran | ✘ | ✔ |
-| Refund pembayaran (uang dikembalikan ke pelanggan) | ✘ | ✔ |
-| Pelanggan: lihat, tambah, ubah, arsipkan | ✔ | ✔ |
-| Produk: lihat | ✔ | ✔ |
-| Produk: tambah / ubah / arsipkan | ✔ | ✔ |
-| Catat pengeluaran (diajukan) | ✔ | ✔ (langsung berlaku) |
-| Lihat pengeluaran | milik sendiri | semua |
-| Setujui / tolak pengeluaran | ✘ | ✔ |
-| Balikkan pengeluaran, transfer, jurnal | ✘ | ✔ |
-| Kas & Bank: lihat saldo & buku kas | ✔ | ✔ |
-| Transfer antar akun | ✔ | ✔ |
-| Penerimaan lain | ✔ (diajukan) | ✔ (langsung berlaku) |
-| Penerimaan non-operasional (modal, prive, pinjaman, aset) | ✘ | ✔ |
-| Jurnal: lihat | ✔ | ✔ |
-| Jurnal manual | ✘ | ✔ |
-| Rekonsiliasi: impor, cocokkan, hapus draft | ✔ | ✔ |
-| Rekonsiliasi: catat dari mutasi | ✔ (diajukan) | ✔ (langsung) |
-| Rekonsiliasi: finalisasi / buka kembali | ✘ | ✔ |
-| Laporan operasional | ✔ | ✔ |
-| Laporan keuangan (lihat & ekspor) | ✔ | ✔ |
-| Pajak: lihat; isi nomor bukti potong | ✔ | ✔ |
-| Pajak: setoran, masukan tahun, jurnal PPh | ✘ | ✔ |
-| Pajak: profil | (A) | (A) |
-| Tutup buku / buka kembali | ✘ | ✔ |
-| Pengaturan: lihat | ✔ | ✔ |
-| Pengaturan: ubah, pengguna, integrasi, penomoran, bagan akun, akun kas | (A) | (A) |
-| Audit log | (A) | (A) |
-| 2FA | sukarela | **wajib** |
+| Fitur | Staf Administrasi Keuangan | Finance Manager | Administrator |
+|---|:-:|:-:|:-:|
+| Dashboard | ✘ | ✔ | ✔ |
+| Lihat daftar & detail invoice | ✔ | ✔ | ✔ |
+| Buat / ubah / hapus draft | ✔ (milik sendiri) | ✔ | ✔ |
+| Harga satuan, baris bebas, diskon | ✔ | ✔ | ✔ |
+| Ajukan / tarik kembali pengajuan | ✔ (milik sendiri) | — | ✔ |
+| Setujui & terbitkan, kembalikan | ✘ | ✔ | ✔ |
+| Batalkan invoice terbit | ✘ | ✔ | ✔ |
+| Duplikasi invoice | ✔ | ✔ | ✔ |
+| PDF draft / PDF invoice terbit / riwayat | ✔ | ✔ | ✔ |
+| Catat pembayaran | ✔ | ✔ | ✔ |
+| Balikkan pembayaran | ✘ | ✔ | ✔ |
+| Refund pembayaran (uang dikembalikan ke pelanggan) | ✘ | ✔ | ✔ |
+| Pelanggan: lihat, tambah, ubah, arsipkan | ✔ | ✔ | ✔ |
+| Produk: lihat, tambah, ubah, arsipkan | ✔ | ✔ | ✔ |
+| Catat pengeluaran | ✔ (diajukan) | ✔ (langsung berlaku) | ✔ (langsung berlaku) |
+| Lihat pengeluaran | milik sendiri | semua | semua |
+| Setujui / tolak pengeluaran | ✘ | ✔ | ✔ |
+| Balikkan pengeluaran, transfer, jurnal | ✘ | ✔ | ✔ |
+| Kas & Bank: lihat saldo & buku kas | ✔ | ✔ | ✔ |
+| Transfer antar akun | ✔ | ✔ | ✔ |
+| Penerimaan lain | ✔ (diajukan) | ✔ (langsung berlaku) | ✔ (langsung berlaku) |
+| Penerimaan non-operasional (modal, prive, pinjaman, aset) | ✘ | ✔ | ✔ |
+| Pemeriksaan pembayaran lama: lihat | ✔ | ✔ | ✔ |
+| Pemeriksaan pembayaran lama: kaitkan akun, konfirmasi; klasifikasi pembalikan | ✘ | ✔ | ✔ |
+| Jurnal: lihat | ✔ | ✔ | ✔ |
+| Jurnal manual | ✘ | ✔ | ✔ |
+| Rekonsiliasi: impor, cocokkan, hapus draft | ✔ | ✔ | ✔ |
+| Rekonsiliasi: catat dari mutasi | ✔ (diajukan) | ✔ (langsung) | ✔ (langsung) |
+| Rekonsiliasi: finalisasi / buka kembali | ✘ | ✔ | ✔ |
+| Laporan operasional | ✔ | ✔ | ✔ |
+| Laporan keuangan (lihat & ekspor) | ✔ | ✔ | ✔ |
+| Pajak: lihat; isi nomor bukti potong | ✔ | ✔ | ✔ |
+| Pajak: setoran, masukan tahun, jurnal PPh | ✘ | ✔ | ✔ |
+| Pajak: profil | ✘ | ✘ | ✔ |
+| Tutup buku / buka kembali | ✘ | ✔ | ✔ |
+| Pengaturan: lihat | ✔ | ✔ | ✔ |
+| Pengaturan: ubah (perusahaan, rekening, penomoran, pajak), bagan akun, akun kas & saldo awal | ✘ | ✘ | ✔ |
+| Pengguna (tambah, peran, reset password/2FA, nonaktifkan) | ✘ | ✘ | ✔ |
+| Integrasi (kredensial mesin-ke-mesin) | ✘ | ✘ | ✔ |
+| Audit log | ✘ | ✘ | ✔ |
+| 2FA | sukarela | **wajib** | **wajib** |
 
 > Sumber kebenaran: matriks ini mengikuti `src/lib/permissions.ts`. Bila ada perbedaan antara panduan dan layar, layar (pengaturan terbaru) yang benar; laporkan agar panduan diperbarui.
 
@@ -163,6 +243,9 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 | “Entri serupa sudah tercatat …” / “Nomor bukti ini sudah tercatat …” (pengeluaran/penerimaan) | Ada entri aktif pada akun, arah, dan nominal sama dengan nomor bukti sama, atau tanggal + kategori + penerima sama | Periksa entri sebelumnya (status menunggu/berlaku); bila sama, tutup dialog. Bila memang terpisah, **Tetap catat sebagai entri terpisah** + alasan |
 | “Pengajuan ini sudah dibatalkan oleh pencatat” | Dialog yang terputus mengirim ulang pengajuan yang sudah dibatalkan (di tab/perangkat lain) | Tidak ada entri baru yang dibuat. Bila masih diperlukan, klik **Ajukan lagi dengan isian ini** |
 | “Koneksi terputus” saat menyimpan | Jaringan putus; pembayaran mungkin sudah tersimpan | Klik **Periksa status**, atau Simpan lagi (aman) |
+| “Lampirkan bukti penerimaan DP (bukti transfer / kuitansi)” | DP diisi pada draft invoice tetapi buktinya belum dilampirkan | Unggah bukti transfer/kuitansi pada kartu rincian DP; draft boleh disimpan dulu tanpa bukti, tetapi tidak dapat diajukan/diterbitkan |
+| “Penerimaan lain dengan uang yang sama sudah tercatat …” / “… sudah dibukukan sebagai DP invoice …” / “Pembayaran serupa … sudah ada pada penerimaan lain” | Uang yang sama (rekening, nominal setelah PPh, tanggal ±7 hari) sudah tercatat lewat pintu lain: DP, pembayaran invoice, atau penerimaan lain | Periksa catatan yang ditampilkan; bila sama, tutup dialog. Bila memang berbeda, pilih **Tetap catat sebagai … terpisah** dan tulis alasan |
+| “Jurnal serupa sudah tercatat …” / “ID permintaan ini sudah dipakai untuk jurnal lain” | Jurnal dengan isi baris yang sama (±7 hari) atau referensi + nilai yang sama sudah ada; atau isian diubah setelah pengiriman terputus | Periksa jurnal sebelumnya; bila sama, tutup dialog. Bila memang terpisah, pilih **Tetap catat sebagai jurnal terpisah** dan tulis alasan |
 | Bukti wajib | Pengeluaran > Rp 1.000.000 | Lampirkan nota |
 | “Anda tidak dapat menyetujui entri yang Anda catat sendiri” | Pemisahan tugas | Minta Finance Manager lain |
 | “Hanya entri yang sudah berlaku yang dapat dibalikkan” | Entri masih menunggu atau ditolak | Batalkan pengajuan / catat ulang |
@@ -181,6 +264,19 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 | Saldo kas negatif (banner merah) | Penerimaan belum dicatat / salah input | Periksa buku kas akun tersebut |
 | “Belum ada akun kas/bank” | Administrator belum mengatur | Minta Administrator (Pengaturan → Keuangan) |
 
+<!--role:FINANCE-->
+
+Khusus Finance Manager (pemeriksaan pembayaran lama dan pembalikan):
+
+| Pesan / gejala | Penyebab | Solusi |
+|---|---|---|
+| “Pengaitan ditahan: …” (Alokasikan) | Akun tujuan saldo awalnya sesudah tanggal pembayaran, periode sudah ditutup, rekonsiliasi FINAL memuat tanggal itu, akun nonaktif, atau sudah berakun | Tidak ada tombol timpa. Selesaikan lewat jalur resmi (buka kembali periode/rekonsiliasi, atau pilih akun tujuan lain), lalu ulangi |
+| “Keadaan berubah sejak pratinjau …” | Bukti berubah (mis. rekening koran baru diimpor) atau rekan sudah mengaitkan | Muat ulang pratinjau, periksa lagi, lalu simpan |
+| “Butir ini sudah dikonfirmasi.” / “… tidak berlaku” | Konfirmasi yang sama sudah ada, atau jenisnya tidak cocok dengan keadaan pembayaran | Tidak ada tindakan; pilih jenis konfirmasi yang sesuai |
+| “Pembalikan ini tidak perlu diklasifikasikan …” | Pembayaran asalnya tidak mendahului saldo awal (buku menghitung keduanya), atau pembaliknya sendiri sebelum saldo awal | Tidak ada tindakan; bila angka harian menyimpang, bandingkan per tanggal dengan mutasi bank (alat diagnosa) |
+| “Perubahan dikunci: buku sudah ditutup / rekonsiliasi FINAL memuat tanggal pembalik” | Mengubah klasifikasi pada periode yang sudah dibekukan | Buka kembali periode atau rekonsiliasi lewat jalur resminya, lalu ulangi |
+<!--/role-->
+
 ## FAQ
 
 **Mengapa pengeluaran saya belum mengurangi saldo?** Masih *Menunggu persetujuan*. Saldo berubah setelah Finance Manager menyetujui.
@@ -195,7 +291,12 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 
 **Bagaimana jika pelanggan membayar dua kali?** Catat sesuai kenyataan hanya sampai sisa tagihan; kelebihan tidak dapat dicatat pada invoice. Bahas pengembalian dengan Finance Manager.
 
-**Bagaimana jika pembayaran terlanjur tercatat dua kali?** Minta Finance Manager membalikkan salah satunya (Bab 6.6). Pembayaran yang dibalik tidak dihitung lagi sebagai “serupa”.
+<!--role:STAFF,FINANCE-->
+**Bagaimana jika pembayaran terlanjur tercatat dua kali?** Minta Finance Manager membalikkan salah satunya (Bab {{ref:6.6}}). Pembayaran yang dibalik tidak dihitung lagi sebagai “serupa”.
+<!--/role-->
+<!--role:ADMIN-->
+**Bagaimana jika pembayaran terlanjur tercatat dua kali?** Finance Manager (atau Anda, karena Administrator memiliki seluruh izin operasional) membalikkan salah satunya. Pembayaran yang dibalik tidak dihitung lagi sebagai “serupa”.
+<!--/role-->
 
 **Bisakah saya menghapus pelanggan?** Tidak; arsipkan. Riwayat tetap utuh.
 
@@ -204,6 +305,8 @@ Contoh satu siklus lengkap. **P** = Pelaksana, **FM** = Finance Manager.
 **Formulir tertutup sendiri saat saya membatalkan pilih berkas?** Tidak lagi. Membatalkan jendela pilih berkas tidak menutup formulir; hanya tombol Batal, tanda silang, atau tombol Esc yang menutupnya.
 
 **Apakah gambar di panduan sama persis dengan layar saya?** Tata letak sama; data pada gambar adalah data contoh, dan menu/tombol mengikuti peran Anda.
+
+**Mengapa nomor bab di panduan saya berbeda dari panduan peran lain?** Nomor bab disusun per panduan; bagian yang khusus peran lain tidak dimuat.
 
 ---
 

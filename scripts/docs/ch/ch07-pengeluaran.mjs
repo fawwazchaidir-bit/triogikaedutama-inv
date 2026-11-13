@@ -7,12 +7,12 @@ export async function run({ S, F }) {
   const d = (p) => p.locator("dialog[open]");
   await s.goto(`${BASE}/expenses`);
   await s.waitForLoadState("networkidle");
-  await shot(s, "exp-list", { title: "Daftar pengeluaran (Pelaksana)", caption: "Menu Pengeluaran. Pelaksana mengajukan pengeluaran; Finance Manager menyetujui. Pelaksana hanya melihat pengeluaran yang ia catat sendiri.", fit: true, marks: [
+  await shot(s, "exp-list", { title: "Daftar pengeluaran (Staf Administrasi Keuangan)", caption: "Menu Pengeluaran. Staf Administrasi Keuangan mengajukan pengeluaran; Finance Manager menyetujui. Staf Administrasi Keuangan hanya melihat pengeluaran yang ia catat sendiri.", fit: true, marks: [
     { at: s.getByRole("button", { name: "Catat pengeluaran" }), text: "Mencatat pengeluaran baru." },
     { at: s.getByLabel(/^Status/), text: "Saring: Menunggu persetujuan, Berlaku, Ditolak." },
     { at: s.getByLabel(/^Jenis/), text: "Pengeluaran atau Penerimaan lain / non-operasional." },
     { at: s.getByRole("columnheader", { name: "STATUS" }), text: "Hanya entri berstatus Berlaku yang masuk saldo dan laporan." },
-    { at: s.getByRole("button", { name: "Batalkan" }).first(), text: "Pelaksana dapat membatalkan pengajuannya sendiri selama masih menunggu persetujuan." },
+    { at: s.getByRole("button", { name: "Batalkan" }).first(), text: "Staf Administrasi Keuangan dapat membatalkan pengajuannya sendiri selama masih menunggu persetujuan." },
   ] });
   await s.getByRole("button", { name: "Catat pengeluaran" }).click();
   await s.waitForTimeout(300);

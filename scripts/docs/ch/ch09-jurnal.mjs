@@ -5,7 +5,7 @@ export async function run({ S, F }) {
   const d = (p) => p.locator("dialog[open]");
   await s.goto(`${BASE}/journals`);
   await s.waitForLoadState("networkidle");
-  await shot(s, "jrn-list-staff", { title: "Jurnal (Pelaksana: hanya lihat)", caption: "Buku jurnal seluruh transaksi. Jurnal dari pembayaran, entri kas, dan transfer dibuat otomatis. Pelaksana hanya melihat; mencatat dan membalikkan jurnal adalah wewenang Finance Manager.", fit: true, marks: [
+  await shot(s, "jrn-list-staff", { title: "Jurnal (Staf Administrasi Keuangan: hanya lihat)", caption: "Buku jurnal seluruh transaksi. Jurnal dari pembayaran, entri kas, dan transfer dibuat otomatis. Staf Administrasi Keuangan hanya melihat; mencatat dan membalikkan jurnal adalah wewenang Finance Manager.", fit: true, marks: [
     { at: s.getByLabel(/^Sumber/), text: "Saring menurut sumber jurnal." },
     { at: s.getByTestId("journal-item").first(), text: "Satu jurnal: nomor, tanggal, uraian, dan baris debit/kredit." },
     { at: s.getByText(/Pembayaran invoice|Entri kas|Transfer/).first(), text: "Lencana sumber jurnal." },

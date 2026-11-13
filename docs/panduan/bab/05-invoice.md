@@ -1,11 +1,17 @@
+<!--roles:STAFF,FINANCE-->
 # Bab 5 — Invoice
 
-> **Peran:** Pelaksana ✔ buat, ubah draft, ajukan, tarik kembali, duplikasi, hapus draft, lihat PDF · Finance Manager ✔ + terbitkan, kembalikan, batalkan
+<!--role:STAFF-->
+> **Peran:** Staf Administrasi Keuangan ✔ buat, ubah draft, ajukan, tarik kembali, duplikasi, hapus draft, lihat PDF · Menerbitkan, mengembalikan, dan membatalkan: **Finance Manager**
+<!--/role-->
+<!--role:FINANCE-->
+> **Peran:** Finance Manager ✔ semua fitur Staf + **verifikasi & terbitkan**, **kembalikan**, **batalkan** invoice terbit
+<!--/role-->
 
 ## 5.1 Alur hidup sebuah invoice
 
 ```
-Draft ──(Pelaksana ajukan)──► Menunggu Verifikasi ──(Finance Manager setujui)──► Diterbitkan ──► (dibayar bertahap) ──► Lunas
+Draft ──(Staf Administrasi Keuangan ajukan)──► Menunggu Verifikasi ──(Finance Manager setujui)──► Diterbitkan ──► (dibayar bertahap) ──► Lunas
   ▲                                   │                                               │
   └──(Finance Manager kembalikan)─────┘                                               └──(Finance Manager batalkan)──► Dibatalkan
 ```
@@ -29,7 +35,7 @@ Status **pembayaran** terpisah dari status dokumen: *Belum Dibayar → Dibayar S
 
 Menu aksi (tombol titik tiga) selalu tampil utuh di atas tabel, tidak terpotong meski daftarnya hanya satu baris; bila ruang di bawah tombol kurang, menu otomatis terbuka ke atas.
 
-## 5.3 Membuat invoice (Pelaksana)
+## 5.3 Membuat invoice
 
 Klik **Buat invoice**. Formulir terdiri dari tiga bagian.
 
@@ -79,6 +85,7 @@ Isian wajib yang kosong ditandai merah dengan pesan. Perbaiki lalu simpan lagi.
 
 {{fig:inv-pdf-draft}}
 
+<!--role:STAFF-->
 ### Mengajukan untuk verifikasi
 
 Setelah diajukan, isi invoice **terkunci**. Finance Manager menerima pemberitahuan di lonceng.
@@ -92,20 +99,27 @@ Setelah diajukan, isi invoice **terkunci**. Finance Manager menerima pemberitahu
 Dipakai bila Anda menyadari kesalahan **sebelum** Finance Manager memeriksa. Invoice kembali menjadi draft yang bisa diedit.
 
 {{fig:inv-withdraw-dialog}}
+<!--/role-->
+<!--role:FINANCE-->
+### Pengajuan dari Staf Administrasi Keuangan
 
+Staf mengajukan draft untuk diverifikasi; sejak itu isi invoice **terkunci** dan Anda menerima pemberitahuan di lonceng (*invoice menunggu verifikasi*). Staf dapat **menarik kembali** pengajuannya selama Anda belum memeriksa; invoice lalu kembali menjadi draft yang bisa diedit. Pemeriksaan dan penerbitan dijelaskan pada bagian berikut.
+<!--/role-->
+
+<!--role:FINANCE-->
 ## 5.5 Verifikasi dan penerbitan (Finance Manager)
 
 Buka invoice dari lonceng atau filter *Menunggu verifikasi*. Periksa pelanggan, rincian, nominal, dan PDF.
 
 {{fig:inv-review}}
 
-### Opsi 1 — Kembalikan ke Pelaksana
+### Opsi 1 — Kembalikan ke Staf Administrasi Keuangan
 
-Tulis catatan perbaikan yang **spesifik**; catatan terlihat oleh Pelaksana.
+Tulis catatan perbaikan yang **spesifik**; catatan terlihat oleh Staf Administrasi Keuangan.
 
 {{fig:inv-return-dialog}}
 
-### Pelaksana memperbaiki
+### Staf Administrasi Keuangan memperbaiki
 
 {{fig:inv-returned}}
 
@@ -117,6 +131,19 @@ Nomor dialokasikan (urut, tidak dipakai ulang), tanda tangan dan cap muncul, isi
 
 {{fig:inv-approve-dialog}}
 
+<!--/role-->
+<!--role:STAFF-->
+## 5.5 Invoice dikembalikan oleh Finance Manager
+
+Bila Finance Manager menemukan yang perlu diperbaiki, invoice **dikembalikan** kepada Anda beserta catatan yang spesifik (tampil di halaman invoice dan lonceng). Perbaiki, lalu ajukan ulang.
+
+{{fig:inv-returned}}
+
+{{fig:inv-edit}}
+
+Setelah Finance Manager menyetujui, nomor dialokasikan (urut, tidak dipakai ulang), tanda tangan dan cap muncul, dan isi dibekukan. Bila Anda mengisi DP, DP dicatat sebagai pembayaran pertama pada langkah penerbitan yang sama; bila DP mirip penerimaan lain, Finance Manager akan diminta mengonfirmasi dan memberi alasan.
+
+<!--/role-->
 ## 5.6 Invoice terbit
 
 {{fig:inv-issued}}
@@ -132,15 +159,17 @@ Ringkasan di kanan bawah PDF terdiri dari **dua bagian yang terpisah**:
 
 Karena itu PDF yang diunduh hari ini dapat menunjukkan sisa yang lebih kecil daripada PDF yang dikirim ke pelanggan bulan lalu: itu normal. Bila ingin menagih, pastikan memakai PDF yang diunduh pada hari penagihan.
 
+<!--role:FINANCE-->
 ## 5.7 Membatalkan invoice terbit (Finance Manager)
 
 {{fig:inv-menu-detail}}
 
-Alasan wajib. **Bila sudah ada pembayaran, balikkan pembayaran lebih dulu** (Bab 6). Invoice tetap tersimpan dengan status Dibatalkan.
+Alasan wajib. **Bila sudah ada pembayaran, balikkan pembayaran lebih dulu** (Bab {{ref:6}}). Invoice tetap tersimpan dengan status Dibatalkan.
 
 {{fig:inv-cancel-dialog}}
 
 {{fig:inv-cancelled}}
+<!--/role-->
 
 ## 5.8 Menduplikasi invoice
 
@@ -159,5 +188,5 @@ Hanya draft (belum bernomor) yang dapat dihapus; penghapusan tercatat di audit l
 - **Periksa tanggal dan jatuh tempo** sebelum mengajukan; invoice terbit tidak dapat diubah.
 - Gunakan kolom deskripsi baris untuk detail (nama peserta, periode); “Remark” program mengikuti produk.
 - Bila salah setelah terbit: batalkan (Finance Manager) lalu duplikasi menjadi draft baru.
-- Pelaksana hanya dapat mengedit/mengajukan/menghapus draft **miliknya sendiri**.
+- Staf Administrasi Keuangan hanya dapat mengedit/mengajukan/menghapus draft **miliknya sendiri**.
 - DP tidak mengurangi nilai invoice; ia dicatat sebagai pembayaran pertama. Isi rincian DP (tanggal & rekening) dengan benar; DP yang baru diminta cukup ditulis di Catatan pembayaran.
