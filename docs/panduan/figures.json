@@ -196,10 +196,14 @@
    },
    {
     "n": 3,
-    "text": "Aktifkan/kelola autentikasi dua langkah."
+    "text": "Aktifkan pop-up di layar komputer untuk pekerjaan yang menunggu Anda (Bab Memulai)."
    },
    {
     "n": 4,
+    "text": "Aktifkan/kelola autentikasi dua langkah."
+   },
+   {
+    "n": 5,
     "text": "Keluar dari aplikasi (selalu lakukan di komputer bersama)."
    }
   ],
@@ -6892,6 +6896,157 @@
     "STATUS",
     "AKSI"
    ],
+   "pilihan": []
+  }
+ },
+ "notif-belum": {
+  "title": "Notifikasi desktop — belum diaktifkan",
+  "caption": "Menu pengguna → Notifikasi desktop. Perangkat ini belum menerima pop-up; tombol uji baru dapat dipakai setelah perangkat terdaftar.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Aktifkan notifikasi desktop. Peramban meminta izin satu kali — pilih Izinkan."
+   },
+   {
+    "n": 2,
+    "text": "Kirim notifikasi uji: aktif setelah ada perangkat terdaftar."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Notifikasi Desktop",
+    "Perangkat ini",
+    "Jenis notifikasi untuk peran Anda",
+    "Perangkat terdaftar"
+   ],
+   "tombol": [
+    "Aktifkan notifikasi desktop",
+    "Kirim notifikasi uji"
+   ],
+   "isian": [
+    "Aktif"
+   ],
+   "kolom": [],
+   "pilihan": []
+  }
+ },
+ "notif-fm": {
+  "title": "Notifikasi desktop — Finance Manager",
+  "caption": "Perangkat ini sudah aktif. Jenis notifikasi mengikuti wewenang Finance Manager (antrean persetujuan dan ringkasan jatuh tempo).",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Status perangkat ini: pop-up akan muncul di komputer ini."
+   },
+   {
+    "n": 2,
+    "text": "Matikan di perangkat ini (mis. sebelum meninggalkan komputer bersama)."
+   },
+   {
+    "n": 3,
+    "text": "Kirim notifikasi uji ke semua perangkat Anda."
+   },
+   {
+    "n": 4,
+    "text": "Satu baris per jenis notifikasi; geser saklar untuk mematikan yang tidak Anda perlukan."
+   },
+   {
+    "n": 5,
+    "text": "Perangkat terdaftar beserta waktu terkirim terakhir. Hapus perangkat yang tidak lagi dipakai."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Notifikasi Desktop",
+    "Perangkat ini",
+    "Jenis notifikasi untuk peran Anda",
+    "Perangkat terdaftar"
+   ],
+   "tombol": [
+    "Matikan di perangkat ini",
+    "Kirim notifikasi uji",
+    "Hapus"
+   ],
+   "isian": [
+    "Aktif"
+   ],
+   "kolom": [],
+   "pilihan": []
+  }
+ },
+ "notif-staf": {
+  "title": "Notifikasi desktop — Staf Administrasi Keuangan",
+  "caption": "Staf menerima hasil keputusan atas pekerjaannya; antrean persetujuan tidak ditampilkan karena bukan wewenang Staf.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Status perangkat ini."
+   },
+   {
+    "n": 2,
+    "text": "Invoice Anda dikembalikan Finance Manager — buka invoicenya untuk membaca catatan perbaikan."
+   },
+   {
+    "n": 3,
+    "text": "Pengeluaran/penerimaan yang Anda ajukan disetujui atau ditolak."
+   },
+   {
+    "n": 4,
+    "text": "Perangkat terdaftar."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Notifikasi Desktop",
+    "Perangkat ini",
+    "Jenis notifikasi untuk peran Anda",
+    "Perangkat terdaftar"
+   ],
+   "tombol": [
+    "Matikan di perangkat ini",
+    "Kirim notifikasi uji",
+    "Hapus"
+   ],
+   "isian": [
+    "Aktif"
+   ],
+   "kolom": [],
+   "pilihan": []
+  }
+ },
+ "notif-admin": {
+  "title": "Notifikasi desktop — Administrator",
+  "caption": "Administrator dapat memilih semua jenis, termasuk peringatan keamanan saat akun pengguna terkunci.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Status perangkat ini."
+   },
+   {
+    "n": 2,
+    "text": "Antrean persetujuan juga tersedia bagi Administrator."
+   },
+   {
+    "n": 3,
+    "text": "Khusus Administrator: ada akun terkunci karena salah masuk berulang (periksa Audit Log)."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Notifikasi Desktop",
+    "Perangkat ini",
+    "Jenis notifikasi untuk peran Anda",
+    "Perangkat terdaftar"
+   ],
+   "tombol": [
+    "Matikan di perangkat ini",
+    "Kirim notifikasi uji",
+    "Hapus"
+   ],
+   "isian": [
+    "Aktif"
+   ],
+   "kolom": [],
    "pilihan": []
   }
  }

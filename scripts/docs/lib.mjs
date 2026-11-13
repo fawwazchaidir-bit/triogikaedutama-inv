@@ -104,16 +104,18 @@ export async function dumpUi(page) {
  *  caption kalimat penjelasan di bawah gambar
  *  marks   [{ at: selector|Locator, text: "keterangan angka" }] — nomor otomatis 1..n
  *  fit     true → viewport disesuaikan tinggi halaman (maks 2000)
- *  clip    true → hanya area dialog terbuka
+ *  dialog  true → hanya area dialog terbuka
+ *  el      selector|Locator → hanya elemen itu (mis. satu kartu)
  */
-export async function shot(page, id, { title, caption = "", marks = [], fit: doFit = false, dialog = false, h, w } = {}) {
+export async function shot(page, id, { title, caption = "", marks = [], fit: doFit = false, dialog = false, el, h, w } = {}) {
   if (h || w) await page.setViewportSize({ width: w ?? W, height: h ?? H });
   else if (doFit) await fit(page);
   else await page.setViewportSize({ width: W, height: H });
   await page.waitForTimeout(300);
   await drawMarks(page, marks);
   const file = path.join(IMG, `${id}.jpg`);
-  if (dialog) await page.locator("dialog[open]").first().screenshot({ path: file, type: "jpeg", quality: 84 });
+  if (el) await (typeof el === "string" ? page.locator(el) : el).first().screenshot({ path: file, type: "jpeg", quality: 84 });
+  else if (dialog) await page.locator("dialog[open]").first().screenshot({ path: file, type: "jpeg", quality: 84 });
   else await page.screenshot({ path: file, type: "jpeg", quality: 84 });
   const ui = await dumpUi(page);
   await page.evaluate(() => document.querySelectorAll("[data-guide-mark]").forEach((e) => e.remove()));
