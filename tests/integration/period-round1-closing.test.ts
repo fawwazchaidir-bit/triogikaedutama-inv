@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
+import { legacyPayment, resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment } from "@/server/services/payments";
 import { approveEntry, createEntry, createTransfer, rejectEntry } from "@/server/services/cash-entries";
@@ -36,13 +36,13 @@ const inv = async (date: string) => issueInvoice(fx.finance, (await createDraft(
 
 async function januaryBooks() {
   const a = await inv("2026-01-02");
-  await recordPayment(fx.finance, { invoiceId: a.id, paymentDate: "2026-01-05", amount: 5_000_000, method: "Transfer" });
+  await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: a.id, paymentDate: "2026-01-05", amount: 5_000_000, method: "Transfer" });
   await createEntry(fx.finance, { entryDate: "2026-01-10", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1300"), amount: 400_000, description: "Listrik Januari" });
   await createTransfer(fx.finance, { transferDate: "2026-01-20", fromAccountId: fx.bankAcctId, toAccountId: fx.cashAcctId, amount: 500_000 });
   return a;
 }
 async function februaryBooks(invoiceId: string) {
-  await recordPayment(fx.finance, { invoiceId, paymentDate: "2026-02-10", amount: 3_000_000, method: "Transfer" });
+  await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId, paymentDate: "2026-02-10", amount: 3_000_000, method: "Transfer" });
   await createEntry(fx.finance, { entryDate: "2026-02-12", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1600"), amount: 200_000, description: "ATK Februari" });
 }
 
@@ -99,7 +99,7 @@ describe("Januari: dari daftar periksa sampai ditutup", () => {
     expect(e1?.code).toBe("VALIDATION");
     expect(e1?.message).toMatch(/Buku sudah ditutup sampai 31 Januari 2026/);
     expect(e1?.message).toMatch(/Tutup Buku/);
-    expect((await err(recordPayment(fx.finance, { invoiceId: a.id, paymentDate: "2026-01-31", amount: 1000, method: "Transfer" })))?.code).toBe("VALIDATION");
+    expect((await err(recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: a.id, paymentDate: "2026-01-31", amount: 1000, method: "Transfer" })))?.code).toBe("VALIDATION");
     expect((await err(createJournal(fx.finance, { journalDate: "2026-01-01", description: "Mundur", lines: [{ accountId: c("6-2000"), debit: 10, credit: 0 }, { accountId: c("1-2900"), debit: 0, credit: 10 }] })))?.code).toBe("VALIDATION");
     expect(await err(createEntry(fx.finance, { entryDate: "2026-02-01", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1600"), amount: 1000, description: "ATK" }))).toBeNull();
   });
@@ -215,12 +215,11 @@ describe("pemeriksaan PERINGATAN", () => {
     // draft bertanggal Januari
     await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-01-15" }));
     // PPh dipotong tanpa nomor bukti potong (invoice 14.000.000: terima 4.000.000 + potong 280.000... sisa invoice menyesuaikan)
-    await recordPayment(fx.finance, { invoiceId: a.id, paymentDate: "2026-01-25", amount: 2_000_000, withholdingAmount: 100_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: a.id, paymentDate: "2026-01-25", amount: 2_000_000, withholdingAmount: 100_000, method: "Transfer" });
     // kas kecil: saldo 1.500.000 setelah transfer → keluar 1.600.000 → −100.000
     await createEntry(fx.finance, { entryDate: "2026-01-28", cashAccountId: fx.cashAcctId, counterAccountId: c("6-1600"), amount: 1_600_000, description: "Belanja besar", proofFileId: await makeProof(fx.finance) });
-    // penerimaan tak teralokasi: tidak ada bank default
-    await prisma.cashAccount.update({ where: { id: fx.bankAcctId }, data: { isDefault: false } });
-    await recordPayment(fx.finance, { invoiceId: a.id, paymentDate: "2026-01-29", amount: 700_000, method: "Transfer" });
+    // penerimaan LAMA tak teralokasi (aplikasi kini mewajibkan akun; keadaan lama dibuat lewat SQL)
+    await legacyPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: a.id, paymentDate: "2026-01-29", amount: 700_000, method: "Transfer" }, { unallocated: true });
 
     const list = await getPeriodChecklist(fx.finance, { year: 2026, month: 1 });
     const failing = list.checks.filter((x) => !x.ok).map((x) => x.id).sort();

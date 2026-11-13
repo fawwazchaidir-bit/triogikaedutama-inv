@@ -113,7 +113,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 10 Nov 2026",
+    "1 Jan 2026 – 13 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -156,7 +156,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 10 Nov 2026",
+    "1 Jan 2026 – 13 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -211,7 +211,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 10 Nov 2026",
+    "1 Jan 2026 – 13 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -689,7 +689,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 10 Nov 2026",
+    "1 Jan 2026 – 13 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -744,7 +744,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 10 Nov 2026",
+    "1 Jan 2026 – 13 Nov 2026",
     "Bulan ini",
     "30 hari terakhir",
     "Tahun ini",
@@ -799,7 +799,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 10 Nov 2026",
+    "1 Jan 2026 – 13 Nov 2026",
     "Tampilkan grafik",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -856,7 +856,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 10 Nov 2026",
+    "1 Jan 2026 – 13 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -884,7 +884,7 @@
  },
  "cust-list": {
   "title": "Daftar pelanggan",
-  "caption": "Menu Pelanggan. Pelaksana dan Finance Manager dapat menambah, mengubah, dan mengarsipkan pelanggan.",
+  "caption": "Menu Pelanggan. Staf Administrasi Keuangan dan Finance Manager dapat menambah, mengubah, dan mengarsipkan pelanggan.",
   "marks": [
    {
     "n": 1,
@@ -1163,7 +1163,7 @@
  },
  "prod-list": {
   "title": "Produk & Layanan (katalog)",
-  "caption": "Katalog yang dipilih saat membuat invoice. Pelaksana dan Finance Manager dapat menambah dan mengubah produk (Administrator juga).",
+  "caption": "Katalog yang dipilih saat membuat invoice. Staf Administrasi Keuangan dan Finance Manager dapat menambah dan mengubah produk (Administrator juga).",
   "marks": [
    {
     "n": 1,
@@ -1214,9 +1214,144 @@
    ]
   }
  },
+ "prod-new": {
+  "title": "Menambah produk atau layanan",
+  "caption": "Hanya kode, nama, satuan, dan harga yang wajib. Template deskripsi menentukan teks yang tercetak di baris invoice; pratinjau tampil di bawah template.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Kode unik (otomatis huruf besar), mis. BARISTA-2."
+   },
+   {
+    "n": 2,
+    "text": "Nama yang tampil di katalog dan invoice."
+   },
+   {
+    "n": 3,
+    "text": "Skema sertifikasi (opsional) untuk deskripsi invoice."
+   },
+   {
+    "n": 4,
+    "text": "Harga bawaan per satuan. Mengubahnya tidak mengubah invoice lama."
+   },
+   {
+    "n": 5,
+    "text": "Pajak bawaan (lembaga non-PKP: tanpa pajak)."
+   },
+   {
+    "n": 6,
+    "text": "Gunakan {name} {code} {category} {field} {scheme} {unit}; placeholder lain ditolak."
+   },
+   {
+    "n": 7,
+    "text": "Simpan produk."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Tambah produk"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Simpan"
+   ],
+   "isian": [
+    "Kode produk *",
+    "Nama produk / layanan *",
+    "Kategori layanan",
+    "Bidang pelatihan",
+    "Nama skema sertifikasi",
+    "Satuan *",
+    "Harga default *",
+    "Pengaturan pajak",
+    "Produk aktif",
+    "Template deskripsi invoice"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Pax | Orang | Paket | Hari | Unit | Sesi | Jam",
+    ": Tanpa pajak | PPN 11%"
+   ]
+  }
+ },
+ "prod-saved": {
+  "title": "Produk tersimpan",
+  "caption": "Produk langsung tersedia di pilihan baris invoice. Perubahan dan penambahan produk tercatat di audit log atas nama pembuatnya.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Produk yang baru ditambahkan."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Produk & Layanan"
+   ],
+   "tombol": [
+    "Terapkan",
+    "Tambah produk",
+    "Edit"
+   ],
+   "isian": [
+    "Cari",
+    "Status Aktif Diarsipkan Semua"
+   ],
+   "kolom": [
+    "KODE",
+    "PRODUK / LAYANAN",
+    "BIDANG · SKEMA",
+    "SATUAN",
+    "HARGA DEFAULT",
+    "PAJAK",
+    "STATUS",
+    "AKSI"
+   ],
+   "pilihan": [
+    "status: Aktif | Diarsipkan | Semua"
+   ]
+  }
+ },
+ "prod-list-fm": {
+  "title": "Produk & Layanan (Finance Manager)",
+  "caption": "Finance Manager memiliki akses yang sama: menambah dan mengubah produk.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Tambah produk."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Produk & Layanan"
+   ],
+   "tombol": [
+    "Terapkan",
+    "Tambah produk",
+    "Edit"
+   ],
+   "isian": [
+    "Cari",
+    "Status Aktif Diarsipkan Semua"
+   ],
+   "kolom": [
+    "KODE",
+    "PRODUK / LAYANAN",
+    "BIDANG · SKEMA",
+    "SATUAN",
+    "HARGA DEFAULT",
+    "PAJAK",
+    "STATUS",
+    "AKSI"
+   ],
+   "pilihan": [
+    "status: Aktif | Diarsipkan | Semua"
+   ]
+  }
+ },
  "inv-list": {
   "title": "Daftar invoice",
-  "caption": "Menu Invoice. Pelaksana melihat seluruh invoice; Finance Manager juga.",
+  "caption": "Menu Invoice. Staf Administrasi Keuangan melihat seluruh invoice; Finance Manager juga.",
   "marks": [
    {
     "n": 1,
@@ -1354,8 +1489,6 @@
    "tombol": [
     "Terapkan",
     "Aksi invoice draft",
-    "Preview PDF (draft)",
-    "Duplikasi",
     "Aksi invoice 00441",
     "Aksi invoice 00440",
     "Aksi invoice 00439",
@@ -1434,6 +1567,7 @@
     "Diskon baris",
     "Pajak",
     "Remark (tetap mengikuti program)",
+    "Catatan pembayaran (dicetak)",
     "Catatan internal (tidak dicetak)",
     "Diskon tambahan",
     "Transport",
@@ -1512,6 +1646,7 @@
     "Diskon baris",
     "Pajak",
     "Remark (tetap mengikuti program)",
+    "Catatan pembayaran (dicetak)",
     "Catatan internal (tidak dicetak)",
     "Diskon tambahan",
     "Transport",
@@ -1593,6 +1728,7 @@
     "Diskon baris",
     "Pajak",
     "Remark (tetap mengikuti program)",
+    "Catatan pembayaran (dicetak)",
     "Catatan internal (tidak dicetak)",
     "Diskon tambahan",
     "Transport",
@@ -1605,6 +1741,93 @@
     ": Hari kalender | Hari kerja",
     ": MANDIRI-IDR — 137-00-2072139-1 a.n. Trilogika Edutama",
     ": Tanpa pajak | PPN 11%"
+   ]
+  }
+ },
+ "inv-new-dp": {
+  "title": "Rincian DP yang sudah diterima",
+  "caption": "Bila Down Payment diisi, muncul kartu rincian penerimaan. DP dibukukan SEKALI saat Finance Manager menyetujui, memakai tanggal dan rekening yang Anda isi di sini — bukan tanggal invoice.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Tanggal uang benar-benar diterima (boleh lebih awal dari tanggal invoice, tidak boleh mendahului saldo awal rekening)."
+   },
+   {
+    "n": 2,
+    "text": "Rekening yang BENAR-BENAR menerima uang. Tidak terpilih sendiri; gunakan tombol “Pakai saran” bila sesuai. Wajib diisi sebelum invoice dapat diajukan."
+   },
+   {
+    "n": 3,
+    "text": "Nomor referensi/berita transfer untuk pencocokan dengan rekening koran (opsional)."
+   },
+   {
+    "n": 4,
+    "text": "Bukti penerimaan DP (bukti transfer atau kuitansi; PNG/JPEG/PDF) — WAJIB sebelum invoice dapat diajukan. Draft boleh disimpan dulu tanpa bukti."
+   },
+   {
+    "n": 5,
+    "text": "Catatan pembayaran (dicetak): syarat DP/pelunasan yang tertulis di invoice. Opsional; tidak mengubah status pembayaran; dibekukan saat terbit."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Buat invoice",
+    "Informasi utama",
+    "Rincian transaksi",
+    "Down Payment (DP) diterima — rincian penerimaan",
+    "Catatan",
+    "Ringkasan biaya"
+   ],
+   "tombol": [
+    "Tambah baris",
+    "Naikkan baris 1",
+    "Turunkan baris 1",
+    "Hapus baris 1",
+    "Naikkan baris 2",
+    "Turunkan baris 2",
+    "Hapus baris 2",
+    "Pakai saran",
+    "Simpan & ajukan verifikasi",
+    "Simpan draft",
+    "Simpan & pratinjau PDF"
+   ],
+   "isian": [
+    "Pelanggan *",
+    "Tanggal invoice *",
+    "Metode pembayaran",
+    "Jangka waktu (hari) *",
+    "Hitungan hari",
+    "Tanggal jatuh tempo",
+    "Referensi / No. kontrak",
+    "Transfer ke rekening",
+    "Produk / layanan",
+    "Qty",
+    "Satuan",
+    "Harga satuan",
+    "Product Description (dinamis)",
+    "Diskon baris",
+    "Pajak",
+    "Tanggal uang diterima *",
+    "Metode *",
+    "Diterima di *",
+    "Referensi transfer",
+    "PPh dipotong pelanggan pada DP (opsional)",
+    "Bukti penerimaan DP *",
+    "Remark (tetap mengikuti program)",
+    "Catatan pembayaran (dicetak)",
+    "Catatan internal (tidak dicetak)",
+    "Diskon tambahan",
+    "Transport",
+    "Administrasi",
+    "Down Payment (DP) diterima"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro",
+    ": Hari kalender | Hari kerja",
+    ": MANDIRI-IDR — 137-00-2072139-1 a.n. Trilogika Edutama",
+    ": Tanpa pajak | PPN 11%",
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -1650,6 +1873,7 @@
     "Buat invoice",
     "Informasi utama",
     "Rincian transaksi",
+    "Down Payment (DP) diterima — rincian penerimaan",
     "Catatan",
     "Ringkasan biaya"
    ],
@@ -1681,7 +1905,14 @@
     "Product Description (dinamis)",
     "Diskon baris",
     "Pajak",
+    "Tanggal uang diterima *",
+    "Metode *",
+    "Diterima di *",
+    "Referensi transfer",
+    "PPh dipotong pelanggan pada DP (opsional)",
+    "Bukti penerimaan DP *",
     "Remark (tetap mengikuti program)",
+    "Catatan pembayaran (dicetak)",
     "Catatan internal (tidak dicetak)",
     "Diskon tambahan",
     "Transport",
@@ -1693,7 +1924,8 @@
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro",
     ": Hari kalender | Hari kerja",
     ": MANDIRI-IDR — 137-00-2072139-1 a.n. Trilogika Edutama",
-    ": Tanpa pajak | PPN 11%"
+    ": Tanpa pajak | PPN 11%",
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -1783,7 +2015,7 @@
  },
  "inv-submitted": {
   "title": "Invoice menunggu verifikasi",
-  "caption": "Status berubah menjadi “Menunggu Verifikasi”. Pelaksana tidak dapat mengubah isinya, tetapi masih boleh menarik kembali selama belum diperiksa.",
+  "caption": "Status berubah menjadi “Menunggu Verifikasi”. Staf Administrasi Keuangan tidak dapat mengubah isinya, tetapi masih boleh menarik kembali selama belum diperiksa.",
   "marks": [
    {
     "n": 1,
@@ -1922,7 +2154,7 @@
  },
  "inv-returned": {
   "title": "Invoice dikembalikan oleh Finance Manager",
-  "caption": "Pelaksana melihat catatan perbaikan pada halaman invoice (juga di riwayat). Draft dapat diedit lagi.",
+  "caption": "Staf Administrasi Keuangan melihat catatan perbaikan pada halaman invoice (juga di riwayat). Draft dapat diedit lagi.",
   "marks": [
    {
     "n": 1,
@@ -1981,6 +2213,7 @@
     "Edit draft invoice",
     "Informasi utama",
     "Rincian transaksi",
+    "Down Payment (DP) diterima — rincian penerimaan",
     "Catatan",
     "Ringkasan biaya"
    ],
@@ -2012,7 +2245,14 @@
     "Product Description (dinamis)",
     "Diskon baris",
     "Pajak",
+    "Tanggal uang diterima *",
+    "Metode *",
+    "Diterima di *",
+    "Referensi transfer",
+    "PPh dipotong pelanggan pada DP (opsional)",
+    "Bukti penerimaan DP *",
     "Remark (tetap mengikuti program)",
+    "Catatan pembayaran (dicetak)",
     "Catatan internal (tidak dicetak)",
     "Diskon tambahan",
     "Transport",
@@ -2024,7 +2264,8 @@
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro",
     ": Hari kalender | Hari kerja",
     ": MANDIRI-IDR — 137-00-2072139-1 a.n. Trilogika Edutama",
-    ": Tanpa pajak | PPN 11%"
+    ": Tanpa pajak | PPN 11%",
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -2093,6 +2334,7 @@
     "Preview PDF",
     "Catat pembayaran",
     "Aksi lainnya",
+    "Refund",
     "Balikkan"
    ],
    "isian": [],
@@ -2148,8 +2390,7 @@
     "Preview PDF",
     "Catat pembayaran",
     "Aksi lainnya",
-    "Duplikasi",
-    "Batalkan invoice…",
+    "Refund",
     "Balikkan"
    ],
    "isian": [],
@@ -2291,6 +2532,7 @@
     "Diskon baris",
     "Pajak",
     "Remark (tetap mengikuti program)",
+    "Catatan pembayaran (dicetak)",
     "Catatan internal (tidak dicetak)",
     "Diskon tambahan",
     "Transport",
@@ -2347,7 +2589,7 @@
    },
    {
     "n": 4,
-    "text": "Akun kas/bank penerima. “Otomatis” = bank default untuk Transfer/QRIS/VA, kas untuk Tunai."
+    "text": "Rekening yang BENAR-BENAR menerima uang — wajib dipilih (tidak terpilih sendiri). Tombol “Pakai saran” mengisi bank default untuk Transfer/QRIS/VA atau kas untuk Tunai. Tanggal sebelum saldo awal rekening ditolak."
    },
    {
     "n": 5,
@@ -2379,7 +2621,7 @@
     "Tanggal pembayaran *",
     "Nominal *",
     "Metode",
-    "Diterima di",
+    "Diterima di *",
     "PPh dipotong pelanggan (opsional)",
     "Referensi transfer",
     "Catatan",
@@ -2388,7 +2630,7 @@
    "kolom": [],
    "pilihan": [
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
-    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -2448,6 +2690,90 @@
    "pilihan": []
   }
  },
+ "pay-dup-warn": {
+  "title": "Peringatan pembayaran serupa",
+  "caption": "Bila invoice yang sama sudah punya pembayaran aktif dengan nominal, metode, dan referensi (atau tanggal) yang sama, sistem menahan penyimpanan dan menampilkan pembayaran sebelumnya. Pembayaran yang sudah dibalik tidak dihitung.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Ringkasan pembayaran sebelumnya: nominal, metode, tanggal, pencatat, jam, dan referensi."
+   },
+   {
+    "n": 2,
+    "text": "Buka daftar pembayaran invoice di tab baru untuk memeriksa."
+   },
+   {
+    "n": 3,
+    "text": "Hanya bila memang pembayaran terpisah (mis. cicilan kedua bernominal sama)."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat pembayaran — 00442"
+   ],
+   "tombol": [
+    "Tutup",
+    "Tetap catat sebagai pembayaran terpisah",
+    "Batal",
+    "Simpan pembayaran"
+   ],
+   "isian": [
+    "Tanggal pembayaran *",
+    "Nominal *",
+    "Metode",
+    "Diterima di *",
+    "PPh dipotong pelanggan (opsional)",
+    "Referensi transfer",
+    "Catatan",
+    "Bukti pembayaran (opsional)"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
+ "pay-dup-confirm": {
+  "title": "Mencatat sebagai pembayaran terpisah",
+  "caption": "Alasan wajib (min. 5 karakter) dan tercatat pada pembayaran serta audit log. Pada contoh ini pencatatan dibatalkan.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Alasan wajib diisi."
+   },
+   {
+    "n": 2,
+    "text": "Simpan; tombol aktif setelah alasan terisi."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat pembayaran — 00442"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Simpan sebagai pembayaran terpisah"
+   ],
+   "isian": [
+    "Tanggal pembayaran *",
+    "Nominal *",
+    "Metode",
+    "Diterima di *",
+    "PPh dipotong pelanggan (opsional)",
+    "Referensi transfer",
+    "Catatan",
+    "Bukti pembayaran (opsional)",
+    "Alasan pencatatan terpisah *"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
  "pay-pph": {
   "title": "Pembayaran dengan PPh dipotong pelanggan",
   "caption": "Bila pelanggan (mis. instansi) memotong PPh 23, uang yang masuk lebih kecil dari tagihan. Isi nominal uang yang DITERIMA dan PPh yang dipotong — keduanya mengurangi sisa tagihan.",
@@ -2474,7 +2800,7 @@
     "Tanggal pembayaran *",
     "Nominal *",
     "Metode",
-    "Diterima di",
+    "Diterima di *",
     "PPh dipotong pelanggan (opsional)",
     "Nomor bukti potong",
     "Referensi transfer",
@@ -2484,7 +2810,134 @@
    "kolom": [],
    "pilihan": [
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
-    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
+ "pay-netdrop": {
+  "title": "Koneksi terputus saat menyimpan",
+  "caption": "Jawaban server tidak sampai. Pembayaran mungkin sudah tersimpan: jangan mengetik ulang dari awal. Klik Periksa status, atau Simpan lagi (ID permintaan yang sama dipakai, sehingga tidak tercatat dua kali).",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Pesan koneksi terputus."
+   },
+   {
+    "n": 2,
+    "text": "Memeriksa apakah pembayaran ini sudah tersimpan."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat pembayaran — 00442"
+   ],
+   "tombol": [
+    "Tutup",
+    "Periksa status",
+    "Batal",
+    "Simpan pembayaran"
+   ],
+   "isian": [
+    "Tanggal pembayaran *",
+    "Nominal *",
+    "Metode",
+    "Diterima di *",
+    "PPh dipotong pelanggan (opsional)",
+    "Nomor bukti potong",
+    "Referensi transfer",
+    "Catatan",
+    "Bukti pembayaran (opsional)"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
+ "pay-recovery": {
+  "title": "Pemulihan setelah halaman dimuat ulang",
+  "caption": "Dialog mengenali pengiriman yang belum terkonfirmasi dan memulihkan isian yang tadi diisi. Klik Periksa status sebelum mengirim ulang.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Pengiriman sebelumnya belum terkonfirmasi (mungkin sudah tersimpan)."
+   },
+   {
+    "n": 2,
+    "text": "Cek ke server memakai ID permintaan yang sama."
+   },
+   {
+    "n": 3,
+    "text": "Abaikan pengiriman lama dan mulai dari awal (hanya bila yakin tidak tersimpan)."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat pembayaran — 00442"
+   ],
+   "tombol": [
+    "Tutup",
+    "Periksa status",
+    "Mulai pembayaran baru",
+    "Batal",
+    "Simpan pembayaran"
+   ],
+   "isian": [
+    "Tanggal pembayaran *",
+    "Nominal *",
+    "Metode",
+    "Diterima di *",
+    "PPh dipotong pelanggan (opsional)",
+    "Nomor bukti potong",
+    "Referensi transfer",
+    "Catatan",
+    "Bukti pembayaran (opsional)"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
+ "pay-recovery-saved": {
+  "title": "Hasil pemeriksaan: sudah tersimpan",
+  "caption": "Pembayaran ternyata sudah tercatat. Cukup klik Selesai; tidak perlu mengirim ulang.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Rincian pembayaran yang sudah tersimpan (termasuk bila sudah dibalik)."
+   },
+   {
+    "n": 2,
+    "text": "Tutup tanpa mencatat ulang."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat pembayaran — 00442"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Selesai"
+   ],
+   "isian": [
+    "Tanggal pembayaran *",
+    "Nominal *",
+    "Metode",
+    "Diterima di *",
+    "PPh dipotong pelanggan (opsional)",
+    "Nomor bukti potong",
+    "Referensi transfer",
+    "Catatan",
+    "Bukti pembayaran (opsional)"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -2510,7 +2963,7 @@
     "Tanggal pembayaran *",
     "Nominal *",
     "Metode",
-    "Diterima di",
+    "Diterima di *",
     "PPh dipotong pelanggan (opsional)",
     "Referensi transfer",
     "Catatan",
@@ -2519,7 +2972,7 @@
    "kolom": [],
    "pilihan": [
     ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
-    ": Otomatis — Bank Mandiri IDR | Kas Kecil | Bank Mandiri IDR"
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
    ]
   }
  },
@@ -2613,7 +3066,7 @@
     "Invoice / pelanggan / referensi",
     "Dari tanggal",
     "Sampai tanggal",
-    "Jenis Semua Pembayaran Pembalikan"
+    "Jenis Semua Pembayaran Pembalikan Refund Pembalikan refund"
    ],
    "kolom": [
     "TANGGAL",
@@ -2629,7 +3082,7 @@
     "BUKTI"
    ],
    "pilihan": [
-    "type: Semua | Pembayaran | Pembalikan"
+    "type: Semua | Pembayaran | Pembalikan | Refund | Pembalikan refund"
    ]
   }
  },
@@ -2706,7 +3159,7 @@
     "Invoice / pelanggan / referensi",
     "Dari tanggal",
     "Sampai tanggal",
-    "Jenis Semua Pembayaran Pembalikan"
+    "Jenis Semua Pembayaran Pembalikan Refund Pembalikan refund"
    ],
    "kolom": [
     "TANGGAL",
@@ -2723,13 +3176,206 @@
     "AKSI"
    ],
    "pilihan": [
-    "type: Semua | Pembayaran | Pembalikan"
+    "type: Semua | Pembayaran | Pembalikan | Refund | Pembalikan refund"
+   ]
+  }
+ },
+ "pay-refund-dialog": {
+  "title": "Refund pembayaran (Finance Manager)",
+  "caption": "Uang yang dikembalikan kepada pelanggan dicatat sebagai Refund pada pembayaran asalnya — satu kali, terhubung ke pembayaran itu, dan otomatis memperbarui sisa tagihan. Jangan dicatat sebagai pengeluaran biasa dan jangan membalik pembayarannya.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Pengingat: refund dicatat sekali di sini, bukan sebagai pengeluaran biasa."
+   },
+   {
+    "n": 2,
+    "text": "Refund penuh (seluruh sisa pembayaran ini) atau sebagian."
+   },
+   {
+    "n": 3,
+    "text": "Nominal uang yang keluar. Kumulatif tidak boleh melebihi pembayaran asal."
+   },
+   {
+    "n": 4,
+    "text": "Rekening yang BENAR-BENAR mengeluarkan uang — wajib dipilih. Saran: akun yang menerima pembayaran asal, tetapi tidak harus sama."
+   },
+   {
+    "n": 5,
+    "text": "Nomor referensi transfer refund — membantu pencocokan dengan mutasi pengembalian."
+   },
+   {
+    "n": 6,
+    "text": "Alasan wajib dan tercatat di audit."
+   },
+   {
+    "n": 7,
+    "text": "Simpan. Klik ganda atau kirim ulang tidak mencatat dua kali."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Refund pembayaran — 00442"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Simpan refund"
+   ],
+   "isian": [
+    "Jenis refund",
+    "Tanggal refund *",
+    "Uang dikembalikan *",
+    "Metode",
+    "Dibayar dari *",
+    "Referensi transfer refund",
+    "Alasan refund *",
+    "Catatan",
+    "Bukti transfer refund (opsional)"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Refund penuh (seluruh sisa pembayaran ini) | Refund sebagian",
+    ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
+ "pay-refund-done": {
+  "title": "Setelah refund",
+  "caption": "Baris Refund (negatif) muncul di daftar pembayaran beserta alasannya; pembayaran asal tetap tampil dengan lencana “Di-refund”, tidak dibalik. Sisa tagihan muncul kembali sebesar refund, dan tombol Balikkan hilang untuk pembayaran yang sudah di-refund.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Baris Refund: bernilai negatif, terhubung ke pembayaran asal."
+   },
+   {
+    "n": 2,
+    "text": "Pembayaran asal tetap sebagai riwayat; ditandai sudah di-refund."
+   },
+   {
+    "n": 3,
+    "text": "Sisa tagihan muncul kembali (kewajiban pelanggan masih ada)."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Invoice 00442",
+    "Informasi",
+    "Rincian transaksi",
+    "Pembayaran",
+    "Riwayat",
+    "Ringkasan biaya"
+   ],
+   "tombol": [
+    "Preview PDF",
+    "Catat pembayaran",
+    "Aksi lainnya",
+    "Refund",
+    "Balikkan",
+    "Batalkan refund"
+   ],
+   "isian": [],
+   "kolom": [
+    "NO.",
+    "DESKRIPSI",
+    "QTY",
+    "HARGA SATUAN",
+    "DISKON",
+    "PAJAK",
+    "JUMLAH BERSIH",
+    "TANGGAL",
+    "JENIS",
+    "METODE / REFERENSI",
+    "UANG DITERIMA",
+    "PPH DIPOTONG",
+    "DICATAT OLEH",
+    "BUKTI",
+    "AKSI"
+   ],
+   "pilihan": []
+  }
+ },
+ "pay-refund-reverse-dialog": {
+  "title": "Batalkan refund yang salah catat (Finance Manager)",
+  "caption": "Refund yang keliru (uang belum benar-benar keluar, atau nominal/akun/PPh salah) tidak dihapus: sistem menambah baris pembalik yang menjadi cermin persis refund itu. Setelah itu pembayaran dapat di-refund lagi dengan nilai yang benar.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Hanya untuk refund yang SALAH CATAT. Bila uang memang sudah dikembalikan di bank, jangan dibatalkan."
+   },
+   {
+    "n": 2,
+    "text": "Alasan wajib dan tercatat di audit."
+   },
+   {
+    "n": 3,
+    "text": "Konfirmasi. Sisa tagihan, kas, PPN, dan PPh pulih; baris refund asli tampil “Sudah dibalik”."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Batalkan refund yang salah catat?"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Batalkan refund"
+   ],
+   "isian": [
+    "Alasan pembatalan refund *"
+   ],
+   "kolom": [],
+   "pilihan": []
+  }
+ },
+ "pay-refund-pph-only": {
+  "title": "Batalkan PPh dipotong saja (tanpa uang keluar)",
+  "caption": "Bila pelanggan membatalkan bukti potong, pilih “Batalkan PPh dipotong saja”. Tidak ada uang keluar: metode, akun, dan bukti transfer tidak diminta, dan baris ini tidak muncul di rekonsiliasi.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Pilih “Batalkan PPh dipotong saja”."
+   },
+   {
+    "n": 2,
+    "text": "Penjelasan: tanpa uang keluar, tidak ada pergerakan kas/bank."
+   },
+   {
+    "n": 3,
+    "text": "PPh yang dibatalkan (maksimal sisa PPh pembayaran itu)."
+   },
+   {
+    "n": 4,
+    "text": "Simpan. PPh kembali menjadi tagihan dan kredit pajak berkurang."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Refund pembayaran — 00442"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Simpan pembatalan PPh"
+   ],
+   "isian": [
+    "Jenis refund",
+    "Tanggal refund *",
+    "PPh dipotong yang dibatalkan *",
+    "Referensi pembatalan bukti potong",
+    "Alasan refund *",
+    "Catatan"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Refund penuh (seluruh sisa pembayaran ini) | Refund sebagian | Batalkan PPh dipotong saja (tanpa uang keluar)"
    ]
   }
  },
  "exp-list": {
-  "title": "Daftar pengeluaran (Pelaksana)",
-  "caption": "Menu Pengeluaran. Pelaksana mengajukan pengeluaran; Finance Manager menyetujui. Pelaksana hanya melihat pengeluaran yang ia catat sendiri.",
+  "title": "Daftar pengeluaran (Staf Administrasi Keuangan)",
+  "caption": "Menu Pengeluaran. Staf Administrasi Keuangan mengajukan pengeluaran; Finance Manager menyetujui. Staf Administrasi Keuangan hanya melihat pengeluaran yang ia catat sendiri.",
   "marks": [
    {
     "n": 1,
@@ -2749,7 +3395,7 @@
    },
    {
     "n": 5,
-    "text": "Pelaksana dapat membatalkan pengajuannya sendiri selama masih menunggu persetujuan."
+    "text": "Staf Administrasi Keuangan dapat membatalkan pengajuannya sendiri selama masih menunggu persetujuan."
    }
   ],
   "ui": {
@@ -2924,6 +3570,46 @@
    "pilihan": [
     "status: Semua | Menunggu persetujuan | Berlaku | Ditolak",
     "kind: Semua entri kas | Pengeluaran | Penerimaan lain / non-operasional"
+   ]
+  }
+ },
+ "exp-dup-warn": {
+  "title": "Peringatan entri serupa",
+  "caption": "Nomor bukti yang sama (huruf besar-kecil, spasi, dan tanda hubung diabaikan) pada akun dan nominal yang sama — atau tanggal, kategori, penerima, dan nominal yang sama — ditahan, lalu entri sebelumnya ditampilkan. Bila ternyata transaksi yang sama, tutup dialog. Bila memang terpisah, pilih ‘Tetap catat…’ dan isi alasan.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Entri sebelumnya: keterangan, nominal, kategori, tanggal, pencatat, jam, dan statusnya."
+   },
+   {
+    "n": 2,
+    "text": "Hanya bila memang transaksi terpisah; alasan wajib dan tercatat di audit log."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat pengeluaran"
+   ],
+   "tombol": [
+    "Tutup",
+    "Tetap catat sebagai entri terpisah",
+    "Batal",
+    "Simpan"
+   ],
+   "isian": [
+    "Tanggal *",
+    "Dibayar dari *",
+    "Kategori *",
+    "Nominal *",
+    "Penerima",
+    "No. bukti / kuitansi",
+    "Keterangan *",
+    "Bukti transaksi *"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Kas Kecil | Bank Mandiri IDR",
+    ": Pilih kategori… | 5-1100 — Honor Instruktur, Asesor & Narasumber | 5-1200 — Bahan Praktik & Perlengkapan Pelatihan | 5-1300 — Sewa Tempat & Fasilitas Kegiatan | 5-1400 — Konsumsi & Akomodasi Kegiatan | 5-1500 — Biaya Sertifikasi, Lisensi & Uji Kompetensi | 6-1100 — Gaji & Tunjangan Karyawan | 6-1200 — Sewa Kantor | 6-1300 — Listrik, Air, Internet & Telepon | 6-1400 — Pemasaran & Iklan | 6-1500 — Transportasi & Perjalanan Dinas | 6-1600 — ATK & Perlengkapan Kantor | 6-1700 — Pemeliharaan & Perbaikan | 6-1800 — Administrasi & Biaya Bank | 6-1900 — Perizinan, Legalitas & Profesional | 6-9000 — Beban Lain-lain"
    ]
   }
  },
@@ -3107,8 +3793,8 @@
   }
  },
  "cash-overview-staff": {
-  "title": "Kas & Bank (Pelaksana)",
-  "caption": "Menu Kas & Bank menampilkan saldo tiap akun dan buku kas. Pelaksana dapat mencatat transfer antar akun dan penerimaan lain (menunggu persetujuan), tetapi tidak dapat membalikkan.",
+  "title": "Kas & Bank (Staf Administrasi Keuangan)",
+  "caption": "Menu Kas & Bank menampilkan saldo tiap akun dan buku kas. Staf Administrasi Keuangan dapat mencatat transfer antar akun dan penerimaan lain (menunggu persetujuan), tetapi tidak dapat membalikkan.",
   "marks": [
    {
     "n": 1,
@@ -3208,8 +3894,44 @@
    ]
   }
  },
+ "cash-transfer-dup": {
+  "title": "Peringatan transfer serupa",
+  "caption": "Transfer dengan akun asal, akun tujuan, dan nominal yang sama (referensi sama, atau tanggal sama bila referensi kosong) ditahan dan transfer sebelumnya ditampilkan. Bila ternyata transaksi yang sama, tutup dialog. Bila memang terpisah, pilih ‘Tetap catat…’ dan isi alasan.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Transfer sebelumnya: nominal, akun, tanggal, siapa yang mencatat dan pukul berapa."
+   },
+   {
+    "n": 2,
+    "text": "Hanya bila memang transfer terpisah; alasan wajib dan tercatat di audit log."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Transfer antar akun"
+   ],
+   "tombol": [
+    "Tutup",
+    "Tetap catat sebagai transfer terpisah",
+    "Batal",
+    "Simpan transfer"
+   ],
+   "isian": [
+    "Tanggal *",
+    "Nominal *",
+    "Dari akun *",
+    "Ke akun *",
+    "Keterangan"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
  "cash-receipt-staff": {
-  "title": "Catat penerimaan lain (Pelaksana)",
+  "title": "Catat penerimaan lain (Staf Administrasi Keuangan)",
   "caption": "Untuk uang masuk yang bukan pembayaran invoice. Kategori terbatas pada akun pendapatan; arah otomatis ‘Masuk’. Entri menunggu persetujuan Finance Manager.",
   "marks": [
    {
@@ -3306,11 +4028,11 @@
  },
  "cash-receipt-pending-fm": {
   "title": "Menyetujui penerimaan lain",
-  "caption": "Penerimaan lain dari Pelaksana tampil di menu Pengeluaran dengan status Menunggu persetujuan, dan disetujui sama seperti pengeluaran.",
+  "caption": "Penerimaan lain dari Staf Administrasi Keuangan tampil di menu Pengeluaran dengan status Menunggu persetujuan, dan disetujui sama seperti pengeluaran.",
   "marks": [
    {
     "n": 1,
-    "text": "Penerimaan lain yang diajukan Pelaksana."
+    "text": "Penerimaan lain yang diajukan Staf Administrasi Keuangan."
    },
    {
     "n": 2,
@@ -3352,7 +4074,7 @@
  },
  "cash-overview-fm": {
   "title": "Kas & Bank (Finance Manager)",
-  "caption": "Finance Manager memiliki semua aksi Pelaksana ditambah kolom Aksi untuk membalikkan transfer, dan tombol penerimaan/non-operasional yang langsung berlaku.",
+  "caption": "Finance Manager memiliki semua aksi Staf Administrasi Keuangan ditambah kolom Aksi untuk membalikkan transfer, dan tombol penerimaan/non-operasional yang langsung berlaku.",
   "marks": [
    {
     "n": 1,
@@ -3564,8 +4286,8 @@
   }
  },
  "jrn-list-staff": {
-  "title": "Jurnal (Pelaksana: hanya lihat)",
-  "caption": "Buku jurnal seluruh transaksi. Jurnal dari pembayaran, entri kas, dan transfer dibuat otomatis. Pelaksana hanya melihat; mencatat dan membalikkan jurnal adalah wewenang Finance Manager.",
+  "title": "Jurnal (Staf Administrasi Keuangan: hanya lihat)",
+  "caption": "Buku jurnal seluruh transaksi. Jurnal dari pembayaran, entri kas, dan transfer dibuat otomatis. Staf Administrasi Keuangan hanya melihat; mencatat dan membalikkan jurnal adalah wewenang Finance Manager.",
   "marks": [
    {
     "n": 1,
@@ -4068,28 +4790,70 @@
     "Cocokkan"
    ],
    "isian": [
-    "26/09/2026 Sewa kantor bulanan -Rp 2.500.000",
-    "10/11/2026 Pembalikan transfer Bank Mandiri IDR → Kas Kecil -Rp 2.000.000"
+    "29/09/2026 Sewa kantor bulanan -Rp 2.500.000",
+    "13/11/2026 Pembalikan transfer Bank Mandiri IDR → Kas Kecil -Rp 2.000.000"
    ],
    "kolom": [],
    "pilihan": []
   }
  },
- "rec-entry-staff": {
-  "title": "Catat dari mutasi (Pelaksana)",
-  "caption": "Untuk mutasi yang hanya ada di bank (biaya admin, bunga). Pelaksana mencatat entri kas dari mutasi; entri menunggu persetujuan Finance Manager, setelah itu baris dicocokkan.",
+ "rec-similar-warning": {
+  "title": "Peringatan transaksi serupa",
+  "caption": "Sebelum membuat entri baru, sistem mencari transaksi buku yang belum dicocokkan dengan nominal sama dan tanggal berdekatan. Bila ada, entri belum dibuat: cocokkan baris ke transaksi itu (jalur yang benar bila memang sudah tercatat), lihat dulu di Kas & Bank, atau tetap catat dengan alasan.",
   "marks": [
    {
     "n": 1,
-    "text": "Kategori biaya/pendapatan."
+    "text": "Kandidat transaksi buku yang mungkin sudah mencatat biaya yang sama."
    },
    {
     "n": 2,
-    "text": "Uraian (terisi dari mutasi)."
+    "text": "Jalur yang benar: tautkan baris ke transaksi lama, tanpa entri ganda."
    },
    {
     "n": 3,
-    "text": "Pelaksana: ‘Catat (menunggu persetujuan)’."
+    "text": "Hanya bila memang transaksi terpisah; alasan wajib dan tercatat di Audit Log."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat dari mutasi bank"
+   ],
+   "tombol": [
+    "Tutup",
+    "Cocokkan baris ini ke transaksi tersebut",
+    "Tetap catat sebagai transaksi berbeda",
+    "Batal",
+    "Catat (menunggu persetujuan)"
+   ],
+   "isian": [
+    "Kategori *",
+    "Uraian"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Pilih kategori… | 5-1100 — Honor Instruktur, Asesor & Narasumber | 5-1200 — Bahan Praktik & Perlengkapan Pelatihan | 5-1300 — Sewa Tempat & Fasilitas Kegiatan | 5-1400 — Konsumsi & Akomodasi Kegiatan | 5-1500 — Biaya Sertifikasi, Lisensi & Uji Kompetensi | 6-1100 — Gaji & Tunjangan Karyawan | 6-1200 — Sewa Kantor | 6-1300 — Listrik, Air, Internet & Telepon | 6-1400 — Pemasaran & Iklan | 6-1500 — Transportasi & Perjalanan Dinas | 6-1600 — ATK & Perlengkapan Kantor | 6-1700 — Pemeliharaan & Perbaikan | 6-1800 — Administrasi & Biaya Bank | 6-1900 — Perizinan, Legalitas & Profesional | 6-9000 — Beban Lain-lain"
+   ]
+  }
+ },
+ "rec-entry-staff": {
+  "title": "Catat dari mutasi (Staf Administrasi Keuangan)",
+  "caption": "Untuk mutasi yang hanya ada di bank (biaya admin, bunga). Staf Administrasi Keuangan mencatat entri kas dari mutasi; entri menunggu persetujuan Finance Manager, setelah itu baris dicocokkan.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Petunjuk pada uang keluar: pengembalian dana ke pelanggan dicatat sebagai Refund di invoice, bukan pengeluaran biasa (Bab 6.7)."
+   },
+   {
+    "n": 2,
+    "text": "Kategori biaya/pendapatan."
+   },
+   {
+    "n": 3,
+    "text": "Uraian (terisi dari mutasi)."
+   },
+   {
+    "n": 4,
+    "text": "Staf Administrasi Keuangan: ‘Catat (menunggu persetujuan)’."
    }
   ],
   "ui": {
@@ -4108,6 +4872,84 @@
    "kolom": [],
    "pilihan": [
     ": Pilih kategori… | 5-1100 — Honor Instruktur, Asesor & Narasumber | 5-1200 — Bahan Praktik & Perlengkapan Pelatihan | 5-1300 — Sewa Tempat & Fasilitas Kegiatan | 5-1400 — Konsumsi & Akomodasi Kegiatan | 5-1500 — Biaya Sertifikasi, Lisensi & Uji Kompetensi | 6-1100 — Gaji & Tunjangan Karyawan | 6-1200 — Sewa Kantor | 6-1300 — Listrik, Air, Internet & Telepon | 6-1400 — Pemasaran & Iklan | 6-1500 — Transportasi & Perjalanan Dinas | 6-1600 — ATK & Perlengkapan Kantor | 6-1700 — Pemeliharaan & Perbaikan | 6-1800 — Administrasi & Biaya Bank | 6-1900 — Perizinan, Legalitas & Profesional | 6-9000 — Beban Lain-lain"
+   ]
+  }
+ },
+ "rec-line-pending": {
+  "title": "Baris menunggu persetujuan",
+  "caption": "Setelah diajukan, baris ditandai ‘Menunggu persetujuan’ dan tombol Catat dari mutasi hilang, sehingga satu mutasi tidak dapat diajukan dua kali. Baris otomatis dicocokkan saat Finance Manager menyetujui.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Penanda pengajuan yang sedang menunggu; muncul juga untuk pengguna lain."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Rekonsiliasi Bank Mandiri IDR",
+    "Mutasi rekening koran",
+    "Transaksi buku yang beredar"
+   ],
+   "tombol": [
+    "Pencocokan otomatis",
+    "Arsipkan draft",
+    "Lepas",
+    "Cocokkan",
+    "Catat dari mutasi"
+   ],
+   "isian": [
+    "Jendela ± 0 hari 1 hari 3 hari 5 hari 7 hari 14 hari"
+   ],
+   "kolom": [
+    "TANGGAL",
+    "URAIAN",
+    "JUMLAH",
+    "DICOCOKKAN DENGAN",
+    "AKSI",
+    "KETERANGAN"
+   ],
+   "pilihan": [
+    ": 0 hari | 1 hari | 3 hari | 5 hari | 7 hari | 14 hari"
+   ]
+  }
+ },
+ "rec-auto-after-approve": {
+  "title": "Setelah disetujui, baris otomatis dicocokkan",
+  "caption": "Entri yang berasal dari baris mutasi langsung dicocokkan ke barisnya saat Finance Manager menyetujui. Tombol Catat dari mutasi dan Cocokkan tidak tampil lagi untuk baris itu.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Baris biaya admin sudah cocok dengan entri yang disetujui; tidak perlu dicocokkan manual."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Rekonsiliasi Bank Mandiri IDR",
+    "Mutasi rekening koran",
+    "Transaksi buku yang beredar"
+   ],
+   "tombol": [
+    "Pencocokan otomatis",
+    "Finalisasi",
+    "Arsipkan draft",
+    "Lepas",
+    "Koreksi",
+    "Cocokkan",
+    "Catat dari mutasi"
+   ],
+   "isian": [
+    "Jendela ± 0 hari 1 hari 3 hari 5 hari 7 hari 14 hari"
+   ],
+   "kolom": [
+    "TANGGAL",
+    "URAIAN",
+    "JUMLAH",
+    "DICOCOKKAN DENGAN",
+    "AKSI",
+    "KETERANGAN"
+   ],
+   "pilihan": [
+    ": 0 hari | 1 hari | 3 hari | 5 hari | 7 hari | 14 hari"
    ]
   }
  },
@@ -4165,8 +5007,9 @@
    "tombol": [
     "Pencocokan otomatis",
     "Finalisasi",
-    "Hapus draft",
-    "Lepas"
+    "Arsipkan draft",
+    "Lepas",
+    "Koreksi"
    ],
    "isian": [
     "Jendela ± 0 hari 1 hari 3 hari 5 hari 7 hari 14 hari"
@@ -4266,6 +5109,67 @@
    "pilihan": []
   }
  },
+ "rec-correct-dialog": {
+  "title": "Koreksi entri dari mutasi",
+  "caption": "Untuk entri dari mutasi yang sudah tercocok tetapi kategorinya keliru. Satu klik: entri lama dibalik, entri pengganti dibuat, dan baris dicocokkan ulang — semuanya atau tidak sama sekali. Hanya Finance Manager, dan hanya untuk periode yang mencakup hari ini.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Kategori yang benar (harus berbeda dari yang sekarang)."
+   },
+   {
+    "n": 2,
+    "text": "Alasan wajib; tercatat di Audit Log bersama pelakunya."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Koreksi entri dari mutasi"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Koreksi"
+   ],
+   "isian": [
+    "Kategori yang benar *",
+    "Alasan koreksi *"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Pilih kategori… | 1-2100 — Peralatan Kantor | 1-2200 — Peralatan Pelatihan & Praktik | 1-2300 — Kendaraan | 2-1210 — Utang PPN (PPN Keluaran) | 2-1230 — Utang PPh Badan (angsuran PPh 25 / PPh 29) | 2-2100 — Utang Bank & Pinjaman | 3-1100 — Modal Disetor | 3-1200 — Prive / Penarikan Pemilik | 4-2100 — Pendapatan Lain-lain | 4-2200 — Pendapatan Bunga & Jasa Giro"
+   ]
+  }
+ },
+ "rec-archive-dialog": {
+  "title": "Arsipkan draft",
+  "caption": "Draft yang sudah punya entri kas terikat tidak dapat dihapus; gantinya diarsipkan. Pencocokan dilepas, entri kas tidak disentuh, dan periode yang sama dapat diimpor ulang.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Alasan wajib."
+   },
+   {
+    "n": 2,
+    "text": "Konfirmasi pengarsipan (tidak dijalankan pada contoh ini)."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Arsipkan rekening koran draft?"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Arsipkan draft"
+   ],
+   "isian": [
+    "Alasan pengarsipan *"
+   ],
+   "kolom": [],
+   "pilihan": []
+  }
+ },
  "rec-list-after": {
   "title": "Daftar rekening koran setelah final",
   "caption": "Kartu akun kini menunjukkan tanggal terakhir direkonsiliasi; kolom Status ‘Final’. Impor periode berikutnya mulai dari tanggal yang disarankan.",
@@ -4293,7 +5197,7 @@
  },
  "rpt-invoices": {
   "title": "Laporan operasional: Daftar Invoice",
-  "caption": "Menu Laporan tersedia untuk Pelaksana dan Finance Manager. Pilih jenis laporan di baris lencana, atur periode dan pelanggan, lalu ekspor CSV/Excel.",
+  "caption": "Menu Laporan tersedia untuk Staf Administrasi Keuangan dan Finance Manager. Pilih jenis laporan di baris lencana, atur periode dan pelanggan, lalu ekspor CSV/Excel.",
   "marks": [
    {
     "n": 1,
@@ -4466,7 +5370,7 @@
  },
  "stm-income": {
   "title": "Laporan Keuangan: Laba Rugi (basis kas)",
-  "caption": "Pelaksana dapat MELIHAT seluruh laporan keuangan namun tidak mengubahnya. Pendapatan diakui saat uang diterima, beban saat dibayar; hanya entri berlaku yang dihitung.",
+  "caption": "Staf Administrasi Keuangan dapat MELIHAT seluruh laporan keuangan namun tidak mengubahnya. Pendapatan diakui saat uang diterima, beban saat dibayar; hanya entri berlaku yang dihitung.",
   "marks": [
    {
     "n": 1,
@@ -4670,8 +5574,8 @@
   }
  },
  "tax-summary-staff": {
-  "title": "Pajak: Ringkasan (Pelaksana, hanya lihat)",
-  "caption": "Ringkasan saldo pajak dan profil pajak. Pelaksana hanya melihat; mengubah profil (Administrator) dan mencatat setoran pajak (Finance Manager) tidak tersedia baginya.",
+  "title": "Pajak: Ringkasan (Staf Administrasi Keuangan, hanya lihat)",
+  "caption": "Ringkasan saldo pajak dan profil pajak. Staf Administrasi Keuangan hanya melihat; mengubah profil (Administrator) dan mencatat setoran pajak (Finance Manager) tidak tersedia baginya.",
   "marks": [
    {
     "n": 1,
@@ -4898,6 +5802,45 @@
    ]
   }
  },
+ "tax-payment-dup": {
+  "title": "Peringatan setoran pajak serupa",
+  "caption": "NTPN/ID billing yang sama (atau jenis, masa, nominal, dan tanggal yang sama) ditahan dan setoran sebelumnya ditampilkan. Satu NTPN hanya untuk satu setoran ke negara; mencatatnya dua kali hampir pasti ganda. Pilih ‘Tetap catat…’ hanya bila memang terpisah, dengan alasan.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Setoran sebelumnya: jenis, nominal, akun, tanggal, NTPN, pencatat."
+   },
+   {
+    "n": 2,
+    "text": "Hanya bila memang setoran terpisah; alasan wajib dan tercatat di audit log."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat setoran pajak"
+   ],
+   "tombol": [
+    "Tutup",
+    "Tetap catat sebagai setoran terpisah",
+    "Batal",
+    "Simpan"
+   ],
+   "isian": [
+    "Jenis",
+    "Masa / tahun pajak *",
+    "Tanggal setor *",
+    "Dibayar dari",
+    "Nominal *",
+    "NTPN / ID billing *",
+    "Bukti setor (wajib di atas Rp 1.000.000)"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": PPN (kurangi utang PPN) | PPh badan (angsuran / kurang bayar)",
+    ": Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
  "tax-profile-admin": {
   "title": "Profil pajak (Administrator)",
   "caption": "Administrator mengatur status PKP, rezim PPh badan, dan tarif sesuai arahan konsultan pajak. Sistem tidak mengasumsikan tarif.",
@@ -4927,8 +5870,8 @@
   }
  },
  "close-staff": {
-  "title": "Tutup Buku (Pelaksana, hanya lihat)",
-  "caption": "Pelaksana dapat melihat status tiap periode tetapi tidak dapat menutup atau membuka kembali. Kunci buku menolak transaksi bertanggal sampai akhir bulan yang ditutup.",
+  "title": "Tutup Buku (Staf Administrasi Keuangan, hanya lihat)",
+  "caption": "Staf Administrasi Keuangan dapat melihat status tiap periode tetapi tidak dapat menutup atau membuka kembali. Kunci buku menolak transaksi bertanggal sampai akhir bulan yang ditutup.",
   "marks": [
    {
     "n": 1,
@@ -5101,7 +6044,7 @@
  },
  "set-company": {
   "title": "Pengaturan: Perusahaan & dokumen",
-  "caption": "Identitas lembaga yang tampil di PDF invoice. Pelaksana dan Finance Manager hanya melihat; perubahan dilakukan Administrator.",
+  "caption": "Identitas lembaga yang tampil di PDF invoice. Staf Administrasi Keuangan dan Finance Manager hanya melihat; perubahan dilakukan Administrator.",
   "marks": [
    {
     "n": 1,
@@ -5200,7 +6143,7 @@
  },
  "set-finance": {
   "title": "Pengaturan: Keuangan",
-  "caption": "Akun kas/bank beserta saldo awal dan bagan akun. Finance Manager dan Pelaksana hanya melihat; Administrator mengelola.",
+  "caption": "Akun kas/bank beserta saldo awal dan bagan akun. Finance Manager dan Staf Administrasi Keuangan hanya melihat; Administrator mengelola.",
   "marks": [
    {
     "n": 1,
@@ -5232,7 +6175,7 @@
  },
  "set-finance-admin": {
   "title": "Pengaturan Keuangan (Administrator)",
-  "caption": "Administrator menambah akun kas/bank, saldo awal, dan mengelola bagan akun. Contoh di sini hanya untuk gambaran; Pelaksana dan Finance Manager tidak melakukannya.",
+  "caption": "Administrator menambah akun kas/bank, saldo awal, dan mengelola bagan akun. Contoh di sini hanya untuk gambaran; Staf Administrasi Keuangan dan Finance Manager tidak melakukannya.",
   "marks": [],
   "ui": {
    "judul": [
@@ -5293,42 +6236,497 @@
    ]
   }
  },
- "prod-new": {
-  "title": "Menambah produk atau layanan",
-  "caption": "Hanya kode, nama, satuan, dan harga yang wajib. Template deskripsi menentukan teks yang tercetak di baris invoice; pratinjau tampil di bawah template.",
+ "pay-cross-warn": {
+  "title": "Uang yang sama sudah tercatat lewat pintu lain",
+  "caption": "Pembayaran invoice dibandingkan dengan penerimaan lain dan DP (rekening, nominal uang, tanggal ±7 hari sama) — walau penerimaan lain itu masih menunggu persetujuan. Penyimpanan ditahan sampai Anda memeriksa.",
   "marks": [
    {
     "n": 1,
-    "text": "Kode unik (otomatis huruf besar), mis. BARISTA-2."
+    "text": "Catatan yang sudah ada: jenis (penerimaan lain / DP / pembayaran), tanggal, nominal, status, dan siapa yang mencatat."
    },
    {
     "n": 2,
-    "text": "Nama yang tampil di katalog dan invoice."
+    "text": "Pilih hanya bila memang dua penerimaan berbeda; alasan wajib (minimal 5 karakter) dan tercatat di audit log."
    },
    {
     "n": 3,
-    "text": "Skema sertifikasi (opsional) untuk deskripsi invoice."
-   },
-   {
-    "n": 4,
-    "text": "Harga bawaan per satuan. Mengubahnya tidak mengubah invoice lama."
-   },
-   {
-    "n": 5,
-    "text": "Pajak bawaan (lembaga non-PKP: tanpa pajak)."
-   },
-   {
-    "n": 6,
-    "text": "Gunakan {name} {code} {category} {field} {scheme} {unit}; placeholder lain ditolak."
-   },
-   {
-    "n": 7,
-    "text": "Simpan produk."
+    "text": "Tertahan (nonaktif) sampai peringatan ini ditangani."
    }
   ],
   "ui": {
    "judul": [
-    "Tambah produk"
+    "Catat pembayaran — 00443"
+   ],
+   "tombol": [
+    "Tutup",
+    "Tetap catat sebagai pembayaran terpisah",
+    "Batal",
+    "Simpan pembayaran"
+   ],
+   "isian": [
+    "Tanggal pembayaran *",
+    "Nominal *",
+    "Metode",
+    "Diterima di *",
+    "PPh dipotong pelanggan (opsional)",
+    "Referensi transfer",
+    "Catatan",
+    "Bukti pembayaran (opsional)"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Transfer | Tunai | QRIS | Virtual Account | Cek/Giro | Lainnya",
+    ": Pilih akun… | Kas Kecil | Bank Mandiri IDR"
+   ]
+  }
+ },
+ "cash-reversals": {
+  "title": "Pembalikan perlu klasifikasi",
+  "caption": "Pembalikan atas pembayaran yang bertanggal sebelum saldo awal akun: buku tidak pernah menghitung pembayaran aslinya tetapi menghitung pembaliknya. Finance memutuskan per pembalikan; sebelum diputuskan angka tidak berubah.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Satu pembalikan: pembayaran asli, pembalik, pembayaran pengganti, bukti bank, dan dampak angka bila dinyatakan salah catat."
+   },
+   {
+    "n": 2,
+    "text": "Putuskan: Salah catat (pembalik dilewati bersama aslinya) atau Uang nyata (tetap dihitung). Alasan wajib."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Pembalikan perlu klasifikasi"
+   ],
+   "tombol": [
+    "Klasifikasikan"
+   ],
+   "isian": [],
+   "kolom": [],
+   "pilihan": []
+  }
+ },
+ "cash-checks": {
+  "title": "Pemeriksaan pembayaran",
+  "caption": "Memeriksa semua pembayaran dalam lima kelompok. Kartu Pembalikan/refund menghitung pembayaran berbendera (informasi); kelompok lain menampilkan yang perlu tindakan.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Tanpa akun: uang tercatat di akun penampung 1-1450 (pendapatan, belum di saldo rekening mana pun)."
+   },
+   {
+    "n": 2,
+    "text": "Sebelum/tepat pada saldo awal akun: ditandai perlu pemeriksaan."
+   },
+   {
+    "n": 3,
+    "text": "Pembalikan/refund: informasi; refund diringkas neto."
+   },
+   {
+    "n": 4,
+    "text": "Satu pembayaran: bendera, bukti rekening (tercocok bank / dikonfirmasi / belum terbukti), dan tombol Alokasikan / Konfirmasi."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Pemeriksaan pembayaran"
+   ],
+   "tombol": [
+    "Konfirmasi rekening benar",
+    "Konfirmasi sudah termasuk saldo awal"
+   ],
+   "isian": [],
+   "kolom": [],
+   "pilihan": []
+  }
+ },
+ "cash-checks-dp": {
+  "title": "Pemeriksaan DP sebuah invoice",
+  "caption": "DP bertanggal sebelum saldo awal akunnya ditandai “sebelum saldo awal — perlu pemeriksaan”: dampak buku, bukti, dan tombol konfirmasi. DP tidak otomatis dibalik atau dicatat ulang.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Kartu pemeriksaan DP: akun yang tercatat menerima, hubungan dengan saldo awal, mutasi bank bernominal sama, dan kesimpulan."
+   },
+   {
+    "n": 2,
+    "text": "Dampak buku: tidak dihitung di saldo rekening (sebelum saldo awal)."
+   },
+   {
+    "n": 3,
+    "text": "Finance menekannya HANYA setelah memastikan dari rekening koran; barulah tampil “DIKONFIRMASI Finance”."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Pemeriksaan pembayaran",
+    "Pemeriksaan DP — invoice 00444 (PT Cahaya Boga) · DP tercantum Rp 4.500.000"
+   ],
+   "tombol": [
+    "Konfirmasi rekening benar",
+    "Konfirmasi sudah termasuk saldo awal"
+   ],
+   "isian": [],
+   "kolom": [],
+   "pilihan": []
+  }
+ },
+ "jrn-dup-warn": {
+  "title": "Peringatan jurnal serupa",
+  "caption": "Jurnal dengan isi baris yang sama (±7 hari) atau referensi dan nilai yang sama ditahan. Dua orang yang menyimpan hampir bersamaan pun diperiksa bergantian.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Jurnal sebelumnya (nomor, tanggal, pencatat) yang mirip."
+   },
+   {
+    "n": 2,
+    "text": "Hanya bila memang terpisah; alasan wajib dan tercatat di audit log."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Catat jurnal manual"
+   ],
+   "tombol": [
+    "Tutup",
+    "Tetap catat sebagai jurnal terpisah",
+    "Ubah isian",
+    "Hapus baris 1",
+    "Hapus baris 2",
+    "Tambah baris",
+    "Batal",
+    "Simpan jurnal"
+   ],
+   "isian": [
+    "Jenis",
+    "Tanggal *",
+    "Referensi",
+    "Keterangan *",
+    "Debit baris 1",
+    "Kredit baris 1",
+    "Debit baris 2",
+    "Kredit baris 2"
+   ],
+   "kolom": [
+    "AKUN",
+    "DEBIT",
+    "KREDIT",
+    "CATATAN"
+   ],
+   "pilihan": [
+    ": Jurnal umum (penyesuaian) | Jurnal saldo awal (non-kas)",
+    "Akun baris 1: Pilih akun… | 1-1300 — Piutang Usaha | 1-1400 — Uang Muka Pajak (PPh dipotong pelanggan) | 1-1410 — PPN Masukan (dapat dikreditkan) | 1-2100 — Peralatan Kantor | 1-2200 — Peralatan Pelatihan & Praktik | 1-2300 — Kendaraan | 1-2900 — Akumulasi Penyusutan | 2-1100 — Utang Usaha | 2-1200 — Utang Pajak Lainnya (PPh 21/23/4(2) yang dipotong) | 2-1210 — Utang PPN (PPN Keluaran) | 2-1230 — Utang PPh Badan (angsuran PPh 25 / PPh 29) | 2-2100 — Utang Bank & Pinjaman | 3-1100 — Modal Disetor | 3-1200 — Prive / Penarikan Pemilik | 3-2100 — Saldo Laba | 4-2100 — Pendapatan Lain-lain | 4-2200 — Pendapatan Bunga & Jasa Giro | 5-1100 — Honor Instruktur, Asesor & Narasumber | 5-1200 — Bahan Praktik & Perlengkapan Pelatihan | 5-1300 — Sewa Tempat & Fasilitas Kegiatan | 5-1400 — Konsumsi & Akomodasi Kegiatan | 5-1500 — Biaya Sertifikasi, Lisensi & Uji Kompetensi | 6-1100 — Gaji & Tunjangan Karyawan | 6-1200 — Sewa Kantor | 6-1300 — Listrik, Air, Internet & Telepon | 6-1400 — Pemasaran & Iklan | 6-1500 — Transportasi & Perjalanan Dinas | 6-1600 — ATK & Perlengkapan Kantor | 6-1700 — Pemeliharaan & Perbaikan | 6-1800 — Administrasi & Biaya Bank | 6-1900 — Perizinan, Legalitas & Profesional | 6-2000 — Beban Penyusutan | 6-9000 — Beban Lain-lain | 7-1100 — Beban Pajak Penghasilan (PPh Badan)",
+    "Akun baris 2: Pilih akun… | 1-1300 — Piutang Usaha | 1-1400 — Uang Muka Pajak (PPh dipotong pelanggan) | 1-1410 — PPN Masukan (dapat dikreditkan) | 1-2100 — Peralatan Kantor | 1-2200 — Peralatan Pelatihan & Praktik | 1-2300 — Kendaraan | 1-2900 — Akumulasi Penyusutan | 2-1100 — Utang Usaha | 2-1200 — Utang Pajak Lainnya (PPh 21/23/4(2) yang dipotong) | 2-1210 — Utang PPN (PPN Keluaran) | 2-1230 — Utang PPh Badan (angsuran PPh 25 / PPh 29) | 2-2100 — Utang Bank & Pinjaman | 3-1100 — Modal Disetor | 3-1200 — Prive / Penarikan Pemilik | 3-2100 — Saldo Laba | 4-2100 — Pendapatan Lain-lain | 4-2200 — Pendapatan Bunga & Jasa Giro | 5-1100 — Honor Instruktur, Asesor & Narasumber | 5-1200 — Bahan Praktik & Perlengkapan Pelatihan | 5-1300 — Sewa Tempat & Fasilitas Kegiatan | 5-1400 — Konsumsi & Akomodasi Kegiatan | 5-1500 — Biaya Sertifikasi, Lisensi & Uji Kompetensi | 6-1100 — Gaji & Tunjangan Karyawan | 6-1200 — Sewa Kantor | 6-1300 — Listrik, Air, Internet & Telepon | 6-1400 — Pemasaran & Iklan | 6-1500 — Transportasi & Perjalanan Dinas | 6-1600 — ATK & Perlengkapan Kantor | 6-1700 — Pemeliharaan & Perbaikan | 6-1800 — Administrasi & Biaya Bank | 6-1900 — Perizinan, Legalitas & Profesional | 6-2000 — Beban Penyusutan | 6-9000 — Beban Lain-lain | 7-1100 — Beban Pajak Penghasilan (PPh Badan)"
+   ]
+  }
+ },
+ "adm-users": {
+  "title": "Pengaturan → Pengguna",
+  "caption": "Administrator membuat akun, menetapkan peran, mereset password/2FA, dan menonaktifkan pengguna. Peran dan status akun sendiri tidak dapat diubah.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Tambah pengguna baru (nama, email, peran, password sementara)."
+   },
+   {
+    "n": 2,
+    "text": "Ubah peran; pengguna perlu masuk ulang."
+   },
+   {
+    "n": 3,
+    "text": "Reset password (pengguna wajib menggantinya saat masuk)."
+   },
+   {
+    "n": 4,
+    "text": "Nonaktifkan akun (bukan dihapus)."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Pengaturan",
+    "Pengguna"
+   ],
+   "tombol": [
+    "Tambah pengguna",
+    "Reset password",
+    "Nonaktifkan"
+   ],
+   "isian": [],
+   "kolom": [
+    "NAMA",
+    "EMAIL",
+    "PERAN",
+    "2FA",
+    "LOGIN TERAKHIR",
+    "STATUS",
+    "AKSI"
+   ],
+   "pilihan": [
+    "Peran Admin Demo: Administrator | Finance Manager | Staf Administrasi Keuangan",
+    "Peran Elva (Finance Demo): Administrator | Finance Manager | Staf Administrasi Keuangan",
+    "Peran Staf Administrasi Keuangan Baru: Administrator | Finance Manager | Staf Administrasi Keuangan",
+    "Peran Staff Demo: Administrator | Finance Manager | Staf Administrasi Keuangan"
+   ]
+  }
+ },
+ "adm-user-new": {
+  "title": "Menambah pengguna",
+  "caption": "Pengguna baru wajib mengganti password pada login pertama. Sampaikan password sementara lewat saluran yang aman.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Nama lengkap pengguna."
+   },
+   {
+    "n": 2,
+    "text": "Email unik; menjadi nama masuk."
+   },
+   {
+    "n": 3,
+    "text": "Peran dengan hak paling kecil yang cukup (least privilege)."
+   },
+   {
+    "n": 4,
+    "text": "Minimal 12 karakter, bukan password umum, tidak memuat nama/email."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Tambah pengguna"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Buat akun"
+   ],
+   "isian": [
+    "Nama *",
+    "Email *",
+    "Peran",
+    "Password sementara *"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Administrator | Finance Manager | Staf Administrasi Keuangan"
+   ]
+  }
+ },
+ "adm-user-reset": {
+  "title": "Reset password pengguna",
+  "caption": "Dipakai bila pengguna lupa password atau akunnya terkunci. Sesi lama pengguna berakhir dan ia wajib menggantinya saat masuk.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Password sementara baru (kekuatan yang sama dengan password biasa)."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Reset password — Staff Demo"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Reset"
+   ],
+   "isian": [
+    "Password sementara baru *"
+   ],
+   "kolom": [],
+   "pilihan": []
+  }
+ },
+ "adm-company": {
+  "title": "Pengaturan → Perusahaan & dokumen",
+  "caption": "Identitas lembaga, penandatangan, logo/cap/tanda tangan, ketentuan pembayaran default, dan tampilan dokumen. Berlaku untuk invoice baru.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Identitas yang tercetak di setiap invoice baru."
+   },
+   {
+    "n": 2,
+    "text": "Nama, jabatan, dan teks penutup penandatangan."
+   },
+   {
+    "n": 3,
+    "text": "Unggah berkas gambar (aturan ukuran ada di panduan)."
+   },
+   {
+    "n": 4,
+    "text": "Simpan; setiap perubahan tercatat di Audit Log."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Pengaturan",
+    "Identitas lembaga",
+    "Penandatangan",
+    "Logo, cap & tanda tangan",
+    "Ketentuan pembayaran default",
+    "Tampilan dokumen"
+   ],
+   "tombol": [
+    "Simpan pengaturan"
+   ],
+   "isian": [
+    "Nama lembaga *",
+    "Tagline",
+    "Alamat *",
+    "Telepon",
+    "Email",
+    "NPWP",
+    "Website",
+    "Nama penandatangan *",
+    "Jabatan *",
+    "Teks penutup *",
+    "Tampilkan di invoice",
+    "Metode pembayaran default *",
+    "Jangka waktu default (hari) *",
+    "Hitungan hari",
+    "Catatan pembayaran (di bawah rekening)",
+    "Footer dokumen",
+    "Format Rupiah",
+    "Sumber terbilang (Inword)"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Hari kalender | Hari kerja (Senin–Jumat)",
+    ": Gaya invoice referensi — Rp. 14.000.000,- | Rp 14.000.000 | Rp 14.000.000,00",
+    ": Total invoice (Nett Total) | Sisa tagihan setelah DP"
+   ]
+  }
+ },
+ "adm-banks": {
+  "title": "Pengaturan → Rekening bank",
+  "caption": "Rekening yang tercetak pada blok “Transfer Via” di invoice. Rekening nonaktif tidak muncul di invoice baru.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Tambah rekening: label bank, nomor, nama pemilik."
+   },
+   {
+    "n": 2,
+    "text": "Ubah atau nonaktifkan rekening."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Pengaturan",
+    "Rekening bank"
+   ],
+   "tombol": [
+    "Tambah rekening",
+    "Edit",
+    "Nonaktifkan"
+   ],
+   "isian": [],
+   "kolom": [
+    "LABEL",
+    "NOMOR REKENING",
+    "ATAS NAMA",
+    "STATUS",
+    "AKSI"
+   ],
+   "pilihan": []
+  }
+ },
+ "adm-numbering": {
+  "title": "Pengaturan → Penomoran invoice",
+  "caption": "Format nomor memakai token {PREFIX} {YYYY} {YY} {MM} {SEQ:n}. Aktivasi penomoran wajib sebelum invoice pertama diterbitkan; nomor tidak boleh mundur.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Format nomor."
+   },
+   {
+    "n": 2,
+    "text": "Tidak pernah / setiap tahun / setiap bulan."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Pengaturan",
+    "Format nomor",
+    "Naikkan nomor berikutnya"
+   ],
+   "tombol": [
+    "Simpan format",
+    "Terapkan"
+   ],
+   "isian": [
+    "Format *",
+    "Awalan {PREFIX}",
+    "Reset urutan",
+    "Nomor awal untuk periode baru",
+    "Urutan berikutnya",
+    "Alasan"
+   ],
+   "kolom": [],
+   "pilihan": [
+    ": Tidak pernah (nomor berlanjut terus) | Setiap tahun | Setiap bulan"
+   ]
+  }
+ },
+ "adm-tax-config": {
+  "title": "Pengaturan → Pajak",
+  "caption": "Konfigurasi pajak yang dapat dipilih per baris invoice. Tarif, DPP, dan metode tidak ditanamkan di kode; invoice terbit menyimpan salinan tarifnya.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Tambah konfigurasi pajak (kode, nama, tarif, metode, faktor DPP)."
+   },
+   {
+    "n": 2,
+    "text": "Ubah konfigurasi."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Pengaturan",
+    "Konfigurasi pajak"
+   ],
+   "tombol": [
+    "Tambah pajak",
+    "Edit"
+   ],
+   "isian": [],
+   "kolom": [
+    "KODE",
+    "NAMA",
+    "TARIF",
+    "FAKTOR DPP",
+    "METODE",
+    "STATUS",
+    "AKSI"
+   ],
+   "pilihan": []
+  }
+ },
+ "adm-account-new": {
+  "title": "Menambah akun kas/bank",
+  "caption": "Setiap tempat uang adalah satu akun. Saldo awal per awal hari pada tanggal saldo awal; tanggal dikunci setelah ada mutasi dan perubahan saldo awal meminta alasan.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Nama akun, mis. Bank Mandiri IDR atau Kas Kecil."
+   },
+   {
+    "n": 2,
+    "text": "Kas atau Bank."
+   },
+   {
+    "n": 3,
+    "text": "Saldo per AWAL HARI pada tanggal di samping — cocokkan dengan rekening koran."
+   },
+   {
+    "n": 4,
+    "text": "Transaksi sebelum tanggal ini ditolak pada akun ini."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Tambah akun kas/bank"
    ],
    "tombol": [
     "Tutup",
@@ -5336,96 +6734,165 @@
     "Simpan"
    ],
    "isian": [
-    "Kode produk *",
-    "Nama produk / layanan *",
-    "Kategori layanan",
-    "Bidang pelatihan",
-    "Nama skema sertifikasi",
-    "Satuan *",
-    "Harga default *",
-    "Pengaturan pajak",
-    "Produk aktif",
-    "Template deskripsi invoice"
+    "Nama akun *",
+    "Jenis",
+    "Akun bagan akun (aset)",
+    "Saldo awal *",
+    "Tanggal saldo awal *",
+    "Catatan",
+    "Jadikan akun default untuk jenis ini (penerimaan pembayaran otomatis masuk ke sini)"
    ],
    "kolom": [],
    "pilihan": [
-    ": Pax | Orang | Paket | Hari | Unit | Sesi | Jam",
-    ": Tanpa pajak | PPN 11%"
+    ": Bank | Kas",
+    ": 1-1100 — Kas | 1-1200 — Bank | 1-1300 — Piutang Usaha | 1-1400 — Uang Muka Pajak (PPh dipotong pelanggan) | 1-1410 — PPN Masukan (dapat dikreditkan) | 1-1450 — Penerimaan Invoice Belum Dialokasikan ke Kas/Bank | 1-2100 — Peralatan Kantor | 1-2200 — Peralatan Pelatihan & Praktik | 1-2300 — Kendaraan | 1-2900 — Akumulasi Penyusutan"
    ]
   }
  },
- "prod-saved": {
-  "title": "Produk tersimpan",
-  "caption": "Produk langsung tersedia di pilihan baris invoice. Perubahan dan penambahan produk tercatat di audit log atas nama pembuatnya.",
+ "adm-coa-new": {
+  "title": "Menambah akun bagan akun",
+  "caption": "Kode berformat d-dddd; digit pertama menentukan jenis (1 aset, 2 liabilitas, 3 ekuitas, 4 penghasilan, 5–7 beban).",
   "marks": [
    {
     "n": 1,
-    "text": "Produk yang baru ditambahkan."
+    "text": "Kode akun, mis. 6-1250."
+   },
+   {
+    "n": 2,
+    "text": "Nama kategori."
    }
   ],
   "ui": {
    "judul": [
-    "Produk & Layanan"
+    "Tambah akun bagan akun"
    ],
    "tombol": [
-    "Terapkan",
-    "Tambah produk",
-    "Edit"
+    "Tutup",
+    "Batal",
+    "Simpan"
    ],
    "isian": [
-    "Cari",
-    "Status Aktif Diarsipkan Semua"
+    "Kode *",
+    "Jenis",
+    "Nama *",
+    "Dapat dipilih pada pencatatan kas manual"
    ],
-   "kolom": [
-    "KODE",
-    "PRODUK / LAYANAN",
-    "BIDANG · SKEMA",
-    "SATUAN",
-    "HARGA DEFAULT",
-    "PAJAK",
-    "STATUS",
-    "AKSI"
-   ],
+   "kolom": [],
    "pilihan": [
-    "status: Aktif | Diarsipkan | Semua"
+    ": Aset | Liabilitas | Ekuitas | Penghasilan | Beban"
    ]
   }
  },
- "prod-list-fm": {
-  "title": "Produk & Layanan (Finance Manager)",
-  "caption": "Finance Manager memiliki akses yang sama: menambah dan mengubah produk.",
+ "adm-integration-new": {
+  "title": "Membuat kredensial integrasi",
+  "caption": "Satu kredensial per sistem pengirim, dengan scope sesempit mungkin. Daftar IP dan batas permintaan per menit bersifat opsional.",
   "marks": [
    {
     "n": 1,
-    "text": "Tambah produk."
+    "text": "Nama sistem pengirim."
+   },
+   {
+    "n": 2,
+    "text": "Scope yang diizinkan (least privilege)."
+   },
+   {
+    "n": 3,
+    "text": "Opsional: satu IP per baris; kosong = semua IP (tanda tangan tetap wajib)."
+   },
+   {
+    "n": 4,
+    "text": "Batas permintaan per menit."
    }
   ],
   "ui": {
    "judul": [
-    "Produk & Layanan"
+    "Buat kredensial"
    ],
    "tombol": [
-    "Terapkan",
-    "Tambah produk",
-    "Edit"
+    "Tutup",
+    "Batal",
+    "Buat"
    ],
    "isian": [
-    "Cari",
-    "Status Aktif Diarsipkan Semua"
+    "Nama *",
+    "Keterangan",
+    "participant-payments:write Website: mengirim pembayaran peserta (Midtrans) yang sudah terverifikasi",
+    "reimbursements:write Portal: mengajukan klaim reimbursement yang sudah disetujui atasan",
+    "reimbursements:read Portal: membaca status klaim reimbursement",
+    "Daftar IP yang diizinkan (opsional)",
+    "Batas permintaan per menit"
    ],
+   "kolom": [],
+   "pilihan": []
+  }
+ },
+ "adm-integration-secret": {
+  "title": "Rahasia hanya tampil sekali",
+  "caption": "Salin Key ID dan Rahasia sekarang dan simpan di tempat aman milik sistem pengirim. Rahasia tidak dapat ditampilkan lagi; bila hilang, lakukan rotasi.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Salin Key ID dan Rahasia."
+   },
+   {
+    "n": 2,
+    "text": "Klik hanya setelah rahasia tersimpan."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Kredensial dibuat"
+   ],
+   "tombol": [
+    "Tutup",
+    "Salin Key ID",
+    "Salin Rahasia (Secret)",
+    "Saya sudah menyimpannya"
+   ],
+   "isian": [],
+   "kolom": [],
+   "pilihan": []
+  }
+ },
+ "adm-integration": {
+  "title": "Pengaturan → Integrasi",
+  "caption": "Kredensial mesin-ke-mesin untuk website dan Portal. Setiap permintaan ditandatangani HMAC, berlaku sekali, dan dibatasi per scope.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Buat kredensial baru."
+   },
+   {
+    "n": 2,
+    "text": "Rotasi rahasia (rahasia lama dapat tetap berlaku sementara)."
+   },
+   {
+    "n": 3,
+    "text": "Cabut: seluruh permintaan dengan kredensial ini langsung ditolak."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Pengaturan",
+    "Integrasi sistem lain"
+   ],
+   "tombol": [
+    "Buat kredensial",
+    "Ubah",
+    "Rotasi rahasia",
+    "Cabut"
+   ],
+   "isian": [],
    "kolom": [
-    "KODE",
-    "PRODUK / LAYANAN",
-    "BIDANG · SKEMA",
-    "SATUAN",
-    "HARGA DEFAULT",
-    "PAJAK",
+    "NAMA",
+    "KEY ID",
+    "SCOPE",
+    "BATAS",
+    "TERAKHIR DIPAKAI",
     "STATUS",
     "AKSI"
    ],
-   "pilihan": [
-    "status: Aktif | Diarsipkan | Semua"
-   ]
+   "pilihan": []
   }
  }
 }

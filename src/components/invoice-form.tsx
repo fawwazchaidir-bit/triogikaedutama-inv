@@ -19,6 +19,9 @@ import { resolveRemark } from "@/lib/finance/remark";
 import { flattenDescription } from "@/lib/finance/description-template";
 import { formatDateShort } from "@/lib/format";
 import type { BankAccountDto, CustomerDto, InvoiceDto, ProductDto, TaxConfigDto } from "@/lib/types";
+import type { CashAccountOptionDto } from "@/lib/finance-types";
+import { MoneyAccountField, accountBlocked, suggestAccount } from "@/components/money-account-field";
+import { FILE_INPUT } from "@/components/ui/styles";
 import { cn } from "@/lib/cn";
 
 interface LineState {
@@ -74,6 +77,35 @@ export function InvoiceForm({ mode, invoice, defaults, taxes, perms }: InvoiceFo
   const [transport, setTransport] = useState<number | null>(invoice?.amounts.transport || null);
   const [admin, setAdmin] = useState<number | null>(invoice?.amounts.admin || null);
   const [downPayment, setDownPayment] = useState<number | null>(invoice?.amounts.downPayment || null);
+  // Rincian DP yang DITERIMA (tanggal uang diterima, akun penerima, metode, referensi, bukti, PPh): kosong sampai staf mengisinya — tidak diambil diam-diam dari tanggal invoice/akun default.
+  const dpd = invoice?.downPaymentDetail ?? null;
+  const [dpDate, setDpDate] = useState(dpd?.receivedDate ?? "");
+  const [dpAccountId, setDpAccountId] = useState(dpd?.cashAccountId ?? "");
+  const [dpMethod, setDpMethod] = useState(dpd?.method ?? "Transfer");
+  const [dpReference, setDpReference] = useState(dpd?.reference ?? "");
+  const [dpWithholding, setDpWithholding] = useState<number | null>(dpd?.withholdingAmount || null);
+  const [dpWithholdingRef, setDpWithholdingRef] = useState(dpd?.withholdingRef ?? "");
+  const [dpProofId, setDpProofId] = useState<string | null>(dpd?.proofFileId ?? null);
+  const [dpProofName, setDpProofName] = useState<string | null>(null);
+  const [dpOpeningConfirmed, setDpOpeningConfirmed] = useState(dpd?.openingConfirmed ?? false);
+  const [paymentNote, setPaymentNote] = useState(invoice?.paymentNote ?? "");
+  const [cashAccounts, setCashAccounts] = useState<CashAccountOptionDto[]>([]);
+  useEffect(() => {
+    let live = true;
+    api<CashAccountOptionDto[]>("/api/finance/cash-accounts/options").then((a) => { if (live) setCashAccounts(a); }, () => undefined);
+    return () => { live = false; };
+  }, []);
+  async function uploadDpProof(file: File | null) {
+    setDirty(true);
+    if (!file) { setDpProofId(null); setDpProofName(null); return; }
+    const fd = new FormData(); fd.append("file", file);
+    try {
+      const res = await fetch("/api/payments/proof", { method: "POST", body: fd });
+      const j = await res.json();
+      if (!res.ok) throw new ApiClientError(j.error?.message ?? "Gagal mengunggah bukti.", res.status, j.error?.code ?? "UNKNOWN", j.error?.fieldErrors);
+      setDpProofId(j.data.id as string); setDpProofName(file.name);
+    } catch (e) { setError(errorMessage(e)); }
+  }
 
   const [saving, setSaving] = useState<null | "save" | "preview" | "submit">(null);
   const [error, setError] = useState<string | null>(null);
@@ -130,6 +162,8 @@ export function InvoiceForm({ mode, invoice, defaults, taxes, perms }: InvoiceFo
       unitPrice: l.unitPrice ?? 0, discount: l.discount ?? 0, taxConfigId: l.taxConfigId,
     })),
     extraDiscount: extraDiscount ?? 0, transport: transport ?? 0, admin: admin ?? 0, downPayment: downPayment ?? 0,
+    dpReceivedDate: dpDate || null, dpCashAccountId: dpAccountId || null, dpMethod: dpMethod, dpReference, dpProofFileId: dpProofId,
+    dpWithholdingAmount: dpWithholding ?? 0, dpWithholdingRef, dpOpeningConfirmed, paymentNote,
     ...(mode === "edit" && invoice ? { expectedVersion: invoice.version } : {}),
   });
 
@@ -265,11 +299,39 @@ export function InvoiceForm({ mode, invoice, defaults, taxes, perms }: InvoiceFo
           {!perms.override && <p className="border-t border-line px-5 py-3 text-xs text-muted">Harga dan pajak mengikuti data master.</p>}
         </Card>
 
+        {(downPayment ?? 0) > 0 && (
+          <Card>
+            <CardHeader title="Down Payment (DP) diterima — rincian penerimaan" description="DP dibukukan SEKALI sebagai pembayaran saat invoice disetujui/diterbitkan, memakai tanggal uang diterima dan akun di bawah (bukan tanggal invoice). Isi sesuai bukti; Finance Manager memeriksanya saat menyetujui. Bila uangnya belum diterima, kosongkan DP dan tulis syaratnya pada Catatan pembayaran." />
+            <div className="grid gap-4 p-5 sm:grid-cols-2" data-testid="dp-details">
+              <TextField label="Tanggal uang diterima" type="date" required value={dpDate} max={defaults.today} onChange={(e) => touch(setDpDate)(e.target.value)} error={fieldErrors.dpReceivedDate} hint="Boleh lebih awal dari tanggal invoice." />
+              <SelectField label="Metode" required value={dpMethod} onChange={(e) => touch(setDpMethod)(e.target.value)} error={fieldErrors.dpMethod}>
+                {[...new Set([...PAYMENT_METHODS, dpMethod])].map((m) => <option key={m}>{m}</option>)}
+              </SelectField>
+              <MoneyAccountField className="sm:col-span-2" label="Diterima di" accounts={cashAccounts} value={dpAccountId} onChange={(v) => touch(setDpAccountId)(v)} date={dpDate}
+                suggestion={suggestAccount(cashAccounts, dpMethod)} suggestionNote={`default untuk metode ${dpMethod}`} confirmOpening={dpOpeningConfirmed} onConfirmOpening={(v) => touch(setDpOpeningConfirmed)(v)}
+                error={fieldErrors.dpCashAccountId} hint="Pilih rekening yang BENAR-BENAR menerima uang (sesuai bukti), bukan sekadar rekening yang tercetak di invoice." />
+              <TextField label="Referensi transfer" value={dpReference} onChange={(e) => touch(setDpReference)(e.target.value)} error={fieldErrors.dpReference} placeholder="No. referensi / berita transfer" />
+              <MoneyInput label="PPh dipotong pelanggan pada DP (opsional)" value={dpWithholding} onChange={touch(setDpWithholding)} error={fieldErrors.dpWithholdingAmount} hint="Bagian dari nilai DP; bukan uang yang masuk ke rekening." />
+              {(dpWithholding ?? 0) > 0 && <TextField label="Nomor bukti potong" value={dpWithholdingRef} onChange={(e) => touch(setDpWithholdingRef)(e.target.value)} error={fieldErrors.dpWithholdingRef} />}
+              <div className="sm:col-span-2">
+                <label htmlFor="dp-proof" className="mb-1.5 block text-sm font-medium text-ink-soft">Bukti penerimaan DP <span className="text-brand-700">*</span></label>
+                <input id="dp-proof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => void uploadDpProof(e.target.files?.[0] ?? null)} className={FILE_INPUT} aria-required="true" />
+                {dpProofId && <p className="mt-1 text-xs text-emerald-700">Bukti terlampir{dpProofName ? `: ${dpProofName}` : ""}.</p>}
+                {!dpProofId && <p className="mt-1 text-xs text-muted">Wajib sebelum invoice dapat diajukan/diterbitkan (bukti transfer atau kuitansi; PNG, JPEG, atau PDF).</p>}
+                {fieldErrors.dpProofFileId && <p role="alert" className="mt-1 text-xs font-medium text-brand-700">{fieldErrors.dpProofFileId}</p>}
+              </div>
+              {cashAccounts.length > 0 && accountBlocked(cashAccounts, dpAccountId, dpDate, dpOpeningConfirmed) && <p className="text-xs text-amber-700 sm:col-span-2">Rincian DP belum lengkap/valid: tanggal dan akun wajib jelas sebelum invoice dapat diajukan atau diterbitkan.</p>}
+            </div>
+          </Card>
+        )}
+
         <Card>
           <CardHeader title="Catatan" />
           <div className="grid gap-4 p-5 sm:grid-cols-2">
             <TextAreaField label="Remark (tetap mengikuti program)" rows={3} value={remark} onChange={(e) => touch(setRemark)(e.target.value)} error={fieldErrors.remark}
               placeholder={autoRemark ?? "Kosongkan untuk otomatis"} hint={autoRemark && !remark ? "Kosong → otomatis memakai nama program pada produk (tanpa nama peserta)." : "Isi hanya bila perlu menimpa teks program."} />
+            <TextAreaField label="Catatan pembayaran (dicetak)" rows={3} value={paymentNote} onChange={(e) => touch(setPaymentNote)(e.target.value)} error={fieldErrors.paymentNote}
+              placeholder="mis. DP Rp500.000; pelunasan sebelum pelaksanaan." hint="Opsional. Dicetak pada invoice, dibekukan saat terbit, tidak mengubah status pembayaran." />
             <TextAreaField label="Catatan internal (tidak dicetak)" rows={3} value={internalNote} onChange={(e) => touch(setInternalNote)(e.target.value)} error={fieldErrors.internalNote} />
           </div>
         </Card>
@@ -293,7 +355,7 @@ export function InvoiceForm({ mode, invoice, defaults, taxes, perms }: InvoiceFo
               {calc && <p className="mt-1 text-xs italic text-muted" aria-label="Terbilang">{terbilang(calc.totalAmount)}</p>}
             </div>
             <MoneyInput label="Down Payment (DP) diterima" value={downPayment} onChange={touch(setDownPayment)} error={fieldErrors.downPayment}
-              hint="Dicatat sebagai pembayaran saat invoice diterbitkan; mengurangi sisa tagihan, bukan nilai invoice." />
+              hint="Hanya untuk uang yang SUDAH diterima (rincian di kartu bawah). Dibukukan sekali saat terbit; mengurangi sisa tagihan, bukan nilai invoice. DP yang baru diminta: tulis di Catatan pembayaran." />
             <Row label="Sisa tagihan" value={calc ? R(calc.balanceAmount) : "—"} strong />
             {calcError && <Notice tone="warn">{calcError}</Notice>}
           </div>

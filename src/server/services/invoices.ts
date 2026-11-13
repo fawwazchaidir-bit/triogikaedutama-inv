@@ -3,15 +3,17 @@ import { Prisma } from "@prisma/client";
 import type { Customer, TaxConfiguration } from "@prisma/client";
 import { prisma, transaction, type Tx } from "../db";
 import { env } from "../env";
-import { Errors } from "../errors";
+import { AppError, Errors } from "../errors";
 import { parseInput } from "../validate";
 import { actorCan, assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso, isoToDate, toJson } from "../json";
 import { lockInvoice } from "./invoice-lock";
-import { resolvePaymentAccount } from "./cash-accounts";
+import { findSimilarReceipts, lockReceiptDup, type SimilarReceiptDto } from "./receipt-dup";
+import { requireMoneyAccount } from "./cash-accounts";
 import { applyLedger } from "./payments";
 import { assertBooksOpen } from "./books-lock";
+import { queueNotification } from "./push";
 import { vatForPayment } from "@/lib/accounting/tax";
 import { allocateInvoiceNumber } from "./numbering";
 import { loadSettingsRow } from "./settings";
@@ -151,6 +153,31 @@ async function resolveInput(tx: Tx, actor: Actor, input: InvoiceInput, existing:
 
   const dueDate = computeDueDate(input.invoiceDate, input.paymentTermDays, input.dueDateBasis);
 
+  // Rincian DP diterima: hanya bermakna bila ada DP; tanpa DP seluruh rincian dikosongkan (tidak ada data basi). Draft boleh belum lengkap,
+  // tetapi yang sudah diisi harus masuk akal; kelengkapan WAJIB saat diajukan/diterbitkan (lihat assertDpDetails).
+  const hasDp = calc.downPaymentAmount > 0;
+  if (hasDp && input.dpWithholdingAmount >= calc.downPaymentAmount) {
+    throw Errors.validation("PPh dipotong pada DP harus lebih kecil dari nilai DP (harus ada uang yang benar-benar masuk).", { dpWithholdingAmount: "Harus lebih kecil dari DP" });
+  }
+  if (hasDp && input.dpWithholdingAmount === 0 && input.dpWithholdingRef) {
+    throw Errors.validation("Nomor bukti potong DP hanya diisi bila ada PPh yang dipotong.", { dpWithholdingRef: "Isi PPh dipotong lebih dulu" });
+  }
+  if (hasDp && input.dpCashAccountId) {
+    const a = await tx.cashAccount.findUnique({ where: { id: input.dpCashAccountId }, select: { isActive: true } });
+    if (!a?.isActive) throw Errors.validation("Akun kas/bank penerima DP tidak ditemukan atau tidak aktif.", { dpCashAccountId: "Pilih akun aktif" });
+  }
+  if (hasDp && input.dpProofFileId) {
+    const f = await tx.storedFile.findUnique({ where: { id: input.dpProofFileId }, select: { kind: true } });
+    if (f?.kind !== "PAYMENT_PROOF") throw Errors.validation("Bukti DP tidak valid.", { dpProofFileId: "File tidak valid" });
+  }
+  const dp = hasDp ? {
+    dpReceivedDate: input.dpReceivedDate ? isoToDate(input.dpReceivedDate) : null, dpCashAccountId: input.dpCashAccountId, dpMethod: input.dpMethod,
+    dpReference: input.dpReference, dpProofFileId: input.dpProofFileId, dpWithholdingAmount: BigInt(input.dpWithholdingAmount),
+    dpWithholdingRef: input.dpWithholdingAmount > 0 ? input.dpWithholdingRef : null, dpOpeningConfirmed: input.dpOpeningConfirmed,
+  } : {
+    dpReceivedDate: null, dpCashAccountId: null, dpMethod: null, dpReference: null, dpProofFileId: null, dpWithholdingAmount: 0n, dpWithholdingRef: null, dpOpeningConfirmed: false,
+  };
+
   const lineRows = input.lines.map((l, i): Prisma.InvoiceItemCreateWithoutInvoiceInput => {
     const cl = calc.lines[i]!;
     const product = l.productId ? products.get(l.productId) : undefined;
@@ -176,8 +203,8 @@ async function resolveInput(tx: Tx, actor: Actor, input: InvoiceInput, existing:
   const header = {
     invoiceDate: isoToDate(input.invoiceDate), paymentMethod: input.paymentMethod, paymentTermDays: input.paymentTermDays,
     dueDateBasis: input.dueDateBasis, dueDate: isoToDate(dueDate), reference: input.reference, remark: input.remark,
-    internalNote: input.internalNote, customerId: customer.id, customerNameSnapshot: customer.name, bankAccountId,
-    ...amountColumns(calc),
+    internalNote: input.internalNote, paymentNote: input.paymentNote, customerId: customer.id, customerNameSnapshot: customer.name, bankAccountId,
+    ...dp, ...amountColumns(calc),
   };
   return { customer, calc, bankAccountId, dueDate, lineRows, header };
 }
@@ -198,6 +225,7 @@ const detailInclude = {
   items: { orderBy: { lineNo: "asc" } },
   customer: true,
   bankAccount: true,
+  dpCashAccount: { select: { name: true } },
   createdBy: { select: { name: true } },
   issuedBy: { select: { name: true } },
   cancelledBy: { select: { name: true } },
@@ -240,7 +268,12 @@ export function toInvoiceDto(r: InvoiceRow, today: string): InvoiceDto {
     id: r.id, number: r.number, status: r.status, paymentStatus: r.paymentStatus,
     isOverdue: isOverdue(r.status, r.balanceAmount, dueDate, today),
     invoiceDate: dateToIso(r.invoiceDate), paymentMethod: r.paymentMethod, paymentTermDays: r.paymentTermDays,
-    dueDateBasis: r.dueDateBasis, dueDate, reference: r.reference, remark: r.remark, internalNote: r.internalNote,
+    dueDateBasis: r.dueDateBasis, dueDate, reference: r.reference, remark: r.remark, internalNote: r.internalNote, paymentNote: r.paymentNote,
+    downPaymentDetail: Number(r.downPaymentAmount) > 0 ? {
+      receivedDate: r.dpReceivedDate ? dateToIso(r.dpReceivedDate) : null, cashAccountId: r.dpCashAccountId, cashAccountName: r.dpCashAccount?.name ?? null,
+      method: r.dpMethod, reference: r.dpReference, proofFileId: r.dpProofFileId, withholdingAmount: Number(r.dpWithholdingAmount), withholdingRef: r.dpWithholdingRef,
+      openingConfirmed: r.dpOpeningConfirmed,
+    } : null,
     customerId: r.customerId, customerName: r.customerNameSnapshot, customer: cs, customerFrozen: !!frozen,
     bankAccountId: r.bankAccountId,
     bank: r.bankLabel ? { label: r.bankLabel, accountNumber: r.bankAccountNumber ?? "", accountName: r.bankAccountName ?? "" }
@@ -411,6 +444,34 @@ const loadStored = (tx: Tx, id: string) =>
  * AJUKAN draft untuk diverifikasi Finance Manager. Setelah diajukan isinya TERKUNCI (aplikasi + trigger DB) —
  * staff tidak dapat mengubah apa yang sedang diperiksa. Dokumen tetap berwatermark DRAFT, tanpa nomor/cap/tanda tangan.
  */
+// ───────────────────────────── Down Payment (DP) yang DITERIMA ─────────────────────────────
+
+/**
+ * DP yang dinyatakan "diterima" pada invoice = uang NYATA yang sudah masuk (bukan rencana). Karena dibukukan sebagai pembayaran saat invoice terbit,
+ * tanggal uang diterima, akun kas/bank penerima, metode, dan BUKTI penerimaan WAJIB jelas (tidak diambil diam-diam dari tanggal invoice atau akun default; referensi tetap opsional).
+ * Dipanggil saat diajukan (staf melihat kekurangannya lebih awal) dan saat diterbitkan/disetujui. Draft boleh belum lengkap; invoice tanpa DP tidak terpengaruh.
+ */
+async function assertDpDetails(tx: Tx, inv: StoredInvoice, today: string): Promise<{ date: string; accountId: string; accountName: string; method: string; cash: number; withholding: number }> {
+  const dp = Number(inv.downPaymentAmount);
+  const fe: Record<string, string> = {};
+  if (!inv.dpReceivedDate) fe.dpReceivedDate = "Isi tanggal uang diterima";
+  if (!inv.dpCashAccountId) fe.dpCashAccountId = "Pilih akun kas/bank penerima";
+  if (!inv.dpMethod || inv.dpMethod.trim().length < 2) fe.dpMethod = "Isi metode penerimaan";
+  if (!inv.dpProofFileId) fe.dpProofFileId = "Lampirkan bukti penerimaan DP (bukti transfer / kuitansi)"; // keputusan pemilik: bukti DP WAJIB (referensi tetap opsional)
+  if (Object.keys(fe).length > 0) {
+    throw Errors.validation("Down Payment dinyatakan sudah DITERIMA, tetapi rincian penerimaannya belum lengkap (tanggal uang diterima, akun kas/bank penerima, metode, dan bukti penerimaan wajib). Lengkapi pada draft, atau kosongkan DP bila belum ada uang yang diterima.", fe);
+  }
+  const date = dateToIso(inv.dpReceivedDate!);
+  if (date > today) throw Errors.validation("Tanggal DP diterima tidak boleh di masa depan.", { dpReceivedDate: "Tidak boleh di masa depan" });
+  await assertBooksOpen(tx, date, "Down Payment", "dpReceivedDate");
+  const acct = await requireMoneyAccount(tx, inv.dpCashAccountId, date, { noun: "Down Payment", field: "dpCashAccountId", dateField: "dpReceivedDate", confirmOpeningDate: inv.dpOpeningConfirmed });
+  const withholding = Number(inv.dpWithholdingAmount);
+  return { date, accountId: acct.id, accountName: acct.name, method: inv.dpMethod!.trim(), cash: dp - withholding, withholding };
+}
+
+/** Item penerimaan yang mirip dengan DP (entri kas masuk atau pembayaran invoice lain) — pencari bersama di `receipt-dup.ts` (semua pintu uang masuk memakainya). */
+export type SimilarDpItemDto = SimilarReceiptDto;
+
 export async function submitInvoice(actor: Actor, id: string): Promise<InvoiceDto> {
   assertCan(actor, "invoice:submit");
   await transaction(async (tx) => {
@@ -422,6 +483,7 @@ export async function submitInvoice(actor: Actor, id: string): Promise<InvoiceDt
     if (!inv.customer.isActive) throw Errors.conflict("Pelanggan sudah diarsipkan; aktifkan kembali atau ganti pelanggan.");
 
     const { calc, rules } = await evaluateStored(tx, inv, "diajukan");
+    if (calc.downPaymentAmount > 0) await assertDpDetails(tx, inv, todayIso(env().APP_TIMEZONE)); // rincian DP diterima harus lengkap sebelum Finance memeriksanya
     await freezeLines(tx, inv, calc, rules);
     await tx.invoice.update({
       where: { id },
@@ -435,6 +497,11 @@ export async function submitInvoice(actor: Actor, id: string): Promise<InvoiceDt
       action: "invoice.submit", entityType: "Invoice", entityId: id,
       summary: `Invoice untuk ${inv.customer.name} (${formatRupiah(calc.totalAmount, "PLAIN")}) diajukan untuk verifikasi`,
       before: { status: "DRAFT" }, after: { status: "SUBMITTED", totalAmount: calc.totalAmount },
+    });
+    // Notifikasi desktop untuk penyetuju — ikut transaksi (batal bersama bila pengajuan batal); kegagalan kirim tidak pernah memengaruhi pengajuan.
+    await queueNotification(tx, {
+      category: "invoice.submitted", exceptUserId: actor.userId, title: "Invoice menunggu verifikasi", body: `${inv.customer.name} — diajukan oleh ${actor.name}`,
+      url: `/invoices/${id}`, tag: `invoice-${id}`, dedupeKey: `invoice.submitted:${id}:${inv.version}`,
     });
   });
   return toInvoiceDto(await loadRow(prisma, id), todayIso(env().APP_TIMEZONE));
@@ -473,6 +540,11 @@ export async function rejectInvoice(actor: Actor, id: string, raw: unknown): Pro
       action: "invoice.reject", entityType: "Invoice", entityId: id, summary: `Pengajuan invoice ${inv.customerNameSnapshot} dikembalikan ke staff`,
       before: { status: "SUBMITTED" }, after: { status: "DRAFT" }, reason,
     });
+    await queueNotification(tx, {
+      category: "invoice.returned", userIds: [...new Set([inv.createdById, inv.submittedById].filter((u): u is string => !!u && u !== actor.userId))],
+      title: "Invoice dikembalikan", body: `${inv.customerNameSnapshot} — dikembalikan oleh ${actor.name}. Buka untuk melihat catatannya.`,
+      url: `/invoices/${id}`, tag: `invoice-${id}`, dedupeKey: `invoice.returned:${id}:${inv.version}`,
+    });
   });
   return toInvoiceDto(await loadRow(prisma, id), todayIso(env().APP_TIMEZONE));
 }
@@ -489,7 +561,7 @@ export async function rejectInvoice(actor: Actor, id: string, raw: unknown): Pro
  */
 export async function issueInvoice(actor: Actor, id: string, raw: unknown = {}): Promise<InvoiceDto> {
   assertCan(actor, "invoice:approve");
-  const { expectedTotalAmount } = parseInput(issueSchema, raw ?? {});
+  const { expectedTotalAmount, confirmDuplicate, duplicateReason } = parseInput(issueSchema, raw ?? {});
 
   await transaction(async (tx) => {
     await lockInvoice(tx, id);
@@ -505,6 +577,8 @@ export async function issueInvoice(actor: Actor, id: string, raw: unknown = {}):
     if (!inv.customer.isActive) throw Errors.conflict("Pelanggan sudah diarsipkan; aktifkan kembali atau ganti pelanggan.");
 
     const { calc, rules } = await evaluateStored(tx, inv, "diterbitkan");
+    // DP diterima: rincian (tanggal, akun, metode) divalidasi SEBELUM nomor dialokasikan; seluruh penerbitan + pembukuan DP satu transaksi (berhasil bersama / batal bersama).
+    const dpInfo = calc.downPaymentAmount > 0 ? await assertDpDetails(tx, inv, todayIso(env().APP_TIMEZONE)) : null;
     if (expectedTotalAmount !== undefined && expectedTotalAmount !== calc.totalAmount) {
       throw Errors.conflict(
         `Total berubah sejak Anda meninjau (${formatRupiah(expectedTotalAmount, "PLAIN")} → ${formatRupiah(calc.totalAmount, "PLAIN")}), mungkin karena konfigurasi pajak diperbarui. Muat ulang dan tinjau kembali.`,
@@ -556,14 +630,27 @@ export async function issueInvoice(actor: Actor, id: string, raw: unknown = {}):
       },
     });
 
-    // DP yang dinyatakan pada invoice dicatat SEKALI sebagai baris ledger → satu-satunya sumber "uang diterima".
-    if (calc.downPaymentAmount > 0) {
+    // DP yang DITERIMA dicatat SEKALI sebagai baris ledger dari rincian di draft (tanggal uang diterima, akun penerima, metode, referensi, bukti, PPh) —
+    // bukan lagi tanggal invoice + akun default. Penerimaan lain yang mirip pada akun itu → ditahan sampai Finance memastikan bukan duplikat (dengan alasan).
+    let dpOverrideReason: string | null = null;
+    if (dpInfo) {
+      // Kunci (akun, nominal) yang SAMA dengan pencatatan penerimaan lain / pembayaran invoice: dua pengguna hampir bersamaan tidak lolos tanpa peringatan.
+      await lockReceiptDup(tx, dpInfo.accountId, dpInfo.cash);
+      const similar = await findSimilarReceipts(tx, { accountId: dpInfo.accountId, date: dpInfo.date, cash: dpInfo.cash, entries: true, payments: true });
+      if (similar.length > 0) {
+        if (!confirmDuplicate) {
+          throw new AppError("DUPLICATE_SUSPECTED", `DP ${formatRupiah(dpInfo.cash, "PLAIN")} pada ${dpInfo.accountName} (${dpInfo.date}) mirip dengan penerimaan yang sudah tercatat. Periksa agar uang yang sama tidak dibukukan dua kali.`, undefined, { reason: "DP_SIMILAR_BOOK_ITEM", similar });
+        }
+        if ((duplicateReason ?? "").trim().length < 5) throw Errors.validation("Alasan DP tetap dibukukan wajib diisi (minimal 5 karakter).", { duplicateReason: "Wajib diisi, minimal 5 karakter" });
+        dpOverrideReason = duplicateReason!.trim();
+      }
       await tx.payment.create({
         data: {
-          invoiceId: id, entryType: "PAYMENT", paymentDate: isoToDate(invoiceDate), amount: BigInt(calc.downPaymentAmount),
+          invoiceId: id, entryType: "PAYMENT", paymentDate: isoToDate(dpInfo.date), amount: BigInt(dpInfo.cash), withholdingAmount: BigInt(dpInfo.withholding),
+          withholdingRef: dpInfo.withholding > 0 ? inv.dpWithholdingRef : null,
           vatAmount: BigInt(vatForPayment({ total: calc.totalAmount, vat: calc.taxAmount, settledBefore: 0, vatBefore: 0, settled: calc.downPaymentAmount })),
-          method: inv.paymentMethod, reference: "Down Payment (dicatat saat penerbitan)", isDownPayment: true, recordedById: actor.userId,
-          cashAccountId: await resolvePaymentAccount(tx, inv.paymentMethod),
+          method: dpInfo.method, reference: inv.dpReference, note: "Down Payment (dicatat saat penerbitan invoice)", isDownPayment: true, proofFileId: inv.dpProofFileId,
+          recordedById: actor.userId, cashAccountId: dpInfo.accountId, duplicateOverrideReason: dpOverrideReason,
         },
       });
     }
@@ -577,6 +664,11 @@ export async function issueInvoice(actor: Actor, id: string, raw: unknown = {}):
         status: "ISSUED", number, totalAmount: calc.totalAmount, taxAmount: calc.taxAmount, downPayment: calc.downPaymentAmount,
         dueDate, customerName: inv.customer.name, scope: scopeKey, seq, approvedBy: actor.email,
       },
+    });
+    await queueNotification(tx, {
+      category: "invoice.issued", userIds: [...new Set([inv.createdById, inv.submittedById].filter((u): u is string => !!u && u !== actor.userId))],
+      title: "Invoice diterbitkan", body: `${number} — ${inv.customer.name}`,
+      url: `/invoices/${id}`, tag: `invoice-${id}`, dedupeKey: `invoice.issued:${id}`,
     });
   });
 
@@ -592,29 +684,32 @@ export async function issueInvoice(actor: Actor, id: string, raw: unknown = {}):
 export async function cancelInvoice(actor: Actor, id: string, raw: unknown): Promise<{ invoice: InvoiceDto; replacementId: string | null }> {
   assertCan(actor, "invoice:cancel");
   const { reason, createReplacement } = parseInput(cancelSchema, raw);
-
-  const replacementId = await transaction(async (tx) => {
-    await lockInvoice(tx, id);
-    const inv = await tx.invoice.findUniqueOrThrow({ where: { id }, include: { items: { orderBy: { lineNo: "asc" } } } });
-    if (inv.status === "CANCELLED") throw Errors.conflict("Invoice ini sudah dibatalkan.");
-    if (inv.status === "DRAFT" || inv.status === "SUBMITTED") throw Errors.conflict("Hanya invoice terbit yang dapat dibatalkan. Draft dihapus, pengajuan dikembalikan/ditarik.");
-    if (Number(inv.paidAmount) !== 0) {
-      throw Errors.conflict("Invoice ini memiliki pembayaran tercatat. Balikkan seluruh pembayaran terlebih dahulu sebelum membatalkan.");
-    }
-    await tx.invoice.update({
-      where: { id },
-      data: { status: "CANCELLED", cancelledAt: new Date(), cancelledById: actor.userId, cancelReason: reason, version: { increment: 1 } },
-    });
-    let newId: string | null = null;
-    if (createReplacement) newId = await duplicateTx(tx, actor, inv, { replaces: inv.id });
-    await writeAudit(tx, actor, {
-      action: "invoice.cancel", entityType: "Invoice", entityId: id,
-      summary: `Invoice ${inv.number} dibatalkan`,
-      before: { status: "ISSUED", totalAmount: Number(inv.totalAmount) }, after: { status: "CANCELLED", replacementDraftId: newId }, reason,
-    });
-    return newId;
-  });
+  const replacementId = await transaction((tx) => cancelInvoiceTx(tx, actor, id, { reason, createReplacement }));
   return { invoice: toInvoiceDto(await loadRow(prisma, id), todayIso(env().APP_TIMEZONE)), replacementId };
+}
+
+/** Pembatalan di dalam transaksi pemanggil (mis. refund penuh + batalkan invoice dalam satu langkah). Pemanggil memastikan izin `invoice:cancel`. */
+export async function cancelInvoiceTx(tx: Tx, actor: Actor, id: string, opts: { reason: string; createReplacement?: boolean }): Promise<string | null> {
+  const { reason, createReplacement } = opts;
+  await lockInvoice(tx, id);
+  const inv = await tx.invoice.findUniqueOrThrow({ where: { id }, include: { items: { orderBy: { lineNo: "asc" } } } });
+  if (inv.status === "CANCELLED") throw Errors.conflict("Invoice ini sudah dibatalkan.");
+  if (inv.status === "DRAFT" || inv.status === "SUBMITTED") throw Errors.conflict("Hanya invoice terbit yang dapat dibatalkan. Draft dihapus, pengajuan dikembalikan/ditarik.");
+  if (Number(inv.paidAmount) !== 0) {
+    throw Errors.conflict("Invoice ini masih memiliki pembayaran tercatat. Refund atau balikkan seluruh pembayaran terlebih dahulu sebelum membatalkan.");
+  }
+  await tx.invoice.update({
+    where: { id },
+    data: { status: "CANCELLED", cancelledAt: new Date(), cancelledById: actor.userId, cancelReason: reason, version: { increment: 1 } },
+  });
+  let newId: string | null = null;
+  if (createReplacement) newId = await duplicateTx(tx, actor, inv, { replaces: inv.id });
+  await writeAudit(tx, actor, {
+    action: "invoice.cancel", entityType: "Invoice", entityId: id,
+    summary: `Invoice ${inv.number} dibatalkan`,
+    before: { status: "ISSUED", totalAmount: Number(inv.totalAmount) }, after: { status: "CANCELLED", replacementDraftId: newId }, reason,
+  });
+  return newId;
 }
 
 type DupSource = Prisma.InvoiceGetPayload<{ include: { items: true } }>;
@@ -635,7 +730,7 @@ async function duplicateTx(tx: Tx, actor: Actor, src: DupSource, opts: { replace
       grossAmount: src.grossAmount, discountAmount: src.discountAmount, extraDiscountAmount: src.extraDiscountAmount,
       subtotalAmount: src.subtotalAmount, taxBaseAmount: src.taxBaseAmount, taxAmount: src.taxAmount,
       transportAmount: src.transportAmount, adminAmount: src.adminAmount, surchargeAmount: src.surchargeAmount,
-      totalAmount: src.totalAmount, downPaymentAmount: 0n, paidAmount: 0n, balanceAmount: src.totalAmount,
+      totalAmount: src.totalAmount, downPaymentAmount: 0n, paidAmount: 0n, balanceAmount: src.totalAmount, paymentNote: src.paymentNote,
       duplicatedFromId: src.id, replacesInvoiceId: opts.replaces ?? null,
       items: {
         create: src.items.map((i) => ({

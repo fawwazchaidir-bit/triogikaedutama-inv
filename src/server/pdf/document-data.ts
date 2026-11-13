@@ -10,7 +10,9 @@ import { formatNumberId, formatRupiah, type RupiahStyle } from "@/lib/finance/mo
 import { terbilang } from "@/lib/finance/terbilang";
 import { numberForFilename } from "@/lib/finance/invoice-number";
 import { resolveRemark } from "@/lib/finance/remark";
-import { formatDateShort } from "@/lib/format";
+import { env } from "../env";
+import { derivePaymentStatus } from "@/lib/finance/calculate";
+import { formatDateShort, todayIso } from "@/lib/format";
 import { settlementDate } from "@/lib/finance/settlement";
 import type { InvoicePdfData, PdfImage } from "./InvoicePdf";
 import { normalizeSeal } from "../images/seal";
@@ -116,19 +118,44 @@ export async function loadInvoiceDocument(actor: Actor, id: string): Promise<Inv
   summary.push({ label: "Transport", value: fmtAmt(Number(inv.transportAmount), style) });
   summary.push({ label: "Administrasi", value: fmtAmt(Number(inv.adminAmount), style) });
   summary.push({ label: "Nett Total", value: formatRupiah(total, style), bold: true });
-  if (dp > 0) summary.push({ label: "Sisa Tagihan", value: formatRupiah(total - dp, style), bold: true });
 
-  // Lunas hanya berarti pada invoice TERBIT (batal/draft tidak pernah "lunas").
+  // ── Dua bagian yang dipisahkan jelas ──
+  //  A. NILAI INVOICE saat diterbitkan (baris di atas: DP awal, pajak, Nett Total) = snapshot, tidak berubah selamanya.
+  //  B. POSISI PEMBAYARAN TERKINI (di bawah) = dihitung dari LEDGER pembayaran saat PDF dibuat: diterima, pembalikan, PPh dipotong, sisa.
+  // Sisa Tagihan TIDAK PERNAH dihitung dari "total − DP awal" pada invoice terbit (DP bisa dibalik / ada pembayaran berikutnya).
   let paidOn: string | null = null;
-  if (inv.status === "ISSUED" && inv.paymentStatus === "PAID") {
-    const pays = await prisma.payment.findMany({ where: { invoiceId: inv.id }, select: { id: true, entryType: true, reversesPaymentId: true, paymentDate: true } });
-    paidOn = settlementDate(pays.map((p) => ({ id: p.id, entryType: p.entryType, reversesPaymentId: p.reversesPaymentId, date: dateToIso(p.paymentDate) })));
+  let balance: number | null = null; // sisa menurut ledger (hanya invoice terbit yang punya pembayaran)
+  if (inv.status === "ISSUED") {
+    const pays = await prisma.payment.findMany({
+      where: { invoiceId: inv.id }, orderBy: { createdAt: "asc" },
+      select: { id: true, entryType: true, reversesPaymentId: true, paymentDate: true, amount: true, withholdingAmount: true },
+    });
+    if (pays.length > 0) {
+      const received = pays.filter((p) => p.entryType === "PAYMENT").reduce((a, p) => a + Number(p.amount), 0);
+      const reversed = -pays.filter((p) => p.entryType === "REVERSAL").reduce((a, p) => a + Number(p.amount), 0); // pembalikan bernilai negatif di ledger
+      const refunded = -pays.filter((p) => p.entryType === "REFUND" || p.entryType === "REFUND_REVERSAL").reduce((a, p) => a + Number(p.amount), 0); // refund NETO kepada pelanggan (refund negatif; pembalikan refund positif)
+      const withheld = pays.reduce((a, p) => a + Number(p.withholdingAmount), 0); // PPh dipotong (pembalikan/refund = negatif)
+      const settled = received - reversed - refunded + withheld;
+      balance = total - settled;
+      if (derivePaymentStatus(total, settled) === "PAID") {
+        paidOn = settlementDate(pays.map((p) => ({ id: p.id, entryType: p.entryType, reversesPaymentId: p.reversesPaymentId, date: dateToIso(p.paymentDate) })));
+      }
+      summary.push({ label: `Status Pembayaran per ${formatDateShort(todayIso(env().APP_TIMEZONE))}`, value: "", bold: true, rule: true });
+      if (received > 0) summary.push({ label: "Pembayaran diterima", value: formatRupiah(received, style) });
+      if (reversed > 0) summary.push({ label: "Pembalikan pembayaran", value: `-${formatRupiah(reversed, style)}` });
+      if (refunded > 0) summary.push({ label: "Refund kepada pelanggan", value: `-${formatRupiah(refunded, style)}` });
+      if (withheld !== 0) summary.push({ label: "PPh dipotong pelanggan", value: formatRupiah(withheld, style) });
+      summary.push({ label: "Sisa Tagihan", value: formatRupiah(balance, style), bold: true });
+    }
+  } else if (isDraft && dp > 0) {
+    summary.push({ label: "Sisa Tagihan", value: formatRupiah(total - dp, style), bold: true }); // pratinjau draft: belum ada ledger
   }
   const paid = paidOn !== null;
   if (paid) summary.push({ label: "Status", value: `LUNAS (${formatDateShort(paidOn)})`, bold: true, rule: false });
 
   const number = isDraft ? "DRAFT" : inv.number!;
-  const inwordAmount = display.terbilangSource === "BALANCE" ? total - dp : total;
+  // Terbilang "sisa": pada invoice terbit memakai sisa menurut ledger; bila sudah lunas (sisa 0) memakai nilai invoice agar tidak "nol rupiah".
+  const inwordAmount = display.terbilangSource !== "BALANCE" ? total : balance !== null ? (balance > 0 ? balance : total) : isDraft ? total - dp : total;
 
   const [logo, stamp, signature] = await Promise.all([image(company.logoFileId), image(company.stampFileId, "STAMP"), image(company.signatureFileId, "SIGNATURE")]);
 
@@ -151,6 +178,7 @@ export async function loadInvoiceDocument(actor: Actor, id: string): Promise<Inv
     customerName,
     lines,
     inword: terbilang(inwordAmount),
+    invoicePaymentNote: inv.paymentNote?.trim() || null,
     // Remark = teks PROGRAM tetap (bukan Product Description yang dinamis / berisi nama peserta).
     remark: resolveRemark(inv.remark, programTexts, descriptions),
     bank,

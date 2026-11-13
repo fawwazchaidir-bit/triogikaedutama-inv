@@ -63,7 +63,7 @@ async function world(seed: number): Promise<Truth[]> {
       const t = pick(invoices.filter((x) => x.balance > 0));
       if (!t) continue;
       const amount = Math.min(t.balance, 100_000 * (1 + Math.floor(r() * 6)));
-      const p = await recordPayment(fx.finance, { invoiceId: t.id, paymentDate: date, amount, method: "Transfer", cashAccountId: fx.bankAcctId });
+      const p = await recordPayment(fx.finance, { invoiceId: t.id, paymentDate: date, amount, method: "Transfer", cashAccountId: fx.bankAcctId, reference: `FUZZ-${k}` }); // referensi unik per transfer (bukan duplikat)
       t.balance -= amount;
       truth.push({ type: "PAYMENT", id: p.id, date, amount, clears: clearDate(date) });
     } else if (kind === "exp") {

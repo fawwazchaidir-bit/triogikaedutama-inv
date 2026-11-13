@@ -5,7 +5,7 @@ export async function run({ S, F }) {
   await s.goto(`${BASE}/customers`);
   await s.waitForLoadState("networkidle");
   await shot(s, "cust-list", {
-    title: "Daftar pelanggan", caption: "Menu Pelanggan. Pelaksana dan Finance Manager dapat menambah, mengubah, dan mengarsipkan pelanggan.", fit: true,
+    title: "Daftar pelanggan", caption: "Menu Pelanggan. Staf Administrasi Keuangan dan Finance Manager dapat menambah, mengubah, dan mengarsipkan pelanggan.", fit: true,
     marks: [
       { at: s.getByLabel(/^Cari/), text: "Cari nama, kontak, kota, atau email." },
       { at: s.getByLabel(/^Status/), text: "Tampilkan pelanggan Aktif, Diarsipkan, atau Semua." },

@@ -10,6 +10,8 @@ import { Notice } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { ApiClientError, api, errorMessage } from "@/lib/api-client";
 import { formatRupiah } from "@/lib/finance/money";
+import { newRequestId } from "@/lib/request-id";
+import type { SimilarJournalDto, JournalDto } from "@/server/services/journals";
 import type { CoaAccountDto } from "@/lib/finance-types";
 
 const today = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
@@ -39,32 +41,74 @@ function JournalDialog({ accounts, startDate, onClose }: { accounts: CoaAccountD
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fe, setFe] = useState<Record<string, string>>({});
+  // ID permintaan (anti-ganda): tetap SAMA selama isian tidak berubah, sehingga klik ganda / kirim ulang setelah koneksi putus tidak membuat jurnal ganda.
+  const [reqKey, setReqKey] = useState<string>(() => newRequestId());
+  const [similar, setSimilar] = useState<SimilarJournalDto | null>(null);
+  const [confirmDup, setConfirmDup] = useState(false);
+  const [dupReason, setDupReason] = useState("");
+  const [netErr, setNetErr] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const fresh = () => { setReqKey(newRequestId()); setSimilar(null); setConfirmDup(false); setDupReason(""); setNetErr(false); };
   const usable = accounts.filter((a) => a.isActive && (kind === "GENERAL" || (a.type !== "PENDAPATAN" && a.type !== "BEBAN")));
   const totalDebit = rows.reduce((s, r) => s + (r.debit ?? 0), 0);
   const totalCredit = rows.reduce((s, r) => s + (r.credit ?? 0), 0);
   const diff = totalDebit - totalCredit;
   const set = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
-  async function submit() {
-    setBusy(true); setError(null); setFe({});
+  async function submit(confirm = false) {
+    setBusy(true); setError(null); setFe({}); setNetErr(false);
     try {
-      await api("/api/finance/journals", { body: {
-        kind, journalDate: kind === "OPENING" ? startDate : date, description, reference,
+      const r = await api<JournalDto & { replayed?: boolean }>("/api/finance/journals", { body: {
+        requestKey: reqKey, kind, journalDate: kind === "OPENING" ? startDate : date, description, reference,
         lines: rows.filter((r) => r.accountId || r.debit || r.credit).map((r) => ({ accountId: r.accountId, debit: r.debit ?? 0, credit: r.credit ?? 0, memo: r.memo })),
+        ...(confirm ? { confirmDuplicate: true, duplicateReason: dupReason } : {}),
       } });
-      toast.success("Jurnal dicatat."); onClose(); router.refresh();
+      toast.success(r.replayed ? `Jurnal ${r.number} sudah tercatat sebelumnya (pengiriman ulang diabaikan).` : "Jurnal dicatat."); onClose(); router.refresh();
     } catch (e) {
+      if (e instanceof ApiClientError && e.code === "DUPLICATE_SUSPECTED" && e.details.reason === "SIMILAR_JOURNAL") { setSimilar(e.details.similar as SimilarJournalDto); setConfirmDup(false); setDupReason(""); setError(null); return; }
       const f = e instanceof ApiClientError ? e.fieldErrors : {};
-      setFe(f); setError(Object.keys(f).length ? null : errorMessage(e));
+      setFe(f);
+      if (e instanceof ApiClientError && (e.status === 0 || e.status >= 500)) setNetErr(true); // mungkin sudah tersimpan: pakai ID yang sama
+      setError(Object.keys(f).length ? null : errorMessage(e));
     } finally { setBusy(false); }
+  }
+  /** Pemulihan: apakah pengiriman sebelumnya (ID permintaan ini) sudah tersimpan? */
+  async function checkStatus() {
+    setChecking(true);
+    try {
+      const j = await api<JournalDto | null>(`/api/finance/journals/request/${reqKey}`);
+      if (j) { toast.success(`Jurnal ${j.number} sudah tersimpan.`); onClose(); router.refresh(); } else { setError("Belum tersimpan. Aman untuk menekan Simpan lagi (ID yang sama dipakai)."); }
+    } catch (e) { setError(errorMessage(e)); } finally { setChecking(false); }
   }
 
   return (
     <Dialog open onClose={() => !busy && onClose()} title="Catat jurnal manual" size="xl"
       description="Debit harus sama dengan kredit. Akun kas/bank dicatat lewat modul Kas & Bank. Setelah dicatat jurnal tidak dapat diubah (koreksi lewat pembalikan)."
-      footer={<><Button onClick={onClose} disabled={busy}>Batal</Button><Button variant="primary" loading={busy} disabled={diff !== 0 || totalDebit === 0} onClick={() => void submit()}>Simpan jurnal</Button></>}>
+      footer={<><Button onClick={onClose} disabled={busy}>Batal</Button>{similar && confirmDup
+        ? <Button variant="primary" loading={busy} disabled={dupReason.trim().length < 5} onClick={() => void submit(true)}>Simpan sebagai jurnal terpisah</Button>
+        : <Button variant="primary" loading={busy} disabled={diff !== 0 || totalDebit === 0 || !!similar} onClick={() => void submit()}>Simpan jurnal</Button>}</>}>
       <div className="space-y-4">
-        {error && <Notice tone="danger">{error}</Notice>}
+        {error && !similar && (
+          <Notice tone="danger">
+            {error}
+            {netErr && <span className="mt-2 flex flex-wrap items-center gap-2"><span>Jurnal mungkin sudah tersimpan. Klik Simpan lagi (aman, tidak akan tercatat dua kali) atau</span><Button size="sm" loading={checking} onClick={() => void checkStatus()}>Periksa status</Button></span>}
+          </Notice>
+        )}
+        {similar && (
+          <div className="space-y-3" data-testid="journal-similar">
+            <Notice tone="warn">
+              <p className="font-semibold">{similar.matchedBy === "SALDO_AWAL_AKUN_SAMA" ? "Saldo awal akun ini sudah dijurnal" : similar.matchedBy === "REFERENSI_SAMA" ? "Nomor referensi ini sudah dipakai" : "Jurnal dengan isi yang sama sudah tercatat"}</p>
+              <p className="mt-1">{similar.number} · {similar.journalDate} · {formatRupiah(similar.total, "PLAIN")} — {similar.description}{similar.reference ? ` (referensi ${similar.reference})` : ""}, dicatat oleh {similar.createdByName}.{similar.sharedAccounts ? ` Akun yang sama: ${similar.sharedAccounts.join(", ")}.` : ""}</p>
+              <p className="mt-1">{similar.matchedBy === "SALDO_AWAL_AKUN_SAMA" ? "Mencatat saldo awal akun yang sama dua kali membuat saldonya terhitung ganda." : "Periksa apakah ini jurnal yang sama sebelum melanjutkan."}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <a href="/journals" target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center rounded-md border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas">Lihat jurnal</a>
+                {!confirmDup && <Button size="sm" onClick={() => setConfirmDup(true)}>Tetap catat sebagai jurnal terpisah</Button>}
+                <Button size="sm" onClick={fresh}>Ubah isian</Button>
+              </div>
+            </Notice>
+            {confirmDup && <TextAreaField label="Alasan pencatatan terpisah" required rows={2} value={dupReason} onChange={(e) => setDupReason(e.target.value)} error={fe.duplicateReason} hint="Mis. dua penyusutan berbeda dengan nilai yang kebetulan sama. Alasan tercatat di audit log." />}
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-3">
           <SelectField label="Jenis" value={kind} onChange={(e) => setKind(e.target.value as "GENERAL" | "OPENING")} hint={kind === "OPENING" ? `Saldo awal akun non-kas; bertanggal ${startDate}` : "Penyesuaian / koreksi"}>
             <option value="GENERAL">Jurnal umum (penyesuaian)</option><option value="OPENING">Jurnal saldo awal (non-kas)</option>

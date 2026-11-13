@@ -86,6 +86,7 @@ test("Finance: buat → draft → preview → terbitkan → unduh PDF → bayar 
     await page.getByRole("button", { name: "Catat pembayaran" }).click();
     await page.getByLabel("Nominal").fill(amount);
     await page.getByLabel("Referensi transfer").fill(`TRX-E2E-${amount}`);
+    await page.getByLabel(/^Diterima di/).selectOption({ label: "Bank Mandiri IDR" });
     await page.getByRole("button", { name: "Simpan pembayaran" }).click();
   };
   await pay("5000000");
@@ -95,6 +96,8 @@ test("Finance: buat → draft → preview → terbitkan → unduh PDF → bayar 
   // Kelebihan bayar ditolak oleh server dengan pesan jelas
   await page.getByRole("button", { name: "Catat pembayaran" }).click();
   await page.getByLabel("Nominal").fill("10000000");
+  await expect(page.getByRole("button", { name: "Simpan pembayaran" })).toBeDisabled(); // akun kas/bank belum dipilih → tidak bisa disimpan
+  await page.getByLabel(/^Diterima di/).selectOption({ label: "Bank Mandiri IDR" });
   await page.getByRole("button", { name: "Simpan pembayaran" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "melebihi sisa tagihan" })).toBeVisible();
   await page.getByLabel("Nominal").fill("9000000");
@@ -302,6 +305,7 @@ test("Alur persetujuan: Staff mengajukan → Finance Manager meninjau lengkap, m
   await staff.getByRole("button", { name: "Catat pembayaran" }).click();
   await staff.getByLabel("Nominal").fill("1000000");
   await staff.getByLabel("Referensi transfer").fill("TRX-E2E-STAFF");
+  await staff.getByLabel(/^Diterima di/).selectOption({ label: "Bank Mandiri IDR" });
   await staff.getByRole("button", { name: "Simpan pembayaran" }).click();
   await expect(staff.getByText("Dibayar Sebagian")).toBeVisible();
   // pembalikan pembayaran & pembatalan invoice: tombolnya tidak ada dan backend menolak (403)

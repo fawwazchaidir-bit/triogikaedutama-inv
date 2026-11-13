@@ -45,10 +45,11 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   return (
     <div>
       <PageHeader title="Kas & Bank" description="Saldo = saldo awal (diinput Administrator) + mutasi sejak tanggal saldo awal. Hanya entri yang sudah berlaku yang dihitung."
-        actions={canReceipt || canTransfer ? <>{canTransfer && <TransferCreate accounts={options} />}{canReceipt && <EntryCreate mode="other" accounts={options} categories={coa} incomeOnly={!canRecord} />}</> : undefined} />
+        actions={<><Link href="/cash/payment-checks" data-testid="link-payment-checks" className="inline-flex h-10 items-center rounded-md border border-line bg-surface px-4 text-sm font-medium hover:bg-canvas">Pemeriksaan pembayaran</Link>{canTransfer && <TransferCreate accounts={options} />}{canReceipt && <EntryCreate mode="other" accounts={options} categories={coa} incomeOnly={!canRecord} />}</>} />
 
       {warnings.negativeAccounts.length > 0 && <div className="mb-3"><Notice tone="danger"><strong>Saldo negatif:</strong> {warnings.negativeAccounts.map((a) => `${a.name} (${formatRupiah(a.balance, "PLAIN")})`).join(", ")}. Periksa apakah ada penerimaan yang belum dicatat atau salah input.</Notice></div>}
-      {warnings.unallocatedPayments > 0 && <div className="mb-3"><Notice tone="warn"><strong>{warnings.unallocatedPayments} pembayaran invoice belum dialokasikan ke akun kas/bank</strong> (dicatat sebelum akun dikonfigurasi atau akun default nonaktif). Pembayaran ini masuk laba rugi tetapi tidak masuk saldo.</Notice></div>}
+      {warnings.unallocatedPayments > 0 && <div className="mb-3"><Notice tone="warn"><strong>{warnings.unallocatedPayments} pembayaran invoice belum dialokasikan ke akun kas/bank</strong> (dicatat sebelum akun dikonfigurasi atau akun default nonaktif). Pembayaran ini masuk laba rugi tetapi tidak masuk saldo. <Link className="underline" href="/cash/payment-checks?category=NO_ACCOUNT&open=1">Periksa dan kaitkan</Link>.</Notice></div>}
+      {warnings.unreviewedReversals > 0 && <div className="mb-3"><Notice tone="warn" ><strong>{warnings.unreviewedReversals} pembalikan atas pembayaran bertanggal sebelum saldo awal akun belum diklasifikasikan.</strong> Pembayaran aslinya tidak pernah dihitung buku, tetapi pembaliknya dihitung — saldo bisa kurang bila itu sebenarnya salah catat. <Link className="underline" href="/cash/reversals">Periksa dan klasifikasikan</Link>.</Notice></div>}
       {warnings.pendingExpenses > 0 && <div className="mb-3"><Notice tone="info">{warnings.pendingExpenses} pengeluaran menunggu persetujuan <Link className="underline" href="/expenses?status=PENDING">(tinjau)</Link> — belum dihitung dalam saldo.</Notice></div>}
 
       {accounts.length === 0 ? (

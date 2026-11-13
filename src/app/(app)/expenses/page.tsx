@@ -29,7 +29,8 @@ const schema = z.object({
 });
 
 function StatusBadge({ e }: { e: CashEntryDto }) {
-  if (e.entryType === "REVERSAL") return <Badge tone="red">Pembalikan</Badge>;
+  if (e.entryType === "REVERSAL") return <>{<Badge tone="red">Pembalikan</Badge>}{e.isCorrection && <Badge tone="blue" className="ml-1">Koreksi</Badge>}</>;
+  if (e.isCorrection) return <>{<Badge tone="green">Berlaku</Badge>}<Badge tone="blue" className="ml-1">Koreksi</Badge></>;
   if (e.status === "PENDING") return <Badge tone="amber">Menunggu persetujuan</Badge>;
   if (e.status === "REJECTED") return <Badge tone="dark">Ditolak</Badge>;
   return <>{<Badge tone="green">Berlaku</Badge>}{e.reversedByEntryId && <Badge className="ml-1">Sudah dibalik</Badge>}</>;

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { login } from "./helpers";
 
 const ORIGIN = { Origin: "http://127.0.0.1:3100" };
@@ -109,7 +110,7 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     // entri non-pengeluaran selain penerimaan lain (mis. modal) lewat API langsung → 403
     const coa = (await (await page.request.get("/api/finance/coa")).json()).data as { id: string; code: string }[];
     const accts = (await (await page.request.get("/api/finance/cash-accounts/options")).json()).data as { id: string }[];
-    const capital = await page.request.post("/api/finance/entries", { headers: ORIGIN, data: { entryDate: new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10), cashAccountId: accts[0]!.id, counterAccountId: coa.find((c) => c.code === "3-1100")!.id, direction: "IN", amount: 1000, description: "Modal lewat API (ditolak)" } });
+    const capital = await page.request.post("/api/finance/entries", { headers: ORIGIN, data: { requestKey: randomUUID(), entryDate: new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10), cashAccountId: accts[0]!.id, counterAccountId: coa.find((c) => c.code === "3-1100")!.id, direction: "IN", amount: 1000, description: "Modal lewat API (ditolak)" } });
     expect(capital.status()).toBe(403);
   });
 
@@ -142,7 +143,7 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     const cats = (await (await page.request.get("/api/finance/coa")).json()).data as { id: string; code: string }[];
     const accts = (await (await page.request.get("/api/finance/cash-accounts/options")).json()).data as { id: string }[];
     const res = await page.request.post("/api/finance/entries", { headers: ORIGIN, data: {
-      entryDate: new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10), cashAccountId: accts[0]!.id,
+      requestKey: randomUUID(), entryDate: new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10), cashAccountId: accts[0]!.id,
       counterAccountId: cats.find((c) => c.code === "5-1100")!.id, amount: 1_000_001, description: "Tanpa bukti lewat API",
     } });
     expect(res.status()).toBe(422);
@@ -267,7 +268,10 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     await page.getByRole("button", { name: "Catat pembayaran" }).click();
     const dlg = page.getByRole("dialog", { name: /Catat pembayaran/ });
     await expect(dlg.getByLabel("Diterima di")).toBeVisible();
-    await expect(dlg.getByLabel("Diterima di").locator("option").first()).toContainText("Otomatis");
+    await expect(dlg.getByLabel("Diterima di").locator("option").first()).toContainText("Pilih akun"); // tidak dipilih diam-diam
+    await expect(dlg.getByLabel("Diterima di")).toHaveValue("");
+    await dlg.getByLabel("Nominal").fill("500000");
+    await expect(dlg.getByRole("button", { name: "Simpan pembayaran" })).toBeDisabled(); // akun wajib
     await dlg.getByLabel("Diterima di").selectOption({ label: "Kas Kecil" });
     await dlg.getByLabel("Nominal").fill("500000");
     await dlg.getByLabel("Referensi transfer").fill("KAS-E2E-1");
@@ -276,12 +280,15 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
 
     await page.goto("/payments?q=KAS-E2E-1");
     await expect(page.getByRole("row", { name: /KAS-E2E-1/ })).toContainText("Kas Kecil");
-    // otomatis (metode Transfer) → bank default
+    // metode Transfer → saran bank default (satu klik "Pakai saran"; tidak terpilih sendiri)
     await page.goto(`/invoices/${id}`);
     await page.getByRole("button", { name: "Catat pembayaran" }).click();
     const d2 = page.getByRole("dialog", { name: /Catat pembayaran/ });
     await d2.getByLabel("Nominal").fill("300000");
     await d2.getByLabel("Referensi transfer").fill("BANK-E2E-1");
+    await expect(d2.getByLabel("Diterima di")).toHaveValue("");
+    await expect(d2.getByTestId("account-suggestion")).toContainText("Bank Mandiri IDR");
+    await d2.getByTestId("account-suggestion").getByRole("button", { name: "Pakai saran" }).click();
     await d2.getByRole("button", { name: "Simpan pembayaran" }).click();
     await expect(page.getByText("Pembayaran dicatat.")).toBeVisible();
     await page.goto("/payments?q=BANK-E2E-1");
@@ -412,6 +419,7 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     await dlg.getByLabel(/PPh dipotong pelanggan/).fill("40000");
     await expect(dlg.getByLabel("Nominal")).toHaveValue("2.180.000");
     await dlg.getByLabel("Nomor bukti potong").fill("BP-E2E-0");
+    await dlg.getByLabel(/^Diterima di/).selectOption({ label: "Bank Mandiri IDR" });
     await dlg.getByRole("button", { name: "Simpan pembayaran" }).click();
     await expect(fp.getByText("Pembayaran dicatat.")).toBeVisible();
     await fp.goto("/payments?q=Bima");
@@ -484,7 +492,8 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     } });
     const iid = (await draft.json()).data.id as string;
     expect((await page.request.post(`/api/invoices/${iid}/issue`, { headers: ORIGIN, data: {} })).status()).toBe(200);
-    expect((await page.request.post("/api/payments", { headers: ORIGIN, data: { invoiceId: iid, paymentDate: wib(), amount: 100_000, method: "Transfer", reference: "BANK-E2E-REC", cashAccountId: bca.id } })).status()).toBe(201);
+    expect((await page.request.post("/api/payments", { headers: ORIGIN, data: { invoiceId: iid, paymentDate: wib(), amount: 100_000, method: "Transfer", reference: "BANK-E2E-REC", cashAccountId: bca.id, requestKey: randomUUID() } })).status()).toBe(409); // tepat pada tanggal saldo awal akun → wajib konfirmasi
+    expect((await page.request.post("/api/payments", { headers: ORIGIN, data: { invoiceId: iid, paymentDate: wib(), amount: 100_000, method: "Transfer", reference: "BANK-E2E-REC", cashAccountId: bca.id, confirmOpeningDate: true, requestKey: randomUUID() } })).status()).toBe(201);
 
     await page.goto("/reconciliation");
     await expect(page.getByRole("heading", { name: "Rekonsiliasi Bank" })).toBeVisible();
@@ -507,6 +516,11 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     await page.getByRole("button", { name: "Pencocokan otomatis" }).click();
     await expect(page.getByText("Pencocokan otomatis selesai.")).toBeVisible();
     await expect(page.getByTestId("bank-line").filter({ hasText: "TRF MASUK" })).toContainText("Pembayaran invoice");
+    // pembayaran yang sudah tercocok dengan bank tidak dapat dibalik langsung (kas palsu): ditolak dengan arahan
+    const matchedPay = ((await (await page.request.get(`/api/payments?invoiceId=${iid}&type=PAYMENT&pageSize=10`)).json()).data.items as { id: string; reference: string }[]).find((p) => p.reference === "BANK-E2E-REC")!;
+    const blockedRev = await page.request.post(`/api/payments/${matchedPay.id}/reverse`, { headers: ORIGIN, data: { reason: "Coba balik pembayaran tercocok" } });
+    expect(blockedRev.status()).toBe(409);
+    expect((await blockedRev.json()).error.reason).toBe("ITEM_MATCHED_IN_STATEMENT");
     await expect(page.getByRole("button", { name: "Finalisasi" })).toBeDisabled();
 
     const fee = page.getByTestId("bank-line").filter({ hasText: "BIAYA ADM" });
@@ -610,7 +624,7 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
 
     const accts = (await (await page.request.get("/api/finance/cash-accounts/options")).json()).data as { id: string }[];
     const cats = (await (await page.request.get("/api/finance/coa")).json()).data as { id: string; code: string }[];
-    const entry = (entryDate: string) => page.request.post("/api/finance/entries", { headers: ORIGIN, data: { entryDate, cashAccountId: accts[0]!.id, counterAccountId: cats.find((c) => c.code === "6-1600")!.id, amount: 5000, description: "ATK uji penutupan" } });
+    const entry = (entryDate: string) => page.request.post("/api/finance/entries", { headers: ORIGIN, data: { requestKey: randomUUID(), entryDate, cashAccountId: accts[0]!.id, counterAccountId: cats.find((c) => c.code === "6-1600")!.id, amount: 5000, description: "ATK uji penutupan" } });
     const back = await entry(lastDay);
     expect(back.status()).toBe(422);
     expect((await back.json()).error.message).toMatch(/Buku sudah ditutup sampai/);

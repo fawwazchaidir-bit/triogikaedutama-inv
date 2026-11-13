@@ -5,7 +5,7 @@
  *   • saldo awal akun kas        : Dr akun kas              / Cr 3-2100 Saldo Laba (ekuitas awal)
  *   • pembayaran invoice (+)      : Dr akun kas              / Cr 4-1100 Pendapatan Jasa        (pembalikan: kebalikannya)
  *       - belum dialokasikan      : Dr 1-1450 (penampung)    / Cr 4-1100
- *       - mendahului saldo awal   : dilewati (sudah termasuk saldo awal; pra-pembukuan)
+ *       - mendahului saldo awal   : dilewati (diperlakukan sebagai bagian saldo awal / pra-pembukuan; belum tentu terbukti — lihat Pemeriksaan pembayaran)
  *   • entri kas manual disetujui  : uang keluar Dr akun lawan / Cr akun kas ; uang masuk Dr akun kas / Cr akun lawan
  *   • transfer antar akun         : Dr akun kas tujuan       / Cr akun kas asal
  *   • jurnal manual               : sebagaimana disimpan (seimbang, dijaga trigger DB)
@@ -42,7 +42,7 @@ export interface GlLine {
 
 export interface GlCashAccount extends StmtAccount { coaAccountId: string }
 /** `amount` = uang masuk (BERTANDA); `withholding` = PPh dipotong pelanggan (tanpa uang); `vat` = bagian PPN dari amount+withholding. Pembalikan: semuanya negatif. */
-export interface GlPayment { id: string; date: string; createdAt: string; amount: number; withholding: number; vat: number; accountId: string | null; label: string }
+export interface GlPayment { id: string; /** pembalikan salah catat atas pembayaran yang dilewati buku → ikut dilewati (lihat reversal.ts) */ excluded?: boolean; date: string; createdAt: string; amount: number; withholding: number; vat: number; accountId: string | null; label: string; /** Jenis baris ledger pembayaran (untuk keterangan); tanda debit/kredit ditentukan oleh nilai terlunasi (uang + PPh). */ kind?: "PAYMENT" | "REVERSAL" | "REFUND" | "REFUND_REVERSAL" }
 export interface GlEntry { id: string; date: string; createdAt: string; direction: "IN" | "OUT"; amount: number; accountId: string; counterAccountId: string; description: string; entryType: "ENTRY" | "REVERSAL" }
 export interface GlTransfer { id: string; date: string; createdAt: string; fromId: string; toId: string; amount: number; description: string }
 export interface GlManualJournal { id: string; label: string; date: string; createdAt: string; description: string; lines: { accountId: string; debit: number; credit: number; memo: string | null }[] }
@@ -83,18 +83,19 @@ export function deriveLines(input: GlInput): GlLine[] {
   const pphCredit = byCode(coa, CODE_PPH_CREDIT).id;
   const vatOut = byCode(coa, CODE_VAT_OUT).id;
   for (const p of input.payments) {
+    if (p.excluded) continue; // pembalikan SALAH CATAT atas pembayaran pra-pembukuan: netral bersama aslinya (yang juga dilewati di bawah)
     let cashSide: string;
     if (p.accountId === null) cashSide = unallocated;
     else {
       const a = acct.get(p.accountId);
       if (!a) throw new Error(`Akun kas ${p.accountId} tidak ditemukan`);
-      if (p.date < a.openingDate) continue; // pra-pembukuan: sudah termasuk saldo awal
+      if (p.date < a.openingDate) continue; // pra-pembukuan: diperlakukan sebagai bagian saldo awal (yang BERAKUN saja; tanpa akun tidak dilewati → 1-1450)
       cashSide = a.coaAccountId;
     }
     // Pembayaran: Dr kas (uang) + Dr 1-1400 (PPh dipotong) / Cr 2-1210 (PPN) + Cr 4-1100 (pendapatan = sisanya). Pembalikan: kebalikannya.
-    const sign = p.amount < 0 ? -1 : 1;
+    const sign = p.amount + p.withholding < 0 ? -1 : 1; // refund khusus PPh: uang 0, PPh negatif → tetap kebalikan pembayaran
     const cash = Math.abs(p.amount), wh = Math.abs(p.withholding), vat = Math.abs(p.vat);
-    const base = { date: p.date, order: `1-${p.createdAt}${p.id}`, source: "INVOICE_PAYMENT" as const, sourceId: p.id, sourceLabel: p.label, description: `${sign < 0 ? "Pembalikan pembayaran" : "Pembayaran"} ${p.label}` };
+    const base = { date: p.date, order: `1-${p.createdAt}${p.id}`, source: "INVOICE_PAYMENT" as const, sourceId: p.id, sourceLabel: p.label, description: `${p.kind === "REFUND" ? "Refund pembayaran" : p.kind === "REFUND_REVERSAL" ? "Pembalikan refund" : sign < 0 ? "Pembalikan pembayaran" : "Pembayaran"} ${p.label}` };
     const legs: { account: string; amount: number; debit: boolean }[] = [
       { account: cashSide, amount: cash, debit: true }, { account: pphCredit, amount: wh, debit: true },
       { account: vatOut, amount: vat, debit: false }, { account: revenue, amount: cash + wh - vat, debit: false },

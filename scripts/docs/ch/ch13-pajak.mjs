@@ -5,7 +5,7 @@ export async function run({ S, F, A }) {
   const d = (p) => p.locator("dialog[open]");
   await s.goto(`${BASE}/taxes`);
   await s.waitForLoadState("networkidle");
-  await shot(s, "tax-summary-staff", { title: "Pajak: Ringkasan (Pelaksana, hanya lihat)", caption: "Ringkasan saldo pajak dan profil pajak. Pelaksana hanya melihat; mengubah profil (Administrator) dan mencatat setoran pajak (Finance Manager) tidak tersedia baginya.", fit: true, marks: [
+  await shot(s, "tax-summary-staff", { title: "Pajak: Ringkasan (Staf Administrasi Keuangan, hanya lihat)", caption: "Ringkasan saldo pajak dan profil pajak. Staf Administrasi Keuangan hanya melihat; mengubah profil (Administrator) dan mencatat setoran pajak (Finance Manager) tidak tersedia baginya.", fit: true, marks: [
     { at: s.getByRole("link", { name: "PPN", exact: true }), text: "Tab: Ringkasan, PPN, PPh dipotong pelanggan, Estimasi PPh badan, Setoran pajak." },
     { at: s.getByText("Utang PPN (2-1210)"), text: "Saldo utang PPN dari penerimaan kas." },
     { at: s.getByText("Kredit PPh dipotong (1-1400)"), text: "Total PPh yang dipotong pelanggan (kredit pajak)." },
@@ -53,6 +53,21 @@ export async function run({ S, F, A }) {
     { at: d(f).getByLabel(/^Dibayar dari/), text: "Akun kas/bank sumber." },
     { at: d(f).getByLabel(/^Nominal/), text: "Nominal disetor." },
     { at: d(f).getByLabel(/^NTPN/), text: "Bukti setor (wajib)." },
+  ] });
+  await d(f).getByRole("button", { name: "Simpan" }).click();
+  await f.waitForTimeout(1200);
+  await f.waitForLoadState("networkidle");
+  // NTPN yang sama dimasukkan lagi (mis. dua tab): ditahan dan setoran sebelumnya ditampilkan
+  await f.getByRole("button", { name: "Catat setoran pajak" }).click();
+  await f.waitForTimeout(300);
+  await d(f).getByLabel(/^Masa \/ tahun pajak/).fill("2026-09");
+  await d(f).getByLabel(/^Nominal/).fill("500000");
+  await d(f).getByLabel(/^NTPN/).fill("NTPN-2026-09-000123");
+  await d(f).getByRole("button", { name: "Simpan" }).click();
+  await d(f).getByTestId("tax-similar").waitFor();
+  await shot(f, "tax-payment-dup", { title: "Peringatan setoran pajak serupa", caption: "NTPN/ID billing yang sama (atau jenis, masa, nominal, dan tanggal yang sama) ditahan dan setoran sebelumnya ditampilkan. Satu NTPN hanya untuk satu setoran ke negara; mencatatnya dua kali hampir pasti ganda. Pilih ‘Tetap catat…’ hanya bila memang terpisah, dengan alasan.", dialog: true, marks: [
+    { at: d(f).getByTestId("tax-similar"), text: "Setoran sebelumnya: jenis, nominal, akun, tanggal, NTPN, pencatat." },
+    { at: d(f).getByRole("button", { name: "Tetap catat sebagai setoran terpisah" }), text: "Hanya bila memang setoran terpisah; alasan wajib dan tercatat di audit log." },
   ] });
   await d(f).getByRole("button", { name: "Batal" }).click();
 

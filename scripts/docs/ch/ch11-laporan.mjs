@@ -4,7 +4,7 @@ export async function run({ S, F }) {
   const s = S.page, f = F.page;
   await s.goto(`${BASE}/reports`);
   await s.waitForLoadState("networkidle");
-  await shot(s, "rpt-invoices", { title: "Laporan operasional: Daftar Invoice", caption: "Menu Laporan tersedia untuk Pelaksana dan Finance Manager. Pilih jenis laporan di baris lencana, atur periode dan pelanggan, lalu ekspor CSV/Excel.", fit: true, marks: [
+  await shot(s, "rpt-invoices", { title: "Laporan operasional: Daftar Invoice", caption: "Menu Laporan tersedia untuk Staf Administrasi Keuangan dan Finance Manager. Pilih jenis laporan di baris lencana, atur periode dan pelanggan, lalu ekspor CSV/Excel.", fit: true, marks: [
     { at: s.getByText("Penerbitan invoice", { exact: true }), text: "Kelompok laporan: penerbitan invoice, penerimaan kas, piutang." },
     { at: s.getByRole("link", { name: "Daftar Invoice" }), text: "Jenis laporan aktif (warna marun)." },
     { at: s.getByLabel(/^Dari tanggal/), text: "Periode laporan (bawaan: 1 Januari s.d. hari ini)." },

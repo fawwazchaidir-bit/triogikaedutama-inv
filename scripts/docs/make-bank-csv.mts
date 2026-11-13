@@ -21,7 +21,7 @@ if (lines.length >= 3) {
   const k = Math.max(0, lines.findIndex((l) => /Sewa kantor/i.test(l.desc)));
   lines[k] = { ...lines[k]!, date: addDays(lines[k]!.date, 20) > end ? end : addDays(lines[k]!.date, 20) }; // bergeser jauh → dicocokkan manual
 }
-lines.push({ date: end, desc: "BIAYA ADM BULANAN", amt: -15000 }, { date: end, desc: "BUNGA TABUNGAN", amt: 21000 });
+lines.push({ date: end, desc: "BIAYA ADM BULANAN", amt: -15000 }, { date: end, desc: "BEA MATERAI", amt: -10000 }, { date: end, desc: "BUNGA TABUNGAN", amt: 21000 });
 lines.sort((a, b) => a.date.localeCompare(b.date));
 const nf = (n: number) => String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + ",00";
 let bal = led.opening;

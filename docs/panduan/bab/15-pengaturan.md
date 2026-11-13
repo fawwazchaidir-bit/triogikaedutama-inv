@@ -1,8 +1,9 @@
-# Bab 15 — Pengaturan dan Audit Log (tampilan untuk Pelaksana & Finance Manager)
+<!--roles:STAFF,FINANCE-->
+# Bab 15 — Pengaturan (tampilan untuk Staf Administrasi Keuangan & Finance Manager)
 
-> **Peran:** Pelaksana ✔ lihat · Finance Manager ✔ lihat · Mengubah: **Administrator**
+> **Peran:** Staf Administrasi Keuangan ✔ lihat · Finance Manager ✔ lihat · Mengubah: **Administrator**
 
-Pelaksana dan Finance Manager dapat **melihat** beberapa tab pengaturan untuk memeriksa data yang tercetak atau dipakai sistem, tetapi tidak dapat mengubahnya.
+Staf Administrasi Keuangan dan Finance Manager dapat **melihat** beberapa tab pengaturan untuk memeriksa data yang tercetak atau dipakai sistem, tetapi tidak dapat mengubahnya.
 
 ## 15.1 Perusahaan & dokumen
 
@@ -10,28 +11,7 @@ Identitas lembaga yang tampil pada PDF invoice.
 
 {{fig:set-company}}
 
-### Aturan gambar logo, cap/stempel, dan tanda tangan (Administrator)
-
-Cap dan tanda tangan hanya tercetak pada invoice yang **sudah diterbitkan**. Agar posisinya selalu rapi dan tidak saling menutupi, sistem menerapkan aturan ukuran berikut saat berkas diunggah:
-
-| | Cap / stempel | Tanda tangan |
-|---|---|---|
-| **Ukuran ideal** | PNG transparan **400 × 400 px** | PNG transparan **600 × 240 px** |
-| **Format diterima** | PNG atau JPG | PNG atau JPG |
-| **Ukuran minimum** | 200 px (sisi terpanjang dan terpendek) | 250 px (sisi terpanjang), 100 px (sisi terpendek) |
-| **Ukuran maksimum** | 4.000 px per sisi | 4.000 px per sisi |
-| **Bentuk (lebar : tinggi)** | kira-kira persegi (0,8 : 1 s.d. 1,25 : 1) | memanjang (1,5 : 1 s.d. 4 : 1) |
-| **Berat berkas** | maks. 3 MB (bawaan) | maks. 3 MB (bawaan) |
-
-Yang dilakukan sistem secara otomatis terhadap cap dan tanda tangan:
-
-1. **Latar putih dihapus** (menjadi transparan) sehingga tanda tangan tidak menutupi cap atau teks di bawahnya.
-2. **Tepi kosong dipangkas**, lalu gambar diletakkan di tengah kanvas baku (400 × 400 atau 600 × 240 px).
-3. Hasilnya disimpan sebagai PNG transparan. Berkas yang lebih lama (diunggah sebelum aturan ini) tetap diperbaiki otomatis saat PDF dibuat.
-
-Penempatan di PDF: cap berada di kiri-tengah blok penutup, tanda tangan di atasnya dan menimpa sebagian kecil sisi kanan cap (seperti pada dokumen bercap), sedangkan **nama penandatangan selalu di bawah keduanya dan tidak tertutup**.
-
-**Tips:** tanda tangan paling baik dibuat dengan tinta gelap di kertas putih polos, difoto/dipindai dari atas dengan cahaya merata. Pesan penolakan akan menyebutkan ukuran berkas Anda dan batas yang berlaku; pangkas tepi gambar atau ubah ukurannya lalu unggah ulang.
+Aturan unggah logo, cap/stempel, dan tanda tangan dikelola Administrator; hasilnya terlihat pada PDF invoice terbit.
 
 ## 15.2 Rekening bank
 
@@ -51,13 +31,9 @@ Akun kas/bank, saldo awal, dan bagan akun. Bila akun kas belum ada, menu Kas & B
 
 {{fig:set-finance}}
 
-## 15.5 Tampilan Administrator (sebagai gambaran)
+## 15.5 Yang hanya ada bagi Administrator
 
-Tab Pajak, Pengguna, dan Integrasi hanya ada bagi Administrator.
-
-{{fig:set-finance-admin}}
-
-{{fig:audit-admin}}
+Tab **Pajak**, **Pengguna**, dan **Integrasi** pada Pengaturan, serta menu **Audit Log**, hanya tersedia bagi Administrator. Bila Anda memerlukan perubahan di sana, hubungi Administrator (lihat tabel di bawah).
 
 ## Kapan menghubungi Administrator?
 

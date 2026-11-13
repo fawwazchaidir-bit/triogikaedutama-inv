@@ -1,0 +1,63 @@
+<!--roles:ADMIN-->
+# Bab 18 — Bagan Akun, Akun Kas/Bank, dan Saldo Awal
+
+> **Peran:** hanya **Administrator** mengubah (tab Pengaturan → Keuangan). Staf Administrasi Keuangan dan Finance Manager hanya melihat.
+
+Semua laporan keuangan bertumpu pada tab ini. Kesalahan di sini merambat ke saldo, laba rugi, dan neraca, jadi kerjakan bersama Finance Manager dan akuntan.
+
+{{fig:set-finance-admin}}
+
+## 18.1 Konsep singkat
+
+- **Basis kas:** pendapatan diakui saat uang diterima, beban saat dibayar.
+- **Saldo akun = saldo awal + seluruh mutasi *berlaku* sejak tanggal saldo awal.** Transaksi bertanggal **sebelum** saldo awal sebuah akun tidak dihitung pada akun itu.
+- **Bagan akun** (usulan awal berstandar SAK EMKM) memberi kategori pengeluaran dan penerimaan. Tinjau bersama akuntan.
+
+## 18.2 Akun kas & bank
+
+Setiap tempat uang (kas kecil, rekening bank) adalah satu akun. Pada kartu **Akun kas & bank**, klik **Tambah akun** (dialog *Tambah akun kas/bank*):
+
+| Isian | Arti |
+|---|---|
+| **Nama akun** | mis. "Bank Mandiri IDR" atau "Kas Kecil" |
+| **Jenis** | Kas atau Bank |
+| **Akun bagan akun (aset)** | Akun aset di bagan akun yang diwakili (mis. 1-1100 Kas, 1-1200 Bank) |
+| **Saldo awal** dan **Tanggal saldo awal** | Saldo per **awal hari** pada tanggal itu |
+| **Catatan** | Opsional |
+
+{{fig:adm-account-new}}
+
+Aturan penting:
+
+- **Tanggal saldo awal dikunci** setelah ada mutasi pada akun itu. Mengubah **saldo awal** meminta **alasan** (tercatat di audit log).
+- **Buku yang sudah ditutup** (Bab Tutup Buku pada panduan Finance Manager) menolak pembuatan atau perubahan saldo awal akun yang tanggalnya berada di periode tertutup.
+- Saat mencatat pembayaran, penerimaan, atau refund, pengguna **wajib memilih akun**; akun default menurut metode (Tunai → kas, lainnya → bank) hanya dipakai sebagai **saran**.
+- Tanggal transaksi **sebelum** saldo awal akun ditolak, dan yang **tepat pada** tanggal saldo awal meminta konfirmasi bahwa saldo awal belum memuat transaksi hari itu — supaya tidak terhitung dua kali.
+- **Nonaktifkan** akun yang tidak dipakai lagi (tidak dihapus). Akun nonaktif tidak dapat menerima transaksi baru.
+
+## 18.3 Bagan akun
+
+Kartu **Bagan akun** berisi daftar akun beserta kodenya. Klik **Tambah akun** pada kartu itu (dialog *Tambah akun bagan akun*) untuk menambah kategori baru.
+
+{{fig:adm-coa-new}}
+
+- **Kode** berformat `d-dddd`, mis. `6-1250`. **Digit pertama** menentukan jenis: 1 aset, 2 liabilitas, 3 ekuitas, 4 penghasilan, 5–7 beban.
+- **Jenis** dan **Nama** menentukan posisi di laporan laba rugi dan neraca. Pilih kode dalam deret yang sesuai.
+- Akun bertanda **sistem** dicadangkan oleh sistem (mis. akun penampung dan akun pajak); jangan dijadikan kategori biasa.
+
+## 18.4 Saldo awal akun non-kas
+
+Saldo awal aset tetap, utang, atau modal dicatat sebagai **jurnal manual jenis *Saldo awal*** bertanggal tepat pada tanggal mulai pembukuan, dengan debit = kredit (dikerjakan Finance Manager; lihat panduan Finance Manager, bab Jurnal). Akun kas/bank **tidak** dijurnal manual — saldo awalnya diisi di tab ini.
+
+## 18.5 Memeriksa setelah menyiapkan
+
+1. Buka **Kas & Bank**: setiap akun menampilkan saldo awal dan saldo kini yang wajar.
+2. Buka **Laporan Keuangan → Neraca Saldo**: total debit harus sama dengan total kredit.
+3. Pastikan tidak muncul peringatan "KAS TIDAK COCOK" pada Arus Kas.
+4. Di server, `npm run db:reconcile` harus bersih (lihat Bab {{ref:22}}).
+
+## Tips & Kesalahan Umum
+
+- Siapkan akun dan saldo awal **sebelum** pengguna mulai mencatat transaksi.
+- Salah tanggal saldo awal adalah sumber umum selisih dengan bank: cocokkan dengan **rekening koran pada awal hari** tanggal itu.
+- Jangan membuat akun kas baru untuk "memperbaiki" selisih; tanyakan penyebabnya lewat rekonsiliasi bank.

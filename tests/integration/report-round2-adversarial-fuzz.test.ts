@@ -101,9 +101,9 @@ describe("izin & masukan tak sah", () => {
 describe("laporan rekonsiliasi & laporan pajak dapat diekspor", () => {
   it("laporan rekonsiliasi: ringkasan, transaksi beredar, mutasi dengan status cocok; PDF/CSV memuat angka sama", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-01-02", paymentTermDays: 30 }))).id);
-    await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-01-05", amount: 5_000_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-05", amount: 5_000_000, method: "Transfer" });
     await createEntry(fx.finance, { entryDate: "2026-01-10", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1300"), amount: 400_000, description: "Listrik Januari" });
-    await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-01-31", amount: 1_000_000, method: "Transfer" }); // beredar
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-31", amount: 1_000_000, method: "Transfer" }); // beredar
     const st = await createStatement(fx.finance, {
       cashAccountId: fx.bankAcctId, periodStart: "2026-01-01", periodEnd: "2026-01-31", openingBalance: 10_000_000, closingBalance: 14_593_000,
       lines: [{ txDate: "2026-01-06", description: "TRF MASUK", amount: 5_000_000 }, { txDate: "2026-01-10", description: "PLN", amount: -400_000 }, { txDate: "2026-01-20", description: "BIAYA TAK DIKENAL", amount: -7_000 }],
@@ -128,7 +128,7 @@ describe("laporan rekonsiliasi & laporan pajak dapat diekspor", () => {
 
   it("laporan rekonsiliasi yang selisihnya 0: label 'cocok' dan status FINAL", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-01-02", paymentTermDays: 30 }))).id);
-    await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-01-05", amount: 5_000_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-05", amount: 5_000_000, method: "Transfer" });
     const st = await createStatement(fx.finance, { cashAccountId: fx.bankAcctId, periodStart: "2026-01-01", periodEnd: "2026-01-31", openingBalance: 10_000_000, closingBalance: 15_000_000, lines: [{ txDate: "2026-01-06", description: "TRF MASUK", amount: 5_000_000 }] });
     await autoMatchStatement(fx.finance, st.id);
     await finalizeStatement(fx.finance, st.id);
@@ -140,7 +140,7 @@ describe("laporan rekonsiliasi & laporan pajak dapat diekspor", () => {
 
   it("laporan pajak (PPN, PPh 23, estimasi PPh badan) menjadi PDF yang valid", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-02-02", paymentTermDays: 30, lines: [{ ...demiChefInput(fx).lines[0]!, taxConfigId: fx.ppnId }] }))).id);
-    await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-02-10", amount: 15_260_000, withholdingAmount: 280_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-02-10", amount: 15_260_000, withholdingAmount: 280_000, method: "Transfer" });
     for (const type of ["vat-summary", "pph23-register"] as const) {
       const t = await runTaxReport(fx.finance, type, { from: "2026-01-01", to: "2026-02-28" });
       const buf = await pdf(t);
@@ -160,7 +160,7 @@ describe("fuzz: pembanding vs laporan biasa vs oracle SQL", () => {
       const big = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-01-01", paymentTermDays: 30, lines: [{ ...demiChefInput(fx).lines[0]!, quantity: 700 }] }))).id);
       for (let i = 0; i < 60; i++) {
         const d = dateOf(R.int(0, 200)), k = R.int(0, 9);
-        if (k < 4) await recordPayment(fx.finance, { invoiceId: big.id, paymentDate: d, amount: R.int(10, 500) * 1000, method: "Transfer" });
+        if (k < 4) await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: big.id, paymentDate: d, amount: R.int(10, 500) * 1000, method: "Transfer", confirmDuplicate: true, duplicateReason: "Data uji acak: nominal kebetulan sama dengan penerimaan lain" });
         else if (k < 8) await createEntry(fx.finance, { entryDate: d, cashAccountId: R.pick([fx.bankAcctId, fx.cashAcctId]), counterAccountId: c(R.pick(["6-1300", "6-1600", "6-1400", "5-1100"])), amount: R.int(1, 300) * 1000, description: `Beban ${i}` });
         else if (k === 8) await createEntry(fx.finance, { entryDate: d, cashAccountId: fx.bankAcctId, counterAccountId: c("4-2200"), direction: "IN", amount: R.int(1, 50) * 1000, description: `Bunga ${i}` });
         else await createTransfer(fx.finance, { transferDate: d, fromAccountId: fx.bankAcctId, toAccountId: fx.cashAcctId, amount: R.int(1, 100) * 1000 });

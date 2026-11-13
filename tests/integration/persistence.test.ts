@@ -10,13 +10,13 @@ import { validateSession } from "@/server/auth/session";
 let fx: Fixtures;
 beforeEach(async () => {
   await resetDb();
-  fx = await seedFixtures();
+  fx = await seedFixtures({ finance: true });
 });
 
 describe("persistensi: data & sesi bertahan saat proses server dimulai ulang", () => {
   it("invoice, pembayaran, audit, dan sesi dibaca kembali oleh koneksi/klien BARU (simulasi restart)", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { downPayment: 1_000_000 }))).id);
-    await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-01-14", amount: 2_000_000, method: "Transfer", reference: "R1" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-14", amount: 2_000_000, method: "Transfer", reference: "R1" });
     const session = await login({ email: "finance@test.local", password: TEST_PASSWORD }, { ip: null, userAgent: null });
 
     // "Restart": semua koneksi lama ditutup; klien baru tanpa state in-memory apa pun.

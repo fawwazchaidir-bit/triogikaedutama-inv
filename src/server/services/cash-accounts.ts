@@ -65,7 +65,7 @@ async function movementIds(): Promise<Set<string>> {
 export async function listCashAccountOptions(actor: Actor): Promise<CashAccountOptionDto[]> {
   if (!actorCan(actor, "finance:view") && !actorCan(actor, "expense:record") && !actorCan(actor, "payment:record")) throw Errors.forbidden();
   const rows = await prisma.cashAccount.findMany({ where: { isActive: true }, orderBy: [{ kind: "asc" }, { name: "asc" }] });
-  return rows.map((a) => ({ id: a.id, name: a.name, kind: a.kind, isDefault: a.isDefault }));
+  return rows.map((a) => ({ id: a.id, name: a.name, kind: a.kind, isDefault: a.isDefault, openingDate: dateToIso(a.openingDate) }));
 }
 
 export const cashAccountCreateSchema = z.object({
@@ -196,22 +196,35 @@ async function movementCount(tx: Tx, id: string): Promise<number> {
 }
 
 /**
- * Tentukan akun kas penerima untuk pembayaran invoice.
- *  • Dipilih pengguna → harus aktif.
- *  • Tidak dipilih → akun default: metode "Tunai" → kas default; selain itu → bank default. Bila belum ada → null (belum dialokasikan).
- * Dipanggil di dalam transaksi pembayaran; akun dikunci FOR SHARE agar tidak dinonaktifkan bersamaan.
+ * Akun kas/bank yang WAJIB dipilih/dikonfirmasi pengguna untuk setiap pergerakan uang BARU (penerimaan pembayaran, DP saat terbit, refund).
+ * Tidak ada pilihan diam-diam: akun default hanyalah SARAN di layar (lihat `/api/finance/cash-accounts/options`), bukan nilai bawaan server.
+ *  • kosong → ditolak; tidak ditemukan / tidak aktif → ditolak (akun dikunci FOR SHARE agar tidak dinonaktifkan bersamaan);
+ *  • tanggal MENDAHULUI saldo awal akun → ditolak: transaksi sebelum saldo awal dianggap sudah termasuk saldo awal dan tidak masuk pembukuan
+ *    (pendapatan/PPN/kas hilang dari laporan), jadi pilih akun/tanggal yang benar;
+ *  • tanggal SAMA dengan saldo awal → wajib konfirmasi bahwa saldo awal belum memuat transaksi hari itu (agar tidak terhitung dua kali).
  */
-export async function resolvePaymentAccount(tx: Tx, method: string, requestedId?: string | null): Promise<string | null> {
-  if (requestedId) {
-    await shareLockCashAccount(tx, requestedId);
-    const a = await tx.cashAccount.findUniqueOrThrow({ where: { id: requestedId } });
-    if (!a.isActive) throw Errors.validation("Akun kas/bank penerima tidak aktif.", { cashAccountId: "Pilih akun aktif" });
-    return a.id;
+export async function requireMoneyAccount(
+  tx: Tx, accountId: string | null | undefined, date: string,
+  opts: { noun: string; field?: string; dateField?: string; confirmOpeningDate?: boolean },
+): Promise<{ id: string; name: string }> {
+  const field = opts.field ?? "cashAccountId";
+  if (!accountId) throw Errors.validation(`Pilih akun kas/bank untuk ${opts.noun} (wajib). Akun default hanya saran; pastikan rekening yang benar-benar terlibat.`, { [field]: "Wajib dipilih" });
+  await shareLockCashAccount(tx, accountId);
+  const a = await tx.cashAccount.findUnique({ where: { id: accountId } });
+  if (!a) throw Errors.validation("Akun kas/bank tidak ditemukan.", { [field]: "Pilih akun yang tersedia" });
+  if (!a.isActive) throw Errors.validation("Akun kas/bank tidak aktif.", { [field]: "Pilih akun aktif" });
+  const opening = dateToIso(a.openingDate);
+  if (date < opening) {
+    throw Errors.validation(
+      `Tanggal ${opts.noun} (${date}) mendahului saldo awal akun ${a.name} (${opening}). Transaksi sebelum saldo awal dianggap sudah termasuk saldo awal dan tidak masuk pembukuan. Pilih akun lain atau tanggal yang benar.`,
+      { [opts.dateField ?? "paymentDate"]: `Tidak boleh sebelum saldo awal akun (${opening})`, [field]: "Akun ini baru dibuka setelah tanggal tersebut" },
+    );
   }
-  const kind = method.trim().toLowerCase() === "tunai" ? "KAS" : "BANK";
-  const def = await tx.cashAccount.findFirst({ where: { kind, isDefault: true, isActive: true }, select: { id: true } });
-  if (!def) return null;
-  await shareLockCashAccount(tx, def.id);
-  const again = await tx.cashAccount.findUnique({ where: { id: def.id }, select: { isActive: true } });
-  return again?.isActive ? def.id : null;
+  if (date === opening && !opts.confirmOpeningDate) {
+    throw Errors.conflict(
+      `Tanggal ${opts.noun} sama dengan tanggal saldo awal akun ${a.name} (${opening}). Pastikan saldo awal akun belum memuat transaksi hari itu agar tidak terhitung dua kali, lalu konfirmasi.`,
+      { reason: "OPENING_DATE_CONFIRM_REQUIRED", accountName: a.name, openingDate: opening },
+    );
+  }
+  return { id: a.id, name: a.name };
 }

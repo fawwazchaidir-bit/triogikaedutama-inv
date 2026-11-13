@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
+import { legacyPayment, resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
-import { recordPayment, reversePayment } from "@/server/services/payments";
+import { recordPayment, refundPayment, reversePayment } from "@/server/services/payments";
 import { createCashAccount, listCashAccounts, updateCashAccount, listCashAccountOptions } from "@/server/services/cash-accounts";
 import { approveEntry, cancelPendingEntry, createEntry, createTransfer, listEntries, rejectEntry, reverseEntry, reverseTransfer } from "@/server/services/cash-entries";
 import { createCoaAccount, listCoaAccounts, updateCoaAccount } from "@/server/services/finance-coa";
@@ -114,7 +115,7 @@ describe("pagar database (SQL langsung melewati aplikasi)", () => {
 
   it("pembayaran invoice: pembalikan harus ke akun asal; pembayaran baru tidak boleh ke akun nonaktif", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-03-02" }))).id);
-    const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-05", amount: 1_000_000, method: "Transfer" });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-03-05", amount: 1_000_000, method: "Transfer" });
     await expect(prisma.payment.create({ data: { invoiceId: inv.id, entryType: "REVERSAL", reversesPaymentId: p.id, paymentDate: new Date(`${today}T00:00:00Z`), amount: -1_000_000n, method: "Transfer", reason: "uji", cashAccountId: fx.cashAcctId, recordedById: fx.finance.userId } }))
       .rejects.toThrow(/akun kas\/bank yang sama/);
     await expect(prisma.payment.create({ data: { invoiceId: inv.id, entryType: "REVERSAL", reversesPaymentId: p.id, paymentDate: new Date(`${today}T00:00:00Z`), amount: -1_000_000n, method: "Transfer", reason: "uji", cashAccountId: null, recordedById: fx.finance.userId } }))
@@ -299,7 +300,7 @@ describe("masukan aneh & batas", () => {
 });
 
 describe("akun nonaktif & saldo negatif", () => {
-  it("akun dinonaktifkan: pengajuan menggantung tak dapat disetujui; pembayaran default beralih ke 'belum dialokasikan' & dihitung di peringatan; eksplisit ditolak", async () => {
+  it("akun dinonaktifkan: pengajuan menggantung tak dapat disetujui; pembayaran baru tanpa akun/ke akun nonaktif ditolak; data lama tak teralokasi tetap dihitung di peringatan", async () => {
     const pend = await entry(fx.staff, { cashAccountId: fx.cashAcctId, counterAccountId: fx.coa["6-1600"] });
     // tidak dapat dinonaktifkan selama ada pengajuan menggantung
     expect((await err(updateCashAccount(fx.admin, fx.cashAcctId, { isActive: false })))?.message).toMatch(/(masih bersaldo|menunggu persetujuan)/);
@@ -310,8 +311,11 @@ describe("akun nonaktif & saldo negatif", () => {
     expect(await code(entry(fx.finance, { cashAccountId: fx.cashAcctId }))).toBe("VALIDATION");
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-03-02" }))).id);
     expect(await code(recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-06", amount: 1000, method: "Tunai", cashAccountId: fx.cashAcctId }))).toBe("VALIDATION");
-    const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-06", amount: 1_000, method: "Tunai" }); // kas default sudah nonaktif → tak teralokasi
-    expect(p.cashAccountId).toBeNull();
+    // tanpa akun → ditolak (default tidak lagi beralih diam-diam ke 'belum dialokasikan'); pembayaran baru WAJIB berakun
+    expect(await code(recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-06", amount: 1000, method: "Tunai", cashAccountId: null }))).toBe("VALIDATION");
+    // data LAMA tak teralokasi (dibuat lewat SQL) tetap dihitung di peringatan & laporan
+    const p = await legacyPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-03-06", amount: 1_000, method: "Tunai" }, { unallocated: true });
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: p.id } })).cashAccountId).toBeNull();
     const w = await getFinanceWarnings(fx.finance);
     expect(w.unallocatedPayments).toBe(1);
     // pembayaran tak teralokasi: masuk laba rugi, tidak masuk saldo
@@ -326,12 +330,20 @@ describe("akun nonaktif & saldo negatif", () => {
     await entry(fx.finance, { cashAccountId: fx.cashAcctId, counterAccountId: fx.coa["6-1600"], amount: 1_500_000, description: "Melebihi saldo kas", proofFileId: await makeProof(fx.finance) });
     const w = await getFinanceWarnings(fx.finance);
     expect(w.negativeAccounts).toEqual([{ id: fx.cashAcctId, name: "Kas Kecil", balance: -500_000 }]);
-    // pembayaran bertanggal SEBELUM saldo awal (sudah termasuk saldo awal) lalu dibalik hari ini → keluar dari akun
+    // pembayaran bertanggal SEBELUM saldo awal (sudah termasuk saldo awal; data lama): buku tidak menghitungnya. Membaliknya harus dinyatakan:
+    //  • salah catat → pembalik ikut dilewati (saldo tidak bergeser); • uang memang sudah masuk lalu dikembalikan → REFUND (uang keluar nyata hari ini).
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2025-12-20" }))).id);
-    const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2025-12-28", amount: 2_000_000, method: "Transfer" });
+    const p = await legacyPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-05", amount: 2_000_000, method: "Transfer" }, { date: "2025-12-28" }); // data lama: aplikasi menolak tanggal sebelum saldo awal
     expect((await bal())["Bank Mandiri"]).toBe(10_000_000); // belum dihitung (mendahului saldo awal)
-    await reversePayment(fx.finance, p.id, { reason: "Salah pelanggan" });
-    expect((await bal())["Bank Mandiri"]).toBe(8_000_000); // uang keluar nyata hari ini
+    const need = await err(reversePayment(fx.finance, p.id, { reason: "Salah pelanggan" }));
+    expect(need?.extra).toMatchObject({ reason: "PRE_OPENING_REVERSAL_KIND_REQUIRED" }); // tanpa keterangan ditolak: tidak ada uang keluar tanpa pasangan
+    expect((await bal())["Bank Mandiri"]).toBe(10_000_000);
+    await reversePayment(fx.finance, p.id, { reason: "Salah pelanggan", preOpeningKind: "RECORDING_ERROR" });
+    expect((await bal())["Bank Mandiri"]).toBe(10_000_000); // salah catat: asli dilewati, pembalik ikut dilewati
+    const inv2 = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2025-12-21" }))).id);
+    const q = await legacyPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv2.id, paymentDate: "2026-01-05", amount: 2_000_000, method: "Transfer" }, { date: "2025-12-29" });
+    await refundPayment(fx.finance, q.id, { amount: 2_000_000, refundDate: "2026-02-01", method: "Transfer", cashAccountId: fx.bankAcctId, reason: "Dana dikembalikan ke pelanggan", requestKey: randomUUID() });
+    expect((await bal())["Bank Mandiri"]).toBe(8_000_000); // uang keluar NYATA tetap dihitung
   });
 });
 
@@ -408,7 +420,7 @@ describe("balapan (concurrency)", () => {
 
   it("pembayaran invoice paralel ke satu akun: saldo akun = saldo awal + Σ pembayaran", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-03-02" }))).id);
-    const res = await Promise.allSettled(Array.from({ length: 8 }, (_, i) => recordPayment(i % 2 ? fx.staff : fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-05", amount: 3_000_000, method: "Transfer" })));
+    const res = await Promise.allSettled(Array.from({ length: 8 }, (_, i) => recordPayment(i % 2 ? fx.staff : fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-03-05", amount: 3_000_000, method: "Transfer", reference: `TRX-${i}` })) /* transfer berbeda → bukan duplikat */);
     const ok = res.filter((r) => r.status === "fulfilled").length;
     expect(ok).toBe(4); // 14jt / 3jt → 4 pembayaran penuh, sisanya ditolak (kelebihan bayar)
     expect((await bal())["Bank Mandiri"]).toBe(10_000_000 + ok * 3_000_000);

@@ -26,13 +26,13 @@ REST JSON di bawah `/api`. Dipakai oleh UI aplikasi; dapat dipakai pihak lain **
 | `POST /api/invoices/:id/submit` | `invoice:submit` | Ajukan draft sendiri untuk verifikasi → `SUBMITTED` (isi terkunci); `409` bila pajak nonaktif/pelanggan diarsipkan |
 | `POST /api/invoices/:id/recall` | `invoice:submit` | Tarik kembali pengajuan sendiri → `DRAFT` |
 | `POST /api/invoices/:id/reject` | `invoice:approve` | Kembalikan ke staff `{ reason }` (5–300 karakter) → `DRAFT` |
-| `POST /api/invoices/:id/issue` | `invoice:approve` | **Setujui & terbitkan** (`{ expectedTotalAmount? }`) dari `SUBMITTED` atau `DRAFT`; `409` bila sudah terbit, total berubah, atau hasil hitung berbeda dari yang diajukan |
+| `POST /api/invoices/:id/issue` | `invoice:approve` | **Setujui & terbitkan** (`{ expectedTotalAmount?, confirmDuplicate?, duplicateReason? }`; bila DP > 0, DP dibukukan dalam transaksi yang sama — lihat "DP diterima pada invoice") dari `SUBMITTED` atau `DRAFT`; `409` bila sudah terbit, total berubah, atau hasil hitung berbeda dari yang diajukan |
 | `POST /api/invoices/:id/cancel` | `invoice:cancel` | `{ reason, createReplacement? }` |
 | `POST /api/invoices/:id/duplicate` | `invoice:create` | Salin sebagai draft baru |
 | `GET /api/invoices/:id/pdf[?download=1]` | `invoice:pdf` / `invoice:preview_draft` | PDF **A4 landscape** dari data tersimpan. Draft/menunggu verifikasi → watermark DRAFT tanpa nomor/cap/tanda tangan; unduhan tercatat di audit |
 | `GET /api/invoices/:id/history` | `invoice:history` | Riwayat audit invoice |
 | `GET /api/invoices/export?format=csv\|xlsx&…filter` | lihat | Ekspor sesuai filter daftar |
-| `GET/POST /api/payments` · `POST /api/payments/:id/reverse` · `POST /api/payments/proof` | `payment:view` · `payment:record` · `payment:reverse` | Ledger; catat (`cashAccountId` opsional — default menurut metode); pembalikan (`{reason}`); unggah bukti (multipart) |
+| `GET/POST /api/payments` · `GET /api/payments/request/:key` · `POST /api/payments/:id/reverse` · `POST /api/payments/:id/refund` · `POST /api/payments/proof` | `payment:view` · `payment:record` · `payment:reverse` (pembalikan & refund) | Ledger (`GET ?type=PAYMENT\|REVERSAL\|REFUND`); catat (**`cashAccountId` wajib** — rekening yang benar-benar menerima uang; tanggal < saldo awal akun ditolak, tanggal = saldo awal perlu `confirmOpeningDate: true`; **`requestKey` UUID wajib**, lihat "Pembayaran anti-ganda" dan "Akun kas/bank wajib"); cek pembayaran **atau refund** milik sendiri menurut ID permintaan (`data: null` bila belum ada); pembalikan (`{reason}`); **refund** (lihat "Refund pembayaran"); unggah bukti (multipart; berkas identik dari pengguna yang sama dipakai ulang) |
 | `GET/POST /api/customers` · `GET/PUT/PATCH /api/customers/:id` · `GET /api/customers/search?q=` | `customer:*` | Master pelanggan (`PATCH {isActive}` = arsip/aktifkan); `409 needsConfirmation` untuk kemiripan |
 | `GET/POST /api/products` · `PUT /api/products/:id` · `GET /api/products/search?q=` | `product:*` | Master produk |
 | `GET/POST /api/tax` · `PATCH /api/tax/:id` | `tax:manage` (`?activeOnly=true` untuk pembuat invoice) | Konfigurasi pajak |
@@ -69,11 +69,26 @@ REST JSON di bawah `/api`. Dipakai oleh UI aplikasi; dapat dipakai pihak lain **
 | `GET/POST /api/finance/taxes/payments` | `finance:view` · `cash:record` | Setoran PPN/PPh badan (kas keluar ke 2-1210/2-1230) |
 | `PUT /api/payments/:id/withholding-ref` | `payment:record` | Isi/ubah nomor bukti potong pada pembayaran bertanda PPh dipotong |
 | `GET /api/finance/bank/overview` · `GET/POST /api/finance/bank/statements` · `POST …/statements/preview` | `finance:view` · `bank:reconcile` | Ringkasan per akun bank; daftar/impor rekening koran (`csv` teks atau `lines[]`); pratinjau pemetaan CSV |
-| `GET /api/finance/bank/statements/:id?format=json\|csv\|xlsx\|pdf` · `DELETE` | `finance:view` · `bank:reconcile` | Ruang kerja rekonsiliasi atau laporan rekonsiliasi; hapus rekening koran draft |
+| `GET /api/finance/bank/statements/:id?format=json\|csv\|xlsx\|pdf` · `DELETE` | `finance:view` · `bank:reconcile` | Ruang kerja rekonsiliasi atau laporan rekonsiliasi; hapus rekening koran draft. `DELETE` ditolak `409` bila masih ada entri kas terikat ke barisnya: `reason: "STATEMENT_HAS_PENDING_ENTRIES"` (selesaikan pengajuan dulu) atau `"STATEMENT_HAS_BOUND_ENTRIES"` (gunakan `archive`) |
+| `POST …/statements/:id/archive` | `bank:reconcile` | Arsipkan draft (`{ reason }`, ≥ 5 karakter): status `ARCHIVED` (hanya-baca), pencocokan dilepas, entri kas **tidak** dibalik; periode dapat diimpor ulang. Ditolak bila ada pengajuan menunggu atau rekening koran bukan draft |
 | `POST …/statements/:id/auto-match` · `POST …/finalize\|reopen` | `bank:reconcile` · `bank:finalize` | Cocokkan otomatis (tak ambigu); finalisasi (selisih harus 0) dan buka kembali (`{reason}`, hanya yang terakhir) hanya Finance/Admin |
-| `POST /api/finance/bank/lines/:id/match\|unmatch\|entry` | `bank:reconcile` | Cocokkan satu baris dengan transaksi buku, batalkan, atau catat entri kas dari mutasi (`{ counterAccountId }` → `{ status: "MATCHED" \| "PENDING_APPROVAL" }`; entri staf menunggu persetujuan) |
+| `POST /api/finance/bank/lines/:id/match\|unmatch\|entry` | `bank:reconcile` | Cocokkan satu baris dengan transaksi buku, batalkan, atau catat entri kas dari mutasi (`{ counterAccountId }` → `{ status: "MATCHED" \| "PENDING_APPROVAL" }`; entri staf menunggu persetujuan lalu **otomatis dicocokkan saat disetujui**). Pembuatan entri + pencocokan **atomik** dalam satu transaksi yang mengunci rekening koran; satu baris hanya boleh punya satu entri aktif (dijaga juga oleh trigger database) → permintaan kedua `409 CONFLICT` dengan `reason: "LINE_ENTRY_EXISTS"` (+ `entryStatus`, `createdByName`). **Transaksi serupa** (nominal sama, tanggal ± 7 hari, belum tercocok) → `409 DUPLICATE_SUSPECTED` dengan `reason: "SIMILAR_BOOK_ITEM"` dan `similar[]` (id, type, date, amount, label, accountName, reference, recordedByName); ulangi dengan `{ confirmSimilar: true, similarReason }` (≥ 5 karakter, tercatat di audit) bila memang transaksi terpisah. `match` pada baris dengan pengajuan menunggu → `409 reason: "LINE_HAS_PENDING_CLAIM"`; entri dari mutasi ke baris lain → `409 reason: "ENTRY_BOUND_TO_OTHER_LINE"`. Persetujuan (`POST /api/finance/entries/:id/approve`) pada entri dari mutasi dan pencocokannya **satu paket**: bila pencocokan gagal → `409 reason: "APPROVAL_MATCH_FAILED"`, persetujuan dibatalkan, pengajuan tetap menunggu |
+| `POST /api/finance/bank/lines/:id/correct` | `expense:void` (Finance/Admin) | **Koreksi atomik** `{ counterAccountId, reason, description?, expectedEntryId }` (`expectedEntryId` = entri yang tampil di layar; bila sudah berganti — mis. pengguna lain sudah mengoreksi — `409 STALE_VIEW` dan tidak ada yang berubah: muat ulang lalu putuskan lagi) untuk baris yang **seluruh** pencocokannya adalah entri yang dibuat dari baris itu (termasuk riwayat koreksi sebelumnya; dapat diulang) pada rekening koran DRAFT yang periodenya mencakup hari ini: pembalikan + entri pengganti + pencocokan ulang dalam satu transaksi → `{ reversalId, replacementId }`. **Pembalik dan pengganti sama-sama bertanggal hari koreksi** sehingga saldo kas pada setiap tanggal sebelumnya tidak berubah. Ditolak `409`: `CORRECTION_NOT_APPLICABLE`, `CORRECTION_OUT_OF_PERIOD` (tidak ada yang berubah; tanggal/periode tidak diubah otomatis), `CORRECTION_PERIOD_CLOSED` (hanya bila **hari koreksi** tertutup bukunya). |
+| `POST /api/finance/entries/:id/reverse` · `POST /api/payments/:id/reverse` · `POST /api/finance/transfers/:id/reverse` | `expense:void` · `payment:reverse` | Pembalikan item yang **sudah dicocokkan dengan mutasi bank** (rekening koran DRAFT maupun FINAL) → `409 reason: "ITEM_MATCHED_IN_STATEMENT"` (+ `sourceType`, `statementStatus`) dengan arahan (Koreksi / **Refund** untuk pembayaran invoice, transaksi baru untuk entri kas & transfer / lepaskan atau buka kembali rekonsiliasi). `GET …/bank/statements/:id` memuat `summary.warnings[]` (mis. pembalik atas transaksi tercocok) dan `outstanding[].reversesMatched`; peringatan tidak menghalangi finalisasi. Pihak yang kalah balapan mendapat `409 LINE_ENTRY_EXISTS` atau `LINE_ALREADY_MATCHED` dengan pesan yang jelas |
 | `POST /api/finance/proof` | `expense:record` | Unggah bukti pengeluaran (PNG/JPEG/PDF) |
 | `GET /api/files/:id` | tergantung jenis | Logo/cap/tanda tangan/bukti bayar (diunduh, bukan dirender inline) |
+
+## Notifikasi desktop (`/api/account/notifications/*`)
+
+Semua pengguna yang masuk (tanpa izin khusus — pengaturan pribadi); non-GET wajib `Origin` yang sama. Penjelasan arsitektur: ARCHITECTURE.md §10k.
+
+| Metode & path | Fungsi |
+|---|---|
+| `GET /api/account/notifications` | `{ configured, publicKey, categories[{id,label,description,enabled}], devices[{id,label,fingerprint,createdAt,lastSuccessAt,failureCount}] }`. `categories` = yang sesuai izin peran pemanggil. Endpoint/kunci langganan **tidak** dikembalikan. |
+| `POST /api/account/notifications/subscriptions` | `{ endpoint, keys:{p256dh,auth} }` (hasil `PushSubscription.toJSON()`) → `201` perangkat. Idempoten menurut endpoint; endpoint harus layanan push resmi (`422` bila bukan); `409 {reason:"PUSH_DISABLED"}` bila server belum berkunci VAPID; maks 10 perangkat (yang tertua digantikan). |
+| `DELETE /api/account/notifications/subscriptions/:id` | Hapus perangkat milik sendiri (`404` bila bukan milik sendiri). |
+| `PATCH /api/account/notifications/preferences` | `{ category, enabled }` — `403` bila kategori tidak tersedia untuk peran pemanggil, `422` bila bentuk salah. |
+| `POST /api/account/notifications/test` | Antrekan + kirim notifikasi uji ke perangkat pemanggil sendiri → `{ delivered, devices, devicesRemoved }` (`delivered:false` = layanan push belum menerima; server mencoba ulang otomatis; `devicesRemoved > 0` = layanan push menyatakan perangkat sudah tidak berlaku (404/410) sehingga dihapus — aktifkan ulang). `409` bila belum ada perangkat/fitur nonaktif; `429` bila > 3 per menit. |
 
 ## Contoh (dari browser pada origin yang sama)
 
@@ -92,3 +107,154 @@ const { data: issued } = await post(`/api/invoices/${draft.id}/issue`, { expecte
 // issued.number === "00435", issued.dueDate === "2026-01-17"
 window.open(`/api/invoices/${issued.id}/pdf`);   // pratinjau; ?download=1 untuk mengunduh
 ```
+
+
+## Transfer & setoran pajak anti-ganda (`POST /api/finance/transfers`, `POST /api/finance/taxes/payments`)
+
+Pola sama dengan pembayaran invoice; pemeriksaan dijalankan di server di dalam transaksi yang diserialkan kunci penasihat (permintaan bersamaan diproses satu per satu).
+
+| Perilaku | Respons |
+|---|---|
+| `requestKey` (UUID) **wajib**; satu per percobaan pencatatan, **dipertahankan saat mengirim ulang** | tanpa ID → `422` (`fieldErrors.requestKey`) |
+| Baru | `201` + data |
+| ID sama + isi sama (kirim ulang) | `200` + data yang sudah tercatat, `replayed: true`; tidak ada efek baru. Diperiksa **sebelum** pengecekan buku ditutup, dan tetap berlaku walau yang asli sudah dibalik |
+| ID sama + isi berbeda / pengguna lain | `409 CONFLICT`, `reason: "REQUEST_KEY_MISMATCH"` |
+| **Transfer serupa**: transfer aktif (belum dibalik) dengan akun asal, akun tujuan, nominal sama, dan referensi sama (tidak kosong), atau tanggal sama bila salah satu referensi kosong; ID berbeda | `409 DUPLICATE_SUSPECTED` + `similar` (id, tanggal, nominal, akun, referensi, keterangan, pencatat, waktu) |
+| **Setoran pajak serupa**: setoran aktif dengan **NTPN sama** (tanpa peduli huruf/spasi/nominal/tanggal/jenis), atau jenis + masa + nominal + tanggal sama | `409 DUPLICATE_SUSPECTED` + `similar` (…, `matchedBy`: `NTPN` \| `MASA_NOMINAL_TANGGAL`) |
+| Melanjutkan dari peringatan | kirim ulang dengan `confirmDuplicate: true` + `duplicateReason` (≥ 5 karakter); disimpan pada baris dan audit log |
+| Pemulihan setelah respons hilang | `GET /api/finance/transfers/request/:key` · `GET /api/finance/taxes/payments/request/:key` → data milik pengguna itu, atau `data: null` |
+
+Database: kolom `requestKey` (unik, nullable), `requestHash`, `duplicateOverrideReason` pada `cash_transfers` dan `cash_entries` (entri lama tetap NULL); trigger guard `cash_entries` menolak perubahan ID/alasan saat keputusan persetujuan.
+
+## Entri kas biasa anti-ganda (`POST /api/finance/entries`)
+
+Berlaku untuk jalur UI/API (pengeluaran, penerimaan lain, non-operasional). Pemanggil internal (layanan lain, seed) memakai perilaku dasar tanpa lapisan ini.
+
+| Perilaku | Respons |
+|---|---|
+| `requestKey` (UUID) **wajib**; satu per percobaan pencatatan, dipertahankan saat mengirim ulang | tanpa ID → `422` (`fieldErrors.requestKey`) |
+| Baru | `201` + entri |
+| ID sama + isi sama (kirim ulang) | `200` + entri yang sudah tercatat, `replayed: true` — apa pun statusnya sekarang (menunggu, berlaku, ditolak, sudah dibalik); tanpa efek baru |
+| ID sama + isi berbeda / pengguna lain | `409`, `reason: "REQUEST_KEY_MISMATCH"` |
+| ID yang pengajuannya sudah **dibatalkan** pencatat (entri dihapus; jejak ID disimpan di `request_tombstones`, append-only) | `409`, `reason: "REQUEST_CANCELLED"` — tidak membuat pengajuan baru; ID baru diperlukan |
+| **Entri serupa** aktif (menunggu/berlaku, belum dibalik) pada akun + arah + nominal sama, dengan nomor bukti sama (spasi/tanda baca/huruf diabaikan), atau tanggal + kategori + penerima/pemberi sama kecuali kedua nomor bukti terisi dan berbeda; ID berbeda | `409 DUPLICATE_SUSPECTED` + `similar` (…, `matchedBy`: `NO_BUKTI` \| `TANGGAL_KATEGORI`, `status`) |
+| Melanjutkan dari peringatan | `confirmDuplicate: true` + `duplicateReason` (≥ 5 karakter); disimpan pada baris dan audit log |
+| Pemulihan | `GET /api/finance/entries/request/:key` → `{ state: "SAVED", entry }`, `{ state: "CANCELLED", cancelledAt, summary }`, atau `data: null` |
+
+Pencarian serupa membaca **semua** kandidat (tanpa batas jumlah). Database: `cash_entries.requestKey` (unik, nullable), `requestHash`, `duplicateOverrideReason`; tabel `request_tombstones` (append-only) + trigger yang menolak entri baru ber-ID yang pernah dibatalkan.
+
+## Akun kas/bank wajib & tanggal saldo awal
+
+Berlaku untuk **pembayaran invoice, DP, dan refund uang** (bukan refund PPh saja). `GET /api/finance/cash-accounts/options` mengembalikan `{ id, name, kind, isDefault, openingDate }` — `isDefault` hanya **saran** untuk antarmuka; server tidak pernah memilihkan akun.
+
+| Kondisi | Respons |
+|---|---|
+| `cashAccountId` kosong | `422` (`fieldErrors.cashAccountId`: "Pilih akun kas/bank … (wajib)") |
+| Akun tidak ada / nonaktif | `422` |
+| Tanggal < saldo awal akun | `422` (`fieldErrors` pada tanggal dan akun) — tidak ada tombol timpa |
+| Tanggal = saldo awal akun, tanpa `confirmOpeningDate` | `409 CONFLICT`, `reason: "OPENING_DATE_CONFIRM_REQUIRED"` (+ `accountName`, `openingDate`); kirim ulang dengan `confirmOpeningDate: true` setelah memastikan saldo awal belum memuat transaksi hari itu |
+| Tanggal terima < tanggal invoice | **Boleh** selama ≥ saldo awal akun dan periode belum ditutup |
+
+Aturan yang sama dijaga trigger basis data (SQL langsung pun ditolak).
+
+## Pembalikan atas pembayaran sebelum saldo awal
+
+Pembayaran **berakun** yang bertanggal **sebelum saldo awal akunnya** dilewati buku (diperlakukan sebagai bagian saldo awal; belum tentu terbukti); pembaliknya (bertanggal hari pembalikan) dihitung kecuali dinyatakan **salah catat**. Pembayaran tanpa akun tidak dilewati (masuk 1-1450). Pasangan pembayaran → pembalik pada hari berbeda yang keduanya sesudah saldo awal tidak termasuk klasifikasi ini. Tidak ada aturan otomatis.
+
+| Endpoint | Izin | Perilaku |
+|---|---|---|
+| `POST /api/payments/:id/reverse` `{ reason, preOpeningKind? }` | `payment:reverse` | Bila pembayaran asal berakun dan bertanggal sebelum saldo awal akunnya: **wajib** `preOpeningKind: "RECORDING_ERROR"`, kalau tidak `409 PRE_OPENING_REVERSAL_KIND_REQUIRED` (pesan mengarahkan ke Refund untuk uang yang memang sudah masuk lalu dikembalikan). Dengan `RECORDING_ERROR`: baris pembalik **dan** keputusan dibuat dalam satu transaksi; pembalik langsung dilewati bersama aslinya. Pembayaran yang aslinya dihitung buku: tanpa perubahan |
+| `GET /api/finance/reversal-reviews?status=PENDING\|DECIDED\|ALL` | `finance:view` | Pembalikan yang perlu/sudah diputuskan: pembayaran asal & pembalik, keputusan + riwayat, `matchedToBank`, `replacements`, `suggestion` (saran, bukan keputusan), `impactIfRecordingError` (saldo, pendapatan, PPN, PPh), `effectLock` |
+| `POST /api/finance/reversal-reviews/:reversalId` `{ kind: "RECORDING_ERROR" \| "MONEY_MOVED", reason }` | `payment:reverse` | Mencatat keputusan (append-only, audit log). `409`: `REVERSAL_MATCHED_TO_BANK` (sudah tercocok mutasi bank → tidak boleh salah catat), `REVIEW_EFFECT_LOCKED` (periode ditutup / rekonsiliasi FINAL memuat tanggal pembalik; hanya bila status dihitung/dilewati berubah), `REVIEW_ALREADY_DECIDED`, `REVIEW_NOT_APPLICABLE` |
+
+`GET /api/payments` memuat `beforeOpening` dan `accountOpeningDate` pada setiap baris pembayaran. Peringatan "pembalikan belum diklasifikasikan" tampil di Kas & Bank, Laporan Keuangan, lonceng (`reversal-review`), dan sebagai pemeriksaan PERINGATAN Tutup Buku.
+
+## Jurnal manual: ID permintaan dan jurnal serupa
+
+| Endpoint | Izin | Perilaku |
+|---|---|---|
+| `POST /api/finance/journals` `{ requestKey, kind?, journalDate, description, reference?, lines[], confirmDuplicate?, duplicateReason? }` | `journal:record` | `requestKey` (UUID) **wajib** (tanpa → `422`). Jurnal baru → `201`; kirim ulang ID + isi sama → `200` + jurnal yang sama (`replayed: true`); ID sama + isi berbeda atau milik pengguna lain → `409` `reason: REQUEST_KEY_MISMATCH`. Jurnal serupa → `409 DUPLICATE_SUSPECTED` `reason: SIMILAR_JOURNAL` + `similar` (`matchedBy`: `ISI_SAMA` \| `REFERENSI_SAMA` \| `SALDO_AWAL_AKUN_SAMA`); lanjut dengan `confirmDuplicate: true` + `duplicateReason` ≥ 5 karakter (tanpa → `422`). Periode tertutup → `409` kunci buku (dijawab lebih dulu daripada peringatan serupa). |
+| `GET /api/finance/journals/request/:key` | `journal:record` | Pemulihan: jurnal milik pengguna ini menurut ID permintaannya, atau `data: null`. |
+
+## Pengaman ganda lintas modul (DP · pembayaran invoice · penerimaan lain)
+
+Uang masuk yang sama tidak boleh lolos tanpa peringatan lewat pintu mana pun, pada semua urutan. Kriteria serupa: akun sama + nominal uang sama + tanggal dalam ±7 hari. Semua jawaban `409 DUPLICATE_SUSPECTED` dapat dilanjutkan dengan `confirmDuplicate: true` + `duplicateReason` (≥ 5 karakter; tanpa alasan → `422`).
+
+| Endpoint | `error.reason` | Isi |
+|---|---|---|
+| `POST /api/invoices/:id/issue` (DP > 0) | `DP_SIMILAR_BOOK_ITEM` | `similar[]`: entri kas masuk **atau** pembayaran invoice yang mirip DP; penerbitan dibatalkan seluruhnya (tanpa nomor/DP). |
+| `POST /api/finance/entries` (arah `IN`) | `SIMILAR_INVOICE_PAYMENT` | `similarPayment`: DP / pembayaran invoice yang sudah ada (`isDownPayment`, `invoiceNumber`). Tanpa `reason`: entri serupa sesama penerimaan lain → `similar` (perilaku lama). |
+| `POST /api/payments` | `SIMILAR_CASH_ENTRY` | `similarReceipt`: entri kas masuk (menunggu persetujuan/berlaku) bernominal sama pada akun yang sama. Pembayaran serupa pada invoice yang sama → `similar` (perilaku lama). |
+
+Dua permintaan serentak (mis. DP diterbitkan bersamaan dengan penerimaan lain) diserialkan oleh kunci (akun, nominal): tepat satu lolos, yang kedua mendapat `409`.
+
+## Pemeriksaan & pengaitan pembayaran lama (Tahap 2)
+
+Memeriksa **semua** pembayaran dalam lima kelompok (`NO_ACCOUNT`, `ACCOUNT`, `OPENING`, `REVERSAL_REFUND`, `DUPLICATE`). Tidak ada parameter paksa/timpa: penahan keras selalu menolak (`409`).
+
+| Endpoint | Izin | Perilaku |
+|---|---|---|
+| `GET /api/finance/payment-checks?category=&invoice=&accountId=&q=&proof=NONE&open=1&page=&pageSize=` | `finance:view` | Daftar pembayaran + bendera (`NO_ACCOUNT`, `ACCOUNT_UNPROVEN`, `BEFORE_OPENING`, `AT_OPENING`, `HAS_REVERSAL`, `HAS_REFUND`, `POSSIBLE_DUPLICATE`), `accountProof` (`BANK_MATCHED` \| `CONFIRMED` \| `NONE` \| `N/A`), butir `open` yang masih perlu tindakan, bukti (`evidence`), jejak pemeriksaan, dan `summary` (`openByCategory` = perlu tindakan; `flaggedByCategory` = pembayaran berbendera pada kelompok itu, dipakai kartu "pembalikan/refund" yang hanya informasi). `evidence.refunds[]` memuat `reversed` (refund sudah dibatalkan) dan `evidence.refundNet` = uang/PPh refund **neto** (refund yang dibatalkan tidak dihitung). `proof=NONE` = rekening terisi yang belum terbukti. |
+| `POST /api/finance/payment-checks/:id/preview` `{ accountId }` | `finance:view` | Pratinjau pengaitan: `allowed`, `holds[]` (penahan keras), `warnings[]` (+`requires`), `impact` (saldo akun, 1-1450, pendapatan, PPN), `rows` (pembayaran + pembaliknya), `token`. |
+| `POST /api/finance/payment-checks/:id/allocate` `{ accountId, reason, token, confirmOpeningDate?, notDuplicateReason? }` | `payment:reverse` | Mengisi akun yang **kosong** (pembayaran + pembaliknya) dengan jejak append-only + audit log, setelah pemeriksaan ulang di dalam transaksi. `409`: `ALLOCATION_HELD` (`details.holds`: `BEFORE_OPENING`, `PERIOD_CLOSED`, `RECON_FINAL`, `ACCOUNT_INACTIVE`, `ALREADY_ALLOCATED`, `NOT_ALLOCATABLE`), `PREVIEW_STALE` (bukti berubah sejak pratinjau), `OPENING_DATE_CONFIRM_REQUIRED`; `422` bila peringatan `POSSIBLE_DUPLICATE` tanpa `notDuplicateReason`. |
+| `POST /api/finance/payment-checks/:id/confirm` `{ kind, reason }` | `payment:reverse` | `kind`: `CONFIRM_ACCOUNT`, `CONFIRM_IN_OPENING`, `CONFIRM_OPENING_EXCLUDES`, `CONFIRM_NOT_DUPLICATE`. Mencatat bahwa butir sudah diperiksa dengan bukti; **tidak mengubah angka**. `409`: `CHECK_NOT_APPLICABLE`, `CHECK_ALREADY_CONFIRMED`. |
+| `GET /api/finance/payment-checks/invoice/:ref` | `finance:view` | Pemeriksaan DP invoice (nomor atau id): tiap DP → akun penerima, tanggal, hubungan dengan saldo awal (`BEFORE` \| `AT` \| `AFTER`), `bookEffect` (`ACCOUNT_BALANCE` \| `UNALLOCATED_ONLY` = hanya akun penampung 1-1450 \| `SKIPPED_BEFORE_OPENING` \| `REVERSED`), `confirmedInOpening` (hanya terisi setelah Finance mengonfirmasi; DP sebelum saldo awal tanpa konfirmasi = "perlu pemeriksaan"), sudah dibalik, mutasi bank bernominal sama di akun mana pun, kesimpulan; rincian DP di draft; catatan. **Hanya-baca.** |
+
+Audit baca-saja untuk salinan data: `npm run db:audit-payments [-- --invoice 01151] [-- --all]`.
+
+## DP diterima pada invoice
+
+`POST/PUT /api/invoices` menerima rincian DP (semua opsional pada draft, **wajib lengkap saat diajukan/diterbitkan bila `downPayment` > 0**): `dpReceivedDate` (tanggal uang masuk, tidak di masa depan), `dpCashAccountId`, `dpMethod`, `dpReference`, `dpProofFileId` (bukti penerimaan, jenis `PAYMENT_PROOF`; **wajib** bersama tanggal, akun, dan metode — tanpa bukti `422` dengan `fieldErrors.dpProofFileId`; referensi tetap opsional), `dpWithholdingAmount` + `dpWithholdingRef` (PPh dipotong; < nilai DP), `dpOpeningConfirmed` (konfirmasi bila tanggal = saldo awal akun), serta `paymentNote` (≤ 500 karakter; dicetak di PDF, dibekukan saat terbit). Respons invoice memuat `paymentNote` dan `downPaymentDetail`.
+
+| Langkah | Perilaku |
+|---|---|
+| `submit` / `issue` dengan DP > 0 tanpa tanggal/akun/metode | `422` dengan `fieldErrors` (`dpReceivedDate`, `dpCashAccountId`, `dpMethod`); tidak ada yang terbit |
+| `issue` | Dalam **satu transaksi**: nomor dialokasikan **dan** DP dibukukan sebagai pembayaran (tanggal & akun dari rincian, `isDownPayment`). Gagal salah satu → semuanya dibatalkan |
+| DP serupa dengan entri kas masuk / pembayaran lain (akun & nominal sama, ±7 hari) | `409 DUPLICATE_SUSPECTED`, `reason: "DP_SIMILAR_BOOK_ITEM"` + `similar[]`; lanjut dengan `confirmDuplicate: true` + `duplicateReason` (≥ 5 karakter) |
+| Invoice tanpa DP | Terbit seperti biasa |
+
+## Pembayaran anti-ganda (`POST /api/payments`)
+
+| Perilaku | Respons |
+|---|---|
+| `requestKey` (UUID) wajib; buat satu per percobaan pencatatan dan **pertahankan saat mengirim ulang** | tanpa ID → `422` (`fieldErrors.requestKey`) |
+| Pembayaran baru | `201` + pembayaran |
+| ID sama + isi sama (pengiriman ulang) | `200` + pembayaran yang sudah tercatat, `replayed: true`; tidak ada pembayaran/saldo/kas baru. Diperiksa **sebelum** pengecekan "sudah lunas"/"buku ditutup" |
+| ID sama + isi berbeda / invoice berbeda / pengguna lain | `409 CONFLICT`, `reason: "REQUEST_KEY_MISMATCH"` |
+| Pembayaran **serupa** aktif (invoice, nominal, PPh, metode sama; referensi sama, atau tanggal sama bila referensi kosong; yang sudah dibalik diabaikan) dengan ID berbeda | `409 DUPLICATE_SUSPECTED` + `similar` (id, nominal, metode, tanggal, referensi, pencatat, waktu) |
+| Melanjutkan dari peringatan serupa | kirim ulang dengan `confirmDuplicate: true` + `duplicateReason` (≥ 5 karakter); alasan disimpan pada baris pembayaran dan audit log |
+| Pemulihan setelah respons hilang | `GET /api/payments/request/:key` → pembayaran milik pengguna itu, atau `data: null` |
+
+Semua pemeriksaan dijalankan di server di dalam transaksi yang mengunci invoice, sehingga permintaan bersamaan diproses satu per satu. Database: kolom `payments.requestKey` (unik, nullable), `requestHash`, `duplicateOverrideReason`; pembayaran lama dan DP otomatis tetap tanpa ID.
+
+### Refund pembayaran
+
+Uang yang **dikembalikan kepada pelanggan** atas satu pembayaran. Satu baris ledger pembayaran `entryType: "REFUND"` bernilai **negatif** yang menunjuk pembayaran asal (`refundsPaymentId`); pembayaran asal **tidak dibalik** sehingga pencocokannya dengan mutasi masuk tetap menjadi riwayat. Uang keluar tercatat **sekali** (jangan juga dicatat sebagai pengeluaran biasa): saldo kas, sisa tagihan, PPN, register PPh, laporan, dan rekonsiliasi memakai baris yang sama. Refund dicocokkan ke mutasi pengembalian seperti transaksi buku lain (nilai negatif).
+
+`POST /api/payments/:id/refund` (izin `payment:reverse`; `invoice:cancel` tambahan bila `cancelInvoice` dikirim):
+
+| Field | Keterangan |
+|---|---|
+| `amount` (≥ 0) | Uang yang dikembalikan. Kumulatif ≤ uang pembayaran asal (refund sebagian boleh berulang sampai habis). **0 = refund khusus PPh** (bukti potong dibatalkan, tanpa uang keluar): wajib `withholdingAmount` > 0, tidak menyentuh kas/bank, `cashAccountId` diabaikan |
+| `withholdingAmount` (default 0) | PPh dipotong pelanggan yang **ikut dibatalkan** (bukan uang keluar). Kumulatif ≤ PPh pembayaran asal. Wajib disertakan bila ingin invoice kembali ke pembayaran Rp0 |
+| `refundDate` | Tidak di masa depan, tidak mendahului tanggal pembayaran asal, buku harus terbuka |
+| `method`, `reason` (≥ 5 karakter), `reference?`, `note?`, `proofFileId?` | `reason` wajib dan tercatat di audit |
+| `cashAccountId` | Akun kas/bank yang membayar — **wajib bila `amount` > 0** (tidak harus sama dengan akun pembayaran asal); refund PPh saja (`amount` 0) tidak memakai akun. Tanggal refund < saldo awal akun ditolak; = saldo awal perlu `confirmOpeningDate: true` |
+| `requestKey` (UUID wajib), `confirmDuplicate?`, `duplicateReason?` | Anti-ganda, pola sama dengan pembayaran |
+| `cancelInvoice?` `{ reason, createReplacement? }` | Batalkan invoice dalam **transaksi yang sama**. Hanya bila setelah refund pembayaran aktif invoice = Rp0; jika tidak → `409 REFUND_INVOICE_NOT_CLEARED` dan **seluruh** transaksi dibatalkan (tidak ada refund tersisa). Respons memuat `invoiceCancelled`, `replacementId` |
+
+| Perilaku | Respons |
+|---|---|
+| Refund baru | `201` + baris refund (`amount`, `withholdingAmount`, `vatAmount` negatif) |
+| ID sama + isi sama (kirim ulang) | `200`, `replayed: true`; tidak ada efek baru. Diperiksa **sebelum** pengecekan status invoice (refund yang membatalkan invoice tetap dijawab) |
+| ID sama + isi/pembayaran/pengguna berbeda | `409 REQUEST_KEY_MISMATCH` |
+| Refund **serupa** pada pembayaran yang sama (nominal sama + referensi sama setelah normalisasi, atau tanggal sama bila referensi kosong) | `409 DUPLICATE_SUSPECTED` + `similar`; lanjut dengan `confirmDuplicate: true` + `duplicateReason` (≥ 5 karakter) |
+| Melebihi sisa uang / PPh / mendahului tanggal pembayaran / di masa depan | `422` dengan `fieldErrors` |
+| Pembayaran sudah dibalik; sudah di-refund seluruhnya; bukan pembayaran (refund/pembalikan); invoice tidak terbit | `409` |
+| Pembalikan atas pembayaran yang sudah di-refund | `409 PAYMENT_ALREADY_REFUNDED` |
+| Pemulihan | `GET /api/payments/request/:key` |
+| **Batalkan refund** yang salah catat: `POST /api/payments/:refundId/reverse` `{reason}` (izin `payment:reverse`) | `200` + baris `REFUND_REVERSAL` (cermin persis refund — uang, PPh, PPN berlawanan tanda — bertanggal **hari ini**, menunjuk refund dan pembayaran asalnya). Refund neto pembayaran turun sehingga dapat di-refund lagi; refund serupa yang sudah dibalik tidak dihitung |
+| Refund sudah dibalik / invoice sudah dibatalkan / sudah dicocokkan ke mutasi bank / total dibayar akan melebihi tagihan | `409` `REFUND_ALREADY_REVERSED` / `REFUND_INVOICE_NOT_ISSUED` / `ITEM_MATCHED_IN_STATEMENT` (lepaskan pencocokan dulu; final: buka kembali rekonsiliasi) / `REFUND_REVERSAL_OVERPAID` |
+| Pembalikan **pembayaran** | ditolak (`PAYMENT_ALREADY_REFUNDED`) selama ada refund yang **masih berlaku**; boleh setelah semua refund-nya dibalik |
+
+PPN dibalik **proporsional** terhadap nilai yang dilunasi (kumulatif, pas pada refund terakhir). Dampak pada tagihan: total dibayar turun sebesar refund (+ PPh yang dibatalkan) sehingga **sisa tagihan muncul kembali** — kewajiban pelanggan tetap ada. Untuk program yang dibatalkan, refund penuh + `cancelInvoice`. Penjaga basis data (trigger + CHECK) menegakkan bentuk baris, cap kumulatif per pembayaran, dan eksklusivitas dengan pembalikan walau aplikasi dilewati; `npm run db:reconcile` memeriksa refund tidak valid dan refund melebihi pembayaran asal. Batasan: tidak ada penyesuaian nilai invoice (credit note) — alternatifnya refund, batalkan invoice, lalu terbitkan draft pengganti. `GET /api/payments?type=REFUND_REVERSAL` menampilkan pembalikan refund.

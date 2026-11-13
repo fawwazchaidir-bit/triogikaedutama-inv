@@ -180,6 +180,11 @@ export interface InvoiceListItemDto {
   createdByName: string;
 }
 
+export interface DownPaymentDetailDto {
+  receivedDate: string | null; cashAccountId: string | null; cashAccountName: string | null; method: string | null; reference: string | null;
+  proofFileId: string | null; withholdingAmount: number; withholdingRef: string | null; openingConfirmed: boolean;
+}
+
 export interface InvoiceDto {
   id: string;
   number: string | null;
@@ -194,6 +199,10 @@ export interface InvoiceDto {
   reference: string | null;
   remark: string | null;
   internalNote: string | null;
+  /** Catatan pembayaran yang dicetak pada PDF (opsional; dibekukan saat terbit). */
+  paymentNote: string | null;
+  /** Rincian Down Payment yang DITERIMA (null bila tanpa DP). */
+  downPaymentDetail: DownPaymentDetailDto | null;
   customerId: string;
   customerName: string;
   customer: { address: string | null; city: string | null; npwp: string | null; contactName: string | null; contactTitle: string | null; phone: string | null; email: string | null };
@@ -228,13 +237,15 @@ export interface InvoiceDto {
 // ───────────────────────────── Pembayaran ─────────────────────────────
 
 export interface PaymentDto {
+  /** true = permintaan ini adalah pengiriman ULANG (ID permintaan sama) dan mengembalikan pembayaran yang sudah tercatat. */
+  replayed?: boolean;
   id: string;
   invoiceId: string;
   invoiceNumber: string | null;
   customerName: string;
-  entryType: "PAYMENT" | "REVERSAL";
+  entryType: "PAYMENT" | "REVERSAL" | "REFUND" | "REFUND_REVERSAL";
   paymentDate: string;
-  /** Positif = pembayaran; negatif = pembalikan */
+  /** Positif = pembayaran; negatif = pembalikan atau refund */
   amount: number;
   method: string;
   /** PPh dipotong pelanggan (ikut melunasi invoice, bukan uang masuk) dan nomor bukti potongnya; negatif pada pembalikan. */
@@ -252,7 +263,15 @@ export interface PaymentDto {
   /** Akun kas/bank penerima (null = belum dialokasikan) */
   cashAccountId: string | null;
   cashAccountName: string | null;
+  /** Bertanggal SEBELUM saldo awal akunnya → dilewati buku (diperlakukan sebagai bagian saldo awal; belum tentu terbukti); membaliknya harus dinyatakan salah catat (atau gunakan Refund). */
+  beforeOpening: boolean;
+  accountOpeningDate: string | null;
   /** Pembayaran ini sudah dibalik oleh baris REVERSAL tertentu */
   reversedByPaymentId: string | null;
   reversesPaymentId: string | null;
+  /** REFUND: pembayaran asal yang di-refund. */
+  refundsPaymentId: string | null;
+  /** PAYMENT: uang yang sudah di-refund (positif) dan PPh dipotong yang sudah dibatalkan lewat refund; sisa yang dapat di-refund = amount − refundedAmount. */
+  refundedAmount: number;
+  refundedWithholding: number;
 }

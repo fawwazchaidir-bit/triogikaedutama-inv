@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { prisma } from "@/server/db";
-import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { legacyPayment, resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment } from "@/server/services/payments";
 import { createEntry } from "@/server/services/cash-entries";
@@ -34,9 +34,9 @@ afterAll(async () => { await prisma.$disconnect(); });
 
 async function books() {
   const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-01-02", paymentTermDays: 30 }))).id);
-  await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-01-05", amount: 5_000_000, method: "Transfer" });
+  await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-05", amount: 5_000_000, method: "Transfer" });
   await createEntry(fx.finance, { entryDate: "2026-01-10", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1300"), amount: 400_000, description: "Listrik Januari" });
-  await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-02-10", amount: 3_000_000, method: "Transfer" });
+  await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-02-10", amount: 3_000_000, method: "Transfer" });
   await createEntry(fx.finance, { entryDate: "2026-02-12", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1600"), amount: 200_000, description: "ATK" });
   await createEntry(fx.finance, { entryDate: "2026-02-15", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1300"), amount: 150_000, description: "Listrik Februari" });
   await createEntry(fx.finance, { entryDate: "2026-02-20", cashAccountId: fx.bankAcctId, counterAccountId: c("4-2200"), direction: "IN", amount: 50_000, description: "Bunga bank" });
@@ -178,9 +178,8 @@ describe("neraca dan arus kas dengan pembanding + kecocokan kas", () => {
 
   it("kecocokan kas tetap benar dengan penerimaan tak teralokasi, transfer, dan jurnal manual non-kas", async () => {
     await books();
-    await prisma.cashAccount.update({ where: { id: fx.bankAcctId }, data: { isDefault: false } });
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-02-20", paymentTermDays: 30 }))).id);
-    await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-02-25", amount: 900_000, method: "Transfer" }); // → 1-1450, bukan kas
+    await legacyPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-02-25", amount: 900_000, method: "Transfer" }, { unallocated: true }); // data LAMA tanpa akun → 1-1450, bukan kas
     await createJournal(fx.finance, { journalDate: "2026-02-27", description: "Penyusutan", lines: [{ accountId: c("6-2000"), debit: 10_000, credit: 0 }, { accountId: c("1-2900"), debit: 0, credit: 10_000 }] });
     const tie = await getCashTieOut(fx.finance, feb);
     expect(tie).toMatchObject({ cashFlowEnding: 18_300_000, ledgerCash: 18_300_000, ok: true });

@@ -1,6 +1,7 @@
+<!--roles:STAFF,FINANCE-->
 # Bab 4 — Produk & Layanan
 
-> **Peran:** Pelaksana ✔ lihat, tambah, ubah · Finance Manager ✔ lihat, tambah, ubah · Administrator ✔
+> **Peran:** Staf Administrasi Keuangan ✔ · Finance Manager ✔ · Administrator ✔ (lihat, tambah, ubah)
 
 Katalog yang dipilih saat membuat invoice. Memilih produk mengisi **satuan, harga, deskripsi, dan pajak bawaan** secara otomatis.
 
@@ -24,9 +25,11 @@ Produk langsung tersedia di pilihan baris saat membuat invoice. Penambahan dan p
 
 Klik **Edit** pada baris produk. Anda dapat mengubah harga, deskripsi, pajak, dan status aktif. **Perubahan harga tidak mengubah invoice yang sudah dibuat**: invoice menyimpan salinan (snapshot) barisnya sendiri. Produk yang tidak dipakai lagi sebaiknya dinonaktifkan (muncul di filter *Diarsipkan*), bukan dihapus.
 
+<!--role:FINANCE-->
 ## Tampilan Finance Manager
 
 {{fig:prod-list-fm}}
+<!--/role-->
 
 ## Tips & Kesalahan Umum
 

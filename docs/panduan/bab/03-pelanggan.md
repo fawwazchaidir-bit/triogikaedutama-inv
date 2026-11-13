@@ -1,6 +1,7 @@
+<!--roles:STAFF,FINANCE-->
 # Bab 3 — Pelanggan
 
-> **Peran:** Pelaksana ✔ · Finance Manager ✔ (lihat, tambah, ubah, arsipkan)
+> **Peran:** Staf Administrasi Keuangan ✔ · Finance Manager ✔ · Administrator ✔ (lihat, tambah, ubah, arsipkan)
 
 ## 3.1 Daftar pelanggan
 

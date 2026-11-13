@@ -3,10 +3,10 @@ import { shot, BASE } from "../lib.mjs";
 export async function run({ S, F }) {
   const s = S.page, f = F.page;
   const d = (p) => p.locator("dialog[open]");
-  // ── Pelaksana ──
+  // ── Staf Administrasi Keuangan ──
   await s.goto(`${BASE}/cash`);
   await s.waitForLoadState("networkidle");
-  await shot(s, "cash-overview-staff", { title: "Kas & Bank (Pelaksana)", caption: "Menu Kas & Bank menampilkan saldo tiap akun dan buku kas. Pelaksana dapat mencatat transfer antar akun dan penerimaan lain (menunggu persetujuan), tetapi tidak dapat membalikkan.", fit: true, marks: [
+  await shot(s, "cash-overview-staff", { title: "Kas & Bank (Staf Administrasi Keuangan)", caption: "Menu Kas & Bank menampilkan saldo tiap akun dan buku kas. Staf Administrasi Keuangan dapat mencatat transfer antar akun dan penerimaan lain (menunggu persetujuan), tetapi tidak dapat membalikkan.", fit: true, marks: [
     { at: s.getByRole("button", { name: "Transfer antar akun" }), text: "Memindahkan dana antar kas/bank." },
     { at: s.getByRole("button", { name: /Catat penerimaan lain/ }), text: "Mencatat uang masuk non-invoice (bunga, jasa giro, hibah). Menunggu persetujuan Finance Manager." },
     { at: s.getByText("Total kas & bank"), text: "Total seluruh akun aktif." },
@@ -30,6 +30,21 @@ export async function run({ S, F }) {
   ] });
   await d(s).getByRole("button", { name: "Simpan transfer" }).click();
   await s.waitForTimeout(1000);
+  // transfer yang sama dikirim lagi (mis. dua tab / klik di perangkat lain): ditahan dan ditampilkan transfer sebelumnya
+  await s.getByRole("button", { name: "Transfer antar akun" }).click();
+  await s.waitForTimeout(300);
+  await d(s).getByLabel(/^Dari akun/).selectOption({ index: 0 });
+  await d(s).getByLabel(/^Ke akun/).selectOption({ index: 1 });
+  await d(s).getByLabel(/^Nominal/).fill("2000000");
+  await d(s).getByLabel(/^Keterangan/).fill("Isi kas kecil bulan November");
+  await d(s).getByRole("button", { name: "Simpan transfer" }).click();
+  await d(s).getByTestId("transfer-similar").waitFor();
+  await shot(s, "cash-transfer-dup", { title: "Peringatan transfer serupa", caption: "Transfer dengan akun asal, akun tujuan, dan nominal yang sama (referensi sama, atau tanggal sama bila referensi kosong) ditahan dan transfer sebelumnya ditampilkan. Bila ternyata transaksi yang sama, tutup dialog. Bila memang terpisah, pilih ‘Tetap catat…’ dan isi alasan.", dialog: true, marks: [
+    { at: d(s).getByTestId("transfer-similar"), text: "Transfer sebelumnya: nominal, akun, tanggal, siapa yang mencatat dan pukul berapa." },
+    { at: d(s).getByRole("button", { name: "Tetap catat sebagai transfer terpisah" }), text: "Hanya bila memang transfer terpisah; alasan wajib dan tercatat di audit log." },
+  ] });
+  await d(s).getByRole("button", { name: "Batal" }).click();
+  await s.waitForTimeout(400);
   await s.getByRole("button", { name: /Catat penerimaan lain/ }).click();
   await s.waitForTimeout(300);
   await d(s).getByLabel(/^Akun kas\/bank/).selectOption({ index: 1 });
@@ -39,7 +54,7 @@ export async function run({ S, F }) {
   await d(s).getByLabel(/^Nominal/).fill("350000");
   await d(s).getByLabel(/^Pemberi/).fill("Bank Mandiri");
   await d(s).getByLabel(/^Keterangan/).fill("Bunga tabungan Oktober 2026");
-  await shot(s, "cash-receipt-staff", { title: "Catat penerimaan lain (Pelaksana)", caption: "Untuk uang masuk yang bukan pembayaran invoice. Kategori terbatas pada akun pendapatan; arah otomatis ‘Masuk’. Entri menunggu persetujuan Finance Manager.", dialog: true, marks: [
+  await shot(s, "cash-receipt-staff", { title: "Catat penerimaan lain (Staf Administrasi Keuangan)", caption: "Untuk uang masuk yang bukan pembayaran invoice. Kategori terbatas pada akun pendapatan; arah otomatis ‘Masuk’. Entri menunggu persetujuan Finance Manager.", dialog: true, marks: [
     { at: d(s).getByLabel(/^Akun kas\/bank/), text: "Akun tempat uang diterima." },
     { at: d(s).getByLabel(/^Kategori/), text: "Akun pendapatan lain-lain." },
     { at: d(s).getByLabel(/^Nominal/), text: "Jumlah uang masuk." },
@@ -58,8 +73,8 @@ export async function run({ S, F }) {
   // ── Finance Manager ──
   await f.goto(`${BASE}/expenses?status=PENDING`);
   await f.waitForLoadState("networkidle");
-  await shot(f, "cash-receipt-pending-fm", { title: "Menyetujui penerimaan lain", caption: "Penerimaan lain dari Pelaksana tampil di menu Pengeluaran dengan status Menunggu persetujuan, dan disetujui sama seperti pengeluaran.", fit: true, marks: [
-    { at: f.getByRole("row", { name: /Bunga tabungan Oktober/ }), text: "Penerimaan lain yang diajukan Pelaksana." },
+  await shot(f, "cash-receipt-pending-fm", { title: "Menyetujui penerimaan lain", caption: "Penerimaan lain dari Staf Administrasi Keuangan tampil di menu Pengeluaran dengan status Menunggu persetujuan, dan disetujui sama seperti pengeluaran.", fit: true, marks: [
+    { at: f.getByRole("row", { name: /Bunga tabungan Oktober/ }), text: "Penerimaan lain yang diajukan Staf Administrasi Keuangan." },
     { at: f.getByRole("row", { name: /Bunga tabungan Oktober/ }).getByRole("button", { name: "Setujui" }), text: "Setujui → masuk saldo & laporan." },
   ] });
   await f.getByRole("row", { name: /Bunga tabungan Oktober/ }).getByRole("button", { name: "Setujui" }).click();
@@ -69,7 +84,7 @@ export async function run({ S, F }) {
 
   await f.goto(`${BASE}/cash`);
   await f.waitForLoadState("networkidle");
-  await shot(f, "cash-overview-fm", { title: "Kas & Bank (Finance Manager)", caption: "Finance Manager memiliki semua aksi Pelaksana ditambah kolom Aksi untuk membalikkan transfer, dan tombol penerimaan/non-operasional yang langsung berlaku.", fit: true, marks: [
+  await shot(f, "cash-overview-fm", { title: "Kas & Bank (Finance Manager)", caption: "Finance Manager memiliki semua aksi Staf Administrasi Keuangan ditambah kolom Aksi untuk membalikkan transfer, dan tombol penerimaan/non-operasional yang langsung berlaku.", fit: true, marks: [
     { at: f.getByRole("button", { name: "Transfer antar akun" }), text: "Transfer antar akun." },
     { at: f.getByRole("button", { name: /Catat penerimaan/ }), text: "Penerimaan lain & non-operasional (modal, prive, pinjaman, aset) — langsung berlaku." },
     { at: f.getByRole("columnheader", { name: "AKSI" }), text: "Aksi pembalikan hanya untuk Finance Manager." },

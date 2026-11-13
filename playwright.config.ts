@@ -1,8 +1,11 @@
 import "dotenv/config";
 import { defineConfig } from "@playwright/test";
+import webpush from "web-push";
 
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 const BASE = `http://127.0.0.1:${PORT}`;
+// Kunci VAPID sekali pakai untuk server uji (notifikasi desktop aktif; tidak ada rahasia yang disimpan).
+const VAPID = webpush.generateVAPIDKeys();
 const TEST_DB = process.env.TEST_DATABASE_URL;
 if (!TEST_DB) throw new Error("TEST_DATABASE_URL wajib diisi untuk E2E (database terpisah — isinya akan DIKOSONGKAN).");
 
@@ -31,6 +34,6 @@ export default defineConfig({
     url: `${BASE}/login`,
     timeout: 300_000,
     reuseExistingServer: !process.env.CI,
-    env: { DATABASE_URL: TEST_DB, APP_URL: BASE, NODE_ENV: "production", APP_TIMEZONE: "Asia/Jakarta", TRUST_PROXY: "false", INTEGRATION_MASTER_KEY: "e2e-integration-master-key-0123456789abcdef", DATA_ENCRYPTION_KEY: "e2e-data-encryption-key-0123456789abcdef-xyz" },
+    env: { DATABASE_URL: TEST_DB, APP_URL: BASE, NODE_ENV: "production", APP_TIMEZONE: "Asia/Jakarta", TRUST_PROXY: "false", INTEGRATION_MASTER_KEY: "e2e-integration-master-key-0123456789abcdef", DATA_ENCRYPTION_KEY: "e2e-data-encryption-key-0123456789abcdef-xyz", VAPID_PUBLIC_KEY: VAPID.publicKey, VAPID_PRIVATE_KEY: VAPID.privateKey, VAPID_SUBJECT: "mailto:e2e@trilogika.test" },
   },
 });

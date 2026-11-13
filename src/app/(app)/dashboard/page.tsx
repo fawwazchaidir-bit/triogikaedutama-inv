@@ -10,7 +10,7 @@ import { DerivedStatusBadge } from "@/components/ui/badge";
 import { CustomerFilter, PeriodFilter } from "@/components/dashboard-filters";
 import { TrendChart } from "@/components/trend-chart";
 import { formatRupiah } from "@/lib/finance/money";
-import { formatDateCompact, todayIso } from "@/lib/format";
+import { formatDateCompact, formatDateShort, todayIso } from "@/lib/format";
 import { DERIVED_STATUS_LABEL, derivedStatus, type DerivedStatus } from "@/lib/invoice-status";
 import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
@@ -214,14 +214,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: SP
 
           <section aria-label="Kalender" className="mb-5 grid gap-4 sm:grid-cols-2">
             <div className="rounded-2xl border border-line bg-surface px-5 py-4 shadow-sm">
-              <p className="text-sm text-muted">Nilai invoice bulan berjalan</p>
+              <p className="text-sm text-muted">Nilai invoice bulan berjalan <span className="text-xs">(s.d. hari ini)</span></p>
               <p className="tabular mt-1 text-xl font-bold text-ink">{R(dash.monthInvoiced)}</p>
-              <p className="mt-0.5 text-xs text-muted">Bulan {today.slice(0, 7)}</p>
+              <p className="mt-0.5 text-xs text-muted">{formatDateShort(`${today.slice(0, 7)}-01`)} – {formatDateShort(today)} · bertanggal sesudah hari ini belum dihitung</p>
             </div>
             <div className="rounded-2xl border border-line bg-surface px-5 py-4 shadow-sm">
-              <p className="text-sm text-muted">Nilai invoice tahun berjalan</p>
+              <p className="text-sm text-muted">Nilai invoice tahun berjalan <span className="text-xs">(s.d. hari ini)</span></p>
               <p className="tabular mt-1 text-xl font-bold text-ink">{R(dash.yearInvoiced)}</p>
-              <p className="mt-0.5 text-xs text-muted">Tahun {yr}</p>
+              <p className="mt-0.5 text-xs text-muted">{formatDateShort(`${yr}-01-01`)} – {formatDateShort(today)} · bertanggal sesudah hari ini belum dihitung</p>
             </div>
           </section>
 

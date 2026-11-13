@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
+import { legacyPayment, resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment, reversePayment } from "@/server/services/payments";
 import { listCashAccounts } from "@/server/services/cash-accounts";
@@ -45,11 +45,11 @@ async function buildCompany() {
   });
   // A2. Invoice 14.000.000: bayar 5.000.000 (Transfer→Bank) dan 2.000.000 (Tunai→Kas)
   const inv = await invoice({ date: "2026-01-13", qty: 7 });
-  await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-01-20", amount: 5_000_000, method: "Transfer" });
-  await recordPayment(fx.staff, { invoiceId: inv.id, paymentDate: "2026-01-25", amount: 2_000_000, method: "Tunai" });
+  await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-20", amount: 5_000_000, method: "Transfer" });
+  await recordPayment(fx.staff, { cashAccountId: fx.cashAcctId, invoiceId: inv.id, paymentDate: "2026-01-25", amount: 2_000_000, method: "Tunai" });
   // Invoice lama (Des 2025) 2.000.000 dibayar 1.000.000 SEBELUM tanggal mulai pembukuan → sudah termasuk saldo awal, tidak masuk buku
   const old = await invoice({ date: "2025-12-01", qty: 1 });
-  await recordPayment(fx.finance, { invoiceId: old.id, paymentDate: "2025-12-20", amount: 1_000_000, method: "Transfer" });
+  await legacyPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: old.id, paymentDate: "2026-01-02", amount: 1_000_000, method: "Transfer" }, { date: "2025-12-20" }); // data lama: aplikasi kini menolak tanggal sebelum saldo awal
   // A3. Pengeluaran
   await createEntry(fx.finance, { entryDate: "2026-02-02", cashAccountId: fx.bankAcctId, counterAccountId: c("5-1100"), amount: 3_000_000, description: "Honor instruktur", proofFileId: await makeProof(fx.finance) });
   await createEntry(fx.finance, { entryDate: "2026-02-03", cashAccountId: fx.cashAcctId, counterAccountId: c("6-1300"), amount: 400_000, description: "Listrik" });
@@ -67,10 +67,9 @@ async function buildCompany() {
   // A8–A9. Jurnal manual: penyusutan 100.000 dan beban pajak penghasilan yang masih terutang 20.000
   await createJournal(fx.finance, { journalDate: "2026-02-28", description: "Penyusutan Februari", lines: [{ accountId: c("6-2000"), debit: 100_000, credit: 0 }, { accountId: c("1-2900"), debit: 0, credit: 100_000 }] });
   await createJournal(fx.finance, { journalDate: "2026-02-28", description: "Pajak penghasilan terutang", lines: [{ accountId: c("7-1100"), debit: 20_000, credit: 0 }, { accountId: c("2-1200"), debit: 0, credit: 20_000 }] });
-  // A10. Pembayaran yang tidak dialokasikan ke akun mana pun (tidak ada akun bank default) 3.000.000
-  await prisma.cashAccount.update({ where: { id: fx.bankAcctId }, data: { isDefault: false } });
-  const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-01", amount: 3_000_000, method: "Transfer" });
-  expect(p.cashAccountId).toBeNull();
+  // A10. Pembayaran LAMA yang tidak dialokasikan ke akun mana pun 3.000.000 (aplikasi kini mewajibkan akun; keadaan data lama dibuat lewat SQL)
+  const p = await legacyPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-03-01", amount: 3_000_000, method: "Transfer" }, { unallocated: true });
+  expect((await prisma.payment.findUniqueOrThrow({ where: { id: p.id } })).cashAccountId).toBeNull();
   return { inv, old };
 }
 
@@ -238,11 +237,11 @@ describe("jurnal manual: aturan & pembalikan", () => {
     fx = await seedFixtures({ finance: true, openingDate: "2025-06-01" });
     // 2025: terima 4.000.000, beban 1.500.000 → laba 2.500.000
     const inv = await invoice({ date: "2025-06-10", qty: 2 }); // 4.000.000
-    await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2025-07-01", amount: 4_000_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2025-07-01", amount: 4_000_000, method: "Transfer" });
     await createEntry(fx.finance, { entryDate: "2025-08-01", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1200"), amount: 1_500_000, description: "Sewa kantor", proofFileId: await makeProof(fx.finance) });
     // 2026: laba 600.000 (terima 1.000.000, beban 400.000)
     const inv2 = await invoice({ date: "2026-01-05", qty: 1 });
-    await recordPayment(fx.finance, { invoiceId: inv2.id, paymentDate: "2026-01-10", amount: 1_000_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv2.id, paymentDate: "2026-01-10", amount: 1_000_000, method: "Transfer" });
     await createEntry(fx.finance, { entryDate: "2026-01-15", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1300"), amount: 400_000, description: "Listrik" });
 
     const end25 = await getBalanceSheet(fx.finance, { to: "2025-12-31" });

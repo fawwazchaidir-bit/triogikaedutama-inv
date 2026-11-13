@@ -91,7 +91,7 @@ async function fuzz(seed: number, ops: number): Promise<Model> {
         const date = rndDate();
         const dp = r() < 0.4 ? 500_000 * (1 + Math.floor(r() * 4)) : 0;
         const method = r() < 0.7 ? "Transfer" : "Tunai";
-        const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: date, paymentTermDays: 30, paymentMethod: method, downPayment: dp, lines: [{ ...demiChefInput(fx).lines[0]!, quantity: 1 + Math.floor(r() * 5) }] }))).id);
+        const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: date, paymentTermDays: 30, paymentMethod: method, downPayment: dp, dpMethod: method, dpCashAccountId: method === "Tunai" ? fx.cashAcctId : fx.bankAcctId, lines: [{ ...demiChefInput(fx).lines[0]!, quantity: 1 + Math.floor(r() * 5) }] }))).id);
         if (dp > 0) {
           const p = await prisma.payment.findFirstOrThrow({ where: { invoiceId: inv.id, isDownPayment: true } });
           const a = method === "Tunai" ? fx.cashAcctId : fx.bankAcctId;
@@ -259,7 +259,7 @@ describe("(b) alur lintas peran dari awal sampai laporan", () => {
     const draft = await createDraft(fx.staff, demiChefInput(fx, { invoiceDate: "2026-04-02", paymentTermDays: 14, downPayment: 3_000_000 }));
     await submitInvoice(fx.staff, draft.id);
     const inv = await issueInvoice(fx.finance, draft.id);
-    await recordPayment(fx.staff, { invoiceId: inv.id, paymentDate: "2026-04-10", amount: 6_000_000, method: "Transfer" });
+    await recordPayment(fx.staff, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-04-10", amount: 6_000_000, method: "Transfer" });
     const exp = await createEntry(fx.staff, { entryDate: "2026-04-11", cashAccountId: fx.bankAcctId, counterAccountId: fx.coa["5-1100"], amount: 2_000_000, description: "Honor asesor", proofFileId: await makeProof(fx.staff) });
     expect((await getIncomeStatement(fx.finance, { from: "2026-04-01", to: "2026-04-30" })).totalDirectCosts).toBe(0); // belum disetujui
     await approveEntry(fx.finance, exp.id);
@@ -306,7 +306,7 @@ describe("(c) rekonsiliasi mendeteksi pelanggaran yang sengaja dibuat", () => {
   it("data bersih → lolos; data dirusak (pagar dimatikan sementara) → terdeteksi dengan kode keluar 1", async () => {
     const e = await createEntry(fx.finance, { entryDate: "2026-03-09", cashAccountId: fx.bankAcctId, counterAccountId: fx.coa["6-1300"], amount: 500_000, description: "Internet" });
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-03-02" }))).id);
-    const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-03-05", amount: 1_000_000, method: "Transfer" });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-03-05", amount: 1_000_000, method: "Transfer" });
     const clean = runReconcile();
     expect(clean.code, clean.out).toBe(0);
     expect(clean.out).toMatch(/Bank Mandiri=10500000/); // 10jt + 1jt − 0,5jt

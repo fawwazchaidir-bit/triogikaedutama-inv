@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/server/db";
 import type { Actor } from "@/server/actor";
 import { hashPassword } from "@/server/auth/password";
@@ -6,7 +7,7 @@ import { storeFile } from "@/server/services/files";
 
 /** Seluruh tabel aplikasi (TRUNCATE tidak memicu trigger baris, sehingga aman untuk reset test). */
 const TABLES = [
-  "api_idempotency", "api_nonces", "api_clients", "audit_logs", "payments", "cash_entries", "cash_transfers", "cash_accounts", "journal_lines", "journal_entries", "bank_matches", "bank_statement_lines", "bank_statements", "tax_year_inputs", "accounting_periods", "coa_accounts",
+  "notification_outbox", "notification_preferences", "push_subscriptions", "api_idempotency", "api_nonces", "api_clients", "audit_logs", "request_tombstones", "payments", "cash_entries", "cash_transfers", "cash_accounts", "journal_lines", "journal_entries", "bank_matches", "bank_statement_lines", "bank_statements", "tax_year_inputs", "accounting_periods", "coa_accounts",
   "invoice_items", "invoices", "invoice_number_sequences", "products", "tax_configurations",
   "customers", "bank_accounts", "company_settings", "stored_files", "sessions", "rate_limit_buckets", "users",
 ];
@@ -22,6 +23,8 @@ export interface Fixtures {
   /** Terisi bila `seedFixtures({ finance: true })`: akun kas/bank + bagan akun usulan. */
   bankAcctId: string; cashAcctId: string;
   coa: Record<string, string>;
+  /** Bukti penerimaan DP contoh (PAYMENT_PROOF): DP yang diajukan/diterbitkan WAJIB berbukti; `demiChefInput` memakainya bila DP > 0 dan pemanggil tidak menimpa. */
+  dpProofId: string;
 }
 
 const PASSWORD = "Test-Password-123!";
@@ -77,11 +80,17 @@ export async function seedFixtures(opts: { confirmNumbering?: boolean; start?: n
     bankAcctId = (await prisma.cashAccount.create({ data: { name: "Bank Mandiri", kind: "BANK", coaAccountId: coa["1-1200"]!, openingBalance: 10_000_000n, openingDate, isDefault: true } })).id;
     cashAcctId = (await prisma.cashAccount.create({ data: { name: "Kas Kecil", kind: "KAS", coaAccountId: coa["1-1100"]!, openingBalance: 1_000_000n, openingDate, isDefault: true } })).id;
   }
-  return { admin, finance, staff, staff2, customerId: customer.id, productId: product.id, bankId: bank.id, ppnId: ppn.id, bankAcctId, cashAcctId, coa };
+  const dpProofId = (await storeFile(finance, "PAYMENT_PROOF", { name: "bukti-dp-uji.pdf", bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0x25, 0x45, 0x4f, 0x46]) })).id;
+  return { admin, finance, staff, staff2, customerId: customer.id, productId: product.id, bankId: bank.id, ppnId: ppn.id, bankAcctId, cashAcctId, coa, dpProofId };
 }
 
 /** Input invoice contoh dari brief: 7 Pax × Rp2.000.000. */
 export function demiChefInput(fx: Fixtures, overrides: Record<string, unknown> = {}) {
+  // DP yang "diterima" kini wajib berrincian (tanggal uang diterima + akun penerima + metode + bukti): helper tes melengkapi bagian yang tidak diberikan pemanggil
+  // (isian yang diberikan — termasuk `undefined`/`null` yang disengaja — tetap menang karena `overrides` disebar terakhir).
+  const dp = Number(overrides.downPayment ?? 0) > 0
+    ? { dpReceivedDate: (overrides.invoiceDate as string | undefined) ?? "2026-01-13", dpCashAccountId: fx.bankAcctId, dpMethod: "Transfer", dpReference: "DP-UJI", dpProofFileId: fx.dpProofId }
+    : {};
   return {
     customerId: fx.customerId,
     invoiceDate: "2026-01-13",
@@ -98,6 +107,7 @@ export function demiChefInput(fx: Fixtures, overrides: Record<string, unknown> =
       quantity: 7, unit: "Pax", unitPrice: 2_000_000, discount: 0, taxConfigId: null,
     }],
     extraDiscount: 0, transport: 0, admin: 0, downPayment: 0,
+    ...dp,
     ...overrides,
   };
 }
@@ -106,4 +116,24 @@ export function demiChefInput(fx: Fixtures, overrides: Record<string, unknown> =
 export async function makeProof(actor: Actor, name = "bukti.pdf"): Promise<string> {
   const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0x25, 0x45, 0x4f, 0x46]);
   return (await storeFile(actor, "EXPENSE_PROOF", { name, bytes })).id;
+}
+
+/**
+ * Pembayaran "LAMA" yang tidak dapat lagi dibuat lewat aplikasi (akun kas/bank kini WAJIB dan tanggal ≥ saldo awal): dicatat sah lebih dulu, lalu dibelokkan
+ * lewat SQL (pemicu pengguna dimatikan sesaat) ke keadaan data lama — tanpa akun ("belum dialokasikan") dan/atau bertanggal sebelum saldo awal.
+ */
+export async function legacyPayment(
+  actor: Actor, input: Record<string, unknown>, legacy: { unallocated?: boolean; date?: string },
+): Promise<{ id: string }> {
+  const { recordPayment } = await import("@/server/services/payments");
+  const p = await recordPayment(actor, { requestKey: randomUUID(), ...input });
+  const sets: string[] = [];
+  if (legacy.unallocated) sets.push(`"cashAccountId" = NULL`);
+  if (legacy.date) sets.push(`"paymentDate" = '${legacy.date}'`);
+  if (sets.length > 0) {
+    await prisma.$executeRawUnsafe(`ALTER TABLE payments DISABLE TRIGGER USER`);
+    try { await prisma.$executeRawUnsafe(`UPDATE payments SET ${sets.join(", ")} WHERE id = '${p.id}'`); }
+    finally { await prisma.$executeRawUnsafe(`ALTER TABLE payments ENABLE TRIGGER USER`); }
+  }
+  return { id: p.id };
 }

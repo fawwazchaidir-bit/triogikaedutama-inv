@@ -35,7 +35,7 @@ const rawClosed = (y: number, m: number, hash = FAKE, snapshot = "'{}'") =>
 const inv = async (date: string, taxed = false) => issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: date, paymentTermDays: 30, lines: [{ ...demiChefInput(fx).lines[0]!, taxConfigId: taxed ? fx.ppnId : null }] }))).id);
 async function januaryBooks() {
   const a = await inv("2026-01-02");
-  await recordPayment(fx.finance, { invoiceId: a.id, paymentDate: "2026-01-05", amount: 5_000_000, method: "Transfer" });
+  await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: a.id, paymentDate: "2026-01-05", amount: 5_000_000, method: "Transfer" });
   await createEntry(fx.finance, { entryDate: "2026-01-10", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1300"), amount: 400_000, description: "Listrik Januari" });
   return a;
 }
@@ -307,7 +307,7 @@ describe("db:reconcile atas penutupan buku", () => {
   it("bersih setelah menutup/membuka; mendeteksi perubahan diam-diam, kunci diubah, celah urutan", async () => {
     const a = await januaryBooks();
     // sertakan jurnal manual, transfer, entri ke akun aset, dan pembayaran dengan PPh dipotong agar oracle SQL teruji lebih luas
-    await recordPayment(fx.finance, { invoiceId: a.id, paymentDate: "2026-01-25", amount: 2_000_000, withholdingAmount: 100_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: a.id, paymentDate: "2026-01-25", amount: 2_000_000, withholdingAmount: 100_000, method: "Transfer" });
     await createEntry(fx.finance, { entryDate: "2026-01-26", cashAccountId: fx.bankAcctId, counterAccountId: c("1-2200"), amount: 300_000, description: "Beli peralatan" });
     await createEntry(fx.finance, { entryDate: "2026-01-27", cashAccountId: fx.bankAcctId, counterAccountId: c("3-1100"), direction: "IN", amount: 700_000, description: "Tambahan modal" });
     await createJournal(fx.finance, { journalDate: "2026-01-31", description: "Penyusutan", lines: [{ accountId: c("6-2000"), debit: 50_000, credit: 0 }, { accountId: c("1-2900"), debit: 0, credit: 50_000 }] });

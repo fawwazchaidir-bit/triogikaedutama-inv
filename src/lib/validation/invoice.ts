@@ -29,7 +29,21 @@ export const invoiceInputSchema = z.object({
   extraDiscount: rupiah("Diskon tambahan").default(0),
   transport: rupiah("Transport").default(0),
   admin: rupiah("Administrasi").default(0),
+  /** Down Payment yang benar-benar SUDAH DITERIMA (nilai terlunasi = uang + PPh dipotong). Dibukukan sekali saat invoice terbit dari rincian di bawah. */
   downPayment: rupiah("Down Payment").default(0),
+  /** Rincian DP diterima (wajib lengkap — tanggal, akun, metode — saat diajukan/diterbitkan bila downPayment > 0; draft boleh belum lengkap). */
+  dpReceivedDate: z.preprocess((v) => (v === "" ? null : v ?? null), isoDate.refine(isValidIsoDate, "Tanggal DP tidak valid").nullable()),
+  dpCashAccountId: z.preprocess((v) => (v === "" ? null : v ?? null), uuid.nullable()),
+  dpMethod: optionalText(40, "Metode DP"),
+  dpReference: optionalText(120, "Referensi DP"),
+  dpProofFileId: z.preprocess((v) => (v === "" ? null : v ?? null), uuid.nullable()),
+  /** PPh dipotong pelanggan pada DP (bagian dari nilai DP; bukan uang yang masuk ke rekening). */
+  dpWithholdingAmount: z.preprocess((v) => (v === "" || v === undefined || v === null ? 0 : v), rupiah("PPh dipotong pada DP")),
+  dpWithholdingRef: optionalText(60, "Nomor bukti potong DP"),
+  /** Konfirmasi bahwa saldo awal akun belum memuat transaksi pada tanggal saldo awal (hanya bila tanggal DP = tanggal saldo awal akun). */
+  dpOpeningConfirmed: z.boolean().optional().default(false),
+  /** Catatan pembayaran yang DICETAK pada PDF (opsional; mis. "DP Rp500.000; pelunasan sebelum pelaksanaan"). Dibekukan saat terbit. */
+  paymentNote: optionalText(500, "Catatan pembayaran"),
   /** Untuk update draft: versi yang dilihat pengguna (optimistic locking). */
   expectedVersion: z.number().int().min(1).optional(),
 });
@@ -40,6 +54,9 @@ export type InvoiceLineInput = z.infer<typeof invoiceLineSchema>;
 export const issueSchema = z.object({
   /** Total yang dilihat & dikonfirmasi pengguna. Bila berbeda dari hitungan server → ditolak. */
   expectedTotalAmount: z.number().int().min(0).optional(),
+  /** DP pada invoice ini ternyata BUKAN duplikat penerimaan lain yang mirip (wajib disertai alasan; tercatat di pembayaran DP dan audit log). */
+  confirmDuplicate: z.boolean().optional().default(false),
+  duplicateReason: optionalText(300, "Alasan DP tetap dibukukan"),
 });
 
 export const cancelSchema = z.object({

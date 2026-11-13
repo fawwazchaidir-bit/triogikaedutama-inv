@@ -1,6 +1,7 @@
+<!--roles:STAFF,FINANCE-->
 # Bab 11 — Laporan Operasional
 
-> **Peran:** Pelaksana ✔ · Finance Manager ✔ (lihat & ekspor CSV/Excel)
+> **Peran:** Staf Administrasi Keuangan ✔ · Finance Manager ✔ (lihat & ekspor CSV/Excel)
 
 Laporan operasional penagihan. **Bukan** laporan akuntansi: nilai invoice (penerbitan) dan penerimaan kas dilaporkan terpisah dan tidak boleh dijumlahkan.
 

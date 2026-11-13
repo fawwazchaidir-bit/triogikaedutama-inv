@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { legacyPayment, resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
 import {
   cancelInvoice, createDraft, deleteDraft, duplicateInvoice, getInvoice, issueInvoice, listInvoices, recallInvoice, rejectInvoice, submitInvoice, updateDraft,
 } from "@/server/services/invoices";
@@ -11,7 +11,7 @@ import { ROLE_PERMISSIONS, type Permission } from "@/lib/permissions";
 let fx: Fixtures;
 beforeEach(async () => {
   await resetDb();
-  fx = await seedFixtures();
+  fx = await seedFixtures({ finance: true });
 });
 
 const expectAppError = async (p: Promise<unknown>, code: string, msg?: RegExp) => {
@@ -193,7 +193,7 @@ describe("konkurensi & atomisitas penerbitan", () => {
 
   it("penerbitan ditolak bila nomor awal belum dikonfirmasi administrator", async () => {
     await resetDb();
-    fx = await seedFixtures({ confirmNumbering: false });
+    fx = await seedFixtures({ confirmNumbering: false, finance: true });
     const d = await createDraft(fx.finance, demiChefInput(fx));
     await expectAppError(issueInvoice(fx.finance, d.id), "CONFLICT", /belum dikonfirmasi/);
     expect(await prisma.invoiceNumberSequence.count()).toBe(0);
@@ -215,7 +215,7 @@ describe("konkurensi & atomisitas penerbitan", () => {
 
 describe("pembayaran sebagian, pelunasan, pembalikan", () => {
   const pay = (invoiceId: string, amount: number, extra: Record<string, unknown> = {}) =>
-    recordPayment(fx.finance, { invoiceId, paymentDate: "2026-01-14", amount, method: "Transfer", reference: "TRX1", ...extra });
+    recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId, paymentDate: "2026-01-14", amount, method: "Transfer", reference: "TRX1", ...extra });
 
   it("Rp5jt lalu Rp9jt → saldo 0 dan status Paid", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx))).id);
@@ -242,7 +242,7 @@ describe("pembayaran sebagian, pelunasan, pembalikan", () => {
 
   it("pembayaran bersamaan tidak boleh melewati sisa tagihan", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx))).id);
-    const res = await Promise.allSettled(Array.from({ length: 5 }, () => pay(inv.id, 5_000_000)));
+    const res = await Promise.allSettled(Array.from({ length: 5 }, (_, i) => pay(inv.id, 5_000_000, { reference: `TRX-${i}` })) /* transfer berbeda → bukan duplikat */);
     expect(res.filter((r) => r.status === "fulfilled")).toHaveLength(2); // 5jt + 5jt; sisa 4jt < 5jt
     const cur = await getInvoice(fx.finance, inv.id);
     expect(cur.amounts.paid).toBe(10_000_000);
@@ -283,7 +283,7 @@ describe("pembayaran sebagian, pelunasan, pembalikan", () => {
 describe("pembatalan", () => {
   it("invoice dengan pembayaran tidak bisa dibatalkan sebelum pembayaran dibalikkan", async () => {
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx))).id);
-    const p = await recordPayment(fx.finance, { invoiceId: inv.id, paymentDate: "2026-01-14", amount: 1_000_000, method: "Transfer" });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-14", amount: 1_000_000, method: "Transfer" });
     await expectAppError(cancelInvoice(fx.finance, inv.id, { reason: "Dibatalkan pelanggan" }), "CONFLICT", /pembayaran/);
     await reversePayment(fx.finance, p.id, { reason: "Pelanggan membatalkan" });
     const { invoice } = await cancelInvoice(fx.finance, inv.id, { reason: "Dibatalkan pelanggan" });
@@ -339,7 +339,7 @@ describe("hak akses di service layer", () => {
     await expectAppError(rejectInvoice(fx.staff, d.id, { reason: "bukan penyetuju" }), "FORBIDDEN");
     // setelah Finance Manager menyetujui, staff dapat mencatat pembayaran...
     const inv = await issueInvoice(fx.finance, d.id);
-    const pay = await recordPayment(fx.staff, { invoiceId: inv.id, paymentDate: "2026-01-14", amount: 1_000_000, method: "Transfer", reference: "STAFF-1" });
+    const pay = await recordPayment(fx.staff, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-14", amount: 1_000_000, method: "Transfer", reference: "STAFF-1" });
     expect(pay.recordedByName).toBe("Staff Uji");
     expect((await getInvoice(fx.staff, inv.id)).paymentStatus).toBe("PARTIALLY_PAID");
     // ...tetapi koreksinya (pembalikan pembayaran, pembatalan invoice) hanya Finance Manager/Admin
@@ -400,7 +400,7 @@ describe("daftar, pencarian, filter, dan overdue", () => {
     };
     const old = await mk("2020-01-10", 4, 1); // jatuh tempo sudah lewat jauh → overdue
     const paid = await mk("2020-02-10", 4, 2);
-    await recordPayment(fx.finance, { invoiceId: paid.id, paymentDate: "2020-02-11", amount: 4_000_000, method: "Transfer" });
+    await legacyPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: paid.id, paymentDate: "2026-01-02", amount: 4_000_000, method: "Transfer" }, { date: "2020-02-11" }); // tanggal lama: aplikasi menolak sebelum saldo awal
     const future = await mk("2099-01-10", 30, 3);
     const cancelled = await mk("2020-03-10", 4, 4);
     await cancelInvoice(fx.finance, cancelled.id, { reason: "Dibatalkan oleh pelanggan" });
@@ -582,7 +582,7 @@ describe("alur persetujuan: Staff Operasional → Finance Manager", () => {
   it("pembayaran tidak bisa dicatat pada invoice yang menunggu verifikasi", async () => {
     const d = await staffDraft();
     await submitInvoice(fx.staff, d.id);
-    await expectAppError(recordPayment(fx.finance, { invoiceId: d.id, paymentDate: "2026-01-14", amount: 1000, method: "Transfer" }), "CONFLICT", /sudah diterbitkan/);
+    await expectAppError(recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: d.id, paymentDate: "2026-01-14", amount: 1000, method: "Transfer" }), "CONFLICT", /sudah diterbitkan/);
   });
 
   it("staff dapat menyalin invoice siapa pun menjadi draft miliknya sendiri", async () => {

@@ -38,3 +38,14 @@ export async function readBooksLock(actor: Actor): Promise<BooksLockDto> {
   assertCan(actor, "finance:view");
   return { lockedThrough: await getBooksLock() };
 }
+
+/**
+ * Kunci BERSAMA pembekuan untuk operasi yang MENGUBAH angka sebuah tanggal (pengaitan akun pembayaran lama, klasifikasi pembalikan): kunci penasihat 'books_lock' (bersama; penutupan
+ * buku memegangnya eksklusif) lalu baris-baris rekening koran akun itu FOR SHARE (finalisasi/buka kembali memakai FOR UPDATE). Dengan begitu operasi ini tidak pernah lolos di sela
+ * penutupan/finalisasi yang sedang berjalan: salah satunya menunggu, lalu yang kedua membaca keadaan terbaru (dibekukan → ditolak; belum → ikut terhitung).
+ * URUTAN KUNCI SAMA dengan `trg_freeze_guard` di database; ambil kunci ini SEBELUM kunci item bank agar tidak membentuk siklus dengan finalisasi.
+ */
+export async function shareLockFreeze(tx: Prisma.TransactionClient, accountId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext('books_lock'))`;
+  await tx.$queryRaw`SELECT id FROM bank_statements WHERE "cashAccountId" = ${accountId}::uuid FOR SHARE`;
+}

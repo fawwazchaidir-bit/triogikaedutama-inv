@@ -128,9 +128,9 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
                 <thead><tr><Th>Tanggal</Th><Th>Invoice</Th><Th>Pelanggan</Th><Th>NPWP</Th><Th>Jenis</Th><Th>No. bukti potong</Th><Th align="right">PPh dipotong</Th></tr></thead>
                 <tbody>
                   {reg.rows.map((r) => (
-                    <tr key={r.paymentId} className={cn(r.entryType === "REVERSAL" && "bg-brand-50/40")}>
+                    <tr key={r.paymentId} className={cn(r.entryType !== "PAYMENT" && "bg-brand-50/40")}>
                       <Td>{formatDateShort(r.date)}</Td><Td mono><Link href={`/invoices/${r.invoiceId}`} className="hover:underline">{r.invoiceNumber}</Link></Td><Td className="max-w-56 truncate">{r.customer}</Td><Td>{r.customerNpwp ?? "—"}</Td>
-                      <Td>{r.entryType === "REVERSAL" ? <Badge tone="red">Pembalikan</Badge> : <Badge>Pembayaran</Badge>}</Td>
+                      <Td>{r.entryType === "REVERSAL" ? <Badge tone="red">Pembalikan</Badge> : r.entryType === "REFUND" ? <Badge tone="amber">Refund</Badge> : r.entryType === "REFUND_REVERSAL" ? <Badge tone="red">Pembalikan refund</Badge> : <Badge>Pembayaran</Badge>}</Td>
                       <Td>{r.ref ?? (r.entryType === "PAYMENT" ? <span className="flex items-center gap-2"><Badge tone="amber">Belum ada</Badge><WithholdingRefButton paymentId={r.paymentId} /></span> : "—")}</Td>
                       <Td align="right" className={cn(r.amount < 0 && "text-brand-700")}>{R(r.amount)}</Td>
                     </tr>

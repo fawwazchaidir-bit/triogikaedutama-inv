@@ -3,6 +3,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "../db";
 import { dateToIso, isoToDate } from "../json";
 import type { StmtAccount, StmtData } from "@/lib/accounting/statements";
+import { loadExcludedReversalIds } from "./reversal-review";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
@@ -14,21 +15,22 @@ export interface LoadedAccount extends StmtAccount { isActive: boolean; isDefaul
  */
 export async function loadStmtData(upTo: string, db: Client = prisma): Promise<StmtData & { accounts: LoadedAccount[] }> {
   const until = isoToDate(upTo);
-  const [accounts, payments, entries, transfers] = await Promise.all([
+  const [accounts, payments, entries, transfers, excluded] = await Promise.all([
     db.cashAccount.findMany({ orderBy: [{ kind: "asc" }, { name: "asc" }] }),
-    db.payment.findMany({ where: { paymentDate: { lte: until } }, select: { paymentDate: true, amount: true, withholdingAmount: true, vatAmount: true, cashAccountId: true } }),
+    db.payment.findMany({ where: { paymentDate: { lte: until } }, select: { id: true, paymentDate: true, amount: true, withholdingAmount: true, vatAmount: true, cashAccountId: true } }),
     db.cashEntry.findMany({
       where: { status: "APPROVED", entryDate: { lte: until } },
-      select: { entryDate: true, direction: true, amount: true, cashAccountId: true, counterAccount: { select: { id: true, code: true, name: true, type: true, section: true } } },
+      select: { entryDate: true, direction: true, amount: true, cashAccountId: true, correctionId: true, counterAccount: { select: { id: true, code: true, name: true, type: true, section: true } } },
     }),
     db.cashTransfer.findMany({ where: { transferDate: { lte: until } }, select: { transferDate: true, fromAccountId: true, toAccountId: true, amount: true } }),
+    loadExcludedReversalIds(db), // pembalikan salah catat atas pembayaran pra-pembukuan: dilewati bersama aslinya
   ]);
   return {
     accounts: accounts.map((a) => ({
       id: a.id, name: a.name, kind: a.kind, openingBalance: Number(a.openingBalance), openingDate: dateToIso(a.openingDate), isActive: a.isActive, isDefault: a.isDefault,
     })),
-    payments: payments.map((p) => ({ date: dateToIso(p.paymentDate), amount: Number(p.amount), withholding: Number(p.withholdingAmount), vat: Number(p.vatAmount), accountId: p.cashAccountId })),
-    entries: entries.map((e) => ({ date: dateToIso(e.entryDate), direction: e.direction, amount: Number(e.amount), accountId: e.cashAccountId, counter: e.counterAccount })),
+    payments: payments.map((p) => ({ date: dateToIso(p.paymentDate), amount: Number(p.amount), withholding: Number(p.withholdingAmount), vat: Number(p.vatAmount), accountId: p.cashAccountId, ...(excluded.has(p.id) ? { excluded: true } : {}) })),
+    entries: entries.map((e) => ({ date: dateToIso(e.entryDate), direction: e.direction, amount: Number(e.amount), accountId: e.cashAccountId, counter: e.counterAccount, correction: e.correctionId !== null })),
     transfers: transfers.map((t) => ({ date: dateToIso(t.transferDate), fromId: t.fromAccountId, toId: t.toAccountId, amount: Number(t.amount) })),
   };
 }

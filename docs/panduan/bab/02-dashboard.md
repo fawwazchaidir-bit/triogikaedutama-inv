@@ -1,6 +1,7 @@
+<!--roles:FINANCE-->
 # Bab 2 — Dashboard Keuangan
 
-> **Peran:** Finance Manager ✔ · Pelaksana ✘ (menu tidak tersedia)
+> **Peran:** Finance Manager ✔ (juga Administrator) · Staf Administrasi Keuangan ✘ (menu tidak tersedia)
 
 Dashboard memberi gambaran cepat kondisi penagihan. Semua angka dihitung langsung dari database, bukan input manual, sehingga selalu sama dengan daftar dan laporan.
 
@@ -25,6 +26,10 @@ Tombol **Terapkan** nonaktif bila tanggal tidak valid (tanggal akhir tidak boleh
 ## 2.3 Grafik dalam bentuk tabel
 
 {{fig:dash-table}}
+
+### Nilai invoice bulan berjalan dan tahun berjalan
+
+Dua kartu ini menghitung invoice terbit bertanggal **dari awal bulan (atau tahun) kalender sampai hari ini**. Invoice yang tanggalnya masih di masa depan (lebih akhir bulan ini, bulan depan, atau tahun depan) belum dihitung — angkanya baru ikut pada tanggal tersebut. Pergantian bulan dan tahun mengikuti zona waktu Asia/Jakarta.
 
 ## 2.4 Dashboard untuk satu pelanggan
 

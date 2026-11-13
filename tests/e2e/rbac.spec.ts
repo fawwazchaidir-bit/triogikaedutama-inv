@@ -14,10 +14,12 @@ test.describe("RBAC end-to-end", () => {
     await page.keyboard.press("Escape");
 
     // staff melihat seluruh invoice (draft miliknya + invoice terbit lainnya)
-    await page.goto("/invoices");
+    // (dicari per pelanggan agar tidak bergantung pada halaman pertama daftar: spesifikasi lain menambah banyak invoice baru)
+    await page.goto("/invoices?q=Hotel%20Tirta%20Asri");
     const rows = page.locator("tbody tr");
     const seeded = rows.filter({ hasText: "Hotel Tirta Asri" }).filter({ hasText: "DRAFT" });
     await expect(seeded).toHaveCount(1);
+    await page.goto("/invoices?q=PT%20Nusantara%20Boga");
     await expect(rows.filter({ hasText: "PT Nusantara Boga" }).first()).toBeVisible();
 
     // form: staff menginput data lengkap — harga, diskon, dan pajak dapat diisi

@@ -27,7 +27,7 @@ async function issued(over: Record<string, unknown> = {}, customerId = fx.custom
   return issueInvoice(fx.finance, d.id);
 }
 const pay = (invoiceId: string, amount: number, extra: Record<string, unknown> = {}) =>
-  recordPayment(fx.finance, { invoiceId, paymentDate: today, amount, method: "Transfer", reference: "R", ...extra });
+  recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId, paymentDate: today, amount, method: "Transfer", reference: "R", ...extra });
 
 beforeEach(async () => {
   await resetDb();

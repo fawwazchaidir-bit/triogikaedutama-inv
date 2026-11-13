@@ -1,11 +1,24 @@
 # Bab 1 — Memulai: Masuk, Keamanan, dan Mengenal Tampilan
 
-> **Peran:** Pelaksana ✔ · Finance Manager ✔ (Finance Manager **wajib** mengaktifkan 2FA)
+<!--role:STAFF-->
+> **Peran:** Staf Administrasi Keuangan ✔ (2FA **opsional**, tetapi dianjurkan)
+<!--/role-->
+<!--role:FINANCE-->
+> **Peran:** Finance Manager ✔ (**wajib** mengaktifkan 2FA)
+<!--/role-->
+<!--role:ADMIN-->
+> **Peran:** Administrator ✔ (**wajib** mengaktifkan 2FA; jaga minimal **dua** Administrator)
+<!--/role-->
 
 ## 1.1 Masuk ke aplikasi
 
 1. Buka alamat aplikasi di Chrome, Edge, atau Safari.
+<!--role:STAFF,FINANCE-->
 2. Isi **Email** dan **Password** yang diberikan Administrator, lalu klik **Masuk**.
+<!--/role-->
+<!--role:ADMIN-->
+2. Isi **Email** dan **Password** Anda, lalu klik **Masuk**. Akun Administrator pertama dibuat saat instalasi; Administrator tambahan dibuat dari Pengaturan → Pengguna (Bab {{ref:16}}) atau, untuk pemulihan akses, lewat baris perintah di server (`npm run user:create`).
+<!--/role-->
 3. Bila salah 5 kali berturut-turut, akun dikunci sementara 15 menit. Tunggu atau minta bantuan Administrator.
 
 {{fig:login}}
@@ -28,7 +41,12 @@ Semua halaman memiliki kerangka yang sama. **Menu yang tampil mengikuti peran An
 
 ### Lonceng notifikasi
 
-Berisi antrean pekerjaan sesuai peran, misalnya *invoice menunggu verifikasi* (Finance Manager) atau *invoice dikembalikan* dan *invoice jatuh tempo*. Klik butirnya untuk langsung membuka daftar yang sudah terfilter. **Titik merah** artinya ada yang perlu ditindak.
+<!--role:STAFF-->
+Berisi antrean pekerjaan sesuai peran, misalnya *invoice dikembalikan* untuk diperbaiki dan *invoice jatuh tempo*.
+<!--/role-->
+<!--role:FINANCE,ADMIN-->
+Berisi antrean pekerjaan sesuai peran, misalnya *invoice menunggu verifikasi*, pengeluaran *menunggu persetujuan*, *pembalikan perlu klasifikasi*, serta *invoice jatuh tempo*.
+<!--/role--> Klik butirnya untuk langsung membuka daftar yang sudah terfilter. **Titik merah** artinya ada yang perlu ditindak.
 
 {{fig:shell-bell}}
 
@@ -56,7 +74,12 @@ Aplikasi menyesuaikan layar kecil. Menu utama dibuka dari tombol tiga garis.
 
 ## 1.4 Autentikasi dua langkah (2FA)
 
-2FA menambah lapisan keamanan: selain password, Anda memasukkan kode 6 digit dari aplikasi autentikator di ponsel (Google Authenticator, Microsoft Authenticator, Aegis, dsb.). **Finance Manager dan Administrator wajib mengaktifkannya**; mereka diarahkan ke halaman ini saat pertama masuk. Pelaksana boleh mengaktifkan secara sukarela.
+2FA menambah lapisan keamanan: selain password, Anda memasukkan kode 6 digit dari aplikasi autentikator di ponsel (Google Authenticator, Microsoft Authenticator, Aegis, dsb.). <!--role:STAFF-->
+Peran Staf Administrasi Keuangan **boleh** mengaktifkannya secara sukarela (Finance Manager dan Administrator **wajib**).
+<!--/role-->
+<!--role:FINANCE,ADMIN-->
+Peran Anda **wajib** mengaktifkannya; Anda diarahkan ke halaman ini saat pertama masuk. (Staf Administrasi Keuangan boleh mengaktifkan secara sukarela.)
+<!--/role-->
 
 ### Mengaktifkan 2FA
 
@@ -87,7 +110,46 @@ Tindakan sensitif meminta password **dan** satu kode. Buat ulang kode pemulihan 
 
 {{fig:sec-regen}}
 
+<!--role:STAFF,FINANCE-->
 > **Ponsel hilang?** Masuk dengan kode pemulihan, lalu daftarkan ponsel baru. Bila kode pun hilang, hubungi Administrator untuk mereset 2FA Anda.
+<!--/role-->
+<!--role:ADMIN-->
+> **Ponsel hilang?** Masuk dengan kode pemulihan, lalu daftarkan ponsel baru. Bila kode pun hilang, **Administrator lain** mereset 2FA Anda (Pengaturan → Pengguna → Reset 2FA; Bab {{ref:16}}). Bila Anda **satu-satunya** Administrator, pemulihan hanya lewat akses server/database — karena itu jaga minimal dua Administrator dan simpan kode pemulihan di brankas.
+<!--/role-->
+
+## 1.5 Notifikasi desktop (pop-up di layar komputer)
+
+Selain lonceng di dalam aplikasi, FMS dapat memunculkan **pop-up di layar komputer** saat ada pekerjaan yang menunggu Anda — **meskipun FMS tidak sedang dibuka** (peramban cukup masih berjalan). Fitur ini **opsional** dan harus Anda aktifkan sendiri di tiap komputer yang Anda pakai.
+
+**Cara mengaktifkan**
+
+1. Klik **menu pengguna** (nama perusahaan di pojok kanan atas) → **Notifikasi desktop**.
+2. Klik **Aktifkan notifikasi desktop**. Peramban akan meminta izin satu kali — pilih **Izinkan**.
+3. Klik **Kirim notifikasi uji**. Dalam beberapa detik pop-up "Notifikasi uji" muncul di pojok layar. Bila muncul, pengaturan sudah benar.
+4. Di bagian **Jenis notifikasi**, matikan jenis yang tidak Anda perlukan. Di bagian **Perangkat terdaftar**, hapus komputer yang tidak lagi dipakai.
+
+Yang perlu diketahui:
+
+- Isi pop-up **sengaja singkat**: nama pelanggan atau nama pengaju, **tanpa nominal dan tanpa alasan**. Klik pop-up untuk membuka halaman terkait (Anda akan diminta masuk bila sesi sudah berakhir).
+- Notifikasi aktif **per peramban per komputer**. Bila memakai komputer bersama, **matikan** notifikasi sebelum pergi atau pakai tombol **Keluar** dan jangan mengaktifkannya di komputer yang dipakai orang lain.
+- Bila Anda menekan **Blokir** pada permintaan izin, buka ikon gembok di kolom alamat → **Pengaturan situs** → **Notifikasi** → **Izinkan**, lalu muat ulang halaman.
+- Pengaturan "Jangan ganggu"/mode Fokus pada Windows atau macOS dapat menyembunyikan pop-up. Lonceng di dalam aplikasi tetap menjadi daftar pekerjaan yang pasti — pop-up hanya pengingat.
+<!--role:STAFF,FINANCE-->
+- Bila halaman menyatakan **"belum diaktifkan di server"**, minta Administrator mengaktifkannya.
+<!--/role-->
+<!--role:ADMIN-->
+- Bila halaman menyatakan **"belum diaktifkan di server"**, aktifkan dulu kunci VAPID di server (Bab {{ref:22.5}}).
+<!--/role-->
+
+<!--role:STAFF-->
+**Yang akan Anda terima:** *Invoice dikembalikan* (beserta nama yang mengembalikan; alasan dibaca di aplikasi), *Invoice diterbitkan*, serta *Pengajuan disetujui/ditolak* untuk pengeluaran atau penerimaan yang Anda catat. Anda juga dapat memilih ringkasan *invoice jatuh tempo* harian.
+<!--/role-->
+<!--role:FINANCE-->
+**Yang akan Anda terima:** *Invoice menunggu verifikasi* (ada pengajuan staf yang perlu diperiksa dan diterbitkan), *Pengeluaran/penerimaan menunggu persetujuan*, serta ringkasan *invoice jatuh tempo* harian pada hari kerja. Anda tidak menerima notifikasi atas pengajuan yang Anda buat sendiri.
+<!--/role-->
+<!--role:ADMIN-->
+**Yang akan Anda terima:** semua jenis di atas bagi Finance Manager (antrean persetujuan dan ringkasan jatuh tempo), ditambah **Akun terkunci sementara** — peringatan keamanan saat seorang pengguna terkunci karena salah masuk berulang (periksa Audit Log bila Anda tidak mengenal sumbernya). Anda juga dapat memilih notifikasi hasil keputusan atas pekerjaan Anda sendiri.
+<!--/role-->
 
 ## Tips & Kesalahan Umum
 

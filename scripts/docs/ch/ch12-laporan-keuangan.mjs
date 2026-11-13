@@ -4,7 +4,7 @@ export async function run({ S, F }) {
   const s = S.page, f = F.page;
   await s.goto(`${BASE}/statements`);
   await s.waitForLoadState("networkidle");
-  await shot(s, "stm-income", { title: "Laporan Keuangan: Laba Rugi (basis kas)", caption: "Pelaksana dapat MELIHAT seluruh laporan keuangan namun tidak mengubahnya. Pendapatan diakui saat uang diterima, beban saat dibayar; hanya entri berlaku yang dihitung.", fit: true, marks: [
+  await shot(s, "stm-income", { title: "Laporan Keuangan: Laba Rugi (basis kas)", caption: "Staf Administrasi Keuangan dapat MELIHAT seluruh laporan keuangan namun tidak mengubahnya. Pendapatan diakui saat uang diterima, beban saat dibayar; hanya entri berlaku yang dihitung.", fit: true, marks: [
     { at: s.getByRole("link", { name: "Laba Rugi" }), text: "Lima laporan: Laba Rugi, Arus Kas, Neraca, Neraca Saldo, Buku Besar." },
     { at: s.getByLabel(/^Dari tanggal/), text: "Periode laporan." },
     { at: s.getByLabel(/^Pembanding/), text: "Bandingkan dengan periode sebelumnya / tahun lalu." },

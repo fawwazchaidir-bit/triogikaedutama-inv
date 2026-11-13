@@ -5,7 +5,7 @@ export async function run({ S, F }) {
   const d = (p) => p.locator("dialog[open]");
   await s.goto(`${BASE}/closing`);
   await s.waitForLoadState("networkidle");
-  await shot(s, "close-staff", { title: "Tutup Buku (Pelaksana, hanya lihat)", caption: "Pelaksana dapat melihat status tiap periode tetapi tidak dapat menutup atau membuka kembali. Kunci buku menolak transaksi bertanggal sampai akhir bulan yang ditutup.", fit: true, marks: [
+  await shot(s, "close-staff", { title: "Tutup Buku (Staf Administrasi Keuangan, hanya lihat)", caption: "Staf Administrasi Keuangan dapat melihat status tiap periode tetapi tidak dapat menutup atau membuka kembali. Kunci buku menolak transaksi bertanggal sampai akhir bulan yang ditutup.", fit: true, marks: [
     { at: s.getByTestId("period-row").first(), text: "Satu baris per bulan: status, total aset, laba, catatan penutupan." },
   ] });
   await f.goto(`${BASE}/closing`);

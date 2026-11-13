@@ -9,7 +9,12 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { Notice } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { ApiClientError, api, errorMessage } from "@/lib/api-client";
-import type { CashAccountOptionDto } from "@/lib/finance-types";
+import { newRequestId } from "@/lib/request-id";
+import { clearPending, loadPending, savePending, type PendingBase } from "@/lib/pending-request";
+import { PendingRequestNotices } from "@/components/pending-request-notices";
+import { formatRupiah } from "@/lib/finance/money";
+import { formatDateLong } from "@/lib/format";
+import type { CashAccountOptionDto, CashEntryDto } from "@/lib/finance-types";
 
 const today = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
 
@@ -117,42 +122,123 @@ export function TaxPaymentButton() {
     </>
   );
 }
+interface TaxForm { kind: string; taxPeriod: string; entryDate: string; cashAccountId: string; amount: number | null; reference: string }
+interface PendingTax extends PendingBase { form: TaxForm; proofId: string | null; proofName: string | null }
+interface SimilarTax { id: string; kind: "PPN" | "PPH_BADAN"; entryDate: string; amount: number; reference: string | null; description: string; accountName: string; createdByName: string; createdAt: string; matchedBy: "NTPN" | "MASA_NOMINAL_TANGGAL" }
+const PENDING_TAX = "fms:pending-taxpay";
+const jam = (iso: string) => new Date(iso).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false });
+
 function TaxPaymentDialog({ onClose }: { onClose: () => void }) {
-  const a = useAction("Setoran pajak dicatat.");
+  const router = useRouter();
+  const toast = useToast();
   const [accounts, setAccounts] = useState<CashAccountOptionDto[]>([]);
   useEffect(() => { let live = true; api<CashAccountOptionDto[]>("/api/finance/cash-accounts/options").then((x) => { if (live) setAccounts(x); }, () => undefined); return () => { live = false; }; }, []);
-  const [f, setF] = useState({ kind: "PPN", taxPeriod: "", entryDate: today(), cashAccountId: "", amount: null as number | null, reference: "" });
+  const blank = (): TaxForm => ({ kind: "PPN", taxPeriod: "", entryDate: today(), cashAccountId: "", amount: null, reference: "" });
+  // Pengiriman sebelumnya yang belum terkonfirmasi (koneksi putus / halaman dimuat ulang) → ID permintaan, isian, dan bukti yang sudah terunggah dipulihkan.
+  const [restored, setRestored] = useState<PendingTax | null>(() => loadPending<PendingTax>(PENDING_TAX));
+  const [key, setKey] = useState<string>(() => restored?.key ?? newRequestId());
+  const [f, setFRaw] = useState<TaxForm>(() => restored?.form ?? blank());
   const [proof, setProof] = useState<File | null>(null);
-  async function submit() {
-    let proofFileId: string | null = null;
-    if (proof) {
-      const fd = new FormData(); fd.append("file", proof);
-      const res = await fetch("/api/finance/proof", { method: "POST", body: fd });
-      const j = await res.json();
-      if (!res.ok) throw new ApiClientError(j.error?.message ?? "Gagal mengunggah bukti.", res.status, j.error?.code ?? "UNKNOWN", j.error?.fieldErrors);
-      proofFileId = j.data.id;
-    }
-    await api("/api/finance/taxes/payments", { body: { ...f, amount: f.amount ?? 0, cashAccountId: f.cashAccountId || accounts[0]?.id, proofFileId } });
+  const [proofId, setProofId] = useState<string | null>(restored?.proofId ?? null); // berkas yang sudah terunggah (dipakai ulang saat kirim ulang)
+  const [proofName, setProofName] = useState<string | null>(restored?.proofName ?? null);
+  const [uploadedSig, setUploadedSig] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [netErr, setNetErr] = useState(false);
+  const [fe, setFe] = useState<Record<string, string>>({});
+  const [dup, setDup] = useState<SimilarTax | null>(null);
+  const [confirmDup, setConfirmDup] = useState(false);
+  const [dupReason, setDupReason] = useState("");
+  const [recovery, setRecovery] = useState<{ state: "checking" | "notsaved" | "saved"; entry?: CashEntryDto } | null>(null);
+  // Mengubah isian membatalkan peringatan "serupa" (isi permintaan sudah berbeda).
+  const setF = (v: TaxForm) => { setFRaw(v); setDup(null); setConfirmDup(false); };
+
+  async function checkStatus() {
+    setRecovery({ state: "checking" });
+    try {
+      const e = await api<CashEntryDto | null>(`/api/finance/taxes/payments/request/${key}`);
+      setRecovery(e ? { state: "saved", entry: e } : { state: "notsaved" });
+    } catch (e) { setRecovery(null); setError(errorMessage(e)); }
   }
+  function startFresh() {
+    clearPending(PENDING_TAX);
+    setRestored(null); setKey(newRequestId()); setFRaw(blank()); setProof(null); setProofId(null); setProofName(null); setUploadedSig(null);
+    setRecovery(null); setError(null); setNetErr(false); setDup(null); setConfirmDup(false); setDupReason("");
+  }
+  async function submit(confirm = false) {
+    setBusy(true); setError(null); setFe({}); setNetErr(false);
+    try {
+      let proofFileId = proofId;
+      if (proof) {
+        const sig = `${proof.name}:${proof.size}:${proof.lastModified}`;
+        if (uploadedSig !== sig || !proofFileId) { // berkas yang sama tidak diunggah ulang saat kirim ulang
+          const fd = new FormData(); fd.append("file", proof);
+          let res: Response;
+          try { res = await fetch("/api/finance/proof", { method: "POST", body: fd }); } catch { throw new ApiClientError("Tidak dapat terhubung ke server. Periksa koneksi Anda.", 0, "NETWORK"); }
+          const j = await res.json();
+          if (!res.ok) throw new ApiClientError(j.error?.message ?? "Gagal mengunggah bukti.", res.status, j.error?.code ?? "UNKNOWN", j.error?.fieldErrors);
+          proofFileId = j.data.id as string;
+          setProofId(proofFileId); setProofName(proof.name); setUploadedSig(sig);
+        }
+      }
+      savePending<PendingTax>(PENDING_TAX, { key, savedAt: Date.now(), form: f, proofId: proofFileId, proofName: proof?.name ?? proofName });
+      await api("/api/finance/taxes/payments", { body: { ...f, amount: f.amount ?? 0, cashAccountId: f.cashAccountId || accounts[0]?.id, proofFileId, requestKey: key, confirmDuplicate: confirm, duplicateReason: confirm ? dupReason : undefined } });
+      clearPending(PENDING_TAX);
+      toast.success("Setoran pajak dicatat."); router.refresh(); onClose();
+    } catch (e) {
+      if (e instanceof ApiClientError) {
+        const unknownOutcome = e.status === 0 || e.status >= 500 || e.details.reason === "REQUEST_KEY_MISMATCH"; // mungkin sudah tersimpan
+        if (!unknownOutcome) clearPending(PENDING_TAX);
+        if (e.code === "DUPLICATE_SUSPECTED") { setDup(e.details.similar as SimilarTax); setConfirmDup(false); setDupReason(""); return; }
+        if (e.status === 0 || e.status >= 500) setNetErr(true);
+        setFe(e.fieldErrors);
+        setError(Object.keys(e.fieldErrors).length ? null : errorMessage(e));
+      } else setError(errorMessage(e));
+    } finally { setBusy(false); }
+  }
+  const saved = recovery?.state === "saved" ? recovery.entry! : null;
+  const primary = saved
+    ? <Button variant="primary" onClick={() => { clearPending(PENDING_TAX); router.refresh(); onClose(); }}>Selesai</Button>
+    : confirmDup
+      ? <Button variant="primary" loading={busy} disabled={dupReason.trim().length < 5} onClick={() => void submit(true)}>Simpan sebagai setoran terpisah</Button>
+      : <Button variant="primary" loading={busy} disabled={!!dup} onClick={() => void submit(false)}>Simpan</Button>;
   return (
-    <Dialog open onClose={() => !a.busy && onClose()} title="Catat setoran pajak" description="Uang keluar untuk membayar pajak yang sudah dititipkan (bukan beban). Bukti (billing/NTPN) wajib untuk nominal di atas Rp1.000.000."
-      footer={<><Button onClick={onClose} disabled={a.busy}>Batal</Button><Button variant="primary" loading={a.busy} onClick={async () => { if (await a.run(submit)) onClose(); }}>Simpan</Button></>}>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {a.error && <div className="sm:col-span-2"><Notice tone="danger">{a.error}</Notice></div>}
+    <Dialog open onClose={() => !busy && onClose()} title="Catat setoran pajak" description="Uang keluar untuk membayar pajak yang sudah dititipkan (bukan beban). Bukti (billing/NTPN) wajib untuk nominal di atas Rp1.000.000."
+      footer={<><Button onClick={onClose} disabled={busy}>Batal</Button>{primary}</>}>
+      <PendingRequestNotices noun="setoran" recovery={recovery} networkError={netErr} onCheck={() => void checkStatus()} onFresh={startFresh}
+        restoredSummary={restored ? <>Pengiriman {formatRupiah(restored.form.amount ?? 0, "PLAIN")} (NTPN {restored.form.reference || "—"}) tanggal {formatDateLong(restored.form.entryDate)}</> : null}
+        savedDetail={saved ? <>{saved.description}: {formatRupiah(saved.amount, "PLAIN")} dari {saved.cashAccountName} tanggal {formatDateLong(saved.entryDate)} (NTPN {saved.reference}), dicatat oleh {saved.createdByName}{saved.reversedByEntryId ? " — sudah DIBALIK" : ""}.</> : null} />
+      <div className={saved ? "pointer-events-none grid gap-4 opacity-50 sm:grid-cols-2" : "grid gap-4 sm:grid-cols-2"} aria-disabled={!!saved}>
+        {error && !dup && !netErr && <div className="sm:col-span-2"><Notice tone="danger">{error}</Notice></div>}
         <SelectField label="Jenis" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}><option value="PPN">PPN (kurangi utang PPN)</option><option value="PPH_BADAN">PPh badan (angsuran / kurang bayar)</option></SelectField>
-        <TextField label="Masa / tahun pajak" required value={f.taxPeriod} onChange={(e) => setF({ ...f, taxPeriod: e.target.value })} placeholder="2026-01 atau 2026" error={a.fe.taxPeriod} />
-        <TextField label="Tanggal setor" type="date" required value={f.entryDate} max={today()} onChange={(e) => setF({ ...f, entryDate: e.target.value })} error={a.fe.entryDate} />
-        <SelectField label="Dibayar dari" value={f.cashAccountId} onChange={(e) => setF({ ...f, cashAccountId: e.target.value })} error={a.fe.cashAccountId}>
+        <TextField label="Masa / tahun pajak" required value={f.taxPeriod} onChange={(e) => setF({ ...f, taxPeriod: e.target.value })} placeholder="2026-01 atau 2026" error={fe.taxPeriod} />
+        <TextField label="Tanggal setor" type="date" required value={f.entryDate} max={today()} onChange={(e) => setF({ ...f, entryDate: e.target.value })} error={fe.entryDate} />
+        <SelectField label="Dibayar dari" value={f.cashAccountId} onChange={(e) => setF({ ...f, cashAccountId: e.target.value })} error={fe.cashAccountId}>
           {accounts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </SelectField>
-        <MoneyInput label="Nominal" required value={f.amount} onChange={(v) => setF({ ...f, amount: v })} error={a.fe.amount} />
-        <TextField label="NTPN / ID billing" required value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} error={a.fe.reference} />
+        <MoneyInput label="Nominal" required value={f.amount} onChange={(v) => setF({ ...f, amount: v })} error={fe.amount} />
+        <TextField label="NTPN / ID billing" required value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} error={fe.reference} hint="Catat setelah uang benar-benar dibayarkan. NTPN terbit setelah pembayaran berhasil; kode billing saja belum membuktikan pembayaran." />
         <div className="sm:col-span-2">
           <label htmlFor="taxproof" className="mb-1.5 block text-sm font-medium text-ink-soft">Bukti setor (wajib di atas Rp 1.000.000)</label>
-          <input id="taxproof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => setProof(e.target.files?.[0] ?? null)} className={FILE_INPUT} />
-          {a.fe.proofFileId && <p role="alert" className="mt-1 text-xs font-medium text-brand-700">{a.fe.proofFileId}</p>}
+          <input id="taxproof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => { setProof(e.target.files?.[0] ?? null); setDup(null); setConfirmDup(false); if (e.target.files?.[0]) { setProofId(null); setProofName(null); setUploadedSig(null); } }} className={FILE_INPUT} />
+          {!proof && proofId && <p className="mt-1 text-xs text-emerald-700">Bukti terlampir{proofName ? `: ${proofName}` : ""} (sudah terunggah; dipakai kembali saat kirim ulang).</p>}
+          {fe.proofFileId && <p role="alert" className="mt-1 text-xs font-medium text-brand-700">{fe.proofFileId}</p>}
         </div>
       </div>
+      {dup && (
+        <div className="mt-4 space-y-3" data-testid="tax-similar">
+          <Notice tone="warn">
+            <p className="font-semibold">{dup.matchedBy === "NTPN" ? "NTPN / ID billing ini sudah tercatat" : "Setoran serupa sudah tercatat"}</p>
+            <p className="mt-1">{dup.description}: {formatRupiah(dup.amount, "PLAIN")} dari {dup.accountName} pada {formatDateLong(dup.entryDate)}, dicatat oleh {dup.createdByName} pukul {jam(dup.createdAt)} WIB{dup.reference ? ` (NTPN ${dup.reference})` : ""}.</p>
+            <p className="mt-1">{dup.matchedBy === "NTPN" ? "Satu NTPN hanya untuk satu setoran ke negara; mencatatnya dua kali hampir pasti ganda." : "Masa pajak, nominal, dan tanggal sama persis."} Periksa sebelum melanjutkan.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <a href="/taxes" target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center rounded-md border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas">Lihat setoran sebelumnya</a>
+              {!confirmDup && <Button size="sm" onClick={() => setConfirmDup(true)}>Tetap catat sebagai setoran terpisah</Button>}
+            </div>
+          </Notice>
+          {confirmDup && <TextAreaField label="Alasan setoran terpisah" required rows={2} value={dupReason} onChange={(e) => setDupReason(e.target.value)} error={fe.duplicateReason} hint="Mis. setoran kedua untuk kurang bayar yang berbeda. Alasan tercatat di audit log." />}
+        </div>
+      )}
     </Dialog>
   );
 }

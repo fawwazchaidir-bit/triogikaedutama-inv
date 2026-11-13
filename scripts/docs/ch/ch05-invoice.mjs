@@ -1,4 +1,4 @@
-import { shot, pdfShot, BASE } from "../lib.mjs";
+import { shot, pdfShot, BASE, notaPng } from "../lib.mjs";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -14,11 +14,11 @@ async function pickCombobox(page, loc, text) {
 
 export async function run({ S, F }) {
   const s = S.page, f = F.page;
-  // ───────── Daftar invoice (Pelaksana) ─────────
+  // ───────── Daftar invoice (Staf Administrasi Keuangan) ─────────
   await s.goto(`${BASE}/invoices`);
   await s.waitForLoadState("networkidle");
   await shot(s, "inv-list", {
-    title: "Daftar invoice", caption: "Menu Invoice. Pelaksana melihat seluruh invoice; Finance Manager juga.", fit: true,
+    title: "Daftar invoice", caption: "Menu Invoice. Staf Administrasi Keuangan melihat seluruh invoice; Finance Manager juga.", fit: true,
     marks: [
       { at: s.getByRole("link", { name: "Buat invoice" }), text: "Membuat invoice baru." },
       { at: s.getByRole("link", { name: "CSV" }), text: "Ekspor daftar (sesuai filter) ke CSV atau Excel." },
@@ -41,7 +41,7 @@ export async function run({ S, F }) {
   await shot(s, "inv-row-menu", { title: "Menu aksi pada baris", caption: "Pada draft: Duplikasi dan Hapus draft. Pada invoice terbit: Duplikasi (dan Batalkan invoice untuk Finance Manager).", marks: [{ at: s.getByRole("menuitem", { name: "Duplikasi" }), text: "Salin invoice menjadi draft baru (tanpa nomor & pembayaran)." }] });
   await s.keyboard.press("Escape");
 
-  // ───────── Membuat invoice (Pelaksana) ─────────
+  // ───────── Membuat invoice (Staf Administrasi Keuangan) ─────────
   await s.goto(`${BASE}/invoices/new`);
   await s.waitForLoadState("networkidle");
   await s.getByRole("button", { name: "Simpan draft" }).click();
@@ -81,6 +81,28 @@ export async function run({ S, F }) {
   await s.getByLabel(/^Transport/).fill("150000");
   await s.getByLabel(/^Down Payment/).fill("2000000");
   await s.waitForTimeout(400);
+  // Rincian DP diterima (kartu muncul saat DP diisi): tanggal uang masuk + akun yang benar-benar menerima WAJIB jelas sebelum invoice dapat diajukan
+  const dpCard = s.getByTestId("dp-details");
+  await dpCard.waitFor();
+  await dpCard.getByLabel(/^Tanggal uang diterima/).fill(new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10));
+  await dpCard.getByLabel(/^Referensi transfer/).fill("DP-CAHAYA-0117");
+  // bukti penerimaan DP WAJIB (keputusan pemilik): tanpa bukti invoice tidak dapat diajukan/diterbitkan
+  await dpCard.locator("#dp-proof").setInputFiles({ name: "bukti-dp-cahaya.png", mimeType: "image/png", buffer: await notaPng("BUKTI TRANSFER DP", ["Ref      : DP-CAHAYA-0117", "Berita   : DP pelatihan Pelayanan Prima", "Nominal  : Rp 2.000.000", "Status   : BERHASIL"]) });
+  await s.getByLabel(/^Catatan pembayaran/).fill("DP Rp2.000.000 sudah diterima; pelunasan sebelum pelaksanaan.");
+  await s.waitForTimeout(300);
+  await shot(s, "inv-new-dp", {
+    title: "Rincian DP yang sudah diterima", caption: "Bila Down Payment diisi, muncul kartu rincian penerimaan. DP dibukukan SEKALI saat Finance Manager menyetujui, memakai tanggal dan rekening yang Anda isi di sini — bukan tanggal invoice.", fit: true,
+    marks: [
+      { at: dpCard.getByLabel(/^Tanggal uang diterima/), text: "Tanggal uang benar-benar diterima (boleh lebih awal dari tanggal invoice, tidak boleh mendahului saldo awal rekening)." },
+      { at: dpCard.getByLabel(/^Diterima di/), text: "Rekening yang BENAR-BENAR menerima uang. Tidak terpilih sendiri; gunakan tombol “Pakai saran” bila sesuai. Wajib diisi sebelum invoice dapat diajukan." },
+      { at: dpCard.getByLabel(/^Referensi transfer/), text: "Nomor referensi/berita transfer untuk pencocokan dengan rekening koran (opsional)." },
+      { at: dpCard.locator("#dp-proof"), text: "Bukti penerimaan DP (bukti transfer atau kuitansi; PNG/JPEG/PDF) — WAJIB sebelum invoice dapat diajukan. Draft boleh disimpan dulu tanpa bukti." },
+      { at: s.getByLabel(/^Catatan pembayaran/), text: "Catatan pembayaran (dicetak): syarat DP/pelunasan yang tertulis di invoice. Opsional; tidak mengubah status pembayaran; dibekukan saat terbit." },
+    ],
+  });
+  // Pakai saran (bank default untuk Transfer) — dipilih pengguna dengan satu klik; wajib terisi sebelum draft dapat diajukan
+  await dpCard.getByTestId("account-suggestion").getByRole("button", { name: "Pakai saran" }).click();
+  await s.waitForTimeout(300);
   await shot(s, "inv-new-summary", {
     title: "Ringkasan biaya (dihitung otomatis)", caption: "Panel kanan menghitung ulang setiap kali isian berubah. Angka akhir selalu dihitung ulang oleh server saat disimpan.", fit: true,
     marks: [
@@ -114,14 +136,14 @@ export async function run({ S, F }) {
   writeFileSync(path.join(TMP, "draft.pdf"), await pdf.body());
   pdfShot(path.join(TMP, "draft.pdf"), "inv-pdf-draft", { title: "PDF draft (pratinjau)", caption: "Pratinjau draft berwatermark DRAFT; tanda tangan dan cap baru muncul setelah disetujui." });
 
-  // ───────── Mengajukan (Pelaksana) ─────────
+  // ───────── Mengajukan (Staf Administrasi Keuangan) ─────────
   await s.getByRole("button", { name: "Ajukan untuk verifikasi" }).click();
   await s.waitForTimeout(250);
   await shot(s, "inv-submit-dialog", { title: "Mengajukan untuk verifikasi", caption: "Setelah diajukan, isi invoice terkunci. Draft tetap berwatermark sampai Finance Manager menyetujui.", dialog: true, marks: [{ at: s.getByRole("button", { name: "Ya, ajukan" }), text: "Konfirmasi pengajuan." }] });
   await s.getByRole("button", { name: "Ya, ajukan" }).click();
   await s.getByText("Menunggu Verifikasi").first().waitFor();
   await s.waitForLoadState("networkidle");
-  await shot(s, "inv-submitted", { title: "Invoice menunggu verifikasi", caption: "Status berubah menjadi “Menunggu Verifikasi”. Pelaksana tidak dapat mengubah isinya, tetapi masih boleh menarik kembali selama belum diperiksa.", fit: true, marks: [
+  await shot(s, "inv-submitted", { title: "Invoice menunggu verifikasi", caption: "Status berubah menjadi “Menunggu Verifikasi”. Staf Administrasi Keuangan tidak dapat mengubah isinya, tetapi masih boleh menarik kembali selama belum diperiksa.", fit: true, marks: [
     { at: s.getByText("Menunggu Verifikasi").first(), text: "Status dokumen." },
     { at: s.getByRole("button", { name: "Tarik kembali" }), text: "Tarik kembali pengajuan (invoice kembali menjadi draft yang dapat diedit)." },
   ] });
@@ -152,7 +174,7 @@ export async function run({ S, F }) {
   // ───────── Diperbaiki pelaksana ─────────
   await s.goto(draftUrl);
   await s.waitForLoadState("networkidle");
-  await shot(s, "inv-returned", { title: "Invoice dikembalikan oleh Finance Manager", caption: "Pelaksana melihat catatan perbaikan pada halaman invoice (juga di riwayat). Draft dapat diedit lagi.", fit: true, marks: [
+  await shot(s, "inv-returned", { title: "Invoice dikembalikan oleh Finance Manager", caption: "Staf Administrasi Keuangan melihat catatan perbaikan pada halaman invoice (juga di riwayat). Draft dapat diedit lagi.", fit: true, marks: [
     { at: s.getByText(/Jumlah peserta Barista/).first(), text: "Catatan dari Finance Manager." },
     { at: s.getByText("Edit draft", { exact: true }), text: "Perbaiki isi draft." },
   ] });

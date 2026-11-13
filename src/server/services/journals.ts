@@ -3,7 +3,8 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma, transaction, type Tx } from "../db";
 import { env } from "../env";
-import { Errors } from "../errors";
+import { createHash } from "node:crypto";
+import { AppError, Errors } from "../errors";
 import { parseInput } from "../validate";
 import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
@@ -12,6 +13,7 @@ import { dateToIso, isoToDate } from "../json";
 import { CASH_AMOUNT_MAX } from "@/lib/accounting/limits";
 import { RESERVED_JOURNAL_CODES } from "@/lib/accounting/ledger";
 import { isValidIsoDate } from "@/lib/finance/due-date";
+import { refKey } from "@/lib/finance/reference";
 import { formatRupiah } from "@/lib/finance/money";
 import { todayIso } from "@/lib/format";
 import { isoDate, optionalText, requiredText, uuid } from "@/lib/validation/common";
@@ -40,6 +42,11 @@ export const journalInputSchema = z.object({
     credit: z.number({ error: "Kredit harus berupa angka" }).int("Kredit harus bilangan bulat Rupiah").min(0, "Kredit tidak boleh negatif").max(CASH_AMOUNT_MAX, "Nominal melebihi batas wajar"),
     memo: optionalText(200, "Catatan baris"),
   })).min(2, "Jurnal minimal dua baris").max(40, "Jurnal maksimal 40 baris"),
+  /** ID permintaan dari klien (jalur UI/API): kirim ulang aman. */
+  requestKey: uuid.optional(),
+  /** Jurnal serupa sudah ada tetapi ini memang jurnal terpisah: lanjutkan dengan alasan. */
+  confirmDuplicate: z.boolean().optional(),
+  duplicateReason: z.string().trim().max(400).optional(),
 });
 
 export interface JournalLineDto { accountId: string; code: string; name: string; debit: number; credit: number; memo: string | null }
@@ -68,17 +75,90 @@ export async function bookkeepingStart(db: Pick<typeof prisma, "cashAccount"> = 
   return r._min.openingDate ? dateToIso(r._min.openingDate) : null;
 }
 
-export async function createJournal(actor: Actor, raw: unknown): Promise<JournalDto> {
+const norm = (v: string | null | undefined) => (v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+type JournalInput = z.infer<typeof journalInputSchema>;
+
+/** Sidik jari isi permintaan (tanpa ID dan tanpa konfirmasi): ID sama + isi berbeda terdeteksi. */
+const journalHash = (i: JournalInput) =>
+  createHash("sha256").update(JSON.stringify([i.kind, i.journalDate, norm(i.description), norm(i.reference), i.lines.map((l) => [l.accountId, l.debit, l.credit, norm(l.memo)])])).digest("hex");
+
+/** Jurnal aktif yang mungkin SAMA dengan jurnal baru; ditampilkan pada peringatan. */
+export interface SimilarJournalDto {
+  id: string; number: string; kind: "GENERAL" | "OPENING"; journalDate: string; description: string; reference: string | null; total: number; createdByName: string; createdAt: string;
+  matchedBy: "REFERENSI_SAMA" | "ISI_SAMA" | "SALDO_AWAL_AKUN_SAMA"; sharedAccounts?: string[];
+}
+const DUP_WINDOW_DAYS = 7;
+const shiftDate = (date: string, days: number) => isoToDate(new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10));
+
+/**
+ * Jurnal ENTRY aktif (belum dibalik) yang serupa — dari jenis yang sama:
+ *  • GENERAL: nomor referensi sama (tidak kosong; spasi/tanda baca/huruf besar-kecil diabaikan) dengan total yang sama — dokumen yang sama; ATAU isi baris sama persis
+ *    (akun + debit + kredit) pada tanggal dalam ±7 hari;
+ *  • OPENING: jurnal saldo awal aktif yang menyentuh akun yang sama (saldo awal satu akun semestinya sekali — dua kali berarti terhitung ganda).
+ * Jurnal yang sudah dibalik TIDAK dihitung (pencatatan ulang setelah koreksi sah). Pembalik tidak pernah dianggap serupa.
+ */
+async function findSimilarJournal(tx: Tx, i: JournalInput, total: number): Promise<SimilarJournalDto | null> {
+  const lineKey = (l: { accountId: string; debit: bigint | number; credit: bigint | number }) => `${l.accountId}|${Number(l.debit)}|${Number(l.credit)}`;
+  const mine = i.lines.map(lineKey).sort().join(";");
+  const myAccounts = new Set(i.lines.map((l) => l.accountId));
+  const refNew = refKey(i.reference);
+  const where: Prisma.JournalEntryWhereInput = { entryType: "ENTRY", kind: i.kind, reversal: { is: null } };
+  if (i.kind === "GENERAL") where.OR = [{ journalDate: { gte: shiftDate(i.journalDate, -DUP_WINDOW_DAYS), lte: shiftDate(i.journalDate, DUP_WINDOW_DAYS) } }, ...(refNew ? [{ reference: { not: null } }] : [])];
+  const rows = await tx.journalEntry.findMany({
+    where, orderBy: { numberSeq: "desc" },
+    include: { createdBy: { select: { name: true } }, lines: { include: { account: { select: { code: true } } } } },
+  });
+  const hit = (j: (typeof rows)[number], matchedBy: SimilarJournalDto["matchedBy"], sharedAccounts?: string[]): SimilarJournalDto => ({
+    id: j.id, number: journalLabel(j.numberSeq), kind: j.kind, journalDate: dateToIso(j.journalDate), description: j.description, reference: j.reference,
+    total: j.lines.reduce((s, l) => s + Number(l.debit), 0), createdByName: j.createdBy.name, createdAt: j.createdAt.toISOString(), matchedBy, ...(sharedAccounts ? { sharedAccounts } : {}),
+  });
+  if (i.kind === "OPENING") {
+    for (const j of rows) {
+      const shared = j.lines.filter((l) => myAccounts.has(l.accountId)).map((l) => l.account.code);
+      if (shared.length > 0) return hit(j, "SALDO_AWAL_AKUN_SAMA", [...new Set(shared)]);
+    }
+    return null;
+  }
+  const byRef = refNew ? rows.find((j) => refKey(j.reference) === refNew && j.lines.reduce((s, l) => s + Number(l.debit), 0) === total) : undefined;
+  if (byRef) return hit(byRef, "REFERENSI_SAMA");
+  const byLines = rows.find((j) => j.lines.map(lineKey).sort().join(";") === mine);
+  return byLines ? hit(byLines, "ISI_SAMA") : null;
+}
+
+/** Jurnal manual baru. Jalur UI/API (`requireKey`) memakai ID permintaan + deteksi jurnal serupa; pemanggil internal (mis. jurnal PPh badan, tes) tetap perilaku dasar. */
+export async function createJournal(actor: Actor, raw: unknown, opts: { requireKey?: boolean } = {}): Promise<JournalDto & { replayed?: boolean }> {
   assertCan(actor, "journal:record");
   const input = parseInput(journalInputSchema, raw);
-  const id = await transaction((tx) => createJournalTx(tx, actor, input));
-  return getJournalDto(id);
+  if (!opts.requireKey) return getJournalDto(await transaction((tx) => createJournalTx(tx, actor, input)));
+  if (!input.requestKey) throw Errors.validation("ID permintaan wajib disertakan.", { requestKey: "Muat ulang halaman lalu coba lagi" });
+  const key = input.requestKey;
+  const hash = journalHash(input);
+  const res = await transaction(async (tx): Promise<{ id: string; replayed: boolean }> => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`journal-key:${key}`}, 0))`; // ID sama diserialkan: yang kedua melihat yang pertama
+    const prev = await tx.journalEntry.findUnique({ where: { requestKey: key }, select: { id: true, createdById: true, requestHash: true } });
+    if (prev) {
+      if (prev.createdById !== actor.userId || prev.requestHash !== hash) {
+        throw Errors.conflict("ID permintaan ini sudah dipakai untuk jurnal lain (isi berbeda). Periksa daftar jurnal sebelum mengirim ulang.", { reason: "REQUEST_KEY_MISMATCH" });
+      }
+      return { id: prev.id, replayed: true }; // sudah tercatat: tanpa efek baru (juga bila jurnalnya kini sudah dibalik atau periodenya sudah ditutup)
+    }
+    return { id: await createJournalTx(tx, actor, input, { requestKey: key, requestHash: hash, dedupe: true }), replayed: false };
+  });
+  return { ...(await getJournalDto(res.id)), ...(res.replayed ? { replayed: true } : {}) };
+}
+
+/** Pemulihan setelah koneksi terputus: jurnal milik pengguna ini menurut ID permintaannya, atau `null` bila belum tersimpan. */
+export async function getJournalByRequestKey(actor: Actor, key: string): Promise<JournalDto | null> {
+  assertCan(actor, "journal:record");
+  const k = parseInput(z.object({ key: uuid }), { key }).key;
+  const j = await prisma.journalEntry.findFirst({ where: { requestKey: k, createdById: actor.userId }, select: { id: true } });
+  return j ? getJournalDto(j.id) : null;
 }
 
 export const getJournalDto = async (id: string): Promise<JournalDto> => toJournalDto(await prisma.journalEntry.findUniqueOrThrow({ where: { id }, include }));
 
 /** Inti pembuatan jurnal di dalam transaksi pemanggil (agar dapat digabung dengan perhitungan yang harus atomik, mis. jurnal PPh badan). */
-export async function createJournalTx(tx: Tx, actor: Actor, input: z.infer<typeof journalInputSchema>): Promise<string> {
+export async function createJournalTx(tx: Tx, actor: Actor, input: z.infer<typeof journalInputSchema>, extra: { requestKey?: string; requestHash?: string; dedupe?: boolean } = {}): Promise<string> {
   assertCan(actor, "journal:record");
   const today = todayIso(env().APP_TIMEZONE);
   if (input.journalDate > today) throw Errors.validation("Tanggal jurnal tidak boleh di masa depan.", { journalDate: "Tidak boleh di masa depan" });
@@ -112,8 +192,28 @@ export async function createJournalTx(tx: Tx, actor: Actor, input: z.infer<typeo
     if (input.kind === "OPENING" && (a.type === "PENDAPATAN" || a.type === "BEBAN")) throw Errors.validation(`Baris ${i + 1}: jurnal saldo awal hanya boleh memuat akun neraca (aset, liabilitas, ekuitas).`, { [key]: "Hanya akun neraca" });
   });
 
+  // Jurnal serupa (hanya jalur UI/API): dibandingkan SETELAH semua validasi & pemeriksaan periode (periode tertutup dijawab lebih dulu daripada peringatan serupa),
+  // di bawah kunci penasihat yang sama bagi dua pengguna serentak: yang kedua selalu melihat yang pertama.
+  let similar: SimilarJournalDto | null = null;
+  if (extra.dedupe) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`journal-dup:${input.kind}:${input.kind === "OPENING" ? "*" : totalDebit}`}, 0))`;
+    similar = await findSimilarJournal(tx, input, totalDebit);
+    if (similar && !input.confirmDuplicate) {
+      throw new AppError("DUPLICATE_SUSPECTED",
+        similar.matchedBy === "SALDO_AWAL_AKUN_SAMA"
+          ? `Saldo awal akun ${similar.sharedAccounts?.join(", ")} sudah dijurnal pada ${similar.number} (${formatRupiah(similar.total, "PLAIN")}, oleh ${similar.createdByName}). Mencatat lagi membuat saldo awalnya terhitung ganda. Periksa dulu.`
+          : similar.matchedBy === "REFERENSI_SAMA"
+            ? `Nomor referensi ini sudah dipakai pada ${similar.number} dengan nilai sama (${formatRupiah(similar.total, "PLAIN")}, tanggal ${similar.journalDate}, oleh ${similar.createdByName}). Periksa apakah ini jurnal yang sama.`
+            : `Jurnal dengan isi baris yang sama persis sudah tercatat (${similar.number}, ${formatRupiah(similar.total, "PLAIN")}, tanggal ${similar.journalDate}, oleh ${similar.createdByName}). Periksa apakah ini jurnal yang sama.`,
+        undefined, { reason: "SIMILAR_JOURNAL", similar });
+    }
+    if (similar && (input.duplicateReason ?? "").trim().length < 5) {
+      throw Errors.validation("Alasan pencatatan terpisah wajib diisi (minimal 5 karakter).", { duplicateReason: "Wajib diisi, minimal 5 karakter" });
+    }
+  }
   const j = await tx.journalEntry.create({
     data: {
+      requestKey: extra.requestKey ?? null, requestHash: extra.requestHash ?? null, duplicateOverrideReason: similar ? input.duplicateReason!.trim() : null,
       kind: input.kind, journalDate: isoToDate(input.journalDate), description: input.description, reference: input.reference, createdById: actor.userId,
       lines: { create: input.lines.map((l, i) => ({ lineNo: i + 1, accountId: l.accountId, debit: BigInt(l.debit), credit: BigInt(l.credit), memo: l.memo })) },
     },
@@ -121,7 +221,7 @@ export async function createJournalTx(tx: Tx, actor: Actor, input: z.infer<typeo
   await writeAudit(tx, actor, {
     action: "journal.create", entityType: "JournalEntry", entityId: j.id,
     summary: `Jurnal ${journalLabel(j.numberSeq)}${input.kind === "OPENING" ? " (saldo awal)" : ""}: ${input.description} — ${formatRupiah(totalDebit, "PLAIN")}`,
-    after: { number: journalLabel(j.numberSeq), kind: input.kind, date: input.journalDate, total: totalDebit, lines: input.lines.map((l) => ({ account: byId.get(l.accountId)!.code, debit: l.debit, credit: l.credit })) },
+    after: { number: journalLabel(j.numberSeq), kind: input.kind, date: input.journalDate, total: totalDebit, requestKey: extra.requestKey ?? null, lines: input.lines.map((l) => ({ account: byId.get(l.accountId)!.code, debit: l.debit, credit: l.credit })), ...(similar ? { duplicateOverride: { ofJournalId: similar.id, matchedBy: similar.matchedBy, reason: input.duplicateReason!.trim() } } : {}) },
   });
   return j.id;
 }

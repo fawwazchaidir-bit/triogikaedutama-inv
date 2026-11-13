@@ -37,7 +37,7 @@ const stmt = (lines: L[], over: Record<string, unknown> = {}) => {
 };
 const oneMatchedStatement = async () => {
   const i = await inv(d(1, 2));
-  const p = await recordPayment(fx.finance, { invoiceId: i.id, paymentDate: d(1, 5), amount: 5_000_000, method: "Transfer" });
+  const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: i.id, paymentDate: d(1, 5), amount: 5_000_000, method: "Transfer" });
   const st = await stmt([{ txDate: d(1, 5), description: "TRF MASUK", amount: 5_000_000 }]);
   await autoMatchStatement(fx.finance, st.id);
   return { i, p, st };
@@ -76,9 +76,9 @@ describe("pagar database rekening koran (SQL langsung)", () => {
 
   it("pencocokan: nilai salah, akun lain, entri belum disetujui, setelah akhir periode, ganda, baris milik statement lain, pada statement final — ditolak", async () => {
     const i = await inv(d(1, 2));
-    const pay = await recordPayment(fx.finance, { invoiceId: i.id, paymentDate: d(1, 5), amount: 5_000_000, method: "Transfer" });
-    const late = await recordPayment(fx.finance, { invoiceId: i.id, paymentDate: d(2, 5), amount: 1_000_000, method: "Transfer" });
-    const kasPay = await recordPayment(fx.finance, { invoiceId: i.id, paymentDate: d(1, 6), amount: 1_000_000, method: "Tunai" }); // akun Kas Kecil
+    const pay = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: i.id, paymentDate: d(1, 5), amount: 5_000_000, method: "Transfer" });
+    const late = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: i.id, paymentDate: d(2, 5), amount: 1_000_000, method: "Transfer" });
+    const kasPay = await recordPayment(fx.finance, { cashAccountId: fx.cashAcctId, invoiceId: i.id, paymentDate: d(1, 6), amount: 1_000_000, method: "Tunai" }); // akun Kas Kecil
     const pending = await createEntry(fx.staff, { entryDate: d(1, 7), cashAccountId: fx.bankAcctId, counterAccountId: c("6-1600"), amount: 50_000, description: "ATK staf menunggu" });
     const st = await stmt([{ txDate: d(1, 5), description: "TRF", amount: 5_000_000 }, { txDate: d(1, 7), description: "ATK", amount: -50_000 }]);
     const [l1, l2] = (await getStatementWorkspace(fx.finance, st.id)).lines;
@@ -181,11 +181,12 @@ describe("izin & balapan", () => {
     let ws = await getStatementWorkspace(fx.finance, st.id);
     expect(ws.lines.filter((l) => l.matched !== 0)).toHaveLength(0);
     expect((await err(finalizeStatement(fx.finance, st.id)))?.code).toBe("CONFLICT");
-    // Finance menyetujui → staf mencocokkan manual
+    // Finance menyetujui → baris OTOMATIS dicocokkan (tidak perlu pencocokan manual lagi; pencocokan manual susulan ditolak)
     for (const e of entries) expect(await err(approveEntry(fx.finance, e.id))).toBeNull();
     ws = await getStatementWorkspace(fx.staff, st.id);
-    await matchLine(fx.staff, fee.id, { items: [{ type: "CASH_ENTRY", id: entries[0]!.id }] });
-    await matchLine(fx.staff, interest.id, { items: [{ type: "CASH_ENTRY", id: entries[1]!.id }] });
+    expect(ws.lines.find((l) => l.id === fee.id)!.matches.map((m) => m.itemKey)).toEqual([`CASH_ENTRY:${entries[0]!.id}`]);
+    expect(ws.lines.find((l) => l.id === interest.id)!.matches.map((m) => m.itemKey)).toEqual([`CASH_ENTRY:${entries[1]!.id}`]);
+    expect((await err(matchLine(fx.staff, fee.id, { items: [{ type: "CASH_ENTRY", id: entries[0]!.id }] })))?.code).toBe("CONFLICT");
     expect(ws.statement.status).toBe("DRAFT");
     // finance/admin mencatat dari mutasi langsung berlaku & cocok
     expect(await createEntryForLine(fx.finance, capital.id, { counterAccountId: c("3-1100") })).toEqual({ status: "MATCHED" });
@@ -193,8 +194,8 @@ describe("izin & balapan", () => {
 
   it("finalisasi paralel ×4: tepat satu berhasil; pencocokan otomatis paralel ×3: tidak ada pencocokan ganda", async () => {
     const i = await inv(d(1, 2));
-    await recordPayment(fx.finance, { invoiceId: i.id, paymentDate: d(1, 5), amount: 5_000_000, method: "Transfer" });
-    await recordPayment(fx.finance, { invoiceId: i.id, paymentDate: d(1, 9), amount: 3_000_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: i.id, paymentDate: d(1, 5), amount: 5_000_000, method: "Transfer" });
+    await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: i.id, paymentDate: d(1, 9), amount: 3_000_000, method: "Transfer" });
     const st = await stmt([{ txDate: d(1, 5), description: "A", amount: 5_000_000 }, { txDate: d(1, 9), description: "B", amount: 3_000_000 }]);
     const autos = await Promise.all([1, 2, 3].map(() => autoMatchStatement(fx.finance, st.id)));
     expect(autos.reduce((s, a) => s + a.matched, 0)).toBe(2);
@@ -206,7 +207,7 @@ describe("izin & balapan", () => {
 
   it("dua baris berebut satu transaksi lewat pencocokan manual paralel: satu menang, tidak ada pencocokan ganda", async () => {
     const i = await inv(d(1, 2));
-    const p = await recordPayment(fx.finance, { invoiceId: i.id, paymentDate: d(1, 5), amount: 700_000, method: "Transfer" });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: i.id, paymentDate: d(1, 5), amount: 700_000, method: "Transfer" });
     const st = await stmt([{ txDate: d(1, 5), description: "X", amount: 700_000 }, { txDate: d(1, 6), description: "Y", amount: 700_000 }]);
     const [a, b] = (await getStatementWorkspace(fx.finance, st.id)).lines;
     const rs = await Promise.all([a!, b!].map((l) => err(matchLine(fx.finance, l.id, { items: [{ type: "PAYMENT", id: p.id }] }))));
@@ -243,7 +244,7 @@ describe("catat entri dari mutasi & kondisi tepi buku", () => {
 
   it("pembalikan pembayaran & transfer menjadi transaksi buku bernilai kebalikan yang dapat dicocokkan; pengeluaran staf baru muncul setelah disetujui", async () => {
     const i = await inv(d(1, 2));
-    const p = await recordPayment(fx.finance, { invoiceId: i.id, paymentDate: d(1, 5), amount: 2_000_000, method: "Transfer" });
+    const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: i.id, paymentDate: d(1, 5), amount: 2_000_000, method: "Transfer" });
     await reversePayment(fx.finance, p.id, { reason: "Dana dikembalikan" }); // dibukukan HARI INI
     const tr = await createTransfer(fx.finance, { transferDate: d(1, 6), fromAccountId: fx.bankAcctId, toAccountId: fx.cashAcctId, amount: 300_000 });
     await reverseTransfer(fx.finance, tr.id, { reason: "Salah akun" });

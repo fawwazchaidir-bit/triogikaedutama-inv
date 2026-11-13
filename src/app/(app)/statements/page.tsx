@@ -134,7 +134,8 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
         )}
       </FilterBar>
       {error && <Notice tone="danger">{error}</Notice>}
-      {warnings.unallocatedPayments > 0 && <div className="mb-3"><Notice tone="warn">{warnings.unallocatedPayments} pembayaran invoice belum dialokasikan ke akun kas/bank — dihitung sebagai pendapatan dan tampil di neraca sebagai <em>Penerimaan Invoice Belum Dialokasikan</em> (1-1450), bukan saldo kas.</Notice></div>}
+      {warnings.unreviewedReversals > 0 && <div className="mb-3"><Notice tone="warn">{warnings.unreviewedReversals} pembalikan atas pembayaran sebelum saldo awal akun belum diklasifikasikan — angka laporan masih menghitungnya sebagai uang keluar. <Link className="underline" href="/cash/reversals">Periksa</Link>.</Notice></div>}
+      {warnings.unallocatedPayments > 0 && <div className="mb-3"><Notice tone="warn">{warnings.unallocatedPayments} pembayaran invoice belum dialokasikan ke akun kas/bank — dihitung sebagai pendapatan dan tampil di neraca sebagai <em>Penerimaan Invoice Belum Dialokasikan</em> (1-1450), bukan saldo kas. <Link className="underline" href="/cash/payment-checks?category=NO_ACCOUNT&open=1">Periksa</Link>.</Notice></div>}
       {warnings.pendingExpenses > 0 && <div className="mb-3"><Notice tone="info">{warnings.pendingExpenses} pengeluaran masih menunggu persetujuan dan belum dihitung.</Notice></div>}
 
       {cmp && (
@@ -281,6 +282,11 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
                 </tbody>
               </table>
             </div>
+            {cf.accounts.some((a) => a.correction > 0) && (
+              <p className="mt-2 text-xs text-muted" data-testid="cf-correction-note">
+                Termasuk koreksi kategori senilai {R(cf.accounts.reduce((sum, a) => sum + a.correction, 0))} (pembalik + pengganti): tidak ada uang yang bergerak, sehingga tidak dihitung pada kolom entri masuk/keluar; pergeseran kategorinya tampak pada laporan di atas.
+              </p>
+            )}
           </div>
           {tie && <TieOut t={tie} />}
           {cf.notInBalances !== 0 && <p className="border-t border-line px-5 py-3 text-xs text-muted">Catatan: {R(cf.notInBalances)} penerimaan invoice dalam periode tidak masuk saldo akun mana pun (belum dialokasikan atau mendahului tanggal saldo awal akun).</p>}

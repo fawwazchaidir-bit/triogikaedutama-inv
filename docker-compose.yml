@@ -58,6 +58,10 @@ services:
       # Autentikasi dua langkah (TOTP). Kunci ini mengenkripsi rahasia TOTP — jangan diganti setelah ada pengguna ber-2FA.
       DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?isi DATA_ENCRYPTION_KEY di .env (bash scripts/gen-secrets.sh)}
       MFA_REQUIRED_ROLES: ${MFA_REQUIRED_ROLES:-}
+      # Notifikasi desktop (Web Push): kosong = nonaktif. Buat pasangan kunci dengan `npm run push:keys`; server butuh akses keluar HTTPS ke layanan push peramban.
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       # Integrasi website/Portal: kosong = nonaktif (benar untuk staging awal).
       INTEGRATION_MASTER_KEY: ${INTEGRATION_MASTER_KEY:-}
 
