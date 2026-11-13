@@ -57,18 +57,7 @@ export async function run({ A, F, S, mk }) {
     marks: [{ at: f.getByRole("menu", { name: "Notifikasi" }), text: "Setiap baris = satu jenis pekerjaan beserta jumlahnya; klik untuk membukanya." }],
   });
   await f.keyboard.press("Escape");
-  await f.getByTestId("user-menu").click();
-  await f.waitForTimeout(200);
-  await shot(f, "shell-usermenu", {
-    title: "Menu pengguna", caption: "Dibuka dengan mengklik nama lembaga di kanan atas.",
-    marks: [
-      { at: f.getByRole("menu", { name: "Menu pengguna" }).getByText("Finance Manager"), text: "Nama, email, dan peran Anda." },
-      { at: f.getByRole("menuitem", { name: "Password" }), text: "Ganti password kapan saja." },
-      { at: f.getByRole("menuitem", { name: "Keamanan (2FA)" }), text: "Aktifkan/kelola autentikasi dua langkah." },
-      { at: f.getByRole("menuitem", { name: "Keluar" }), text: "Keluar dari aplikasi (selalu lakukan di komputer bersama)." },
-    ],
-  });
-  await f.keyboard.press("Escape");
+  // Gambar "shell-usermenu" (menu pengguna) diambil di ch23-notifikasi.mjs agar memuat item "Notifikasi desktop".
 
   // ── Pencarian ──
   await f.goto(`${BASE}/search?q=bima`);

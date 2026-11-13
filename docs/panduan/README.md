@@ -44,4 +44,5 @@ bash scripts/docs/run-all.sh          # reset data demo + ambil ulang SEMUA gamb
 node scripts/docs/build-guide.mjs
 ```
 
+Bab notifikasi (`ch23-notifikasi.mjs`) memerlukan server yang berkunci VAPID (`VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`, buat dengan `npm run push:keys`) agar tombol Aktifkan tampil; layanan push peramban digantikan langganan tiruan (perangkat dibersihkan sesudahnya).
 Skenario tiap bab: `scripts/docs/ch/*.mjs` (legenda ditulis di samping elemen yang ditandai, sehingga tidak bisa tidak sinkron). `ch16-tambahan.mjs` memuat gambar fitur baru dan seluruh bab Administrator; ia berjalan paling akhir dan membentuk **data lama** (DP/pembalikan sebelum saldo awal) lewat SQL. Satu bab saja: `node scripts/docs/shots.mjs --only ch05` (data demo harus sesuai; bila ragu, jalankan `run-all.sh`).

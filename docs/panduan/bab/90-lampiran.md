@@ -119,14 +119,14 @@ Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Adm
 <!--role:STAFF-->
 | Kapan | Kegiatan |
 |---|---|
-| **Harian** | Cek lonceng (invoice dikembalikan, jatuh tempo). Input invoice baru & ajukan. Catat pembayaran yang masuk (isi referensi). Catat pengeluaran dengan bukti. Tindak lanjuti draft yang dikembalikan. |
+| **Harian** | Cek lonceng dan pop-up notifikasi desktop bila diaktifkan (invoice dikembalikan, jatuh tempo). Input invoice baru & ajukan. Catat pembayaran yang masuk (isi referensi). Catat pengeluaran dengan bukti. Tindak lanjuti draft yang dikembalikan. |
 | **Mingguan** | Tinjau *Daftar Piutang* dan *Invoice Jatuh Tempo*; tagih pelanggan. Pastikan tidak ada pengajuan menggantung. Rapikan pelanggan duplikat/arsip. |
 | **Bulanan** | Impor rekening koran tiap akun bank; cocokkan otomatis lalu manual; catat biaya admin/bunga. Lengkapi nomor bukti potong PPh. Siapkan bahan penutupan bulan bagi Finance Manager. |
 <!--/role-->
 <!--role:FINANCE-->
 | Kapan | Kegiatan |
 |---|---|
-| **Harian** | Lonceng & Dashboard. Verifikasi/terbitkan atau kembalikan invoice. Setujui/tolak pengeluaran & penerimaan lain. |
+| **Harian** | Lonceng, pop-up notifikasi desktop & Dashboard. Verifikasi/terbitkan atau kembalikan invoice. Setujui/tolak pengeluaran & penerimaan lain. |
 | **Mingguan** | Tinjau piutang & jatuh tempo; evaluasi arus kas; cek pengajuan yang tertunda; tinjau *Pembalikan perlu klasifikasi* dan *Pemeriksaan pembayaran* bila ada. |
 | **Bulanan** | Finalisasi rekonsiliasi. Jurnal penyesuaian. Setoran pajak. Periksa Laba Rugi, Arus Kas, Neraca (arus kas = neraca). **Tutup buku**. |
 | **Tahunan** | Masukan tahun PPh badan bersama akuntan; cetak laporan tahunan (PDF/Excel). |
@@ -134,7 +134,7 @@ Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Adm
 <!--role:ADMIN-->
 | Kapan | Kegiatan |
 |---|---|
-| **Harian** | Tangani permintaan reset password/2FA. Periksa lonceng dan peringatan sistem ("Foto berubah!", "KAS TIDAK COCOK"). |
+| **Harian** | Tangani permintaan reset password/2FA. Periksa lonceng, pop-up *Akun terkunci*, dan peringatan sistem ("Foto berubah!", "KAS TIDAK COCOK"). |
 | **Mingguan** | Tinjau Audit Log: login gagal berulang, perubahan peran, reset 2FA, perubahan pengaturan. Pastikan tidak ada akun yang tidak seharusnya aktif. |
 | **Bulanan** | Pastikan bulan yang sudah selesai ditutup Finance Manager. Tinjau daftar pengguna (peran masih sesuai, akun mantan karyawan nonaktif). Uji bahwa cadangan basis data dapat dipulihkan (lihat runbook staging/produksi). |
 | **Berkala** | Putar rahasia integrasi sesuai kebijakan. Pastikan ada minimal **dua** Administrator dan semua Administrator & Finance Manager memakai 2FA dengan kode pemulihan tersimpan. Tinjau profil pajak bila ada perubahan regulasi. |
@@ -189,6 +189,9 @@ Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Adm
 | Integrasi (kredensial mesin-ke-mesin) | ✘ | ✘ | ✔ |
 | Audit log | ✘ | ✘ | ✔ |
 | 2FA | sukarela | **wajib** | **wajib** |
+| Notifikasi desktop: aktifkan di perangkat sendiri, pilih jenis | ✔ | ✔ | ✔ |
+| Jenis notifikasi yang tersedia | dikembalikan/terbit, disetujui/ditolak, jatuh tempo | invoice menunggu verifikasi, pengeluaran menunggu persetujuan, jatuh tempo | semua jenis + akun terkunci |
+| Mengaktifkan fitur di server (kunci VAPID) | ✘ | ✘ | ✔ (di server) |
 
 > Sumber kebenaran: matriks ini mengikuti `src/lib/permissions.ts`. Bila ada perbedaan antara panduan dan layar, layar (pengaturan terbaru) yang benar; laporkan agar panduan diperbarui.
 
@@ -213,6 +216,11 @@ Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Adm
 | Pembayaran ditolak: melebihi sisa | Nominal > sisa tagihan | Isi sesuai sisa yang tertera |
 | “Pembayaran serupa sudah tercatat” | Ada pembayaran aktif yang mirip pada invoice yang sama | Periksa lewat **Lihat pembayaran sebelumnya**; bila sama, batalkan; bila memang terpisah, pilih “Tetap catat…” dan isi alasan |
 | “ID permintaan ini sudah dipakai untuk pembayaran lain” | Isian diubah setelah pengiriman yang terputus (mungkin sudah tersimpan) | Periksa daftar pembayaran invoice; bila belum ada, tutup dialog dan catat ulang dari awal |
+| Tombol **Aktifkan notifikasi desktop** nonaktif | Izin notifikasi diblokir di peramban, peramban tidak mendukung, alamat bukan HTTPS, atau fitur belum aktif di server | Ikon gembok → Pengaturan situs → Notifikasi → Izinkan, muat ulang; pakai Chrome/Edge/Firefox/Safari terbaru lewat HTTPS; bila halaman menyebut “belum diaktifkan di server”, minta Administrator |
+| “Layanan push peramban ini tidak dikenali” | Peramban memakai layanan push yang tidak didukung | Pakai Chrome, Edge, Firefox, atau Safari |
+| “Layanan push belum menerima kiriman” (uji kirim) | Layanan push peramban sedang tidak dapat dihubungi dari server | Tunggu; server mencoba ulang otomatis. Bila tetap tidak muncul, matikan lalu aktifkan ulang di perangkat ini |
+| “Layanan push menyatakan perangkat ini sudah tidak berlaku, sehingga dihapus” | Izin dicabut atau data peramban dihapus | Klik **Aktifkan notifikasi desktop** untuk mendaftarkan ulang |
+| “Terlalu sering mengirim uji” | Lebih dari 3 notifikasi uji dalam semenit | Tunggu sebentar lalu coba lagi |
 | “Baris ini sudah punya pengajuan yang menunggu persetujuan” (Catat dari mutasi) | Baris mutasi itu sudah diajukan (oleh Anda atau rekan) | Tunggu keputusan Finance Manager; jangan mengajukan lagi. Bila salah, batalkan pengajuannya di menu Pengeluaran |
 | “Baris ini sudah punya entri kas yang berlaku … belum dicocokkan” | Entri dari mutasi sudah berlaku tetapi pencocokannya dilepas | Klik **Cocokkan** untuk menautkannya (jangan mencatat ulang) atau minta pembalikan |
 | Finalisasi ditahan: “entri kas yang dibuat dari mutasi … belum dicocokkan” | Ada entri berlaku dari mutasi yang belum tertaut ke barisnya | Cocokkan ke barisnya, atau Finance Manager membalikkan entri itu |
@@ -304,6 +312,10 @@ Khusus Finance Manager (pemeriksaan pembayaran lama dan pembalikan):
 
 **Formulir tertutup sendiri saat saya membatalkan pilih berkas?** Tidak lagi. Membatalkan jendela pilih berkas tidak menutup formulir; hanya tombol Batal, tanda silang, atau tombol Esc yang menutupnya.
 
+**Mengapa pop-up notifikasi desktop tidak muncul?** Periksa berurutan: (1) halaman *Notifikasi desktop* menyatakan perangkat **Aktif**; (2) izin notifikasi situs di peramban = Izinkan; (3) mode "Jangan ganggu"/Fokus di Windows atau macOS tidak menyembunyikannya; (4) peramban masih berjalan; (5) klik **Kirim notifikasi uji**. Pop-up hanya pengingat — daftar pekerjaan yang pasti tetap ada di lonceng.
+
+**Apakah isi pop-up memuat nominal atau alasan?** Tidak. Isinya sengaja singkat (nama pelanggan/pengaju) karena lewat layanan push peramban; rincian dibuka di aplikasi setelah masuk.
+
 **Apakah gambar di panduan sama persis dengan layar saya?** Tata letak sama; data pada gambar adalah data contoh, dan menu/tombol mengikuti peran Anda.
 
 **Mengapa nomor bab di panduan saya berbeda dari panduan peran lain?** Nomor bab disusun per panduan; bagian yang khusus peran lain tidak dimuat.
@@ -338,3 +350,5 @@ Khusus Finance Manager (pemeriksaan pembayaran lama dan pembalikan):
 | **2FA / TOTP** | Autentikasi dua langkah dengan kode 6 digit berganti tiap 30 detik |
 | **Kode pemulihan** | Kode sekali pakai untuk masuk bila ponsel hilang |
 | **Audit log** | Catatan seluruh aksi penting (siapa, kapan, apa) |
+| **Notifikasi desktop** | Pop-up di layar komputer (Web Push) saat ada pekerjaan menunggu; diaktifkan sendiri per perangkat, opsional |
+| **Perangkat terdaftar** | Peramban di satu komputer yang diizinkan menerima notifikasi desktop; dapat dihapus kapan saja |

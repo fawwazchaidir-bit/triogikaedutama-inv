@@ -128,6 +128,10 @@ Selain lonceng di dalam aplikasi, FMS dapat memunculkan **pop-up di layar komput
 3. Klik **Kirim notifikasi uji**. Dalam beberapa detik pop-up "Notifikasi uji" muncul di pojok layar. Bila muncul, pengaturan sudah benar.
 4. Di bagian **Jenis notifikasi**, matikan jenis yang tidak Anda perlukan. Di bagian **Perangkat terdaftar**, hapus komputer yang tidak lagi dipakai.
 
+Sebelum diaktifkan, kartu **Perangkat ini** tampak seperti berikut (tombol uji baru dapat dipakai setelah perangkat terdaftar):
+
+{{fig:notif-belum}}
+
 Yang perlu diketahui:
 
 - Isi pop-up **sengaja singkat**: nama pelanggan atau nama pengaju, **tanpa nominal dan tanpa alasan**. Klik pop-up untuk membuka halaman terkait (Anda akan diminta masuk bila sesi sudah berakhir).
@@ -143,12 +147,18 @@ Yang perlu diketahui:
 
 <!--role:STAFF-->
 **Yang akan Anda terima:** *Invoice dikembalikan* (beserta nama yang mengembalikan; alasan dibaca di aplikasi), *Invoice diterbitkan*, serta *Pengajuan disetujui/ditolak* untuk pengeluaran atau penerimaan yang Anda catat. Anda juga dapat memilih ringkasan *invoice jatuh tempo* harian.
+
+{{fig:notif-staf}}
 <!--/role-->
 <!--role:FINANCE-->
-**Yang akan Anda terima:** *Invoice menunggu verifikasi* (ada pengajuan staf yang perlu diperiksa dan diterbitkan), *Pengeluaran/penerimaan menunggu persetujuan*, serta ringkasan *invoice jatuh tempo* harian pada hari kerja. Anda tidak menerima notifikasi atas pengajuan yang Anda buat sendiri.
+**Yang akan Anda terima:** *Invoice menunggu verifikasi* (ada pengajuan staf yang perlu diperiksa dan diterbitkan), *Pengeluaran/penerimaan menunggu persetujuan*, serta ringkasan *invoice jatuh tempo* harian pada hari kerja. Anda tidak menerima notifikasi atas pengajuan yang Anda buat sendiri. Jenis lain yang tampil di halaman (mis. *Pengajuan Anda diputuskan*) hanya berbunyi bila relevan dengan pekerjaan Anda; matikan bila tidak diperlukan.
+
+{{fig:notif-fm}}
 <!--/role-->
 <!--role:ADMIN-->
 **Yang akan Anda terima:** semua jenis di atas bagi Finance Manager (antrean persetujuan dan ringkasan jatuh tempo), ditambah **Akun terkunci sementara** — peringatan keamanan saat seorang pengguna terkunci karena salah masuk berulang (periksa Audit Log bila Anda tidak mengenal sumbernya). Anda juga dapat memilih notifikasi hasil keputusan atas pekerjaan Anda sendiri.
+
+{{fig:notif-admin}}
 <!--/role-->
 
 ## Tips & Kesalahan Umum

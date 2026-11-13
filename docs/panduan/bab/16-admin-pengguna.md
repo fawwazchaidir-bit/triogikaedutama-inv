@@ -55,7 +55,7 @@ Bila **Administrator terkunci** dan Anda satu-satunya Administrator, pemulihan h
 ## 16.8 Aturan keamanan yang berlaku
 
 - **Password:** minimal 12 karakter, bukan password umum, tidak memuat nama atau email.
-- **Penguncian:** 5 kali salah berturut-turut mengunci akun sementara 15 menit.
+- **Penguncian:** 5 kali salah berturut-turut mengunci akun sementara 15 menit. Administrator yang mengaktifkan notifikasi desktop (Bab {{ref:1.5}}) menerima pop-up *Akun terkunci sementara* saat itu terjadi; periksa Audit Log untuk memastikan itu pemilik akun, bukan percobaan tidak sah.
 - **2FA:** wajib untuk Finance Manager dan Administrator, sukarela untuk Staf Administrasi Keuangan. Peran yang diwajibkan tidak dapat mematikannya. Pengguna menyimpan 10 kode pemulihan sekali pakai (Bab {{ref:1}}).
 - **Audit:** pembuatan akun, perubahan peran, reset password/2FA, dan nonaktivasi tercatat di Audit Log (Bab {{ref:21}}).
 
