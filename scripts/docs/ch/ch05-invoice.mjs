@@ -1,4 +1,4 @@
-import { shot, pdfShot, BASE } from "../lib.mjs";
+import { shot, pdfShot, BASE, notaPng } from "../lib.mjs";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -86,6 +86,8 @@ export async function run({ S, F }) {
   await dpCard.waitFor();
   await dpCard.getByLabel(/^Tanggal uang diterima/).fill(new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10));
   await dpCard.getByLabel(/^Referensi transfer/).fill("DP-CAHAYA-0117");
+  // bukti penerimaan DP WAJIB (keputusan pemilik): tanpa bukti invoice tidak dapat diajukan/diterbitkan
+  await dpCard.locator("#dp-proof").setInputFiles({ name: "bukti-dp-cahaya.png", mimeType: "image/png", buffer: await notaPng("BUKTI TRANSFER DP", ["Ref      : DP-CAHAYA-0117", "Berita   : DP pelatihan Pelayanan Prima", "Nominal  : Rp 2.000.000", "Status   : BERHASIL"]) });
   await s.getByLabel(/^Catatan pembayaran/).fill("DP Rp2.000.000 sudah diterima; pelunasan sebelum pelaksanaan.");
   await s.waitForTimeout(300);
   await shot(s, "inv-new-dp", {
@@ -93,7 +95,8 @@ export async function run({ S, F }) {
     marks: [
       { at: dpCard.getByLabel(/^Tanggal uang diterima/), text: "Tanggal uang benar-benar diterima (boleh lebih awal dari tanggal invoice, tidak boleh mendahului saldo awal rekening)." },
       { at: dpCard.getByLabel(/^Diterima di/), text: "Rekening yang BENAR-BENAR menerima uang. Tidak terpilih sendiri; gunakan tombol “Pakai saran” bila sesuai. Wajib diisi sebelum invoice dapat diajukan." },
-      { at: dpCard.getByLabel(/^Referensi transfer/), text: "Nomor referensi/berita transfer untuk pencocokan dengan rekening koran." },
+      { at: dpCard.getByLabel(/^Referensi transfer/), text: "Nomor referensi/berita transfer untuk pencocokan dengan rekening koran (opsional)." },
+      { at: dpCard.locator("#dp-proof"), text: "Bukti penerimaan DP (bukti transfer atau kuitansi; PNG/JPEG/PDF) — WAJIB sebelum invoice dapat diajukan. Draft boleh disimpan dulu tanpa bukti." },
       { at: s.getByLabel(/^Catatan pembayaran/), text: "Catatan pembayaran (dicetak): syarat DP/pelunasan yang tertulis di invoice. Opsional; tidak mengubah status pembayaran; dibekukan saat terbit." },
     ],
   });
