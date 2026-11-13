@@ -182,65 +182,6 @@
    ]
   }
  },
- "shell-usermenu": {
-  "title": "Menu pengguna",
-  "caption": "Dibuka dengan mengklik nama lembaga di kanan atas.",
-  "marks": [
-   {
-    "n": 1,
-    "text": "Nama, email, dan peran Anda."
-   },
-   {
-    "n": 2,
-    "text": "Ganti password kapan saja."
-   },
-   {
-    "n": 3,
-    "text": "Aktifkan pop-up di layar komputer untuk pekerjaan yang menunggu Anda (Bab Memulai)."
-   },
-   {
-    "n": 4,
-    "text": "Aktifkan/kelola autentikasi dua langkah."
-   },
-   {
-    "n": 5,
-    "text": "Keluar dari aplikasi (selalu lakukan di komputer bersama)."
-   }
-  ],
-  "ui": {
-   "judul": [
-    "Dashboard Keuangan",
-    "Tren per Bulan",
-    "Invoice Terbaru",
-    "Ringkasan Status Invoice"
-   ],
-   "tombol": [
-    "1 Jan 2026 – 13 Nov 2026",
-    "Tampilkan tabel",
-    "Definisi angka (agar tidak terjadi hitung ganda)"
-   ],
-   "isian": [],
-   "kolom": [
-    "No. Invoice",
-    "Pelanggan",
-    "Tanggal",
-    "Jatuh Tempo",
-    "Total",
-    "Status",
-    "Jumlah Invoice",
-    "Belum dibayar",
-    "Sebagian",
-    "Lunas",
-    "Jatuh tempo",
-    "Menunggu verifikasi",
-    "Draft",
-    "Dibatalkan"
-   ],
-   "pilihan": [
-    "Pelanggan: Semua Pelanggan | CV Bima Satria Jaya | Hotel Tirta Asri | PT Nusantara Boga | PT Rasa Bersama | SMK Negeri 3 Sleman"
-   ]
-  }
- },
  "search": {
   "title": "Hasil pencarian global",
   "caption": "Ketik minimal 2 karakter di kotak cari (atas) lalu tekan Enter. Hasil dikelompokkan per jenis dan hanya menampilkan yang boleh Anda lihat.",
@@ -6897,6 +6838,65 @@
     "AKSI"
    ],
    "pilihan": []
+  }
+ },
+ "shell-usermenu": {
+  "title": "Menu pengguna",
+  "caption": "Dibuka dengan mengklik nama lembaga di kanan atas.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Nama, email, dan peran Anda."
+   },
+   {
+    "n": 2,
+    "text": "Ganti password kapan saja."
+   },
+   {
+    "n": 3,
+    "text": "Aktifkan pop-up di layar komputer untuk pekerjaan yang menunggu Anda (Bab Memulai)."
+   },
+   {
+    "n": 4,
+    "text": "Aktifkan/kelola autentikasi dua langkah."
+   },
+   {
+    "n": 5,
+    "text": "Keluar dari aplikasi (selalu lakukan di komputer bersama)."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Dashboard Keuangan",
+    "Tren per Bulan",
+    "Invoice Terbaru",
+    "Ringkasan Status Invoice"
+   ],
+   "tombol": [
+    "1 Jan 2026 – 13 Nov 2026",
+    "Tampilkan tabel",
+    "Definisi angka (agar tidak terjadi hitung ganda)"
+   ],
+   "isian": [],
+   "kolom": [
+    "No. Invoice",
+    "Pelanggan",
+    "Tanggal",
+    "Jatuh Tempo",
+    "Total",
+    "Status",
+    "Jumlah Invoice",
+    "Belum dibayar",
+    "Sebagian",
+    "Lunas",
+    "Jatuh tempo",
+    "Menunggu verifikasi",
+    "Draft",
+    "Dibatalkan"
+   ],
+   "pilihan": [
+    "Pelanggan: Semua Pelanggan | CV Bima Satria Jaya | Hotel Tirta Asri | PT Cahaya Boga | PT Nusantara Boga | PT Rasa Bersama | SMK Negeri 3 Sleman"
+   ]
   }
  },
  "notif-belum": {

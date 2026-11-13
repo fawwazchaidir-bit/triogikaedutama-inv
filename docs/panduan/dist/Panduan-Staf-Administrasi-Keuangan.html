@@ -149,6 +149,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <td>—</td>
 </tr>
 </tbody></table>
+<p>Di luar menu samping, <strong>menu pengguna</strong> (nama lembaga di kanan atas) berisi <em>Password</em>, <em>Notifikasi desktop</em> (pop-up di layar komputer untuk pekerjaan yang menunggu Anda — Bab 1.4), <em>Keamanan (2FA)</em>, dan <em>Keluar</em>.</p>
 <blockquote>
 <p>Rincian lengkap hak akses ada di <strong>Lampiran C</strong>.</p>
 </blockquote>
@@ -1345,7 +1346,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 </thead>
 <tbody><tr>
 <td><strong>Harian</strong></td>
-<td>Cek lonceng (invoice dikembalikan, jatuh tempo). Input invoice baru &amp; ajukan. Catat pembayaran yang masuk (isi referensi). Catat pengeluaran dengan bukti. Tindak lanjuti draft yang dikembalikan.</td>
+<td>Cek lonceng dan pop-up notifikasi desktop bila diaktifkan (invoice dikembalikan, jatuh tempo). Input invoice baru &amp; ajukan. Catat pembayaran yang masuk (isi referensi). Catat pengeluaran dengan bukti. Tindak lanjuti draft yang dikembalikan.</td>
 </tr>
 <tr>
 <td><strong>Mingguan</strong></td>
@@ -1614,6 +1615,24 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <td align="center"><strong>wajib</strong></td>
 <td align="center"><strong>wajib</strong></td>
 </tr>
+<tr>
+<td>Notifikasi desktop: aktifkan di perangkat sendiri, pilih jenis</td>
+<td align="center">✔</td>
+<td align="center">✔</td>
+<td align="center">✔</td>
+</tr>
+<tr>
+<td>Jenis notifikasi yang tersedia</td>
+<td align="center">dikembalikan/terbit, disetujui/ditolak, jatuh tempo</td>
+<td align="center">invoice menunggu verifikasi, pengeluaran menunggu persetujuan, jatuh tempo</td>
+<td align="center">semua jenis + akun terkunci</td>
+</tr>
+<tr>
+<td>Mengaktifkan fitur di server (kunci VAPID)</td>
+<td align="center">✘</td>
+<td align="center">✘</td>
+<td align="center">✔ (di server)</td>
+</tr>
 </tbody></table>
 <blockquote>
 <p>Sumber kebenaran: matriks ini mengikuti <code>src/lib/permissions.ts</code>. Bila ada perbedaan antara panduan dan layar, layar (pengaturan terbaru) yang benar; laporkan agar panduan diperbarui.</p>
@@ -1702,6 +1721,31 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <td>“ID permintaan ini sudah dipakai untuk pembayaran lain”</td>
 <td>Isian diubah setelah pengiriman yang terputus (mungkin sudah tersimpan)</td>
 <td>Periksa daftar pembayaran invoice; bila belum ada, tutup dialog dan catat ulang dari awal</td>
+</tr>
+<tr>
+<td>Tombol <strong>Aktifkan notifikasi desktop</strong> nonaktif</td>
+<td>Izin notifikasi diblokir di peramban, peramban tidak mendukung, alamat bukan HTTPS, atau fitur belum aktif di server</td>
+<td>Ikon gembok → Pengaturan situs → Notifikasi → Izinkan, muat ulang; pakai Chrome/Edge/Firefox/Safari terbaru lewat HTTPS; bila halaman menyebut “belum diaktifkan di server”, minta Administrator</td>
+</tr>
+<tr>
+<td>“Layanan push peramban ini tidak dikenali”</td>
+<td>Peramban memakai layanan push yang tidak didukung</td>
+<td>Pakai Chrome, Edge, Firefox, atau Safari</td>
+</tr>
+<tr>
+<td>“Layanan push belum menerima kiriman” (uji kirim)</td>
+<td>Layanan push peramban sedang tidak dapat dihubungi dari server</td>
+<td>Tunggu; server mencoba ulang otomatis. Bila tetap tidak muncul, matikan lalu aktifkan ulang di perangkat ini</td>
+</tr>
+<tr>
+<td>“Layanan push menyatakan perangkat ini sudah tidak berlaku, sehingga dihapus”</td>
+<td>Izin dicabut atau data peramban dihapus</td>
+<td>Klik <strong>Aktifkan notifikasi desktop</strong> untuk mendaftarkan ulang</td>
+</tr>
+<tr>
+<td>“Terlalu sering mengirim uji”</td>
+<td>Lebih dari 3 notifikasi uji dalam semenit</td>
+<td>Tunggu sebentar lalu coba lagi</td>
 </tr>
 <tr>
 <td>“Baris ini sudah punya pengajuan yang menunggu persetujuan” (Catat dari mutasi)</td>
@@ -1965,6 +2009,8 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <p><strong>Bisakah saya menghapus pelanggan?</strong> Tidak; arsipkan. Riwayat tetap utuh.</p>
 <p><strong>Bagaimana melihat bukti tanpa mengunduh?</strong> Klik <strong>Lihat</strong> pada baris pengeluaran atau pembayaran; bukti terbuka di tab baru. <strong>Unduh</strong> untuk menyimpannya.</p>
 <p><strong>Formulir tertutup sendiri saat saya membatalkan pilih berkas?</strong> Tidak lagi. Membatalkan jendela pilih berkas tidak menutup formulir; hanya tombol Batal, tanda silang, atau tombol Esc yang menutupnya.</p>
+<p><strong>Mengapa pop-up notifikasi desktop tidak muncul?</strong> Periksa berurutan: (1) halaman <em>Notifikasi desktop</em> menyatakan perangkat <strong>Aktif</strong>; (2) izin notifikasi situs di peramban = Izinkan; (3) mode &quot;Jangan ganggu&quot;/Fokus di Windows atau macOS tidak menyembunyikannya; (4) peramban masih berjalan; (5) klik <strong>Kirim notifikasi uji</strong>. Pop-up hanya pengingat — daftar pekerjaan yang pasti tetap ada di lonceng.</p>
+<p><strong>Apakah isi pop-up memuat nominal atau alasan?</strong> Tidak. Isinya sengaja singkat (nama pelanggan/pengaju) karena lewat layanan push peramban; rincian dibuka di aplikasi setelah masuk.</p>
 <p><strong>Apakah gambar di panduan sama persis dengan layar saya?</strong> Tata letak sama; data pada gambar adalah data contoh, dan menu/tombol mengikuti peran Anda.</p>
 <p><strong>Mengapa nomor bab di panduan saya berbeda dari panduan peran lain?</strong> Nomor bab disusun per panduan; bagian yang khusus peran lain tidak dimuat.</p>
 <hr>
@@ -2071,6 +2117,14 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <tr>
 <td><strong>Audit log</strong></td>
 <td>Catatan seluruh aksi penting (siapa, kapan, apa)</td>
+</tr>
+<tr>
+<td><strong>Notifikasi desktop</strong></td>
+<td>Pop-up di layar komputer (Web Push) saat ada pekerjaan menunggu; diaktifkan sendiri per perangkat, opsional</td>
+</tr>
+<tr>
+<td><strong>Perangkat terdaftar</strong></td>
+<td>Peramban di satu komputer yang diizinkan menerima notifikasi desktop; dapat dihapus kapan saja</td>
 </tr>
 </tbody></table>
 </section>
