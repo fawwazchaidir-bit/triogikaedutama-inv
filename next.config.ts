@@ -27,9 +27,11 @@ const nextConfig: NextConfig = {
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   poweredByHeader: false,
   reactStrictMode: true,
-  serverExternalPackages: ["@react-pdf/renderer", "@prisma/client", "exceljs", "sharp"],
+  serverExternalPackages: ["@react-pdf/renderer", "@prisma/client", "exceljs", "sharp", "web-push"],
   async headers() {
     return [
+      // Service worker notifikasi: selalu ambil versi terbaru (jangan di-cache peramban/proxy).
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }, { key: "Service-Worker-Allowed", value: "/" }] },
       {
         source: "/:path*",
         headers: [

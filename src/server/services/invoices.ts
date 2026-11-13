@@ -13,6 +13,7 @@ import { findSimilarReceipts, lockReceiptDup, type SimilarReceiptDto } from "./r
 import { requireMoneyAccount } from "./cash-accounts";
 import { applyLedger } from "./payments";
 import { assertBooksOpen } from "./books-lock";
+import { queueNotification } from "./push";
 import { vatForPayment } from "@/lib/accounting/tax";
 import { allocateInvoiceNumber } from "./numbering";
 import { loadSettingsRow } from "./settings";
@@ -497,6 +498,11 @@ export async function submitInvoice(actor: Actor, id: string): Promise<InvoiceDt
       summary: `Invoice untuk ${inv.customer.name} (${formatRupiah(calc.totalAmount, "PLAIN")}) diajukan untuk verifikasi`,
       before: { status: "DRAFT" }, after: { status: "SUBMITTED", totalAmount: calc.totalAmount },
     });
+    // Notifikasi desktop untuk penyetuju — ikut transaksi (batal bersama bila pengajuan batal); kegagalan kirim tidak pernah memengaruhi pengajuan.
+    await queueNotification(tx, {
+      category: "invoice.submitted", exceptUserId: actor.userId, title: "Invoice menunggu verifikasi", body: `${inv.customer.name} — diajukan oleh ${actor.name}`,
+      url: `/invoices/${id}`, tag: `invoice-${id}`, dedupeKey: `invoice.submitted:${id}:${inv.version}`,
+    });
   });
   return toInvoiceDto(await loadRow(prisma, id), todayIso(env().APP_TIMEZONE));
 }
@@ -533,6 +539,11 @@ export async function rejectInvoice(actor: Actor, id: string, raw: unknown): Pro
     await writeAudit(tx, actor, {
       action: "invoice.reject", entityType: "Invoice", entityId: id, summary: `Pengajuan invoice ${inv.customerNameSnapshot} dikembalikan ke staff`,
       before: { status: "SUBMITTED" }, after: { status: "DRAFT" }, reason,
+    });
+    await queueNotification(tx, {
+      category: "invoice.returned", userIds: [...new Set([inv.createdById, inv.submittedById].filter((u): u is string => !!u && u !== actor.userId))],
+      title: "Invoice dikembalikan", body: `${inv.customerNameSnapshot} — dikembalikan oleh ${actor.name}. Buka untuk melihat catatannya.`,
+      url: `/invoices/${id}`, tag: `invoice-${id}`, dedupeKey: `invoice.returned:${id}:${inv.version}`,
     });
   });
   return toInvoiceDto(await loadRow(prisma, id), todayIso(env().APP_TIMEZONE));
@@ -653,6 +664,11 @@ export async function issueInvoice(actor: Actor, id: string, raw: unknown = {}):
         status: "ISSUED", number, totalAmount: calc.totalAmount, taxAmount: calc.taxAmount, downPayment: calc.downPaymentAmount,
         dueDate, customerName: inv.customer.name, scope: scopeKey, seq, approvedBy: actor.email,
       },
+    });
+    await queueNotification(tx, {
+      category: "invoice.issued", userIds: [...new Set([inv.createdById, inv.submittedById].filter((u): u is string => !!u && u !== actor.userId))],
+      title: "Invoice diterbitkan", body: `${number} — ${inv.customer.name}`,
+      url: `/invoices/${id}`, tag: `invoice-${id}`, dedupeKey: `invoice.issued:${id}`,
     });
   });
 

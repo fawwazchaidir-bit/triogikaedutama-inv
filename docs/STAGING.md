@@ -78,6 +78,7 @@ dan (bila akun diberikan) atribut cookie sesi + logout mencabut sesi. Peringatan
 3. Buat **Finance Manager** dan **Staf Administrasi Keuangan**; Finance wajib 2FA. Ikuti [DEPLOYMENT.md §4](DEPLOYMENT.md) (identitas lembaga, penandatangan, cap, rekening, **penomoran** — periksa dulu bahwa 00434/00435 belum terpakai —, bagan akun, akun kas/bank + **saldo awal & tanggalnya**).
 4. Pajak: lembaga **non-PKP → jangan menambahkan tarif PPN**. PPh dipotong pelanggan (mis. PPh 23) bila relevan — **tinjau dengan konsultan pajak**.
 5. Jalankan `smoke.mjs` lagi dengan akun Finance (setelah 2FA aktif, sertakan `SMOKE_TOTP_SECRET`).
+6. **Notifikasi desktop (opsional, disarankan):** `npm run push:keys` → isi `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` di `.env` → `docker compose up -d app`. Pastikan firewall server mengizinkan HTTPS **keluar** ke layanan push peramban (Chrome/Edge → `fcm.googleapis.com`, Firefox → `*.push.services.mozilla.com`, Edge/Windows → `*.notify.windows.com`, Safari → `*.push.apple.com`). Lalu tiap Finance Manager/Administrator: menu pengguna → **Notifikasi desktop** → *Aktifkan* → izinkan di peramban → *Kirim notifikasi uji* (lembar UAT bagian N). Tanpa kunci VAPID fitur mati total dan tidak mengganggu apa pun.
 
 ## 7. Backup & latihan pemulihan (WAJIB sebelum UAT dimulai)
 

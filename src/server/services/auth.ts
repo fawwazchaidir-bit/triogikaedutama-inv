@@ -10,6 +10,7 @@ import { dummyHash, hashPassword, needsRehash, validatePasswordStrength, verifyP
 import { blockedSeconds, hashKey, recordFailure, resetBucket } from "../auth/rate-limit";
 import { createSession, purgeOldSessions, revokeAllSessions, revokeSessionByToken } from "../auth/session";
 import { mfaEnrollmentRequired } from "@/lib/totp";
+import { notifyAccountLockout } from "./push";
 import { assertTwoFactorNotBlocked, recordTwoFactorFailure, resetTwoFactorBucket, verifySecondFactor } from "./two-factor";
 
 const GENERIC_FAIL = "Email atau password salah.";
@@ -94,6 +95,7 @@ export async function beginLogin(input: { email: string; password: string }, met
         summary: user.isActive ? "Percobaan masuk gagal (password salah)" : "Percobaan masuk ke akun nonaktif",
         after: { email, ip: meta.ip, lockedOut: e.blocked },
       });
+      if (e.blocked && user.isActive) await notifyAccountLockout(user, "password");
     }
     throw Errors.unauthenticated(GENERIC_FAIL);
   }
@@ -133,10 +135,11 @@ export async function verifyLoginChallenge(input: { challenge: string; code: str
 
   const v = await verifySecondFactor(ch.userId, input.code);
   if (!v.ok) {
-    const [{ attempts }] = await Promise.all([
+    const [{ attempts }, tf] = await Promise.all([
       prisma.loginChallenge.update({ where: { id: ch.id }, data: { attempts: { increment: 1 } }, select: { attempts: true } }),
       recordTwoFactorFailure(ch.userId),
     ]);
+    if (tf.blocked) await notifyAccountLockout({ id: ch.userId, name: ch.user.name }, "2fa");
     if (attempts >= CHALLENGE_MAX_ATTEMPTS) await prisma.loginChallenge.update({ where: { id: ch.id }, data: { consumedAt: new Date() } });
     await writeAudit(prisma, null, { action: "auth.2fa_failed", entityType: "User", entityId: ch.userId, summary: "Kode 2FA salah saat masuk", after: { email: ch.user.email, ip: meta.ip, attempts } });
     throw Errors.unauthenticated(attempts >= CHALLENGE_MAX_ATTEMPTS ? EXPIRED : "Kode salah atau sudah dipakai.");

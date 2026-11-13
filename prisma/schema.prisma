@@ -159,28 +159,31 @@ model User {
   sessions            Session[]
   recoveryCodes       TwoFactorRecoveryCode[]
   loginChallenges     LoginChallenge[]
-  customers           Customer[]              @relation("CustomerCreatedBy")
-  invoicesCreated     Invoice[]               @relation("InvoiceCreatedBy")
-  invoicesIssued      Invoice[]               @relation("InvoiceIssuedBy")
-  invoicesCancel      Invoice[]               @relation("InvoiceCancelledBy")
-  invoicesSubmitted   Invoice[]               @relation("InvoiceSubmittedBy")
-  invoicesRejected    Invoice[]               @relation("InvoiceRejectedBy")
+  customers           Customer[]               @relation("CustomerCreatedBy")
+  pushSubscriptions   PushSubscription[]
+  notificationPrefs   NotificationPreference[]
+  notificationOutbox  NotificationOutbox[]
+  invoicesCreated     Invoice[]                @relation("InvoiceCreatedBy")
+  invoicesIssued      Invoice[]                @relation("InvoiceIssuedBy")
+  invoicesCancel      Invoice[]                @relation("InvoiceCancelledBy")
+  invoicesSubmitted   Invoice[]                @relation("InvoiceSubmittedBy")
+  invoicesRejected    Invoice[]                @relation("InvoiceRejectedBy")
   payments            Payment[]
-  reversalReviews     PaymentReversalReview[] @relation("ReversalReviewDecider")
-  paymentChecksMade   PaymentAccountCheck[]   @relation("PaymentCheckDecider")
+  reversalReviews     PaymentReversalReview[]  @relation("ReversalReviewDecider")
+  paymentChecksMade   PaymentAccountCheck[]    @relation("PaymentCheckDecider")
   files               StoredFile[]
-  entriesCreated      CashEntry[]             @relation("CashEntryCreatedBy")
-  entriesApproved     CashEntry[]             @relation("CashEntryApprovedBy")
-  entriesRejected     CashEntry[]             @relation("CashEntryRejectedBy")
-  transfersCreated    CashTransfer[]          @relation("CashTransferCreatedBy")
+  entriesCreated      CashEntry[]              @relation("CashEntryCreatedBy")
+  entriesApproved     CashEntry[]              @relation("CashEntryApprovedBy")
+  entriesRejected     CashEntry[]              @relation("CashEntryRejectedBy")
+  transfersCreated    CashTransfer[]           @relation("CashTransferCreatedBy")
   taxYearInputs       TaxYearInput[]
-  statementsCreated   BankStatement[]         @relation("BankStatementCreatedBy")
-  statementsFinalized BankStatement[]         @relation("BankStatementFinalizedBy")
-  statementsArchived  BankStatement[]         @relation("BankStatementArchivedBy")
+  statementsCreated   BankStatement[]          @relation("BankStatementCreatedBy")
+  statementsFinalized BankStatement[]          @relation("BankStatementFinalizedBy")
+  statementsArchived  BankStatement[]          @relation("BankStatementArchivedBy")
   bankMatchesMade     BankMatch[]
-  periodsClosed       AccountingPeriod[]      @relation("PeriodClosedBy")
-  periodsReopened     AccountingPeriod[]      @relation("PeriodReopenedBy")
-  journalsCreated     JournalEntry[]          @relation("JournalCreatedBy")
+  periodsClosed       AccountingPeriod[]       @relation("PeriodClosedBy")
+  periodsReopened     AccountingPeriod[]       @relation("PeriodReopenedBy")
+  journalsCreated     JournalEntry[]           @relation("JournalCreatedBy")
   auditLogs           AuditLog[]
 
   @@map("users")
@@ -1165,4 +1168,60 @@ model LoginChallenge {
   @@index([userId])
   @@index([expiresAt])
   @@map("login_challenges")
+}
+
+// ─────────────────────────── Notifikasi desktop (Web Push) ───────────────────────────
+/// Satu perangkat/peramban yang diizinkan pengguna menerima push. `endpoint` unik: bila peramban yang sama dipakai pengguna lain, kepemilikan dipindah ke yang terakhir masuk.
+model PushSubscription {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  endpoint      String    @unique
+  p256dh        String
+  auth          String
+  label         String?
+  createdAt     DateTime  @default(now())
+  lastSuccessAt DateTime?
+  lastFailureAt DateTime?
+  failureCount  Int       @default(0)
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+/// Pilihan kategori per pengguna. Tanpa baris = bawaan (aktif untuk kategori yang sesuai izin perannya).
+model NotificationPreference {
+  userId    String   @db.Uuid
+  category  String
+  enabled   Boolean
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, category])
+  @@map("notification_preferences")
+}
+
+/// Antrean kirim (outbox transaksional): baris dibuat DI DALAM transaksi aksi bisnis (batal bersama bila aksi batal), lalu dikirim oleh pengirim latar belakang.
+/// Satu baris per penerima; (userId, dedupeKey) unik sehingga pengiriman ulang aksi tidak menggandakan notifikasi.
+model NotificationOutbox {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  category    String
+  title       String
+  body        String
+  url         String
+  tag         String?
+  dedupeKey   String
+  createdAt   DateTime  @default(now())
+  availableAt DateTime  @default(now())
+  attempts    Int       @default(0)
+  lastError   String?
+  sentAt      DateTime?
+  /// SENT = terkirim ke >= 1 perangkat · NO_DEVICE = tidak ada perangkat aktif · FAILED = menyerah setelah percobaan ulang
+  outcome     String?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeKey])
+  @@index([sentAt, availableAt])
+  @@map("notification_outbox")
 }

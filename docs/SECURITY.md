@@ -35,9 +35,13 @@ nomor invoice, atau hak akses** — semuanya ditegakkan di server (dan, untuk im
 | Audit | Append-only (trigger), satu transaksi dengan perubahan; pelaku, IP, sebelum/sesudah, alasan; termasuk unduhan PDF & ekspor | integration |
 | Rahasia | Hanya environment; `.env` di-`gitignore`; tidak ada kredensial di source; password/token tidak pernah di-log | tinjauan kode |
 
+| Notifikasi desktop (Web Push) | Opt-in per perangkat (izin peramban). Endpoint langganan **hanya** dari layanan push resmi (https, tanpa kredensial/port aneh; daftar host + `PUSH_ALLOWED_HOSTS`) — dicek saat simpan **dan** saat kirim, plus CHECK `https` di DB ⇒ pengguna tidak dapat membuat server menghubungi alamat internal (SSRF). Isi push ringkas (judul ≤ 80, isi ≤ 160, tanpa nominal/alasan, tautan lokal) dan terenkripsi end-to-end ke peramban (RFC 8291). Penerima = izin peran + pilihan pengguna. Kunci privat VAPID hanya di environment. Service worker tidak menyimpan cache/data. | `push.test.ts`, `push-notifications.test.ts`, `service-worker.test.ts`, E2E `push-notifications.spec.ts` |
+
 Pagar struktural: `tests/unit/api-routes.test.ts` menggagalkan test bila ada endpoint API yang melewati `route()` / `publicRoute()`.
 
 ## Keterbatasan & rekomendasi lanjutan
+
+0. **Notifikasi desktop melewati layanan pihak ketiga** (Google/Mozilla/Microsoft/Apple). Isi push terenkripsi sehingga layanan itu hanya melihat bahwa "ada pesan" untuk sebuah perangkat; isinya sengaja minimal (nama pelanggan/pengaju, tanpa nominal atau alasan). Komputer **bersama**: perangkat didaftarkan per peramban — pengguna terakhir yang mengaktifkan memegang perangkat itu; matikan notifikasi saat berpindah pengguna/keluar dari komputer bersama. Pengiriman bersifat *best-effort* (peramban tertutup/offline lama atau izin dicabut ⇒ tidak sampai); lonceng di aplikasi tetap sumber kebenaran antrean kerja.
 
 1. **Kunci induk integrasi (`INTEGRATION_MASTER_KEY`) adalah titik tunggal**: siapa pun yang memegangnya dan membaca id klien dapat menurunkan rahasia. Simpan di pengelola rahasia, jangan di repository/backup database yang sama; pertimbangkan HSM/KMS bila skala bertambah.
 2. **Pemulihan akun 2FA bergantung pada manusia:** bila seorang pengguna kehilangan ponsel *dan* kode pemulihan, Administrator lain harus mereset 2FA-nya. Bila **satu-satunya** Administrator terkunci, pemulihan hanya lewat akses server/database (`UPDATE users SET "twoFactorEnabled"=false, …`) — karena itu jaga minimal dua Administrator dan simpan kode pemulihan di brankas.

@@ -21,6 +21,7 @@ import type { Paged } from "@/lib/types";
 import type { CashEntryDto, CashTransferDto } from "@/lib/finance-types";
 import { assertBooksOpen } from "./books-lock";
 import { assertNotMatchedToBank } from "./bank-match-guard";
+import { queueNotification } from "./push";
 
 /**
  * ═══════════ ENTRI KAS MANUAL (basis kas) ═══════════
@@ -272,6 +273,14 @@ export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, ext
       summary: `${isExpense ? "Pengeluaran" : input.direction === "IN" ? "Penerimaan" : "Pengeluaran non-operasional"} ${rp(input.amount)} (${counter.code} ${counter.name}) pada ${acct.name}${approvedDirectly ? "" : " — menunggu persetujuan"}`,
       after: { date: input.entryDate, direction: input.direction, amount: input.amount, account: acct.name, counter: counter.code, status: e.status, payee: input.payee, reference: input.reference, ...(extra.requestKey ? { requestKey: extra.requestKey } : {}), ...(extra.duplicateOverrideReason ? { duplicateOverride: { reason: extra.duplicateOverrideReason } } : {}) },
     });
+    // Menunggu persetujuan → beri tahu penyetuju (kecuali pengaju). Ikut transaksi; tidak pernah memblokir pencatatan.
+    if (e.status === "PENDING") {
+      await queueNotification(tx, {
+        category: "entry.pending", exceptUserId: actor.userId,
+        title: isExpense ? "Pengeluaran menunggu persetujuan" : "Penerimaan/entri kas menunggu persetujuan", body: `${counter.name} — diajukan oleh ${actor.name}`,
+        url: "/expenses?status=PENDING", tag: `entry-${e.id}`, dedupeKey: `entry.pending:${e.id}`,
+      });
+    }
     return { id: e.id, status: e.status as "PENDING" | "APPROVED" };
   }
 }
@@ -294,6 +303,10 @@ export async function approveEntry(actor: Actor, id: string): Promise<CashEntryD
       action: "expense.approve", entityType: "CashEntry", entityId: id,
       summary: `Pengeluaran ${rp(Number(e.amount))} (${e.counterAccount.code}) disetujui`,
       before: { status: "PENDING" }, after: { status: "APPROVED", amount: Number(e.amount), account: e.cashAccount.name },
+    });
+    await queueNotification(tx, {
+      category: "entry.decided", userIds: e.createdById === actor.userId ? [] : [e.createdById], title: "Pengajuan disetujui", body: `${e.counterAccount.name} — disetujui oleh ${actor.name}`,
+      url: "/expenses", tag: `entry-${id}`, dedupeKey: `entry.decided:${id}:APPROVED`,
     });
     // Entri yang berasal dari baris rekening koran: otomatis dicocokkan ke barisnya (di transaksi yang sama) bila rekening koran masih draft.
     // Impor dinamis menghindari siklus modul (bank-reconciliation memakai modul ini).
@@ -319,6 +332,10 @@ export async function rejectEntry(actor: Actor, id: string, raw: unknown): Promi
     await writeAudit(tx, actor, {
       action: "expense.reject", entityType: "CashEntry", entityId: id, summary: `Pengeluaran ${rp(Number(e.amount))} ditolak`,
       before: { status: "PENDING" }, after: { status: "REJECTED" }, reason,
+    });
+    await queueNotification(tx, {
+      category: "entry.decided", userIds: e.createdById === actor.userId ? [] : [e.createdById], title: "Pengajuan ditolak", body: `Ditolak oleh ${actor.name}. Buka untuk melihat alasannya.`,
+      url: "/expenses", tag: `entry-${id}`, dedupeKey: `entry.decided:${id}:REJECTED`,
     });
   });
   return toEntryDto(await prisma.cashEntry.findUniqueOrThrow({ where: { id }, include: entryInclude }));

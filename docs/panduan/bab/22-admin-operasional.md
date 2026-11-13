@@ -44,6 +44,22 @@ Jalankan alat ini pada **salinan data** untuk analisis, dan jangan membalik atau
 
 Cadangan basis data dan pemulihannya dijalankan dengan skrip `backup.sh` dan `restore.sh` di server; runbook lengkap dan daftar periksa sebelum produksi (≥ 2 Administrator, 2FA aktif dengan kode pemulihan tersimpan, uji pemulihan) ada di `docs/STAGING.md`. Simpan kunci enkripsi dan kunci induk integrasi **terpisah** dari cadangan basis data.
 
+## 22.5 Mengaktifkan notifikasi desktop di server
+
+Notifikasi desktop (Bab {{ref:1.5}}) **nonaktif sampai Anda mengisi kunci VAPID** di environment server. Langkahnya:
+
+1. Di server, jalankan `npm run push:keys`. Perintah mencetak `VAPID_PUBLIC_KEY` dan `VAPID_PRIVATE_KEY`.
+2. Isi ketiganya di environment/`.env`: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (**rahasia** — simpan di pengelola rahasia, jangan di repository), dan `VAPID_SUBJECT` (`mailto:alamat@perusahaan` atau URL https). Mulai ulang aplikasi.
+3. Pastikan server dapat membuka koneksi **keluar HTTPS** ke layanan push peramban (`fcm.googleapis.com` untuk Chrome/Edge, `*.push.services.mozilla.com` untuk Firefox, `*.notify.windows.com`, `*.push.apple.com`) — periksa firewall/proxy. Aplikasi juga **wajib HTTPS** (peramban tidak mengizinkan notifikasi pada HTTP biasa, kecuali `localhost`).
+4. Minta Finance Manager dan Anda sendiri mengaktifkan di menu pengguna → **Notifikasi desktop** (Bab {{ref:1.5}}) lalu **Kirim notifikasi uji**.
+
+Catatan penting:
+
+- **Jangan mengganti pasangan kunci** tanpa alasan: semua perangkat terdaftar menjadi tidak berlaku dan tiap pengguna harus mengaktifkan ulang.
+- Pengiriman bersifat *sebaik mungkin* lewat layanan Google/Mozilla/Microsoft/Apple. Isinya terenkripsi dan hanya memuat ringkasan (tanpa nominal/alasan).
+- Tidak ada layar khusus status antrean: bila pengguna melaporkan tidak menerima pop-up, periksa (a) izin peramban, (b) halaman Notifikasi desktop pengguna itu — kolom *terkirim terakhir* dan jumlah kegagalan beruntun per perangkat, (c) akses keluar server ke layanan push.
+- Perangkat yang izinnya dicabut atau yang sudah tidak berlaku dibersihkan otomatis.
+
 ## Tips & Kesalahan Umum
 
 - Jadwalkan `db:reconcile` harian dan tindak lanjuti setiap hasil tidak nol.

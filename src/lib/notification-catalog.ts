@@ -1,0 +1,32 @@
+import { ROLE_PERMISSIONS, type Permission, type Role } from "./permissions";
+
+/**
+ * Katalog notifikasi desktop (push). Penerima ditentukan oleh IZIN (bukan nama peran): siapa pun yang memegang izin kategori itu dapat memilih menerimanya.
+ *  • Finance Manager dan Administrator → antrean persetujuan (invoice diajukan, pengeluaran/penerimaan menunggu).
+ *  • Staf Administrasi Keuangan → hasil keputusan atas pekerjaannya (invoice dikembalikan/terbit, pengajuan disetujui/ditolak).
+ *  • Administrator → peringatan keamanan (akun terkunci).
+ *  • Semua peran yang boleh melihat invoice & pembayaran → ringkasan jatuh tempo harian.
+ * Isi push sengaja ringkas (tanpa data keuangan rinci); rincian dibuka lewat tautan setelah masuk.
+ */
+export const NOTIFICATION_CATEGORIES = [
+  { id: "invoice.submitted", label: "Invoice menunggu verifikasi", description: "Staf mengajukan invoice yang perlu Anda periksa dan terbitkan.", permission: "invoice:approve" },
+  { id: "entry.pending", label: "Pengeluaran / penerimaan menunggu persetujuan", description: "Staf mengajukan pengeluaran, penerimaan lain, atau entri dari mutasi bank.", permission: "expense:approve" },
+  { id: "invoice.returned", label: "Invoice Anda dikembalikan", description: "Finance Manager mengembalikan invoice yang Anda ajukan beserta catatannya.", permission: "invoice:submit" },
+  { id: "invoice.issued", label: "Invoice Anda diterbitkan", description: "Invoice yang Anda ajukan sudah disetujui dan bernomor.", permission: "invoice:submit" },
+  { id: "entry.decided", label: "Pengajuan Anda diputuskan", description: "Pengeluaran / penerimaan yang Anda ajukan disetujui atau ditolak.", permission: "expense:record" },
+  { id: "security.lockout", label: "Akun terkunci (keamanan)", description: "Seorang pengguna terkunci sementara karena percobaan masuk yang gagal berulang.", permission: "user:manage" },
+  { id: "overdue.digest", label: "Ringkasan invoice jatuh tempo (harian)", description: "Satu notifikasi pada hari kerja bila ada invoice jatuh tempo yang belum lunas.", permission: "payment:view" },
+] as const satisfies readonly { id: string; label: string; description: string; permission: Permission }[];
+
+export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number]["id"];
+/** Kategori khusus uji kirim: selalu sampai ke perangkat pengguna itu sendiri, tidak dapat dimatikan, dan tidak tampil di daftar pilihan. */
+export const TEST_CATEGORY = "test" as const;
+
+export const categoryById = (id: string) => NOTIFICATION_CATEGORIES.find((c) => c.id === id);
+
+/** Kategori yang boleh dipilih sebuah peran (menurut izin). */
+export const categoriesForRole = (role: Role) => NOTIFICATION_CATEGORIES.filter((c) => ROLE_PERMISSIONS[role].has(c.permission));
+
+/** Peran yang memegang sebuah izin (untuk menentukan penerima). */
+export const rolesWithPermission = (permission: Permission): Role[] =>
+  (Object.keys(ROLE_PERMISSIONS) as Role[]).filter((r) => ROLE_PERMISSIONS[r].has(permission));

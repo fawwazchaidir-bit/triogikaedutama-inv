@@ -16,6 +16,8 @@ Semua dapat diubah lewat **Pengaturan** (tanpa mengedit kode) kecuali yang berta
 
 ## B. Kebijakan yang diambil (dapat dibalik bila tidak sesuai)
 
+* **Notifikasi desktop (push) — opt-in per perangkat, penerima menurut izin.** Finance Manager & Administrator menerima antrean persetujuan (invoice diajukan, pengeluaran/penerimaan menunggu); Administrator juga peringatan akun terkunci; Staf menerima hasil keputusan atas pekerjaannya (dikembalikan/terbit, disetujui/ditolak); semua peran yang boleh melihat pembayaran dapat memilih ringkasan jatuh tempo harian. **Isi pop-up sengaja tanpa nominal dan tanpa alasan** (hanya nama pelanggan/pengaju) karena lewat layanan push pihak ketiga; rincian dibuka di aplikasi setelah masuk. Pengguna dapat mematikan tiap jenis dan tiap perangkat. Fitur nonaktif sampai Administrator mengisi kunci VAPID.
+
 | # | Topik | Keputusan | Alternatif |
 |---|---|---|---|
 | 7 | Nomor untuk draft | Draft **tidak bernomor**; nomor dialokasikan saat terbit → tidak ada lubang karena draft dibuang. | Nomor sejak draft (🔧; menimbulkan lubang bila draft dibuang). |

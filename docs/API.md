@@ -78,6 +78,18 @@ REST JSON di bawah `/api`. Dipakai oleh UI aplikasi; dapat dipakai pihak lain **
 | `POST /api/finance/proof` | `expense:record` | Unggah bukti pengeluaran (PNG/JPEG/PDF) |
 | `GET /api/files/:id` | tergantung jenis | Logo/cap/tanda tangan/bukti bayar (diunduh, bukan dirender inline) |
 
+## Notifikasi desktop (`/api/account/notifications/*`)
+
+Semua pengguna yang masuk (tanpa izin khusus — pengaturan pribadi); non-GET wajib `Origin` yang sama. Penjelasan arsitektur: ARCHITECTURE.md §10k.
+
+| Metode & path | Fungsi |
+|---|---|
+| `GET /api/account/notifications` | `{ configured, publicKey, categories[{id,label,description,enabled}], devices[{id,label,fingerprint,createdAt,lastSuccessAt,failureCount}] }`. `categories` = yang sesuai izin peran pemanggil. Endpoint/kunci langganan **tidak** dikembalikan. |
+| `POST /api/account/notifications/subscriptions` | `{ endpoint, keys:{p256dh,auth} }` (hasil `PushSubscription.toJSON()`) → `201` perangkat. Idempoten menurut endpoint; endpoint harus layanan push resmi (`422` bila bukan); `409 {reason:"PUSH_DISABLED"}` bila server belum berkunci VAPID; maks 10 perangkat (yang tertua digantikan). |
+| `DELETE /api/account/notifications/subscriptions/:id` | Hapus perangkat milik sendiri (`404` bila bukan milik sendiri). |
+| `PATCH /api/account/notifications/preferences` | `{ category, enabled }` — `403` bila kategori tidak tersedia untuk peran pemanggil, `422` bila bentuk salah. |
+| `POST /api/account/notifications/test` | Antrekan + kirim notifikasi uji ke perangkat pemanggil sendiri → `{ delivered, devices, devicesRemoved }` (`delivered:false` = layanan push belum menerima; server mencoba ulang otomatis; `devicesRemoved > 0` = layanan push menyatakan perangkat sudah tidak berlaku (404/410) sehingga dihapus — aktifkan ulang). `409` bila belum ada perangkat/fitur nonaktif; `429` bila > 3 per menit. |
+
 ## Contoh (dari browser pada origin yang sama)
 
 ```js

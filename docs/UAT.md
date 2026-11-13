@@ -198,6 +198,23 @@ Invoice **tidak dibalik** saat uang dikembalikan; gunakan **Refund** (halaman in
 | I4 | Simulasi ponsel hilang: pakai kode pemulihan; lalu Reset 2FA oleh Admin lain | Akses pulih; keduanya tercatat di audit | |
 | I5 | `db:reconcile` harian | Kode keluar 0 setiap hari | |
 
+## N. Notifikasi desktop — P1 (butuh HTTPS + kunci VAPID + internet keluar; uji di peramban sungguhan)
+
+| ID | Skenario | Hasil yang diharapkan | Hasil |
+|---|---|---|---|
+| N1 | Finance Manager: menu pengguna → **Notifikasi desktop** → *Aktifkan* → izinkan di peramban | Lencana "Aktif di perangkat ini"; perangkat tampil di daftar dengan label "Chrome di Windows" dst. | |
+| N2 | *Kirim notifikasi uji* (peramban terbuka, lalu **diminimalkan/di tab lain**) | Muncul pop-up desktop "Notifikasi uji" ≤ ±10 dtk; klik membuka halaman Notifikasi | |
+| N3 | Staf mengajukan invoice (login di komputer/peramban lain) | Finance Manager **dan** Administrator menerima "Invoice menunggu verifikasi" (nama pelanggan + nama pengaju, **tanpa nominal**); staf pengaju tidak | |
+| N4 | Klik notifikasi N3 saat FMS sudah terbuka / tertutup | Jendela yang ada difokuskan lalu membuka invoice / jendela baru terbuka (login bila sesi berakhir) | |
+| N5 | Finance mengembalikan invoice dengan alasan; lalu menerbitkan yang lain | Staf pembuat menerima "Invoice dikembalikan" / "Invoice diterbitkan" (alasan **tidak** ada di isi pop-up); Finance sendiri tidak | |
+| N6 | Staf mencatat pengeluaran → Finance setujui satu & tolak satu | Finance/Admin: "Pengeluaran menunggu persetujuan"; Staf: "Pengajuan disetujui" / "ditolak" | |
+| N7 | Matikan satu kategori (mis. pengeluaran) lalu ulangi pemicunya | Tidak ada notifikasi kategori itu; kategori lain tetap | |
+| N8 | Salah masuk 5× untuk satu akun staf | Administrator menerima "Akun terkunci sementara"; Finance Manager tidak | |
+| N9 | Cabut izin notifikasi di pengaturan situs peramban, picu kejadian, lalu buka halaman Notifikasi | Tidak ada pop-up; halaman menjelaskan izin diblokir; perangkat mati dibersihkan otomatis setelah penolakan layanan push (404/410) | |
+| N10 | Hari kerja setelah jam 08:00 dengan invoice jatuh tempo | Satu kali "Invoice jatuh tempo" per hari (jumlah invoice saja) | |
+| N11 | Server tanpa kunci VAPID (staging lain) | Halaman menjelaskan "belum diaktifkan di server"; aplikasi lain normal | |
+| N12 | Tutup peramban sepenuhnya lalu picu kejadian | Perilaku bergantung OS/peramban (Chrome/Edge biasanya tetap menerima bila proses latar belakang aktif); **catat hasilnya** untuk panduan pengguna | |
+
 ## J. Lembar rekonsiliasi mingguan (paralel dengan proses lama)
 
 Isi tiap akhir pekan; **selisih harus nol atau terjelaskan satu per satu**. Dua minggu berturut-turut tanpa selisih tak terjelaskan = syarat go-live.
