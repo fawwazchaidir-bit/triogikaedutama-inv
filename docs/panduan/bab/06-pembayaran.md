@@ -62,6 +62,19 @@ Pembayaran **tidak dapat diedit atau dihapus**. Kesalahan (salah nominal, salah 
 
 {{fig:pay-reversed}}
 
+### Membalikkan pembayaran yang bertanggal sebelum saldo awal akun
+
+Pembayaran yang tanggalnya **sebelum saldo awal akun** dianggap sudah termasuk saldo awal, sehingga buku tidak pernah menghitungnya. Karena pembaliknya bertanggal hari ini, membaliknya begitu saja membuat uang tampak **keluar tanpa pasangan** dan saldo akun kurang. Dialog Balikkan karena itu meminta Anda menyatakan sifatnya:
+
+- **Salah catat** — uang tidak pernah bergerak pada akun ini (mis. salah tanggal). Pembalik ikut dilewati bersama pembayaran aslinya; saldo, laporan, dan rekonsiliasi tetap cocok dengan bank.
+- **Uang memang sudah masuk lalu dikembalikan** ke pelanggan — itu bukan pembalikan: gunakan **Refund** (6.7) dengan rekening dan tanggal pengembalian sebenarnya.
+
+Pembalikan lama yang dibuat sebelum aturan ini tidak diubah otomatis; Finance Manager memeriksanya satu per satu di **Kas & Bank → Pembalikan perlu klasifikasi** (lihat Bab 8.7).
+
+### Memeriksa rekening penerima dan DP (Finance Manager)
+
+Di kartu **Pembayaran** pada halaman invoice, klik **Periksa rekening & DP** untuk melihat akun yang tercatat menerima tiap pembayaran/DP, hubungannya dengan saldo awal akun itu, dan mutasi bank bernominal sama di akun mana pun. **DP bertanggal sebelum saldo awal akunnya dianggap sudah termasuk saldo awal dan tidak dicatat ulang sebagai uang masuk.** Pembayaran lama yang belum berakun dikaitkan lewat Kas & Bank → Pemeriksaan pembayaran (Bab 8.8); tidak ada tombol untuk memaksakan yang tertahan.
+
 > Pelaksana yang menemukan kesalahan pembayaran: laporkan ke Finance Manager dengan nomor invoice dan alasannya, lalu catat ulang pembayaran yang benar setelah dibalikkan.
 
 > **Pembayaran yang sudah dicocokkan dengan mutasi bank tidak dapat dibalik langsung** (rekening koran draft maupun final): pembaliknya akan membuat saldo buku menyimpang dari bank. Bila salah invoice/salah catat, **Lepas** pencocokannya di Rekonsiliasi (atau Finance Manager membuka kembali rekonsiliasi terakhir bila sudah final), lalu balikkan dan catat ulang. Bila uang benar-benar dikembalikan ke pelanggan, jangan balikkan dan **jangan catat sebagai pengeluaran biasa**: gunakan **Refund** (bagian 6.7). Lihat Bab 10.

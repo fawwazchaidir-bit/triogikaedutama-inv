@@ -27,6 +27,14 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 type Problem = { check: string; ref: string; detail: string };
 
+/**
+ * Pembalikan SALAH CATAT yang dilewati buku (keputusan Finance terbaru = RECORDING_ERROR, pembayaran asal berakun & bertanggal sebelum saldo awal akunnya, pembalik pada/sesudah
+ * saldo awal): ikut dilewati bersama aslinya. Ditulis ulang di SQL murni — independen dari `loadExcludedReversalIds` aplikasi — untuk dipakai semua penghitung di bawah.
+ */
+const EXCLUDED_REV = `(SELECT r."id" FROM payments r JOIN payments o ON o."id" = r."reversesPaymentId" JOIN cash_accounts oa ON oa."id" = o."cashAccountId"
+   WHERE r."entryType" = 'REVERSAL' AND o."cashAccountId" = r."cashAccountId" AND o."paymentDate" < oa."openingDate" AND r."paymentDate" >= oa."openingDate"
+     AND (SELECT v."kind"::text FROM payment_reversal_reviews v WHERE v."reversalPaymentId" = r."id" ORDER BY v."seq" DESC LIMIT 1) = 'RECORDING_ERROR')`;
+
 async function main() {
   const problems: Problem[] = [];
   const add = (check: string, rows: { ref: string; detail: string }[]) => rows.forEach((r) => problems.push({ check, ...r }));
@@ -168,6 +176,25 @@ async function main() {
       FROM cash_entries e JOIN coa_accounts c ON c."id" = e."counterAccountId"
      WHERE c."code" IN ('4-1100', '1-1450', '3-2100') OR EXISTS (SELECT 1 FROM cash_accounts k WHERE k."coaAccountId" = c."id")`));
 
+  // ───────────── Pembalikan atas pembayaran pra-saldo-awal ─────────────
+  add("pembalikan salah catat (dilewati buku) tetapi sudah dicocokkan dengan mutasi bank — uang bergerak nyata, bukan salah catat", await q(`
+    SELECT r."id"::text AS ref, 'pembalik=' || r."amount" || ' tanggal=' || r."paymentDate" AS detail
+      FROM payments r WHERE r."id" IN ${EXCLUDED_REV} AND EXISTS (SELECT 1 FROM bank_matches m WHERE m."sourceType" = 'PAYMENT' AND m."sourceId" = r."id")`));
+
+  // ───────────── Pengaitan akun pembayaran lama (Tahap 2) ─────────────
+  add("alokasi akun: akun pada baris pembayaran ≠ akun pada jejak ALLOCATE", await q(`
+    SELECT c."paymentId"::text AS ref, 'jejak akun=' || c."accountId" || ' baris akun=' || COALESCE(p."cashAccountId"::text, 'KOSONG') AS detail
+      FROM payment_account_checks c JOIN payments p ON p."id" = c."paymentId"
+     WHERE c."kind" = 'ALLOCATE' AND p."cashAccountId" IS DISTINCT FROM c."accountId"`));
+  add("alokasi akun: tanggal baris mendahului saldo awal akun tujuan (penahan keras dilanggar)", await q(`
+    SELECT c."paymentId"::text AS ref, 'tanggal=' || p."paymentDate" || ' saldo awal=' || a."openingDate" AS detail
+      FROM payment_account_checks c JOIN payments p ON p."id" = c."paymentId" JOIN cash_accounts a ON a."id" = c."accountId"
+     WHERE c."kind" = 'ALLOCATE' AND p."paymentDate" < a."openingDate"`));
+  add("alokasi akun: pembalik berakun berbeda dari pembayaran aslinya", await q(`
+    SELECT r."id"::text AS ref, 'pembalik akun=' || COALESCE(r."cashAccountId"::text, 'KOSONG') || ' asli akun=' || COALESCE(o."cashAccountId"::text, 'KOSONG') AS detail
+      FROM payments r JOIN payments o ON o."id" = r."reversesPaymentId"
+     WHERE r."entryType" = 'REVERSAL' AND r."cashAccountId" IS DISTINCT FROM o."cashAccountId"`));
+
   // ───────────── Rekonsiliasi bank ─────────────
   add("rekonsiliasi bank: mutasi ≠ saldo awal/akhir atau baris belum cocok penuh (rekening koran final)", await q(`
     SELECT s."id"::text AS ref, 'saldo awal=' || s."openingBalance" || ' akhir=' || s."closingBalance" || ' Σ mutasi=' || COALESCE(l.sum, 0) || ' baris belum cocok=' || COALESCE(l.bad, 0) AS detail
@@ -178,7 +205,7 @@ async function main() {
      WHERE s."status" = 'FINALIZED' AND (s."openingBalance" + COALESCE(l.sum, 0) <> s."closingBalance" OR COALESCE(l.bad, 0) > 0)`));
   add("rekonsiliasi bank: pencocokan tidak sesuai transaksi buku (nilai/akun/tanggal/status)", await q(`
     WITH items AS (
-      SELECT a."id" AS acct, 'PAYMENT' AS t, p."id" AS sid, p."paymentDate" AS d, p."amount" AS amt FROM payments p JOIN cash_accounts a ON a."id" = p."cashAccountId" WHERE p."paymentDate" >= a."openingDate"
+      SELECT a."id" AS acct, 'PAYMENT' AS t, p."id" AS sid, p."paymentDate" AS d, p."amount" AS amt FROM payments p JOIN cash_accounts a ON a."id" = p."cashAccountId" WHERE p."paymentDate" >= a."openingDate" AND p."id" NOT IN ${EXCLUDED_REV}
       UNION ALL SELECT a."id", 'CASH_ENTRY', e."id", e."entryDate", CASE WHEN e."direction" = 'IN' THEN e."amount" ELSE -e."amount" END FROM cash_entries e JOIN cash_accounts a ON a."id" = e."cashAccountId" WHERE e."status" = 'APPROVED' AND e."entryDate" >= a."openingDate"
       UNION ALL SELECT a."id", 'TRANSFER', t."id", t."transferDate", t."amount" FROM cash_transfers t JOIN cash_accounts a ON a."id" = t."toAccountId" WHERE t."transferDate" >= a."openingDate"
       UNION ALL SELECT a."id", 'TRANSFER', t."id", t."transferDate", -t."amount" FROM cash_transfers t JOIN cash_accounts a ON a."id" = t."fromAccountId" WHERE t."transferDate" >= a."openingDate"
@@ -189,7 +216,7 @@ async function main() {
      WHERE i.sid IS NULL OR i.amt <> m."amount" OR i.d > s."periodEnd" OR s."cashAccountId" <> m."cashAccountId"`));
   add("rekonsiliasi bank: rekening koran final tidak menyambung / selisih rekonsiliasi ≠ 0", await q(`
     WITH items AS (
-      SELECT a."id" AS acct, 'PAYMENT' AS t, p."id" AS sid, p."paymentDate" AS d, p."amount" AS amt FROM payments p JOIN cash_accounts a ON a."id" = p."cashAccountId" WHERE p."paymentDate" >= a."openingDate"
+      SELECT a."id" AS acct, 'PAYMENT' AS t, p."id" AS sid, p."paymentDate" AS d, p."amount" AS amt FROM payments p JOIN cash_accounts a ON a."id" = p."cashAccountId" WHERE p."paymentDate" >= a."openingDate" AND p."id" NOT IN ${EXCLUDED_REV}
       UNION ALL SELECT a."id", 'CASH_ENTRY', e."id", e."entryDate", CASE WHEN e."direction" = 'IN' THEN e."amount" ELSE -e."amount" END FROM cash_entries e JOIN cash_accounts a ON a."id" = e."cashAccountId" WHERE e."status" = 'APPROVED' AND e."entryDate" >= a."openingDate"
       UNION ALL SELECT a."id", 'TRANSFER', t."id", t."transferDate", t."amount" FROM cash_transfers t JOIN cash_accounts a ON a."id" = t."toAccountId" WHERE t."transferDate" >= a."openingDate"
       UNION ALL SELECT a."id", 'TRANSFER', t."id", t."transferDate", -t."amount" FROM cash_transfers t JOIN cash_accounts a ON a."id" = t."fromAccountId" WHERE t."transferDate" >= a."openingDate"
@@ -229,7 +256,7 @@ async function main() {
       CROSS JOIN LATERAL (SELECT (
           (SELECT COALESCE(SUM(a."openingBalance"), 0) FROM cash_accounts a WHERE a."openingDate" <= e.d)
         + (SELECT COALESCE(SUM(p."amount" + p."withholdingAmount"), 0) FROM payments p LEFT JOIN cash_accounts a ON a."id" = p."cashAccountId"
-            WHERE p."paymentDate" <= e.d AND (p."cashAccountId" IS NULL OR p."paymentDate" >= a."openingDate"))
+            WHERE p."paymentDate" <= e.d AND (p."cashAccountId" IS NULL OR p."paymentDate" >= a."openingDate") AND p."id" NOT IN ${EXCLUDED_REV})
         + (SELECT COALESCE(SUM(CASE WHEN en."direction" = 'IN' THEN en."amount" ELSE -en."amount" END), 0)
              FROM cash_entries en JOIN coa_accounts c ON c."id" = en."counterAccountId"
             WHERE en."status" = 'APPROVED' AND en."entryDate" <= e.d AND c."type" <> 'ASET')
@@ -242,7 +269,7 @@ async function main() {
   // Saldo per akun dihitung ulang di SQL murni (independen dari kode aplikasi).
   const balances = await q<{ name: string; isActive: boolean; bal: bigint }>(`
     SELECT a."name", a."isActive", a."openingBalance"
-      + COALESCE((SELECT SUM(p."amount") FROM payments p WHERE p."cashAccountId" = a."id" AND p."paymentDate" >= a."openingDate"), 0)
+      + COALESCE((SELECT SUM(p."amount") FROM payments p WHERE p."cashAccountId" = a."id" AND p."paymentDate" >= a."openingDate" AND p."id" NOT IN ${EXCLUDED_REV}), 0)
       + COALESCE((SELECT SUM(CASE WHEN e."direction" = 'IN' THEN e."amount" ELSE -e."amount" END) FROM cash_entries e WHERE e."cashAccountId" = a."id" AND e."status" = 'APPROVED' AND e."entryDate" >= a."openingDate"), 0)
       + COALESCE((SELECT SUM(t."amount") FROM cash_transfers t WHERE t."toAccountId" = a."id" AND t."transferDate" >= a."openingDate"), 0)
       - COALESCE((SELECT SUM(t."amount") FROM cash_transfers t WHERE t."fromAccountId" = a."id" AND t."transferDate" >= a."openingDate"), 0) AS bal
@@ -261,6 +288,11 @@ async function main() {
   if (unalloc[0] && unalloc[0].n > 0n) warnings.push(`${unalloc[0].n} baris pembayaran invoice belum dialokasikan ke akun kas/bank (saldo penampung 1-1450 = ${unalloc[0].total})`);
   const preOpen = await q<{ n: bigint }>(`SELECT COUNT(*) AS n FROM payments p JOIN cash_accounts a ON a."id" = p."cashAccountId" WHERE p."paymentDate" < a."openingDate"`);
   if (preOpen[0] && preOpen[0].n > 0n) warnings.push(`${preOpen[0].n} baris pembayaran bertanggal sebelum saldo awal akunnya (dianggap sudah termasuk saldo awal; tidak masuk buku besar & laba rugi)`);
+  const unrev = await q<{ n: bigint; total: bigint | null }>(`
+    SELECT COUNT(*) AS n, SUM(r."amount") AS total FROM payments r JOIN payments o ON o."id" = r."reversesPaymentId" JOIN cash_accounts a ON a."id" = o."cashAccountId"
+     WHERE r."entryType" = 'REVERSAL' AND o."cashAccountId" = r."cashAccountId" AND o."paymentDate" < a."openingDate" AND r."paymentDate" >= a."openingDate"
+       AND NOT EXISTS (SELECT 1 FROM payment_reversal_reviews v WHERE v."reversalPaymentId" = r."id")`);
+  if (unrev[0] && unrev[0].n > 0n) warnings.push(`${unrev[0].n} pembalikan atas pembayaran bertanggal sebelum saldo awal akunnya BELUM diklasifikasikan (salah catat atau uang nyata; sementara tetap dihitung, nilai ${unrev[0].total}) — periksa di Kas & Bank → Pembalikan perlu klasifikasi`);
   const stale = await q<{ n: bigint }>(`SELECT COUNT(*) AS n FROM cash_entries WHERE "status" = 'PENDING' AND "createdAt" < now() - interval '14 days'`);
   if (stale[0] && stale[0].n > 0n) warnings.push(`${stale[0].n} pengeluaran menunggu persetujuan lebih dari 14 hari`);
   if (balances.length) console.log(`Saldo kas/bank (hitung ulang SQL): ${balances.map((b) => `${b.name}=${b.bal}`).join("; ")}`);

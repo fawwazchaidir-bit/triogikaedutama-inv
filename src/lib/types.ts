@@ -263,6 +263,9 @@ export interface PaymentDto {
   /** Akun kas/bank penerima (null = belum dialokasikan) */
   cashAccountId: string | null;
   cashAccountName: string | null;
+  /** Bertanggal SEBELUM saldo awal akunnya → dilewati buku (dianggap sudah termasuk saldo awal); membaliknya harus dinyatakan salah catat (atau gunakan Refund). */
+  beforeOpening: boolean;
+  accountOpeningDate: string | null;
   /** Pembayaran ini sudah dibalik oleh baris REVERSAL tertentu */
   reversedByPaymentId: string | null;
   reversesPaymentId: string | null;

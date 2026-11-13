@@ -63,7 +63,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                     {canReverse && <Td align="right">{p.entryType === "PAYMENT" && !p.reversedByPaymentId ? (
                       <div className="flex justify-end gap-1.5">
                         {(p.amount - p.refundedAmount > 0 || p.withholdingAmount - p.refundedWithholding > 0) && <Link href={`/invoices/${p.invoiceId}`} className="inline-flex h-8 items-center rounded-md border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas">Refund</Link>}
-                        {p.refundedAmount === 0 && p.refundedWithholding === 0 && <PaymentReverseButton paymentId={p.id} amount={p.amount} invoiceNumber={p.invoiceNumber} />}
+                        {p.refundedAmount === 0 && p.refundedWithholding === 0 && <PaymentReverseButton paymentId={p.id} amount={p.amount} invoiceNumber={p.invoiceNumber} beforeOpening={p.beforeOpening} paymentDate={p.paymentDate} openingDate={p.accountOpeningDate} accountName={p.cashAccountName} />}
                       </div>
                     ) : p.entryType === "REFUND" && !p.reversedByPaymentId ? <RefundReverseButton refundId={p.id} amount={p.amount} withholding={p.withholdingAmount} invoiceNumber={p.invoiceNumber} /> : null}</Td>}
                   </tr>

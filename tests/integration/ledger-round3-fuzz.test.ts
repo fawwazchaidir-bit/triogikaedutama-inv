@@ -128,17 +128,18 @@ async function fuzz(seed: number, ops: number): Promise<{ posts: Post[] }> {
         const cand = payments.filter((p) => !p.reversed && !p.isReversal);
         if (!cand.length) return;
         const p = pick(cand);
-        const rv = await reversePayment(fx.finance, p.id, { reason: "Fuzz pembalikan" });
+        const preOpen = p.acctId !== null && p.date < OPEN; // asli dilewati buku → pembalikan baru WAJIB dinyatakan salah catat (netral bersama aslinya)
+        const rv = await reversePayment(fx.finance, p.id, { reason: "Fuzz pembalikan", ...(preOpen ? { preOpeningKind: "RECORDING_ERROR" as const } : {}) });
         p.reversed = true;
         const inv = invoices.find((x) => x.id === rv.invoiceId)!;
         inv.balance += p.amount + p.wh; inv.whUsed -= p.wh; inv.vatSum -= p.vat;
         expect(rv.vatAmount + p.vat).toBe(0);
         expect(rv.withholdingAmount + p.wh).toBe(0);
         payments.push({ id: rv.id, date: today, amount: -p.amount, wh: -p.wh, vat: -p.vat, invoiceId: p.invoiceId, acctId: p.acctId, reversed: false, isReversal: true });
-        // pembalikan bertanggal hari ini; akun asal tetap. Pembayaran asal yang pra-pembukuan → pembalikan (hari ini ≥ saldo awal) tetap diposting
-        postPayment(today, p.acctId === null ? "1-1450" : cashCoa[p.acctId]!, -p.amount, -p.wh, -p.vat);
+        // pembalikan bertanggal hari ini; akun asal tetap. Pembayaran asal yang pra-pembukuan dilewati buku → pembalik SALAH CATAT ikut dilewati (tidak diposting)
+        if (!preOpen) postPayment(today, p.acctId === null ? "1-1450" : cashCoa[p.acctId]!, -p.amount, -p.wh, -p.vat);
         hit("payrev");
-        if (p.acctId !== null && p.date < OPEN) hit("payrev-of-preopening");
+        if (preOpen) hit("payrev-of-preopening");
       } else if (kind === "toggle") {
         // memunculkan pembayaran tak teralokasi: matikan/nyalakan default bank
         bankDefault = !bankDefault;
@@ -222,14 +223,14 @@ async function sqlNet(asOf: string, from?: string): Promise<Record<string, numbe
       SELECT a."openingDate" AS d, c."code" AS code, a."openingBalance" AS dr, 0::bigint AS cr FROM cash_accounts a JOIN coa_accounts c ON c."id" = a."coaAccountId"
       UNION ALL SELECT a."openingDate", '3-2100', 0, a."openingBalance" FROM cash_accounts a
       UNION ALL SELECT p."paymentDate", c."code", GREATEST(p."amount", 0), GREATEST(-p."amount", 0)
-        FROM payments p JOIN cash_accounts a ON a."id" = p."cashAccountId" JOIN coa_accounts c ON c."id" = a."coaAccountId" WHERE p."paymentDate" >= a."openingDate"
+        FROM payments p JOIN cash_accounts a ON a."id" = p."cashAccountId" JOIN coa_accounts c ON c."id" = a."coaAccountId" WHERE p."paymentDate" >= a."openingDate" AND p."id" NOT IN (SELECT r."id" FROM payments r JOIN payments o ON o."id" = r."reversesPaymentId" JOIN cash_accounts oa ON oa."id" = o."cashAccountId" WHERE r."entryType" = 'REVERSAL' AND o."paymentDate" < oa."openingDate" AND r."paymentDate" >= oa."openingDate" AND (SELECT v."kind"::text FROM payment_reversal_reviews v WHERE v."reversalPaymentId" = r."id" ORDER BY v."seq" DESC LIMIT 1) = 'RECORDING_ERROR')
       UNION ALL SELECT p."paymentDate", '1-1450', GREATEST(p."amount", 0), GREATEST(-p."amount", 0) FROM payments p WHERE p."cashAccountId" IS NULL
       UNION ALL SELECT p."paymentDate", '1-1400', GREATEST(p."withholdingAmount", 0), GREATEST(-p."withholdingAmount", 0)
-        FROM payments p LEFT JOIN cash_accounts a ON a."id" = p."cashAccountId" WHERE p."cashAccountId" IS NULL OR p."paymentDate" >= a."openingDate"
+        FROM payments p LEFT JOIN cash_accounts a ON a."id" = p."cashAccountId" WHERE (p."cashAccountId" IS NULL OR p."paymentDate" >= a."openingDate") AND p."id" NOT IN (SELECT r."id" FROM payments r JOIN payments o ON o."id" = r."reversesPaymentId" JOIN cash_accounts oa ON oa."id" = o."cashAccountId" WHERE r."entryType" = 'REVERSAL' AND o."paymentDate" < oa."openingDate" AND r."paymentDate" >= oa."openingDate" AND (SELECT v."kind"::text FROM payment_reversal_reviews v WHERE v."reversalPaymentId" = r."id" ORDER BY v."seq" DESC LIMIT 1) = 'RECORDING_ERROR')
       UNION ALL SELECT p."paymentDate", '2-1210', GREATEST(-p."vatAmount", 0), GREATEST(p."vatAmount", 0)
-        FROM payments p LEFT JOIN cash_accounts a ON a."id" = p."cashAccountId" WHERE p."cashAccountId" IS NULL OR p."paymentDate" >= a."openingDate"
+        FROM payments p LEFT JOIN cash_accounts a ON a."id" = p."cashAccountId" WHERE (p."cashAccountId" IS NULL OR p."paymentDate" >= a."openingDate") AND p."id" NOT IN (SELECT r."id" FROM payments r JOIN payments o ON o."id" = r."reversesPaymentId" JOIN cash_accounts oa ON oa."id" = o."cashAccountId" WHERE r."entryType" = 'REVERSAL' AND o."paymentDate" < oa."openingDate" AND r."paymentDate" >= oa."openingDate" AND (SELECT v."kind"::text FROM payment_reversal_reviews v WHERE v."reversalPaymentId" = r."id" ORDER BY v."seq" DESC LIMIT 1) = 'RECORDING_ERROR')
       UNION ALL SELECT p."paymentDate", '4-1100', GREATEST(-(p."amount" + p."withholdingAmount" - p."vatAmount"), 0), GREATEST(p."amount" + p."withholdingAmount" - p."vatAmount", 0)
-        FROM payments p LEFT JOIN cash_accounts a ON a."id" = p."cashAccountId" WHERE p."cashAccountId" IS NULL OR p."paymentDate" >= a."openingDate"
+        FROM payments p LEFT JOIN cash_accounts a ON a."id" = p."cashAccountId" WHERE (p."cashAccountId" IS NULL OR p."paymentDate" >= a."openingDate") AND p."id" NOT IN (SELECT r."id" FROM payments r JOIN payments o ON o."id" = r."reversesPaymentId" JOIN cash_accounts oa ON oa."id" = o."cashAccountId" WHERE r."entryType" = 'REVERSAL' AND o."paymentDate" < oa."openingDate" AND r."paymentDate" >= oa."openingDate" AND (SELECT v."kind"::text FROM payment_reversal_reviews v WHERE v."reversalPaymentId" = r."id" ORDER BY v."seq" DESC LIMIT 1) = 'RECORDING_ERROR')
       UNION ALL SELECT e."entryDate", c."code", CASE WHEN e."direction" = 'IN' THEN e."amount" ELSE 0 END, CASE WHEN e."direction" = 'OUT' THEN e."amount" ELSE 0 END
         FROM cash_entries e JOIN cash_accounts a ON a."id" = e."cashAccountId" JOIN coa_accounts c ON c."id" = a."coaAccountId" WHERE e."status" = 'APPROVED'
       UNION ALL SELECT e."entryDate", k."code", CASE WHEN e."direction" = 'OUT' THEN e."amount" ELSE 0 END, CASE WHEN e."direction" = 'IN' THEN e."amount" ELSE 0 END

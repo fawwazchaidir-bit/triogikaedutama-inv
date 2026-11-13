@@ -86,8 +86,11 @@ export async function getDashboard(actor: Actor, raw: unknown = {}): Promise<Das
   // status pembayaran — agar tile "Belum dibayar / Sebagian / Lunas / Jatuh tempo" selalu saling konsisten.
   const issuedBase: Prisma.InvoiceWhereInput = { ...inPeriod, status: "ISSUED" };
 
+  // "Bulan/tahun berjalan" = dari awal bulan/tahun kalender SAMPAI HARI INI (batas awal DAN akhir), sama dengan periode bawaan dashboard yang berakhir hari ini:
+  // invoice bertanggal masa depan (bulan/tahun depan, atau lebih akhir di bulan ini) baru masuk angka ini ketika tanggalnya tiba.
   const monthStart = isoToDate(`${ym}-01`);
   const yearStart = isoToDate(`${year}-01-01`);
+  const todayDate = isoToDate(today);
 
   const customerSql = f.customerId ? Prisma.sql`AND i."customerId" = ${f.customerId}::uuid` : Prisma.empty;
   const qSql = f.q ? Prisma.sql`AND i."number" ILIKE ${"%" + f.q + "%"}` : Prisma.empty;
@@ -95,8 +98,8 @@ export async function getDashboard(actor: Actor, raw: unknown = {}): Promise<Das
   const sumTotal = { _sum: { totalAmount: true }, _count: { _all: true } } as const;
   const notYetDue = { dueDate: { gte: isoToDate(today) } };
   const [monthAgg, yearAgg, issuedAgg, unpaid, partial, paid, overdueAgg, cancelled, drafts, pending, cash, invTrend, cashTrend, unpaidOnly, partialOnly, paidAgg, cancelledAgg, draftAgg, pendingAgg] = await Promise.all([
-    prisma.invoice.aggregate({ where: { ...base, status: "ISSUED", invoiceDate: { gte: monthStart } }, _sum: { totalAmount: true } }),
-    prisma.invoice.aggregate({ where: { ...base, status: "ISSUED", invoiceDate: { gte: yearStart } }, _sum: { totalAmount: true } }),
+    prisma.invoice.aggregate({ where: { ...base, status: "ISSUED", invoiceDate: { gte: monthStart, lte: todayDate } }, _sum: { totalAmount: true } }),
+    prisma.invoice.aggregate({ where: { ...base, status: "ISSUED", invoiceDate: { gte: yearStart, lte: todayDate } }, _sum: { totalAmount: true } }),
     prisma.invoice.aggregate({ where: issued, _sum: { totalAmount: true, balanceAmount: true }, _count: { _all: true } }),
     prisma.invoice.count({ where: { ...issuedBase, paymentStatus: "UNPAID" } }),
     prisma.invoice.count({ where: { ...issuedBase, paymentStatus: "PARTIALLY_PAID" } }),

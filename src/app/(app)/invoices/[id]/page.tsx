@@ -133,7 +133,8 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
 
           {payments && (
             <Card>
-              <CardHeader title="Pembayaran" description="Buku besar pembayaran bersifat append-only; koreksi dilakukan dengan pembalikan." />
+              <CardHeader title="Pembayaran" description="Buku besar pembayaran bersifat append-only; koreksi dilakukan dengan pembalikan."
+                actions={inv.number && can(user.role, "finance:view") ? <Link className="text-sm underline" href={`/cash/payment-checks?invoice=${encodeURIComponent(inv.number)}`} data-testid="invoice-payment-checks">Periksa rekening & DP</Link> : undefined} />
               {payments.length === 0 ? <EmptyState title="Belum ada pembayaran" description={inv.status === "ISSUED" ? "Catat pembayaran lewat tombol di atas." : undefined} /> : (
                 <TableWrap>
                   <Table>
@@ -152,7 +153,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
                             {canReverse && inv.status === "ISSUED" && p.entryType === "PAYMENT" && !p.reversedByPaymentId ? (
                               <div className="flex justify-end gap-1.5">
                                 {(p.amount - p.refundedAmount > 0 || p.withholdingAmount - p.refundedWithholding > 0) && <PaymentRefundButton canCancelInvoice={can(user.role, "invoice:cancel")} payment={{ id: p.id, invoiceId: inv.id, invoiceNumber: inv.number, paymentDate: p.paymentDate, method: p.method, reference: p.reference, amount: p.amount, withholdingAmount: p.withholdingAmount, refundedAmount: p.refundedAmount, refundedWithholding: p.refundedWithholding, cashAccountName: p.cashAccountName, cashAccountId: p.cashAccountId, invoicePaid: a.paid }} />}
-                                {p.refundedAmount === 0 && p.refundedWithholding === 0 && <PaymentReverseButton paymentId={p.id} amount={p.amount} invoiceNumber={inv.number} />}
+                                {p.refundedAmount === 0 && p.refundedWithholding === 0 && <PaymentReverseButton paymentId={p.id} amount={p.amount} invoiceNumber={inv.number} beforeOpening={p.beforeOpening} paymentDate={p.paymentDate} openingDate={p.accountOpeningDate} accountName={p.cashAccountName} />}
                               </div>
                             ) : canReverse && inv.status === "ISSUED" && p.entryType === "REFUND" && !p.reversedByPaymentId ? (
                               <RefundReverseButton refundId={p.id} amount={p.amount} withholding={p.withholdingAmount} invoiceNumber={inv.number} />

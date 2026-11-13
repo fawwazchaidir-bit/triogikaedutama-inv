@@ -14,7 +14,11 @@ export interface StmtAccount { id: string; name: string; kind: "KAS" | "BANK"; o
 export interface StmtCounter { id: string; code: string; name: string; type: "ASET" | "KEWAJIBAN" | "EKUITAS" | "PENDAPATAN" | "BEBAN"; section: "OPERASI" | "INVESTASI" | "PENDANAAN" }
 
 /** Pembayaran invoice (BERTANDA: pembalikan negatif). `amount` = uang masuk; `withholding` = PPh dipotong pelanggan; `vat` = bagian PPN. */
-export interface StmtPayment { date: string; amount: number; withholding: number; vat: number; accountId: string | null }
+export interface StmtPayment {
+  date: string; amount: number; withholding: number; vat: number; accountId: string | null;
+  /** Pembalikan SALAH CATAT atas pembayaran yang dilewati buku (sebelum saldo awal): ikut dilewati — tidak masuk saldo, laba rugi, maupun arus kas (lihat reversal.ts). */
+  excluded?: boolean;
+}
 /** Entri kas manual yang DISETUJUI (termasuk pembalikan). */
 /** `correction` = bagian pasangan KOREKSI (pembalik + pengganti): menggeser kategori tanpa uang yang bergerak. */
 export interface StmtEntry { date: string; direction: "IN" | "OUT"; amount: number; accountId: string; counter: StmtCounter; correction?: boolean }
@@ -75,7 +79,7 @@ const sumLines = (lines: Line[]) => lines.reduce((a, l) => a + l.amount, 0);
 export function accountBalance(acc: StmtAccount, data: StmtData, asOf: string): number {
   if (asOf < acc.openingDate) return 0;
   let bal = acc.openingBalance;
-  for (const p of data.payments) if (p.accountId === acc.id && inRange(p.date, acc.openingDate, asOf)) bal += p.amount;
+  for (const p of data.payments) if (!p.excluded && p.accountId === acc.id && inRange(p.date, acc.openingDate, asOf)) bal += p.amount;
   for (const e of data.entries) if (e.accountId === acc.id && inRange(e.date, acc.openingDate, asOf)) bal += e.direction === "IN" ? e.amount : -e.amount;
   for (const t of data.transfers) {
     if (t.toId === acc.id && inRange(t.date, acc.openingDate, asOf)) bal += t.amount;
@@ -96,8 +100,8 @@ export function buildCashFlow(data: StmtData, from: string, to: string): CashFlo
   let notInBalances = 0;
   for (const p of data.payments) {
     if (!inRange(p.date, from, to)) continue;
-    if (counts(p.accountId, p.date)) invoiceReceipts += p.amount;
-    else notInBalances += p.amount;
+    if (!p.excluded && counts(p.accountId, p.date)) invoiceReceipts += p.amount;
+    else notInBalances += p.amount; // termasuk pembalikan salah catat yang dilewati: tidak masuk saldo mana pun, sepasang dengan pembayaran asalnya yang juga tidak masuk
   }
 
   const entryRows = data.entries.filter((e) => inRange(e.date, from, to) && counts(e.accountId, e.date))
@@ -121,7 +125,7 @@ export function buildCashFlow(data: StmtData, from: string, to: string): CashFlo
     const lo = a.openingDate > from ? a.openingDate : from;
     const within = (d: string) => inRange(d, lo, to);
     let receipts = 0, otherIn = 0, otherOut = 0, tIn = 0, tOut = 0, correction = 0;
-    for (const p of data.payments) if (p.accountId === a.id && within(p.date)) receipts += p.amount;
+    for (const p of data.payments) if (!p.excluded && p.accountId === a.id && within(p.date)) receipts += p.amount;
     for (const e of data.entries) if (e.accountId === a.id && within(e.date)) {
       if (e.correction) { if (e.direction === "IN") correction += e.amount; continue; } // pasangan koreksi saling meniadakan: bukan arus kas aktual
       if (e.direction === "IN") otherIn += e.amount; else otherOut += e.amount;
@@ -171,7 +175,7 @@ export const isDirectCost = (code: string) => code.startsWith("5");
 export function buildIncomeStatement(data: StmtData, from: string, to: string): IncomeStatement {
   // Penerimaan yang mendahului tanggal saldo awal akunnya adalah PRA-PEMBUKUAN (sudah termasuk saldo awal) — tidak menjadi pendapatan periode pembukuan.
   const open = new Map(data.accounts.map((a) => [a.id, a.openingDate]));
-  const counted = data.payments.filter((p) => inRange(p.date, from, to) && !(p.accountId && open.has(p.accountId) && p.date < open.get(p.accountId)!));
+  const counted = data.payments.filter((p) => inRange(p.date, from, to) && !p.excluded && !(p.accountId && open.has(p.accountId) && p.date < open.get(p.accountId)!));
   // Pendapatan = uang masuk + PPh yang dipotong pelanggan − PPN (PPN bukan pendapatan; ia titipan kepada negara).
   const revenue = counted.reduce((s, p) => s + p.amount + p.withholding - p.vat, 0);
   const vatCollected = counted.reduce((s, p) => s + p.vat, 0);

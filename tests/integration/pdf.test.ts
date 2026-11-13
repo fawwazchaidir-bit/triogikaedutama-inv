@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { inflateSync } from "node:zlib";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
 import { cancelInvoice, createDraft, issueInvoice, rejectInvoice, submitInvoice } from "@/server/services/invoices";
@@ -25,6 +26,24 @@ function pdfText(buf: Buffer, name: string, mode: "-layout" | "-raw" = "-layout"
   if (OUT) writeFileSync(path.join(OUT, `${name}.pdf`), buf);
   return execFileSync("pdftotext", [mode, f, "-"], { encoding: "utf8" });
 }
+/**
+ * Teks yang DIGAMBAR PDF: isi operator TJ/Tj pada content stream (font standar, satu byte per karakter). Spasi di sini adalah karakter spasi sungguhan di dalam PDF — tidak
+ * bergantung pada heuristik jarak antar-kata `pdftotext`, yang berbeda antar versi poppler (runner CI terbaru menggabungkan "Peserta: Andi" menjadi "Peserta:Andi" karena
+ * kerning tipografi spasi→A; tampilan PDF sendiri benar dan diverifikasi visual).
+ */
+function drawnText(buf: Buffer): string {
+  const bin = buf.toString("latin1");
+  const hex = (s: string) => [...s.matchAll(/<([0-9a-fA-F]*)>/g)].map((h) => Buffer.from(h[1]!, "hex").toString("latin1")).join("");
+  const out: string[] = [];
+  for (const m of bin.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+    let s: string;
+    try { s = inflateSync(Buffer.from(m[1]!, "latin1")).toString("latin1"); } catch { continue; }
+    for (const op of s.matchAll(/\[([^\]]*)\]\s*TJ|(<[0-9a-fA-F]*>)\s*Tj/g)) out.push(hex(op[1] ?? op[2] ?? ""));
+  }
+  return out.join("\n");
+}
+/** Membandingkan tanpa spasi: isi & urutan kata tetap diuji, tanpa bergantung pada pemisah kata hasil ekstraksi. */
+const squash = (s: string) => s.replace(/\s+/g, "");
 /** Ukuran halaman pertama dari `pdfinfo` (mis. "841.89 x 595.276 pts (A4)"). */
 const pageSize = (buf: Buffer, name: string): { width: number; height: number; landscape: boolean } => {
   const f = path.join(tmp, `${name}-s.pdf`);
@@ -350,8 +369,10 @@ describe("PDF invoice", () => {
     }))).id);
     const { buffer } = await renderInvoicePdf(fx.finance, inv.id);
     const raw = pdfText(buffer, "dyn", "-raw").replace(/\s+/g, " ");
-    expect(raw).toContain("Peserta: Andi Saputra, Budi Santoso"); // di kolom Product Description
-    expect(raw).toContain("Remark : Biaya Diklat & Uji Kompetensi Bidang Food Production (Skema Demi Chef)");
+    // di kolom Product Description: (1) spasi sungguhan di dalam PDF (pasti), (2) hasil pdftotext tanpa bergantung pada pemisah kata (beda versi poppler)
+    expect(drawnText(buffer)).toContain("Peserta: Andi Saputra, Budi Santoso");
+    expect(squash(raw)).toContain(squash("Peserta: Andi Saputra, Budi Santoso"));
+    expect(squash(raw)).toContain(squash("Remark : Biaya Diklat & Uji Kompetensi Bidang Food Production (Skema Demi Chef)"));
     const remarkPart = raw.slice(raw.indexOf("Remark :"));
     expect(remarkPart.slice(0, 120)).not.toContain("Andi"); // nama peserta tidak ikut di Remark
   });

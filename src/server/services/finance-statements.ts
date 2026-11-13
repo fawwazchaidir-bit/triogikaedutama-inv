@@ -7,6 +7,7 @@ import { parseInput } from "../validate";
 import { assertCan, type Actor } from "../actor";
 import { dateToIso } from "../json";
 import { loadStmtData } from "./finance-data";
+import { countUnreviewedReversals, loadExcludedReversalIds } from "./reversal-review";
 import { getBalanceSheet, getGeneralLedger, getGlIncomeStatement, getTrialBalance, loadGl } from "./finance-ledger";
 import type { ReportTable } from "../export";
 import { trialBalance } from "@/lib/accounting/ledger";
@@ -46,21 +47,26 @@ function range(raw: unknown): { from: string; to: string; today: string } {
   return { from, to, today };
 }
 
-export interface FinanceWarnings { negativeAccounts: { id: string; name: string; balance: number }[]; unallocatedPayments: number; pendingExpenses: number }
+export interface FinanceWarnings {
+  negativeAccounts: { id: string; name: string; balance: number }[]; unallocatedPayments: number; pendingExpenses: number;
+  /** Pembalikan atas pembayaran bertanggal sebelum saldo awal akunnya yang BELUM diklasifikasikan (sementara tetap dihitung, tetapi mungkin salah catat). */
+  unreviewedReversals: number;
+}
 
 /** Peringatan integritas data kas (ditampilkan di halaman Kas & Bank dan Laporan Keuangan). */
 export async function getFinanceWarnings(actor: Actor): Promise<FinanceWarnings> {
   assertCan(actor, "finance:view");
   const today = todayIso(env().APP_TIMEZONE);
-  const [data, unallocated, pending] = await Promise.all([
+  const [data, unallocated, pending, unreviewedReversals] = await Promise.all([
     loadStmtData(today),
     prisma.payment.count({ where: { cashAccountId: null, entryType: "PAYMENT", reversal: { is: null } } }) /* pembayaran yang sudah dibalikkan tidak lagi dihitung */,
     prisma.cashEntry.count({ where: { status: "PENDING" } }),
+    countUnreviewedReversals(),
   ]);
   const negativeAccounts = data.accounts
     .map((a) => ({ id: a.id, name: a.name, balance: accountBalance(a, data, today) }))
     .filter((a) => a.balance < 0);
-  return { negativeAccounts, unallocatedPayments: unallocated, pendingExpenses: pending };
+  return { negativeAccounts, unallocatedPayments: unallocated, pendingExpenses: pending, unreviewedReversals };
 }
 
 export async function getCashFlow(actor: Actor, raw: unknown = {}): Promise<CashFlowReport> {
@@ -89,13 +95,14 @@ export async function getAccountLedger(actor: Actor, raw: unknown): Promise<Acco
   if (from > to) throw Errors.validation("Tanggal awal tidak boleh setelah tanggal akhir.", { from: "Harus ≤ tanggal akhir" });
   const acc = await prisma.cashAccount.findUnique({ where: { id: q.accountId } });
   if (!acc) throw Errors.notFound("Akun kas/bank");
+  const excluded = await loadExcludedReversalIds(); // pembalikan salah catat atas pembayaran pra-pembukuan: tidak masuk buku kas akun
   const [payments, entries, transfers] = await Promise.all([
     prisma.payment.findMany({ where: { cashAccountId: acc.id, amount: { not: 0n } }, include: { invoice: { select: { number: true, customerNameSnapshot: true } } } }),
     prisma.cashEntry.findMany({ where: { cashAccountId: acc.id, status: "APPROVED" }, include: { counterAccount: { select: { code: true, name: true } } } }),
     prisma.cashTransfer.findMany({ where: { OR: [{ fromAccountId: acc.id }, { toAccountId: acc.id }] }, include: { fromAccount: { select: { name: true } }, toAccount: { select: { name: true } } } }),
   ]);
   const movements: LedgerMovement[] = [
-    ...payments.map((p): LedgerMovement => ({
+    ...payments.filter((p) => !excluded.has(p.id)).map((p): LedgerMovement => ({
       date: dateToIso(p.paymentDate), order: `${p.createdAt.toISOString()}${p.id}`, kind: "INVOICE_PAYMENT", signed: Number(p.amount), ref: p.invoiceId,
       description: `${p.entryType === "REVERSAL" ? "Pembalikan pembayaran" : p.entryType === "REFUND" ? "Refund pembayaran" : p.entryType === "REFUND_REVERSAL" ? "Pembalikan refund" : "Pembayaran invoice"} ${p.invoice.number ?? ""} — ${p.invoice.customerNameSnapshot}`.trim(),
     })),

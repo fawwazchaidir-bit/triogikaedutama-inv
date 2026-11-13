@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { legacyPayment, resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
-import { recordPayment, reversePayment } from "@/server/services/payments";
+import { recordPayment, refundPayment, reversePayment } from "@/server/services/payments";
 import { createCashAccount, listCashAccounts, updateCashAccount, listCashAccountOptions } from "@/server/services/cash-accounts";
 import { approveEntry, cancelPendingEntry, createEntry, createTransfer, listEntries, rejectEntry, reverseEntry, reverseTransfer } from "@/server/services/cash-entries";
 import { createCoaAccount, listCoaAccounts, updateCoaAccount } from "@/server/services/finance-coa";
@@ -329,12 +330,20 @@ describe("akun nonaktif & saldo negatif", () => {
     await entry(fx.finance, { cashAccountId: fx.cashAcctId, counterAccountId: fx.coa["6-1600"], amount: 1_500_000, description: "Melebihi saldo kas", proofFileId: await makeProof(fx.finance) });
     const w = await getFinanceWarnings(fx.finance);
     expect(w.negativeAccounts).toEqual([{ id: fx.cashAcctId, name: "Kas Kecil", balance: -500_000 }]);
-    // pembayaran bertanggal SEBELUM saldo awal (sudah termasuk saldo awal) lalu dibalik hari ini → keluar dari akun
+    // pembayaran bertanggal SEBELUM saldo awal (sudah termasuk saldo awal; data lama): buku tidak menghitungnya. Membaliknya harus dinyatakan:
+    //  • salah catat → pembalik ikut dilewati (saldo tidak bergeser); • uang memang sudah masuk lalu dikembalikan → REFUND (uang keluar nyata hari ini).
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2025-12-20" }))).id);
     const p = await legacyPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-01-05", amount: 2_000_000, method: "Transfer" }, { date: "2025-12-28" }); // data lama: aplikasi menolak tanggal sebelum saldo awal
     expect((await bal())["Bank Mandiri"]).toBe(10_000_000); // belum dihitung (mendahului saldo awal)
-    await reversePayment(fx.finance, p.id, { reason: "Salah pelanggan" });
-    expect((await bal())["Bank Mandiri"]).toBe(8_000_000); // uang keluar nyata hari ini
+    const need = await err(reversePayment(fx.finance, p.id, { reason: "Salah pelanggan" }));
+    expect(need?.extra).toMatchObject({ reason: "PRE_OPENING_REVERSAL_KIND_REQUIRED" }); // tanpa keterangan ditolak: tidak ada uang keluar tanpa pasangan
+    expect((await bal())["Bank Mandiri"]).toBe(10_000_000);
+    await reversePayment(fx.finance, p.id, { reason: "Salah pelanggan", preOpeningKind: "RECORDING_ERROR" });
+    expect((await bal())["Bank Mandiri"]).toBe(10_000_000); // salah catat: asli dilewati, pembalik ikut dilewati
+    const inv2 = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2025-12-21" }))).id);
+    const q = await legacyPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv2.id, paymentDate: "2026-01-05", amount: 2_000_000, method: "Transfer" }, { date: "2025-12-29" });
+    await refundPayment(fx.finance, q.id, { amount: 2_000_000, refundDate: "2026-02-01", method: "Transfer", cashAccountId: fx.bankAcctId, reason: "Dana dikembalikan ke pelanggan", requestKey: randomUUID() });
+    expect((await bal())["Bank Mandiri"]).toBe(8_000_000); // uang keluar NYATA tetap dihitung
   });
 });
 

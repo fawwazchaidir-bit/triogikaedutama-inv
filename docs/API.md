@@ -145,6 +145,32 @@ Berlaku untuk **pembayaran invoice, DP, dan refund uang** (bukan refund PPh saja
 
 Aturan yang sama dijaga trigger basis data (SQL langsung pun ditolak).
 
+## Pembalikan atas pembayaran sebelum saldo awal
+
+Pembayaran yang bertanggal **sebelum saldo awal akunnya** dilewati buku; pembaliknya (bertanggal hari pembalikan) dihitung kecuali dinyatakan **salah catat**. Tidak ada aturan otomatis.
+
+| Endpoint | Izin | Perilaku |
+|---|---|---|
+| `POST /api/payments/:id/reverse` `{ reason, preOpeningKind? }` | `payment:reverse` | Bila pembayaran asal berakun dan bertanggal sebelum saldo awal akunnya: **wajib** `preOpeningKind: "RECORDING_ERROR"`, kalau tidak `409 PRE_OPENING_REVERSAL_KIND_REQUIRED` (pesan mengarahkan ke Refund untuk uang yang memang sudah masuk lalu dikembalikan). Dengan `RECORDING_ERROR`: baris pembalik **dan** keputusan dibuat dalam satu transaksi; pembalik langsung dilewati bersama aslinya. Pembayaran yang aslinya dihitung buku: tanpa perubahan |
+| `GET /api/finance/reversal-reviews?status=PENDING\|DECIDED\|ALL` | `finance:view` | Pembalikan yang perlu/sudah diputuskan: pembayaran asal & pembalik, keputusan + riwayat, `matchedToBank`, `replacements`, `suggestion` (saran, bukan keputusan), `impactIfRecordingError` (saldo, pendapatan, PPN, PPh), `effectLock` |
+| `POST /api/finance/reversal-reviews/:reversalId` `{ kind: "RECORDING_ERROR" \| "MONEY_MOVED", reason }` | `payment:reverse` | Mencatat keputusan (append-only, audit log). `409`: `REVERSAL_MATCHED_TO_BANK` (sudah tercocok mutasi bank → tidak boleh salah catat), `REVIEW_EFFECT_LOCKED` (periode ditutup / rekonsiliasi FINAL memuat tanggal pembalik; hanya bila status dihitung/dilewati berubah), `REVIEW_ALREADY_DECIDED`, `REVIEW_NOT_APPLICABLE` |
+
+`GET /api/payments` memuat `beforeOpening` dan `accountOpeningDate` pada setiap baris pembayaran. Peringatan "pembalikan belum diklasifikasikan" tampil di Kas & Bank, Laporan Keuangan, lonceng (`reversal-review`), dan sebagai pemeriksaan PERINGATAN Tutup Buku.
+
+## Pemeriksaan & pengaitan pembayaran lama (Tahap 2)
+
+Memeriksa **semua** pembayaran dalam lima kelompok (`NO_ACCOUNT`, `ACCOUNT`, `OPENING`, `REVERSAL_REFUND`, `DUPLICATE`). Tidak ada parameter paksa/timpa: penahan keras selalu menolak (`409`).
+
+| Endpoint | Izin | Perilaku |
+|---|---|---|
+| `GET /api/finance/payment-checks?category=&invoice=&accountId=&q=&proof=NONE&open=1&page=&pageSize=` | `finance:view` | Daftar pembayaran + bendera (`NO_ACCOUNT`, `ACCOUNT_UNPROVEN`, `BEFORE_OPENING`, `AT_OPENING`, `HAS_REVERSAL`, `HAS_REFUND`, `POSSIBLE_DUPLICATE`), `accountProof` (`BANK_MATCHED` \| `CONFIRMED` \| `NONE` \| `N/A`), butir `open` yang masih perlu tindakan, bukti (`evidence`), jejak pemeriksaan, dan `summary` (jumlah per kelompok). `proof=NONE` = rekening terisi yang belum terbukti. |
+| `POST /api/finance/payment-checks/:id/preview` `{ accountId }` | `finance:view` | Pratinjau pengaitan: `allowed`, `holds[]` (penahan keras), `warnings[]` (+`requires`), `impact` (saldo akun, 1-1450, pendapatan, PPN), `rows` (pembayaran + pembaliknya), `token`. |
+| `POST /api/finance/payment-checks/:id/allocate` `{ accountId, reason, token, confirmOpeningDate?, notDuplicateReason? }` | `payment:reverse` | Mengisi akun yang **kosong** (pembayaran + pembaliknya) dengan jejak append-only + audit log, setelah pemeriksaan ulang di dalam transaksi. `409`: `ALLOCATION_HELD` (`details.holds`: `BEFORE_OPENING`, `PERIOD_CLOSED`, `RECON_FINAL`, `ACCOUNT_INACTIVE`, `ALREADY_ALLOCATED`, `NOT_ALLOCATABLE`), `PREVIEW_STALE` (bukti berubah sejak pratinjau), `OPENING_DATE_CONFIRM_REQUIRED`; `422` bila peringatan `POSSIBLE_DUPLICATE` tanpa `notDuplicateReason`. |
+| `POST /api/finance/payment-checks/:id/confirm` `{ kind, reason }` | `payment:reverse` | `kind`: `CONFIRM_ACCOUNT`, `CONFIRM_IN_OPENING`, `CONFIRM_OPENING_EXCLUDES`, `CONFIRM_NOT_DUPLICATE`. Mencatat bahwa butir sudah diperiksa dengan bukti; **tidak mengubah angka**. `409`: `CHECK_NOT_APPLICABLE`, `CHECK_ALREADY_CONFIRMED`. |
+| `GET /api/finance/payment-checks/invoice/:ref` | `finance:view` | Pemeriksaan DP invoice (nomor atau id): tiap DP → akun penerima, tanggal, hubungan dengan saldo awal (`BEFORE` \| `AT` \| `AFTER`), dihitung/tidak oleh buku, sudah dibalik, mutasi bank bernominal sama di akun mana pun, kesimpulan; rincian DP di draft; catatan. **Hanya-baca.** |
+
+Audit baca-saja untuk salinan data: `npm run db:audit-payments [-- --invoice 01151] [-- --all]`.
+
 ## DP diterima pada invoice
 
 `POST/PUT /api/invoices` menerima rincian DP (semua opsional pada draft, **wajib lengkap saat diajukan/diterbitkan bila `downPayment` > 0**): `dpReceivedDate` (tanggal uang masuk, tidak di masa depan), `dpCashAccountId`, `dpMethod`, `dpReference`, `dpProofFileId` (bukti, jenis `PAYMENT_PROOF`), `dpWithholdingAmount` + `dpWithholdingRef` (PPh dipotong; < nilai DP), `dpOpeningConfirmed` (konfirmasi bila tanggal = saldo awal akun), serta `paymentNote` (≤ 500 karakter; dicetak di PDF, dibekukan saat terbit). Respons invoice memuat `paymentNote` dan `downPaymentDetail`.

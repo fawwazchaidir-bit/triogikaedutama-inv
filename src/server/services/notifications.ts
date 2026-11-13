@@ -3,6 +3,7 @@ import { prisma } from "../db";
 import { env } from "../env";
 import { actorCan, type Actor } from "../actor";
 import { isoToDate } from "../json";
+import { countUnreviewedReversals } from "./reversal-review";
 import { todayIso } from "@/lib/format";
 import { formatRupiah } from "@/lib/finance/money";
 import type { NotificationItem } from "@/lib/notifications";
@@ -37,7 +38,11 @@ export async function getNotifications(actor: Actor): Promise<NotificationItem[]
   if (actorCan(actor, "finance:view")) {
     add(async () => {
       const n = await prisma.payment.count({ where: { entryType: "PAYMENT", cashAccountId: null, reversal: { is: null } } });
-      return n ? { id: "payment-unallocated", label: "pembayaran belum dialokasikan ke kas/bank", count: n, href: "/cash", tone: "amber" } : null;
+      return n ? { id: "payment-unallocated", label: "pembayaran belum dialokasikan ke kas/bank", count: n, href: "/cash/payment-checks?category=NO_ACCOUNT&open=1", tone: "amber" } : null;
+    });
+    add(async () => {
+      const n = await countUnreviewedReversals();
+      return n ? { id: "reversal-review", label: "pembalikan atas pembayaran sebelum saldo awal perlu diklasifikasikan", count: n, href: "/cash/reversals", tone: "amber" } : null;
     });
     add(async () => {
       const n = await prisma.payment.count({ where: { entryType: "PAYMENT", withholdingAmount: { gt: 0n }, withholdingRef: null } });

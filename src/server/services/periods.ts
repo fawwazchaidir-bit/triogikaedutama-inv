@@ -11,6 +11,7 @@ import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import { loadGl } from "./finance-ledger";
 import { loadStmtData } from "./finance-data";
+import { loadReversalReviewFacts } from "./reversal-review";
 import { computeCorporateTax } from "./finance-tax";
 import { balanceSheet, glIncome, trialBalance, CODE_UNALLOCATED } from "@/lib/accounting/ledger";
 import { accountBalance } from "@/lib/accounting/statements";
@@ -103,6 +104,10 @@ async function computeChecks(db: Client, year: number, month: number): Promise<{
     if (!fin) unrec.push(a.name);
   }
   add("bank-recon", "Rekonsiliasi bank final sampai akhir bulan", "SOFT", unrec.length === 0, unrec.length === 0 ? "Semua rekening bank aktif sudah direkonsiliasi (atau tanpa mutasi)" : `Belum final: ${unrec.join(", ")}`);
+
+  const unreviewed = (await loadReversalReviewFacts(db)).filter((f) => f.needsReview && f.reversalDate <= end);
+  add("reversal-review", "Semua pembalikan atas pembayaran sebelum saldo awal sudah diklasifikasikan", "SOFT", unreviewed.length === 0,
+    unreviewed.length === 0 ? "Bersih" : `${unreviewed.length} pembalikan bertanggal ≤ ${end} atas pembayaran yang dilewati buku (sebelum saldo awal) belum diputuskan: sementara dihitung sebagai uang keluar — periksa apakah salah catat (Kas & Bank → Pembalikan perlu klasifikasi)`);
 
   const missingRef = await db.payment.count({ where: { entryType: "PAYMENT", withholdingAmount: { gt: 0n }, withholdingRef: null, paymentDate: { lte: isoToDate(end) } } });
   add("withholding-ref", "Semua PPh dipotong pelanggan sudah punya nomor bukti potong", "SOFT", missingRef === 0, missingRef === 0 ? "Lengkap" : `${missingRef} pembayaran belum ada nomor bukti potong`);

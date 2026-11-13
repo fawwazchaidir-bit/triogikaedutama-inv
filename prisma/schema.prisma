@@ -159,26 +159,28 @@ model User {
   sessions            Session[]
   recoveryCodes       TwoFactorRecoveryCode[]
   loginChallenges     LoginChallenge[]
-  customers           Customer[]         @relation("CustomerCreatedBy")
-  invoicesCreated     Invoice[]          @relation("InvoiceCreatedBy")
-  invoicesIssued      Invoice[]          @relation("InvoiceIssuedBy")
-  invoicesCancel      Invoice[]          @relation("InvoiceCancelledBy")
-  invoicesSubmitted   Invoice[]          @relation("InvoiceSubmittedBy")
-  invoicesRejected    Invoice[]          @relation("InvoiceRejectedBy")
+  customers           Customer[]              @relation("CustomerCreatedBy")
+  invoicesCreated     Invoice[]               @relation("InvoiceCreatedBy")
+  invoicesIssued      Invoice[]               @relation("InvoiceIssuedBy")
+  invoicesCancel      Invoice[]               @relation("InvoiceCancelledBy")
+  invoicesSubmitted   Invoice[]               @relation("InvoiceSubmittedBy")
+  invoicesRejected    Invoice[]               @relation("InvoiceRejectedBy")
   payments            Payment[]
+  reversalReviews     PaymentReversalReview[] @relation("ReversalReviewDecider")
+  paymentChecksMade   PaymentAccountCheck[]   @relation("PaymentCheckDecider")
   files               StoredFile[]
-  entriesCreated      CashEntry[]        @relation("CashEntryCreatedBy")
-  entriesApproved     CashEntry[]        @relation("CashEntryApprovedBy")
-  entriesRejected     CashEntry[]        @relation("CashEntryRejectedBy")
-  transfersCreated    CashTransfer[]     @relation("CashTransferCreatedBy")
+  entriesCreated      CashEntry[]             @relation("CashEntryCreatedBy")
+  entriesApproved     CashEntry[]             @relation("CashEntryApprovedBy")
+  entriesRejected     CashEntry[]             @relation("CashEntryRejectedBy")
+  transfersCreated    CashTransfer[]          @relation("CashTransferCreatedBy")
   taxYearInputs       TaxYearInput[]
-  statementsCreated   BankStatement[]    @relation("BankStatementCreatedBy")
-  statementsFinalized BankStatement[]    @relation("BankStatementFinalizedBy")
-  statementsArchived  BankStatement[]    @relation("BankStatementArchivedBy")
+  statementsCreated   BankStatement[]         @relation("BankStatementCreatedBy")
+  statementsFinalized BankStatement[]         @relation("BankStatementFinalizedBy")
+  statementsArchived  BankStatement[]         @relation("BankStatementArchivedBy")
   bankMatchesMade     BankMatch[]
-  periodsClosed       AccountingPeriod[] @relation("PeriodClosedBy")
-  periodsReopened     AccountingPeriod[] @relation("PeriodReopenedBy")
-  journalsCreated     JournalEntry[]     @relation("JournalCreatedBy")
+  periodsClosed       AccountingPeriod[]      @relation("PeriodClosedBy")
+  periodsReopened     AccountingPeriod[]      @relation("PeriodReopenedBy")
+  journalsCreated     JournalEntry[]          @relation("JournalCreatedBy")
   auditLogs           AuditLog[]
 
   @@map("users")
@@ -537,7 +539,7 @@ model StoredFile {
 
   uploadedBy  User        @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
   payments    Payment[]
-  dpInvoices  Invoice[]    @relation("InvoiceDpProof")
+  dpInvoices  Invoice[]   @relation("InvoiceDpProof")
   cashEntries CashEntry[]
 
   @@index([kind])
@@ -592,24 +594,24 @@ model Invoice {
 
   // ── Rincian keuangan (Rupiah bulat). Selalu dihitung ulang server dari item + konfigurasi ──
   /// Σ qty × harga (sebelum diskon)
-  grossAmount         BigInt @default(0)
+  grossAmount         BigInt    @default(0)
   /// Diskon baris + diskon tambahan
-  discountAmount      BigInt @default(0)
+  discountAmount      BigInt    @default(0)
   /// Input pengguna: diskon tambahan tingkat invoice
-  extraDiscountAmount BigInt @default(0)
+  extraDiscountAmount BigInt    @default(0)
   /// Σ nilai bersih baris (setelah diskon baris, sebelum diskon tambahan)
-  subtotalAmount      BigInt @default(0)
+  subtotalAmount      BigInt    @default(0)
   /// Dasar Pengenaan Pajak (setelah semua diskon)
-  taxBaseAmount       BigInt @default(0)
-  taxAmount           BigInt @default(0)
-  transportAmount     BigInt @default(0)
-  adminAmount         BigInt @default(0)
+  taxBaseAmount       BigInt    @default(0)
+  taxAmount           BigInt    @default(0)
+  transportAmount     BigInt    @default(0)
+  adminAmount         BigInt    @default(0)
   /// transport + administrasi
-  surchargeAmount     BigInt @default(0)
+  surchargeAmount     BigInt    @default(0)
   /// TOTAL INVOICE (Nett Total). DP/pembayaran TIDAK mengurangi nilai ini.
-  totalAmount         BigInt @default(0)
+  totalAmount         BigInt    @default(0)
   /// DP yang DITERIMA (sudah dibayar pelanggan) menurut draft; saat terbit dibukukan SEKALI sebagai baris pembayaran dari rincian di bawah (tanggal & akun wajib jelas).
-  downPaymentAmount   BigInt @default(0)
+  downPaymentAmount   BigInt    @default(0)
   /// Rincian DP diterima (diisi staf di draft, diperiksa Finance Manager saat menyetujui; null bila tanpa DP). Dibekukan setelah diajukan/terbit.
   dpReceivedDate      DateTime? @db.Date
   dpCashAccountId     String?   @db.Uuid
@@ -624,9 +626,9 @@ model Invoice {
   /// Catatan pembayaran per invoice yang DICETAK pada PDF (mis. syarat DP/pelunasan). Opsional; dibekukan saat terbit; tidak memengaruhi status pembayaran.
   paymentNote         String?
   /// Σ ledger pembayaran (cache, diperbarui dalam transaksi yang sama dengan pembayaran)
-  paidAmount          BigInt @default(0)
+  paidAmount          BigInt    @default(0)
   /// totalAmount − paidAmount
-  balanceAmount       BigInt @default(0)
+  balanceAmount       BigInt    @default(0)
 
   /// Ringkasan pajak per konfigurasi yang dipakai saat diterbitkan.
   taxSnapshot     Json?
@@ -720,51 +722,63 @@ model InvoiceItem {
 
 // ───────────────────────────── Pembayaran (ledger append-only) ─────────────────────────────
 
+/// Sifat sebuah PEMBALIKAN pembayaran yang pembayaran ASLINYA bertanggal sebelum saldo awal akunnya (sehingga buku tidak pernah menghitung yang asli).
+///  • RECORDING_ERROR = salah catat (mis. salah tanggal/akun): uang tidak pernah bergerak pada akun ini setelah saldo awal → pembalikan ikut DILEWATI bersama aslinya.
+///  • MONEY_MOVED     = uang nyata keluar/berpindah setelah saldo awal → pembalikan TETAP dihitung (tanpa keputusan pun tetap dihitung, tetapi ditandai "perlu klasifikasi").
+enum ReversalKind {
+  RECORDING_ERROR
+  MONEY_MOVED
+}
+
 /// Baris ledger. TIDAK PERNAH di-UPDATE/DELETE (dijaga trigger). Koreksi = baris REVERSAL bernilai negatif
 /// yang menunjuk baris asal (`reversesPaymentId`, unik → satu pembayaran hanya bisa dibalik sekali).
 model Payment {
-  id                String           @id @default(uuid()) @db.Uuid
-  invoiceId         String           @db.Uuid
-  entryType         PaymentEntryType @default(PAYMENT)
-  reversesPaymentId String?          @unique @db.Uuid
+  id                      String           @id @default(uuid()) @db.Uuid
+  invoiceId               String           @db.Uuid
+  entryType               PaymentEntryType @default(PAYMENT)
+  reversesPaymentId       String?          @unique @db.Uuid
   /// Pembayaran asal yang di-refund (REFUND dan REFUND_REVERSAL; tidak unik: refund sebagian boleh berulang sampai habis). Jumlah semua barisnya = refund NETO.
-  refundsPaymentId  String?          @db.Uuid
-  paymentDate       DateTime         @db.Date
+  refundsPaymentId        String?          @db.Uuid
+  paymentDate             DateTime         @db.Date
   /// Positif untuk PAYMENT, negatif untuk REVERSAL dan REFUND.
-  amount            BigInt
-  method            String
-  reference         String?
-  note              String?
+  amount                  BigInt
+  method                  String
+  reference               String?
+  note                    String?
   /// Wajib untuk REVERSAL.
-  reason            String?
-  isDownPayment     Boolean          @default(false)
-  proofFileId       String?          @db.Uuid
+  reason                  String?
+  isDownPayment           Boolean          @default(false)
+  proofFileId             String?          @db.Uuid
   /// PPh yang dipotong pelanggan (mis. PPh 23) pada pembayaran ini: ikut melunasi invoice tetapi BUKAN uang masuk (menjadi kredit pajak, akun 1-1400).
   /// Positif untuk PAYMENT, negatif untuk REVERSAL (cermin pembayaran asal).
-  withholdingAmount BigInt           @default(0)
+  withholdingAmount       BigInt           @default(0)
   /// Nomor bukti potong dari pelanggan.
-  withholdingRef    String?
+  withholdingRef          String?
   /// Bagian PPN dari (amount + withholdingAmount), dibekukan saat dicatat (kumulatif proporsional terhadap pajak invoice). Negatif untuk REVERSAL.
-  vatAmount         BigInt           @default(0)
+  vatAmount               BigInt           @default(0)
   /// Akun kas/bank penerima (null = belum dialokasikan, mis. dicatat sebelum modul kas dikonfigurasi).
-  cashAccountId     String?          @db.Uuid
-  recordedById      String           @db.Uuid
-  createdAt         DateTime         @default(now())
+  cashAccountId           String?          @db.Uuid
+  recordedById            String           @db.Uuid
+  createdAt               DateTime         @default(now())
   /// ID permintaan dari klien (UUID): pengiriman ulang dengan ID yang sama TIDAK mencatat dua kali. Null = pembayaran lama / dibuat sistem (DP otomatis, pembalikan).
-  requestKey        String?          @unique @db.Uuid
+  requestKey              String?          @unique @db.Uuid
   /// SHA-256 parameter permintaan (ternormalisasi): ID sama dengan isi berbeda ditolak.
-  requestHash       String?
+  requestHash             String?
   /// Alasan pengguna bila pembayaran dicatat setelah peringatan "pembayaran serupa" dikonfirmasi.
   duplicateOverrideReason String?
 
-  cashAccount CashAccount? @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
-  invoice     Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
-  recordedBy  User         @relation(fields: [recordedById], references: [id], onDelete: Restrict)
-  proofFile   StoredFile?  @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
-  reverses    Payment?     @relation("PaymentReversal", fields: [reversesPaymentId], references: [id], onDelete: Restrict)
-  reversal    Payment?     @relation("PaymentReversal")
-  refundOf    Payment?     @relation("PaymentRefund", fields: [refundsPaymentId], references: [id], onDelete: Restrict)
-  refunds     Payment[]    @relation("PaymentRefund")
+  cashAccount   CashAccount?            @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
+  invoice       Invoice                 @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  recordedBy    User                    @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  proofFile     StoredFile?             @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
+  reverses      Payment?                @relation("PaymentReversal", fields: [reversesPaymentId], references: [id], onDelete: Restrict)
+  reversal      Payment?                @relation("PaymentReversal")
+  refundOf      Payment?                @relation("PaymentRefund", fields: [refundsPaymentId], references: [id], onDelete: Restrict)
+  refunds       Payment[]               @relation("PaymentRefund")
+  /// Keputusan Finance atas pembalikan pembayaran yang aslinya mendahului saldo awal akun (lihat PaymentReversalReview).
+  reviews       PaymentReversalReview[] @relation("PaymentReversalReview")
+  /// Jejak pemeriksaan/alokasi akun (lihat PaymentAccountCheck).
+  accountChecks PaymentAccountCheck[]   @relation("PaymentAccountChecks")
 
   @@index([invoiceId])
   @@index([refundsPaymentId])
@@ -810,14 +824,15 @@ model CashAccount {
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
-  coaAccount    CoaAccount      @relation(fields: [coaAccountId], references: [id], onDelete: Restrict)
+  coaAccount    CoaAccount            @relation(fields: [coaAccountId], references: [id], onDelete: Restrict)
   payments      Payment[]
   entries       CashEntry[]
-  transfersFrom CashTransfer[]  @relation("TransferFrom")
-  transfersTo   CashTransfer[]  @relation("TransferTo")
+  transfersFrom CashTransfer[]        @relation("TransferFrom")
+  transfersTo   CashTransfer[]        @relation("TransferTo")
   statements    BankStatement[]
   bankMatches   BankMatch[]
-  dpInvoices    Invoice[]       @relation("InvoiceDpAccount")
+  dpInvoices    Invoice[]             @relation("InvoiceDpAccount")
+  paymentChecks PaymentAccountCheck[] @relation("PaymentCheckAccount")
 
   @@map("cash_accounts")
 }
@@ -825,31 +840,31 @@ model CashAccount {
 /// Entri kas manual (pengeluaran, penerimaan lain, investasi, pendanaan). Setelah disetujui TIDAK PERNAH diubah/dihapus;
 /// koreksi = baris REVERSAL (dijaga trigger DB). Hanya entri APPROVED yang masuk saldo & laporan.
 model CashEntry {
-  id               String          @id @default(uuid()) @db.Uuid
-  entryType        LedgerEntryType @default(ENTRY)
-  reversesEntryId  String?         @unique @db.Uuid
-  entryDate        DateTime        @db.Date
-  direction        CashDirection
-  amount           BigInt
-  cashAccountId    String          @db.Uuid
-  counterAccountId String          @db.Uuid
-  description      String
-  payee            String?
-  reference        String?
-  proofFileId      String?         @db.Uuid
-  status           CashEntryStatus @default(PENDING)
+  id                      String          @id @default(uuid()) @db.Uuid
+  entryType               LedgerEntryType @default(ENTRY)
+  reversesEntryId         String?         @unique @db.Uuid
+  entryDate               DateTime        @db.Date
+  direction               CashDirection
+  amount                  BigInt
+  cashAccountId           String          @db.Uuid
+  counterAccountId        String          @db.Uuid
+  description             String
+  payee                   String?
+  reference               String?
+  proofFileId             String?         @db.Uuid
+  status                  CashEntryStatus @default(PENDING)
   /// Wajib untuk REVERSAL.
-  reason           String?
-  createdById      String          @db.Uuid
-  approvedById     String?         @db.Uuid
-  approvedAt       DateTime?
-  rejectedById     String?         @db.Uuid
-  rejectedAt       DateTime?
-  rejectionReason  String?
-  createdAt        DateTime        @default(now())
+  reason                  String?
+  createdById             String          @db.Uuid
+  approvedById            String?         @db.Uuid
+  approvedAt              DateTime?
+  rejectedById            String?         @db.Uuid
+  rejectedAt              DateTime?
+  rejectionReason         String?
+  createdAt               DateTime        @default(now())
   /// Baris rekening koran asal (entri dibuat lewat "Catat dari mutasi"). Tanpa FK: baris dapat terhapus bersama draft rekening koran tanpa menyentuh entri
   /// (tabel ini append-only). Indeks unik parsial di migrasi: satu baris hanya boleh punya SATU pengajuan menunggu persetujuan.
-  bankLineId       String?         @db.Uuid
+  bankLineId              String?         @db.Uuid
   /// Anti-ganda (setoran pajak dan pencatatan lain yang memakai ID permintaan): UUID klien + sidik jari isi + alasan pengecualian entri serupa. NULL untuk entri lama.
   requestKey              String?         @unique @db.Uuid
   requestHash             String?
@@ -877,6 +892,59 @@ model CashEntry {
 /// Pemindahan dana antar akun kas/bank (tidak memengaruhi laba rugi). Append-only; koreksi = transfer pembalik.
 /// Jejak ID permintaan (anti-ganda) untuk entitas yang sudah DIHAPUS (pengajuan entri kas yang dibatalkan pencatat). Append-only (trigger DB).
 /// Kirim ulang dengan ID ini dijawab "sudah dibatalkan" dan tidak membuat pengajuan baru.
+/// Jenis tindakan pada pemeriksaan pembayaran lama (Tahap 2).
+///  • ALLOCATE                = mengisi akun pada pembayaran/pembalik yang BELUM berakun (isi-sekali; satu-satunya perubahan yang diizinkan pada baris pembayaran selain nomor bukti potong);
+///  • CONFIRM_ACCOUNT         = rekening yang tercatat sudah diperiksa dengan bukti (tidak mengubah angka);
+///  • CONFIRM_IN_OPENING      = pembayaran bertanggal SEBELUM saldo awal akunnya sudah diperiksa: nilainya memang sudah termasuk saldo awal (tidak dicatat ulang);
+///  • CONFIRM_OPENING_EXCLUDES= pembayaran TEPAT pada tanggal saldo awal sudah diperiksa: saldo awal belum memuatnya (dihitung benar, tidak ganda);
+///  • CONFIRM_NOT_DUPLICATE   = dugaan "sudah dicatat juga sebagai penerimaan lain" sudah diperiksa dan bukan ganda.
+enum PaymentCheckKind {
+  ALLOCATE
+  CONFIRM_ACCOUNT
+  CONFIRM_IN_OPENING
+  CONFIRM_OPENING_EXCLUDES
+  CONFIRM_NOT_DUPLICATE
+}
+
+/// Jejak pemeriksaan & alokasi pembayaran lama (append-only). Tidak ada kolom/jalur "timpa": yang tertahan tetap tertahan.
+model PaymentAccountCheck {
+  id          String           @id @default(uuid()) @db.Uuid
+  seq         BigInt           @unique @default(autoincrement())
+  paymentId   String           @db.Uuid
+  kind        PaymentCheckKind
+  /// ALLOCATE: akun tujuan; CONFIRM_ACCOUNT: akun yang diperiksa; lainnya: akun saat diperiksa (boleh kosong).
+  accountId   String?          @db.Uuid
+  reason      String
+  /// Cuplikan pratinjau saat keputusan (penahan, peringatan, dampak, bukti bank) untuk audit.
+  evidence    Json             @default("{}")
+  decidedById String           @db.Uuid
+  createdAt   DateTime         @default(now())
+
+  payment   Payment      @relation("PaymentAccountChecks", fields: [paymentId], references: [id], onDelete: Restrict)
+  account   CashAccount? @relation("PaymentCheckAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  decidedBy User         @relation("PaymentCheckDecider", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([paymentId])
+  @@map("payment_account_checks")
+}
+
+/// Keputusan Finance (append-only; yang berlaku = baris terbaru per pembalikan). Tidak ada aturan umum: setiap pembalikan diputuskan sendiri, dengan alasan dan jejak audit.
+model PaymentReversalReview {
+  id                String       @id @default(uuid()) @db.Uuid
+  seq               BigInt       @unique @default(autoincrement())
+  reversalPaymentId String       @db.Uuid
+  kind              ReversalKind
+  reason            String
+  decidedById       String       @db.Uuid
+  createdAt         DateTime     @default(now())
+
+  reversal  Payment @relation("PaymentReversalReview", fields: [reversalPaymentId], references: [id], onDelete: Restrict)
+  decidedBy User    @relation("ReversalReviewDecider", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([reversalPaymentId])
+  @@map("payment_reversal_reviews")
+}
+
 model RequestTombstone {
   requestKey  String   @id @db.Uuid
   scope       String
@@ -891,22 +959,22 @@ model RequestTombstone {
 }
 
 model CashTransfer {
-  id                 String          @id @default(uuid()) @db.Uuid
-  entryType          LedgerEntryType @default(ENTRY)
-  reversesTransferId String?         @unique @db.Uuid
-  transferDate       DateTime        @db.Date
-  fromAccountId      String          @db.Uuid
-  toAccountId        String          @db.Uuid
-  amount             BigInt
-  description        String?
-  reference          String?
-  reason             String?
+  id                      String          @id @default(uuid()) @db.Uuid
+  entryType               LedgerEntryType @default(ENTRY)
+  reversesTransferId      String?         @unique @db.Uuid
+  transferDate            DateTime        @db.Date
+  fromAccountId           String          @db.Uuid
+  toAccountId             String          @db.Uuid
+  amount                  BigInt
+  description             String?
+  reference               String?
+  reason                  String?
   /// Anti-ganda: ID permintaan dari klien (UUID) + sidik jari isi + alasan bila dicatat walau ada transfer serupa. NULL untuk transfer lama.
   requestKey              String?         @unique @db.Uuid
   requestHash             String?
   duplicateOverrideReason String?
-  createdById        String          @db.Uuid
-  createdAt          DateTime        @default(now())
+  createdById             String          @db.Uuid
+  createdAt               DateTime        @default(now())
 
   fromAccount CashAccount   @relation("TransferFrom", fields: [fromAccountId], references: [id], onDelete: Restrict)
   toAccount   CashAccount   @relation("TransferTo", fields: [toAccountId], references: [id], onDelete: Restrict)
@@ -995,32 +1063,32 @@ model AuditLog {
 // (HMAC atas id klien + versi), jadi kebocoran database saja tidak membocorkan rahasia. Dicabut = isActive false (tidak dihapus).
 
 model ApiClient {
-  id                  String    @id @default(uuid()) @db.Uuid
+  id                 String    @id @default(uuid()) @db.Uuid
   /// Pengenal publik yang dikirim di header (fmsk_ + 20 heksa). Bukan rahasia.
-  keyId               String    @unique
-  name                String
-  description         String?
+  keyId              String    @unique
+  name               String
+  description        String?
   /// Scope yang diizinkan (lihat src/lib/integration/scopes.ts).
-  scopes              String[]
+  scopes             String[]
   /// Daftar IP yang diizinkan; kosong = tanpa pembatasan IP. Hanya efektif bila TRUST_PROXY benar atau server melihat IP asli.
-  allowedIps          String[]
-  rateLimitPerMinute  Int       @default(120)
-  secretVersion       Int       @default(1)
+  allowedIps         String[]
+  rateLimitPerMinute Int       @default(120)
+  secretVersion      Int       @default(1)
   /// Rotasi tanpa henti layanan: versi lama tetap sah sampai prevValidUntil.
-  prevSecretVersion   Int?
-  prevValidUntil      DateTime?
-  isActive            Boolean   @default(true)
-  revokedAt           DateTime?
-  revokedById         String?   @db.Uuid
-  revokeReason        String?
-  createdById         String    @db.Uuid
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
-  lastUsedAt          DateTime?
-  lastUsedIp          String?
+  prevSecretVersion  Int?
+  prevValidUntil     DateTime?
+  isActive           Boolean   @default(true)
+  revokedAt          DateTime?
+  revokedById        String?   @db.Uuid
+  revokeReason       String?
+  createdById        String    @db.Uuid
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  lastUsedAt         DateTime?
+  lastUsedIp         String?
 
-  nonces       ApiNonce[]
-  idempotency  ApiIdempotency[]
+  nonces      ApiNonce[]
+  idempotency ApiIdempotency[]
 
   @@map("api_clients")
 }

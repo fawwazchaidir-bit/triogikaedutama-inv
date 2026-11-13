@@ -63,8 +63,39 @@ Setiap mutasi (pembayaran invoice, pengeluaran, penerimaan, transfer) tampil den
 
 {{fig:cash-transfer-reversed}}
 
+## 8.7 Pembalikan perlu klasifikasi (Finance Manager)
+
+Bila ada **pembalikan atas pembayaran yang bertanggal sebelum saldo awal akun**, muncul pemberitahuan kuning di Kas & Bank (juga di lonceng dan pada pemeriksaan Tutup Buku). Buku tidak pernah menghitung pembayaran aslinya, tetapi pembaliknya dihitung — saldo bisa kurang bila itu sebenarnya **salah catat**. Buka halaman **Pembalikan perlu klasifikasi**:
+
+- Setiap pembalikan menampilkan pembayaran asli, pembalik, pembayaran pengganti, bukti bank (apakah pembalik sudah tercocok dengan mutasi), dan **dampak angka** bila dinyatakan salah catat. Sistem hanya memberi **saran**; tidak ada yang diputuskan otomatis.
+- **Salah catat** → pembalik dilewati bersama aslinya (saldo akun, buku besar, laba rugi, arus kas, dan rekonsiliasi menjadi benar).
+- **Uang nyata** (mis. dana dikembalikan lewat bank) → tetap dihitung. Pembalik yang sudah tercocok dengan mutasi bank **tidak dapat** dinyatakan salah catat.
+- Alasan wajib. Keputusan tercatat di audit log dan riwayatnya tidak dihapus. Mengubah keputusan yang mengubah angka **dikunci** bila periode sudah ditutup atau rekonsiliasi FINAL memuat tanggal pembalik.
+- Sebelum diputuskan, angka tetap seperti sebelumnya.
+
+## 8.8 Pemeriksaan pembayaran lama (Finance Manager)
+
+Halaman **Kas & Bank → Pemeriksaan pembayaran** memeriksa **semua** pembayaran invoice — bukan hanya yang belum berakun — dalam lima kelompok:
+
+1. **Tanpa akun** — uang tercatat di akun penampung (1-1450): masuk pendapatan tetapi belum masuk saldo rekening mana pun.
+2. **Rekening mungkin salah** — sudah berakun, tetapi ada petunjuk keliru (mis. metode *Tunai* pada akun Bank, mutasi bank bernominal sama justru di akun lain).
+3. **Sebelum atau tepat pada saldo awal** akun — pembayaran sebelum saldo awal dianggap **sudah termasuk** saldo awal dan tidak dicatat ulang.
+4. **Punya pembalikan atau refund** — informasi, tidak perlu tindakan sendiri.
+5. **Mungkin sudah dicatat sebagai penerimaan lain** — nominal sama ±7 hari.
+
+Setiap baris juga menyebut **bukti rekening**: *tercocok mutasi bank*, *dikonfirmasi Finance*, atau *belum terbukti*. Tidak ada petunjuk keliru **bukan** berarti rekeningnya terbukti benar.
+
+**Mengaitkan pembayaran tanpa akun** — klik **Alokasikan…**, pilih rekening yang benar-benar menerima uang, baca **dampak** (saldo akun, akun penampung, pendapatan tidak berubah), isi alasan dan bukti (mis. mutasi bank), lalu Simpan. Sistem memeriksa ulang saat menyimpan. Pengaitan **hanya mengisi akun yang kosong** (juga pada pembaliknya) dan tercatat di jejak audit.
+
+**Tertahan tidak bisa dipaksa.** Bila akun tujuan saldo awalnya sesudah tanggal pembayaran, periode sudah ditutup, rekonsiliasi **FINAL** sudah memuat tanggal itu, atau akun nonaktif, pengaitan **ditahan** dan tidak ada tombol timpa — selesaikan lewat jalur resminya (buka kembali periode/rekonsiliasi, atau koreksi saldo awal yang terbukti keliru). Pembayaran yang **tepat pada tanggal saldo awal** perlu centang konfirmasi; yang **mirip penerimaan lain** perlu alasan bahwa itu bukan ganda.
+
+**Sudah berakun?** Akun tidak dipindah. Klik **Konfirmasi…** (rekening benar / sudah termasuk saldo awal / saldo awal belum memuatnya / bukan ganda) dengan alasan dan bukti — ini **tidak mengubah angka**. Bila memang keliru, koreksi lewat pembalikan lalu catat ulang seperti biasa.
+
+**Pemeriksaan DP (kasus invoice 01151)** — di halaman invoice klik **Periksa rekening & DP**. Terlihat akun yang tercatat menerima DP, hubungannya dengan saldo awal akun itu, dan mutasi bank bernominal sama di akun mana pun. **DP bertanggal sebelum saldo awal akunnya dianggap sudah termasuk saldo awal dan tidak dicatat ulang sebagai uang masuk.**
+
 ## Tips & Kesalahan Umum
 
 - Transfer salah akun → minta Finance Manager membalikkan, lalu catat ulang. Transfer yang **sudah cocok dengan mutasi bank** tidak dapat dibalik langsung: Lepas pencocokannya di Rekonsiliasi dulu (atau buka kembali rekonsiliasi terakhir bila sudah final). Lihat Bab 10.
 - Saldo negatif hampir selalu berarti ada penerimaan yang belum dicatat.
 - Jangan mencatat penerimaan invoice di sini; catat sebagai **pembayaran** pada invoice (Bab 6).
+- Pembayaran lama tanpa akun atau rekening yang diragukan → jangan dibalik/dicatat ulang manual; periksa lewat **Pemeriksaan pembayaran** (8.8).

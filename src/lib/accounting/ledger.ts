@@ -42,7 +42,7 @@ export interface GlLine {
 
 export interface GlCashAccount extends StmtAccount { coaAccountId: string }
 /** `amount` = uang masuk (BERTANDA); `withholding` = PPh dipotong pelanggan (tanpa uang); `vat` = bagian PPN dari amount+withholding. Pembalikan: semuanya negatif. */
-export interface GlPayment { id: string; date: string; createdAt: string; amount: number; withholding: number; vat: number; accountId: string | null; label: string; /** Jenis baris ledger pembayaran (untuk keterangan); tanda debit/kredit ditentukan oleh nilai terlunasi (uang + PPh). */ kind?: "PAYMENT" | "REVERSAL" | "REFUND" | "REFUND_REVERSAL" }
+export interface GlPayment { id: string; /** pembalikan salah catat atas pembayaran yang dilewati buku → ikut dilewati (lihat reversal.ts) */ excluded?: boolean; date: string; createdAt: string; amount: number; withholding: number; vat: number; accountId: string | null; label: string; /** Jenis baris ledger pembayaran (untuk keterangan); tanda debit/kredit ditentukan oleh nilai terlunasi (uang + PPh). */ kind?: "PAYMENT" | "REVERSAL" | "REFUND" | "REFUND_REVERSAL" }
 export interface GlEntry { id: string; date: string; createdAt: string; direction: "IN" | "OUT"; amount: number; accountId: string; counterAccountId: string; description: string; entryType: "ENTRY" | "REVERSAL" }
 export interface GlTransfer { id: string; date: string; createdAt: string; fromId: string; toId: string; amount: number; description: string }
 export interface GlManualJournal { id: string; label: string; date: string; createdAt: string; description: string; lines: { accountId: string; debit: number; credit: number; memo: string | null }[] }
@@ -83,6 +83,7 @@ export function deriveLines(input: GlInput): GlLine[] {
   const pphCredit = byCode(coa, CODE_PPH_CREDIT).id;
   const vatOut = byCode(coa, CODE_VAT_OUT).id;
   for (const p of input.payments) {
+    if (p.excluded) continue; // pembalikan SALAH CATAT atas pembayaran pra-pembukuan: netral bersama aslinya (yang juga dilewati di bawah)
     let cashSide: string;
     if (p.accountId === null) cashSide = unallocated;
     else {

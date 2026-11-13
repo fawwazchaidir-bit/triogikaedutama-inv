@@ -19,6 +19,7 @@ import { todayIso } from "@/lib/format";
 import { isoToDate, dateToIso } from "../json";
 import { assertBooksOpen } from "./books-lock";
 import { assertNotMatchedToBank } from "./bank-match-guard";
+import { recordReversalDecisionTx } from "./reversal-review";
 import { isoDate, optionalText, requiredText, rupiah, uuid } from "@/lib/validation/common";
 import type { Paged, PaymentDto } from "@/lib/types";
 
@@ -63,14 +64,14 @@ export async function applyLedger(tx: Tx, invoiceId: string): Promise<{ paid: nu
 }
 
 type PaymentRow = Prisma.PaymentGetPayload<{
-  include: { invoice: { select: { number: true; customerNameSnapshot: true } }; recordedBy: { select: { name: true } }; reversal: { select: { id: true } }; cashAccount: { select: { name: true } }; refunds: { select: { amount: true; withholdingAmount: true } } };
+  include: { invoice: { select: { number: true; customerNameSnapshot: true } }; recordedBy: { select: { name: true } }; reversal: { select: { id: true } }; cashAccount: { select: { name: true; openingDate: true } }; refunds: { select: { amount: true; withholdingAmount: true } } };
 }>;
 
 const paymentInclude = {
   invoice: { select: { number: true, customerNameSnapshot: true } },
   recordedBy: { select: { name: true } },
   reversal: { select: { id: true } },
-  cashAccount: { select: { name: true } },
+  cashAccount: { select: { name: true, openingDate: true } },
   refunds: { select: { amount: true, withholdingAmount: true } },
 } satisfies Prisma.PaymentInclude;
 
@@ -83,6 +84,9 @@ export const toPaymentDto = (p: PaymentRow): PaymentDto => ({
   reversedByPaymentId: p.reversal?.id ?? null, reversesPaymentId: p.reversesPaymentId,
   refundsPaymentId: p.refundsPaymentId, refundedAmount: 0 - p.refunds.reduce((a, r) => a + Number(r.amount), 0), refundedWithholding: 0 - p.refunds.reduce((a, r) => a + Number(r.withholdingAmount), 0), // "0 −" menghindari -0
   cashAccountId: p.cashAccountId, cashAccountName: p.cashAccount?.name ?? null,
+  // Berakun & bertanggal SEBELUM saldo awal akunnya: buku melewatinya (dianggap sudah termasuk saldo awal). Dipakai dialog pembalikan: wajib dinyatakan salah catat atau gunakan Refund.
+  beforeOpening: p.cashAccount ? dateToIso(p.paymentDate) < dateToIso(p.cashAccount.openingDate) : false,
+  accountOpeningDate: p.cashAccount ? dateToIso(p.cashAccount.openingDate) : null,
 });
 
 export const paymentInputSchema = z.object({
@@ -240,12 +244,17 @@ export async function recordPayment(actor: Actor, raw: unknown, opts: { requireK
 
 export const reversalSchema = z.object({
   reason: z.string().trim().min(5, "Alasan pembalikan wajib diisi (minimal 5 karakter)").max(300),
+  /**
+   * Hanya bila pembayaran ASLI bertanggal sebelum saldo awal akunnya (buku melewatinya): pembalikan hanya sah sebagai SALAH CATAT (uang tidak pernah bergerak
+   * pada akun ini) dan harus dinyatakan eksplisit. Uang yang memang masuk lalu dikembalikan → gunakan Refund (uang keluar nyata), bukan pembalikan.
+   */
+  preOpeningKind: z.enum(["RECORDING_ERROR"]).optional(),
 });
 
 /** Koreksi pembayaran = tambah baris pembalikan. Histori asli tetap utuh. */
 export async function reversePayment(actor: Actor, paymentId: string, raw: unknown): Promise<PaymentDto> {
   assertCan(actor, "payment:reverse");
-  const { reason } = parseInput(reversalSchema, raw);
+  const { reason, preOpeningKind } = parseInput(reversalSchema, raw);
   const today = todayIso(env().APP_TIMEZONE);
 
   return transaction(async (tx) => {
@@ -266,6 +275,19 @@ export async function reversePayment(actor: Actor, paymentId: string, raw: unkno
     const inv = await tx.invoice.findUniqueOrThrow({ where: { id: orig.invoiceId } });
     if (inv.status !== "ISSUED") throw Errors.conflict("Invoice tidak dalam status terbit.");
 
+    // Pembayaran ASLI sebelum saldo awal akunnya dilewati buku; pembaliknya (bertanggal hari ini) akan dihitung → uang "keluar" tanpa pasangan. Karena itu Finance
+    // harus menyatakan sifatnya SAAT membalik: salah catat (ikut dilewati bersama aslinya) — atau, bila uang memang sudah masuk lalu dikembalikan, gunakan Refund.
+    const acct = orig.cashAccountId ? await tx.cashAccount.findUnique({ where: { id: orig.cashAccountId }, select: { name: true, openingDate: true } }) : null;
+    const origIsPreOpening = !!acct && dateToIso(orig.paymentDate) < dateToIso(acct.openingDate) && today >= dateToIso(acct.openingDate);
+    if (origIsPreOpening && preOpeningKind !== "RECORDING_ERROR") {
+      throw Errors.conflict(
+        `Pembayaran ini bertanggal ${dateToIso(orig.paymentDate)}, sebelum saldo awal akun ${acct!.name} (${dateToIso(acct!.openingDate)}): buku tidak pernah menghitungnya (dianggap sudah termasuk saldo awal). `
+        + "Membaliknya tanpa keterangan membuat uang tercatat keluar tanpa pasangan dan saldo akun kurang. Pilih: (1) SALAH CATAT — uang tidak pernah bergerak pada akun ini (mis. salah tanggal); pembalik ikut dilewati bersama aslinya; "
+        + "atau (2) uang memang sudah masuk lalu dikembalikan ke pelanggan → jangan dibalik, gunakan Refund (uang keluar nyata) dengan akun dan tanggal sebenarnya.",
+        { reason: "PRE_OPENING_REVERSAL_KIND_REQUIRED", originalDate: dateToIso(orig.paymentDate), openingDate: dateToIso(acct!.openingDate), accountName: acct!.name },
+      );
+    }
+
     const p = await tx.payment.create({
       data: {
         invoiceId: orig.invoiceId, entryType: "REVERSAL", reversesPaymentId: orig.id, paymentDate: isoToDate(today),
@@ -274,6 +296,7 @@ export async function reversePayment(actor: Actor, paymentId: string, raw: unkno
       },
       include: paymentInclude,
     });
+    if (origIsPreOpening) await recordReversalDecisionTx(tx, actor, p.id, "RECORDING_ERROR", reason, { onCreate: true }); // keputusan tercatat satu transaksi dengan pembalikannya
     const after = await applyLedger(tx, orig.invoiceId);
     await writeAudit(tx, actor, {
       action: "payment.reverse", entityType: "Invoice", entityId: orig.invoiceId,
