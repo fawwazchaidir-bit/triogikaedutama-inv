@@ -78,6 +78,7 @@ Dipakai bersama [STAGING.md](STAGING.md) §8–§9. **P0** = wajib lulus untuk g
 | C41 | Finance + Admin | Dua orang menyimpan jurnal yang sama hampir bersamaan — ulangi beberapa kali | Tepat satu lolos; yang kedua mendapat peringatan; tidak pernah dua-duanya lolos diam-diam | |
 | C42 | Finance | Catat jurnal **saldo awal** untuk akun yang sudah dijurnal saldo awalnya | Ditahan ("terhitung ganda"); akun berbeda boleh; lanjut dengan alasan; neraca saldo mengikuti | |
 | C43 | Finance | Balikkan sebuah jurnal lalu catat ulang isi yang sama; catat jurnal bertanggal periode yang sudah ditutup | Pencatatan ulang setelah dibalik lolos tanpa peringatan; periode tertutup ditolak oleh kunci buku (bukan peringatan serupa); pembalikan (tanggal hari ini) tetap berjalan | |
+| C44 | Staf + Finance | Buat draft ber-DP dengan tanggal, rekening, dan metode lengkap tetapi **tanpa bukti penerimaan**; coba Ajukan (Staf) lalu Setujui & terbitkan (Finance) | Draft bisa disimpan; ajukan dan terbitkan ditolak dengan pesan pada kolom bukti; draft tetap draft (tanpa nomor/DP). Setelah bukti dilampirkan (referensi boleh kosong) → lolos dan DP dibukukan dengan bukti | |
 
 ## D. Pengeluaran & kas — P0/P1
 

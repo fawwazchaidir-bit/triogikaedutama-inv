@@ -11,17 +11,41 @@ test.describe.configure({ mode: "serial" });
 const ORIGIN = { Origin: "http://127.0.0.1:3100" };
 const wibDate = (offsetDays = 0) => new Date(Date.now() + 7 * 3_600_000 + offsetDays * 86_400_000).toISOString().slice(0, 10);
 
+/** Bukti penerimaan DP contoh (PDF) diunggah lewat API; DP yang diajukan/diterbitkan WAJIB berbukti (keputusan pemilik). */
+const PDF = Buffer.from("%PDF-1.4\n%%EOF\n");
 async function ids(page: Page) {
+  const up = await page.request.post("/api/payments/proof", { headers: ORIGIN, multipart: { file: { name: "bukti-dp.pdf", mimeType: "application/pdf", buffer: PDF } } });
+  expect(up.status(), await up.text()).toBe(201);
   return {
     cust: (await (await page.request.get("/api/customers/search?q=Bima")).json()).data[0].id as string,
     prod: (await (await page.request.get("/api/products/search?q=Demi")).json()).data[0].id as string,
+    proof: (await up.json()).data.id as string,
   };
 }
-const draftBody = (c: { cust: string; prod: string }, note: string, extra: Record<string, unknown> = {}) => ({
+const draftBody = (c: { cust: string; prod: string; proof: string }, note: string, extra: Record<string, unknown> = {}) => ({
   customerId: c.cust, invoiceDate: wibDate(), paymentMethod: "Transfer", paymentTermDays: 7, dueDateBasis: "CALENDAR_DAYS",
-  lines: [{ productId: c.prod, description: note, quantity: 1, unit: "Pax", unitPrice: 10_000_000, discount: 0, taxConfigId: null }], ...extra,
+  lines: [{ productId: c.prod, description: note, quantity: 1, unit: "Pax", unitPrice: 10_000_000, discount: 0, taxConfigId: null }],
+  ...(Number(extra.downPayment ?? 0) > 0 && !("dpProofFileId" in extra) ? { dpProofFileId: c.proof } : {}), ...extra,
 });
 const payments = async (page: Page, invoiceId: string) => ((await (await page.request.get(`/api/payments?invoiceId=${invoiceId}&type=PAYMENT&pageSize=50`)).json()).data.items ?? []) as { id: string; amount: number; reference: string | null; isDownPayment: boolean; cashAccountName: string | null; paymentDate: string }[];
+
+test("API: bukti penerimaan DP WAJIB — tanpa bukti diajukan/diterbitkan ditolak (hanya dpProofFileId), referensi tetap opsional; dengan bukti lolos", async ({ page }) => {
+  await login(page, "finance");
+  const c = await ids(page);
+  const { bank } = await moneyAccounts(page);
+  const full = { downPayment: 1_200_000, dpReceivedDate: wibDate(-1), dpCashAccountId: bank, dpMethod: "Transfer" }; // tanggal + akun + metode lengkap, tanpa referensi
+  const d = await page.request.post("/api/invoices", { headers: ORIGIN, data: draftBody(c, "E2E DP tanpa bukti", { ...full, dpProofFileId: null }) });
+  expect(d.status(), await d.text()).toBe(201);
+  const id = (await d.json()).data.id as string;
+  const bad = await page.request.post(`/api/invoices/${id}/issue`, { headers: ORIGIN, data: {} });
+  expect(bad.status()).toBe(422);
+  expect(Object.keys((await bad.json()).error.fieldErrors ?? {})).toEqual(["dpProofFileId"]);
+  expect((await page.request.get(`/api/invoices/${id}`).then((r) => r.json())).data.status).toBe("DRAFT");
+  const put = await page.request.put(`/api/invoices/${id}`, { headers: ORIGIN, data: draftBody(c, "E2E DP tanpa bukti", { ...full }) }); // kini berbukti
+  expect(put.status(), await put.text()).toBe(200);
+  const ok = await page.request.post(`/api/invoices/${id}/issue`, { headers: ORIGIN, data: {} });
+  expect(ok.status(), await ok.text()).toBe(200);
+});
 
 test("API: DP tanpa rincian → tidak bisa diajukan/diterbitkan; rincian lengkap → terbit + DP dibukukan SEKALI (akun, tanggal, referensi) dalam satu langkah", async ({ page, browser }) => {
   await login(page, "finance");
@@ -151,7 +175,7 @@ test("UI: kartu 'Down Payment diterima' muncul saat DP diisi; akun tidak terpili
   const c = await ids(page);
   const { bank } = await moneyAccounts(page);
   // dibuat lewat API lalu diperiksa di UI (form baru memerlukan banyak langkah pemilih)
-  const d = await page.request.post("/api/invoices", { headers: ORIGIN, data: draftBody(c, "E2E DP UI", { downPayment: 1_500_000, paymentNote: "DP Rp1.500.000; pelunasan sebelum pelaksanaan." }) });
+  const d = await page.request.post("/api/invoices", { headers: ORIGIN, data: draftBody(c, "E2E DP UI", { downPayment: 1_500_000, dpProofFileId: null, paymentNote: "DP Rp1.500.000; pelunasan sebelum pelaksanaan." }) });
   const id = (await d.json()).data.id as string;
   await page.goto(`/invoices/${id}/edit`);
   const card = page.getByTestId("dp-details");
@@ -162,6 +186,10 @@ test("UI: kartu 'Down Payment diterima' muncul saat DP diisi; akun tidak terpili
   await expect(card.getByLabel(/^Diterima di/)).toHaveValue(bank);
   await card.getByLabel(/^Tanggal uang diterima/).fill(wibDate(-1));
   await card.getByLabel(/^Referensi transfer/).fill("DP-UI-001");
+  // bukti penerimaan DP WAJIB: petunjuk terlihat; diunggah lewat UI
+  await expect(card.getByText(/Wajib sebelum invoice dapat diajukan\/diterbitkan/)).toBeVisible();
+  await card.locator("#dp-proof").setInputFiles({ name: "bukti-dp-ui.pdf", mimeType: "application/pdf", buffer: PDF });
+  await expect(card.getByText(/Bukti terlampir/)).toBeVisible();
   await expect(page.getByLabel(/Catatan pembayaran/)).toHaveValue("DP Rp1.500.000; pelunasan sebelum pelaksanaan.");
   await page.getByRole("button", { name: "Simpan draft" }).click();
   await page.waitForURL(new RegExp(`/invoices/${id}$`)); // setelah tersimpan, kembali ke halaman invoice

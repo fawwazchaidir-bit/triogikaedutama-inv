@@ -55,7 +55,7 @@ test("siapkan: akun lama (saldo awal 60 hari lalu) + akun baru BNI (saldo awal 3
   expect(pa.status(), await pa.text()).toBe(201);
   await legacy(`UPDATE payments SET "cashAccountId" = NULL WHERE id = '${(await pa.json()).data.id}'`);
   // B: invoice ber-DP: DP dibukukan pada tanggal saldo awal BNI lalu digeser ke SEBELUM saldo awal (keadaan data lama kasus 01151)
-  ({ id: invB, number: invBNo } = await draft(day(-6), "E2E invoice ber-DP", { downPayment: 5_000_000, dpReceivedDate: day(-3), dpCashAccountId: newId, dpMethod: "Transfer", dpReference: `DP-${TAG}`, dpOpeningConfirmed: true }));
+  ({ id: invB, number: invBNo } = await draft(day(-6), "E2E invoice ber-DP", { downPayment: 5_000_000, dpReceivedDate: day(-3), dpCashAccountId: newId, dpMethod: "Transfer", dpReference: `DP-${TAG}`, dpOpeningConfirmed: true, dpProofFileId: await (async () => { const up = await page.request.post("/api/payments/proof", { headers: ORIGIN, multipart: { file: { name: "bukti-dp.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") } } }); expect(up.status(), await up.text()).toBe(201); return (await up.json()).data.id as string; })() }));
   const dp = (await db.payment.findFirstOrThrow({ where: { invoiceId: invB, isDownPayment: true } }));
   dpPayId = dp.id;
   await legacy(`UPDATE payments SET "paymentDate" = '${day(-4)}' WHERE id = '${dpPayId}'`);

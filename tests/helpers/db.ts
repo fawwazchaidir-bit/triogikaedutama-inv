@@ -23,6 +23,8 @@ export interface Fixtures {
   /** Terisi bila `seedFixtures({ finance: true })`: akun kas/bank + bagan akun usulan. */
   bankAcctId: string; cashAcctId: string;
   coa: Record<string, string>;
+  /** Bukti penerimaan DP contoh (PAYMENT_PROOF): DP yang diajukan/diterbitkan WAJIB berbukti; `demiChefInput` memakainya bila DP > 0 dan pemanggil tidak menimpa. */
+  dpProofId: string;
 }
 
 const PASSWORD = "Test-Password-123!";
@@ -78,15 +80,16 @@ export async function seedFixtures(opts: { confirmNumbering?: boolean; start?: n
     bankAcctId = (await prisma.cashAccount.create({ data: { name: "Bank Mandiri", kind: "BANK", coaAccountId: coa["1-1200"]!, openingBalance: 10_000_000n, openingDate, isDefault: true } })).id;
     cashAcctId = (await prisma.cashAccount.create({ data: { name: "Kas Kecil", kind: "KAS", coaAccountId: coa["1-1100"]!, openingBalance: 1_000_000n, openingDate, isDefault: true } })).id;
   }
-  return { admin, finance, staff, staff2, customerId: customer.id, productId: product.id, bankId: bank.id, ppnId: ppn.id, bankAcctId, cashAcctId, coa };
+  const dpProofId = (await storeFile(finance, "PAYMENT_PROOF", { name: "bukti-dp-uji.pdf", bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0x25, 0x45, 0x4f, 0x46]) })).id;
+  return { admin, finance, staff, staff2, customerId: customer.id, productId: product.id, bankId: bank.id, ppnId: ppn.id, bankAcctId, cashAcctId, coa, dpProofId };
 }
 
 /** Input invoice contoh dari brief: 7 Pax × Rp2.000.000. */
 export function demiChefInput(fx: Fixtures, overrides: Record<string, unknown> = {}) {
-  // DP yang "diterima" kini wajib berrincian (tanggal uang diterima + akun penerima + metode): helper tes melengkapi bagian yang tidak diberikan pemanggil
+  // DP yang "diterima" kini wajib berrincian (tanggal uang diterima + akun penerima + metode + bukti): helper tes melengkapi bagian yang tidak diberikan pemanggil
   // (isian yang diberikan — termasuk `undefined`/`null` yang disengaja — tetap menang karena `overrides` disebar terakhir).
   const dp = Number(overrides.downPayment ?? 0) > 0
-    ? { dpReceivedDate: (overrides.invoiceDate as string | undefined) ?? "2026-01-13", dpCashAccountId: fx.bankAcctId, dpMethod: "Transfer", dpReference: "DP-UJI" }
+    ? { dpReceivedDate: (overrides.invoiceDate as string | undefined) ?? "2026-01-13", dpCashAccountId: fx.bankAcctId, dpMethod: "Transfer", dpReference: "DP-UJI", dpProofFileId: fx.dpProofId }
     : {};
   return {
     customerId: fx.customerId,

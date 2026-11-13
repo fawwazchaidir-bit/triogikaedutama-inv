@@ -51,9 +51,9 @@ Kolom **Down Payment (DP) diterima** hanya untuk uang yang **sudah benar-benar m
 
 - **Tanggal uang diterima** — boleh lebih awal dari tanggal invoice, tetapi tidak boleh mendahului saldo awal rekening dan tidak boleh di periode yang sudah ditutup.
 - **Diterima di** — rekening yang **benar-benar menerima uang** (sesuai bukti), bukan sekadar rekening yang tercetak di invoice. Kolom ini kosong sampai Anda memilih; tombol **Pakai saran** hanya membantu mengisi bank/kas bawaan.
-- **Metode**, **referensi transfer**, **bukti** (opsional), dan **PPh dipotong** bila ada.
+- **Metode** dan **bukti penerimaan** (bukti transfer atau kuitansi; PNG, JPEG, atau PDF) — keduanya wajib. **Referensi transfer** dan **PPh dipotong** (bila ada) opsional.
 
-Tanggal, rekening, dan metode **wajib jelas sebelum invoice dapat diajukan**. Finance Manager memeriksa rincian itu dengan bukti pada kotak persetujuan. Invoice **tanpa DP** tetap terbit seperti biasa.
+Tanggal, rekening, metode, dan **bukti penerimaan wajib jelas sebelum invoice dapat diajukan**; draft boleh disimpan dulu tanpa bukti. Finance Manager memeriksa rincian itu dengan bukti pada kotak persetujuan. Invoice **tanpa DP** tetap terbit seperti biasa.
 
 {{fig:inv-new-dp}}
 

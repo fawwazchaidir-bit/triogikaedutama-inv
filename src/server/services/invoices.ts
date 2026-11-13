@@ -447,7 +447,7 @@ const loadStored = (tx: Tx, id: string) =>
 
 /**
  * DP yang dinyatakan "diterima" pada invoice = uang NYATA yang sudah masuk (bukan rencana). Karena dibukukan sebagai pembayaran saat invoice terbit,
- * tanggal uang diterima, akun kas/bank penerima, dan metode WAJIB jelas (tidak diambil diam-diam dari tanggal invoice atau akun default).
+ * tanggal uang diterima, akun kas/bank penerima, metode, dan BUKTI penerimaan WAJIB jelas (tidak diambil diam-diam dari tanggal invoice atau akun default; referensi tetap opsional).
  * Dipanggil saat diajukan (staf melihat kekurangannya lebih awal) dan saat diterbitkan/disetujui. Draft boleh belum lengkap; invoice tanpa DP tidak terpengaruh.
  */
 async function assertDpDetails(tx: Tx, inv: StoredInvoice, today: string): Promise<{ date: string; accountId: string; accountName: string; method: string; cash: number; withholding: number }> {
@@ -456,8 +456,9 @@ async function assertDpDetails(tx: Tx, inv: StoredInvoice, today: string): Promi
   if (!inv.dpReceivedDate) fe.dpReceivedDate = "Isi tanggal uang diterima";
   if (!inv.dpCashAccountId) fe.dpCashAccountId = "Pilih akun kas/bank penerima";
   if (!inv.dpMethod || inv.dpMethod.trim().length < 2) fe.dpMethod = "Isi metode penerimaan";
+  if (!inv.dpProofFileId) fe.dpProofFileId = "Lampirkan bukti penerimaan DP (bukti transfer / kuitansi)"; // keputusan pemilik: bukti DP WAJIB (referensi tetap opsional)
   if (Object.keys(fe).length > 0) {
-    throw Errors.validation("Down Payment dinyatakan sudah DITERIMA, tetapi rincian penerimaannya belum lengkap (tanggal uang diterima, akun kas/bank penerima, dan metode wajib). Lengkapi pada draft, atau kosongkan DP bila belum ada uang yang diterima.", fe);
+    throw Errors.validation("Down Payment dinyatakan sudah DITERIMA, tetapi rincian penerimaannya belum lengkap (tanggal uang diterima, akun kas/bank penerima, metode, dan bukti penerimaan wajib). Lengkapi pada draft, atau kosongkan DP bila belum ada uang yang diterima.", fe);
   }
   const date = dateToIso(inv.dpReceivedDate!);
   if (date > today) throw Errors.validation("Tanggal DP diterima tidak boleh di masa depan.", { dpReceivedDate: "Tidak boleh di masa depan" });

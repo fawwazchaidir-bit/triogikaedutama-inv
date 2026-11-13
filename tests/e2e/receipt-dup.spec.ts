@@ -26,8 +26,13 @@ const draft = async (page: Page, note: string, extra: Record<string, unknown> = 
   return (await d.json()).data.id as string;
 };
 const issue = (page: Page, id: string, body: Record<string, unknown> = {}) => page.request.post(`/api/invoices/${id}/issue`, { headers: ORIGIN, data: body });
+const dpProof = async (page: Page) => {
+  const up = await page.request.post("/api/payments/proof", { headers: ORIGIN, multipart: { file: { name: "bukti-dp.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") } } });
+  expect(up.status(), await up.text()).toBe(201);
+  return (await up.json()).data.id as string;
+};
 const dpDraft = async (page: Page, bank: string, amount: number, note: string) =>
-  draft(page, note, { downPayment: amount, dpReceivedDate: wib(), dpCashAccountId: bank, dpMethod: "Transfer", dpReference: `DP-${amount}` });
+  draft(page, note, { downPayment: amount, dpReceivedDate: wib(), dpCashAccountId: bank, dpMethod: "Transfer", dpReference: `DP-${amount}`, dpProofFileId: await dpProof(page) });
 const entry = async (page: Page, bank: string, amount: number, over: Record<string, unknown> = {}) =>
   page.request.post("/api/finance/entries", { headers: ORIGIN, data: { requestKey: randomUUID(), entryDate: wib(), cashAccountId: bank, counterAccountId: (await ids(page)).cat, direction: "IN", amount, description: `Setoran E2E ${amount}`, ...over } });
 const pay = (page: Page, invoiceId: string, bank: string, amount: number, over: Record<string, unknown> = {}) =>

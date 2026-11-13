@@ -314,9 +314,11 @@ export function InvoiceForm({ mode, invoice, defaults, taxes, perms }: InvoiceFo
               <MoneyInput label="PPh dipotong pelanggan pada DP (opsional)" value={dpWithholding} onChange={touch(setDpWithholding)} error={fieldErrors.dpWithholdingAmount} hint="Bagian dari nilai DP; bukan uang yang masuk ke rekening." />
               {(dpWithholding ?? 0) > 0 && <TextField label="Nomor bukti potong" value={dpWithholdingRef} onChange={(e) => touch(setDpWithholdingRef)(e.target.value)} error={fieldErrors.dpWithholdingRef} />}
               <div className="sm:col-span-2">
-                <label htmlFor="dp-proof" className="mb-1.5 block text-sm font-medium text-ink-soft">Bukti penerimaan DP (opsional)</label>
-                <input id="dp-proof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => void uploadDpProof(e.target.files?.[0] ?? null)} className={FILE_INPUT} />
+                <label htmlFor="dp-proof" className="mb-1.5 block text-sm font-medium text-ink-soft">Bukti penerimaan DP <span className="text-brand-700">*</span></label>
+                <input id="dp-proof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => void uploadDpProof(e.target.files?.[0] ?? null)} className={FILE_INPUT} aria-required="true" />
                 {dpProofId && <p className="mt-1 text-xs text-emerald-700">Bukti terlampir{dpProofName ? `: ${dpProofName}` : ""}.</p>}
+                {!dpProofId && <p className="mt-1 text-xs text-muted">Wajib sebelum invoice dapat diajukan/diterbitkan (bukti transfer atau kuitansi; PNG, JPEG, atau PDF).</p>}
+                {fieldErrors.dpProofFileId && <p role="alert" className="mt-1 text-xs font-medium text-brand-700">{fieldErrors.dpProofFileId}</p>}
               </div>
               {cashAccounts.length > 0 && accountBlocked(cashAccounts, dpAccountId, dpDate, dpOpeningConfirmed) && <p className="text-xs text-amber-700 sm:col-span-2">Rincian DP belum lengkap/valid: tanggal dan akun wajib jelas sebelum invoice dapat diajukan atau diterbitkan.</p>}
             </div>

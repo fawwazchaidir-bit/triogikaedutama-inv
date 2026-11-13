@@ -121,12 +121,12 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
           </Card>
 
           {isDraftOrSubmitted && a.downPayment > 0 && (
-            <Notice tone={inv.downPaymentDetail?.receivedDate && inv.downPaymentDetail.cashAccountId && inv.downPaymentDetail.method ? "info" : "warn"}>
+            <Notice tone={inv.downPaymentDetail?.receivedDate && inv.downPaymentDetail.cashAccountId && inv.downPaymentDetail.method && inv.downPaymentDetail.proofFileId ? "info" : "warn"}>
               <div data-testid="dp-detail-summary">
               <p className="font-semibold">Down Payment diterima: {R(a.downPayment)}</p>
-              {inv.downPaymentDetail?.receivedDate && inv.downPaymentDetail.cashAccountId && inv.downPaymentDetail.method
+              {inv.downPaymentDetail?.receivedDate && inv.downPaymentDetail.cashAccountId && inv.downPaymentDetail.method && inv.downPaymentDetail.proofFileId
                 ? <p className="mt-1">Diterima {formatDateLong(inv.downPaymentDetail.receivedDate)} di <strong>{inv.downPaymentDetail.cashAccountName}</strong> via {inv.downPaymentDetail.method}{inv.downPaymentDetail.reference ? ` (ref ${inv.downPaymentDetail.reference})` : ""}{inv.downPaymentDetail.withholdingAmount ? ` · PPh dipotong ${R(inv.downPaymentDetail.withholdingAmount)}` : ""}. Dibukukan sekali saat invoice disetujui/diterbitkan.</p>
-                : <p className="mt-1">Rincian penerimaan DP belum lengkap (tanggal uang diterima, akun penerima, metode). Lengkapi lewat Edit sebelum diajukan/diterbitkan, atau kosongkan DP bila uangnya belum diterima.</p>}
+                : <p className="mt-1">Rincian penerimaan DP belum lengkap (tanggal uang diterima, akun penerima, metode, dan bukti penerimaan). Lengkapi lewat Edit sebelum diajukan/diterbitkan, atau kosongkan DP bila uangnya belum diterima.</p>}
               </div>
             </Notice>
           )}

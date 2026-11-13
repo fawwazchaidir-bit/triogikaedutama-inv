@@ -189,6 +189,31 @@ describe("DP DI DRAFT — rincian wajib sebelum DP dibukukan; terbit + DP atomik
     expect(await prisma.invoiceNumberSequence.findMany()).toEqual(seqBefore); // nomor tidak terpakai
   });
 
+  it("BUKTI DP WAJIB (keputusan pemilik): draft boleh tanpa bukti, tetapi DIAJUKAN/DITERBITKAN ditolak (hanya dpProofFileId yang kurang — referensi tetap opsional); dengan bukti lolos tanpa referensi; invoice tanpa DP tidak terpengaruh", async () => {
+    const d = await createDraft(fx.staff, dpInput({ dpProofFileId: null, dpReference: undefined })); // tanggal + akun + metode lengkap; tanpa bukti & tanpa referensi
+    expect(d.status).toBe("DRAFT");
+    const seqBefore = await prisma.invoiceNumberSequence.findMany();
+    for (const act of [() => submitInvoice(fx.staff, d.id), () => issueInvoice(fx.finance, d.id)]) {
+      const e = await err(act());
+      expect(e?.code).toBe("VALIDATION");
+      expect(Object.keys(e?.fieldErrors ?? {})).toEqual(["dpProofFileId"]); // hanya bukti: tanggal, akun, metode sudah lengkap; referensi tidak diwajibkan
+      expect(e?.message).toMatch(/bukti penerimaan/);
+    }
+    expect((await getInvoice(fx.finance, d.id)).status).toBe("DRAFT");
+    expect(await prisma.payment.count({ where: { invoiceId: d.id } })).toBe(0);
+    expect(await prisma.invoiceNumberSequence.findMany()).toEqual(seqBefore);
+    // dengan bukti (tanpa referensi) → diajukan Staf, diterbitkan Finance; DP dibukukan berbukti
+    const ok = await createDraft(fx.staff, dpInput({ dpReference: undefined }));
+    await submitInvoice(fx.staff, ok.id);
+    await issueInvoice(fx.finance, ok.id);
+    expect(await prisma.payment.findFirstOrThrow({ where: { invoiceId: ok.id, isDownPayment: true } })).toMatchObject({ proofFileId: fx.dpProofId, reference: null });
+    // invoice TANPA DP tidak membutuhkan bukti DP
+    expect((await issued({ downPayment: 0 })).status).toBe("ISSUED");
+    // bukti yang bukan bukti pembayaran tetap ditolak saat disimpan
+    const expenseProof = (await storeFile(fx.finance, "EXPENSE_PROOF", { name: "bukti-biaya.pdf", bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0x25, 0x45, 0x4f, 0x46]) })).id;
+    expect((await err(createDraft(fx.finance, dpInput({ dpProofFileId: expenseProof }))))?.fieldErrors).toHaveProperty("dpProofFileId");
+  });
+
   it("rincian lengkap → terbit dan DP dibukukan SEKALI: tanggal uang diterima (bukan tanggal invoice), akun, metode, referensi, bukti; sisa tagihan benar", async () => {
     const proofId = await proof();
     const d = await createDraft(fx.finance, dpInput({ dpProofFileId: proofId, paymentNote: "DP Rp2.000.000 sudah diterima; pelunasan sebelum pelaksanaan." }));

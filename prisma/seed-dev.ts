@@ -104,7 +104,7 @@ async function main() {
 
   const a = await mk(nusantara, ago(75), [baristaLine(10), { ...line(tot, 2, 3_500_000, "Orang", "Training of Trainers (TOT) Berstandar BNSP\nBidang Pengembangan SDM"), discount: 500_000 }], { transport: 250_000, admin: 100_000 });
   await recordPayment(finance, { invoiceId: a.id, paymentDate: ago(60), amount: a.amounts.total, method: "Transfer", cashAccountId: bankAcc.id, reference: "TRX-0003" });
-  await mk(tirta, ago(20), [line(prima, 1, 12_500_000, "Paket", "Pelatihan Pelayanan Prima\nBidang Pelayanan")], { downPayment: 5_000_000, dpReceivedDate: ago(20), dpCashAccountId: bankAcc.id, dpMethod: "Transfer", dpReference: "TRX-DP-TIRTA", paymentTermDays: 14 });
+  await mk(tirta, ago(20), [line(prima, 1, 12_500_000, "Paket", "Pelatihan Pelayanan Prima\nBidang Pelayanan")], { downPayment: 5_000_000, dpReceivedDate: ago(20), dpCashAccountId: bankAcc.id, dpMethod: "Transfer", dpReference: "TRX-DP-TIRTA", dpProofFileId: (await storeFile(finance, "PAYMENT_PROOF", { name: "bukti-dp-tirta.pdf", bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0x25, 0x45, 0x4f, 0x46]) })).id, paymentTermDays: 14 });
   await mk(smk, ago(33), [demiLine(12)]); // belum dibayar & sudah lewat jatuh tempo
   const partial = await mk(nusantara, ago(12), [baristaLine(6)], { paymentTermDays: 30, transport: 150_000 });
   await recordPayment(finance, { invoiceId: partial.id, paymentDate: ago(8), amount: 4_000_000, method: "Transfer", cashAccountId: bankAcc.id, reference: "TRX-0004" });

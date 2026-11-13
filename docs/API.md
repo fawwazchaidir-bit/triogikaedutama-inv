@@ -192,7 +192,7 @@ Audit baca-saja untuk salinan data: `npm run db:audit-payments [-- --invoice 011
 
 ## DP diterima pada invoice
 
-`POST/PUT /api/invoices` menerima rincian DP (semua opsional pada draft, **wajib lengkap saat diajukan/diterbitkan bila `downPayment` > 0**): `dpReceivedDate` (tanggal uang masuk, tidak di masa depan), `dpCashAccountId`, `dpMethod`, `dpReference`, `dpProofFileId` (bukti, jenis `PAYMENT_PROOF`), `dpWithholdingAmount` + `dpWithholdingRef` (PPh dipotong; < nilai DP), `dpOpeningConfirmed` (konfirmasi bila tanggal = saldo awal akun), serta `paymentNote` (≤ 500 karakter; dicetak di PDF, dibekukan saat terbit). Respons invoice memuat `paymentNote` dan `downPaymentDetail`.
+`POST/PUT /api/invoices` menerima rincian DP (semua opsional pada draft, **wajib lengkap saat diajukan/diterbitkan bila `downPayment` > 0**): `dpReceivedDate` (tanggal uang masuk, tidak di masa depan), `dpCashAccountId`, `dpMethod`, `dpReference`, `dpProofFileId` (bukti penerimaan, jenis `PAYMENT_PROOF`; **wajib** bersama tanggal, akun, dan metode — tanpa bukti `422` dengan `fieldErrors.dpProofFileId`; referensi tetap opsional), `dpWithholdingAmount` + `dpWithholdingRef` (PPh dipotong; < nilai DP), `dpOpeningConfirmed` (konfirmasi bila tanggal = saldo awal akun), serta `paymentNote` (≤ 500 karakter; dicetak di PDF, dibekukan saat terbit). Respons invoice memuat `paymentNote` dan `downPaymentDetail`.
 
 | Langkah | Perilaku |
 |---|---|
