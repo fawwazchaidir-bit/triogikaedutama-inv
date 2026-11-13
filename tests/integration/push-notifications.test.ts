@@ -11,7 +11,7 @@ vi.hoisted(async () => {
 });
 
 import { prisma, transaction } from "@/server/db";
-import { resetDb, seedFixtures, demiChefInput, makeProof, TEST_PASSWORD, type Fixtures } from "../helpers/db";
+import { resetDb, seedFixtures, demiChefInput, TEST_PASSWORD, type Fixtures } from "../helpers/db";
 import { createDraft, issueInvoice, rejectInvoice, submitInvoice } from "@/server/services/invoices";
 import { approveEntry, createEntry, rejectEntry } from "@/server/services/cash-entries";
 import { beginLogin } from "@/server/services/auth";
