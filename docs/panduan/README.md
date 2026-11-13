@@ -8,7 +8,7 @@ Panduan bergambar **per peran**, dibangun dari satu sumber (`bab/*.md` + `figure
 | **Finance Manager** | `Panduan-Finance-Manager.pdf` | Semua pekerjaan Staf **plus** wewenang: verifikasi & terbitkan, pembalikan, refund, jurnal manual, finalisasi rekonsiliasi, pemeriksaan pembayaran lama, setoran pajak, tutup buku, dashboard |
 | **Administrator** | `Panduan-Administrator.pdf` | Pengguna & peran, pengaturan (perusahaan, rekening, penomoran, keuangan, pajak), integrasi, audit log, pemeriksaan data di server; ringkasan operasional |
 
-Tiap panduan juga tersedia sebagai `*.html` dan (dengan `--embed`) `*-mandiri.html` (satu berkas, gambar tertanam).
+Tiap panduan juga tersedia sebagai `*.html` (gambar di `dist/img/`). Versi `*-mandiri.html` (satu berkas, gambar tertanam; ±15 MB per panduan) dibuat sesuai kebutuhan dengan `--embed` dan tidak disimpan di repo. Panduan gabungan lama (`Panduan-Pengguna-FMS.*`) sudah digantikan oleh ketiga panduan ini.
 
 ## Menulis / mengubah isi
 

@@ -126,7 +126,9 @@ Setiap baris juga menyebut **bukti rekening**: *tercocok mutasi bank*, *dikonfir
 
 **Pemeriksaan DP (kasus invoice 01151)** — di halaman invoice klik **Periksa rekening & DP**. Terlihat akun yang tercatat menerima DP, hubungannya dengan saldo awal akun itu, dan mutasi bank bernominal sama di akun mana pun. **DP bertanggal sebelum saldo awal akunnya ditandai "sebelum saldo awal — perlu pemeriksaan".** Buku kas akun itu tidak menghitungnya, tetapi rekening yang benar-benar menerima dan apakah nilainya sudah masuk saldo awal belum terbukti: cocokkan dengan rekening koran.
 
-{{fig:cash-checks-dp}} Setelah Anda memastikan, tekan **Konfirmasi sudah termasuk saldo awal** — barulah tampil "DIKONFIRMASI Finance". DP **tidak otomatis dibalik atau dicatat ulang**. DP yang belum berakun tetap dihitung lewat akun penampung 1-1450 (pendapatan) tetapi belum di saldo rekening mana pun.
+Setelah Anda memastikan, tekan **Konfirmasi sudah termasuk saldo awal** — barulah tampil "DIKONFIRMASI Finance". DP **tidak otomatis dibalik atau dicatat ulang**. DP yang belum berakun tetap dihitung lewat akun penampung 1-1450 (pendapatan) tetapi belum di saldo rekening mana pun.
+
+{{fig:cash-checks-dp}}
 <!--/role-->
 
 ## Tips & Kesalahan Umum
