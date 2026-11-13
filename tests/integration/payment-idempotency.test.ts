@@ -214,12 +214,14 @@ describe("pembayaran serupa (ID berbeda)", () => {
 describe("unggah bukti idempoten", () => {
   it("bukti yang sama oleh pengguna yang sama dipakai ulang (tidak menumpuk); pengguna lain mendapat berkas sendiri", async () => {
     const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x0a, 0x41]);
+    // fixture (bukti DP) dan tes lain sudah menyimpan berkas bukti → hitung SELISIH, bukan total
+    const before = await prisma.storedFile.count({ where: { kind: "PAYMENT_PROOF" } });
     const a = await storeFile(fx.finance, "PAYMENT_PROOF", { name: "bukti.pdf", bytes });
     const b = await storeFile(fx.finance, "PAYMENT_PROOF", { name: "salinan.pdf", bytes });
     const c = await storeFile(fx.staff, "PAYMENT_PROOF", { name: "bukti.pdf", bytes });
     expect(b.id).toBe(a.id);
     expect(c.id).not.toBe(a.id);
-    expect(await prisma.storedFile.count({ where: { kind: "PAYMENT_PROOF" } })).toBe(2);
+    expect((await prisma.storedFile.count({ where: { kind: "PAYMENT_PROOF" } })) - before).toBe(2);
     // berkas berbeda tetap berkas baru
     const d = await storeFile(fx.finance, "PAYMENT_PROOF", { name: "lain.pdf", bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x32, 0x0a]) });
     expect(d.id).not.toBe(a.id);
