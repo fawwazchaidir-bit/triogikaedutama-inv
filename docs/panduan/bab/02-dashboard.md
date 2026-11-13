@@ -26,6 +26,10 @@ Tombol **Terapkan** nonaktif bila tanggal tidak valid (tanggal akhir tidak boleh
 
 {{fig:dash-table}}
 
+### Nilai invoice bulan berjalan dan tahun berjalan
+
+Dua kartu ini menghitung invoice terbit bertanggal **dari awal bulan (atau tahun) kalender sampai hari ini**. Invoice yang tanggalnya masih di masa depan (lebih akhir bulan ini, bulan depan, atau tahun depan) belum dihitung — angkanya baru ikut pada tanggal tersebut. Pergantian bulan dan tahun mengikuti zona waktu Asia/Jakarta.
+
 ## 2.4 Dashboard untuk satu pelanggan
 
 {{fig:dash-customer}}

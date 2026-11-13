@@ -10,6 +10,7 @@ import { ApiClientError, api, errorMessage } from "@/lib/api-client";
 import { formatRupiah } from "@/lib/finance/money";
 import { formatDateLong } from "@/lib/format";
 import { newRequestId } from "@/lib/request-id";
+import type { SimilarReceiptDto } from "@/server/services/receipt-dup";
 import type { PaymentDto } from "@/lib/types";
 import type { SimilarPaymentDto } from "@/server/services/payments";
 import type { CashAccountOptionDto } from "@/lib/finance-types";
@@ -76,12 +77,13 @@ function PaymentDialogBody({ onClose, invoice, onDone }: { open: boolean; onClos
   const [netErr, setNetErr] = useState(false);
   const [fe, setFe] = useState<Record<string, string>>({});
   const [dup, setDup] = useState<SimilarPaymentDto | null>(null);
+  const [dupOther, setDupOther] = useState<SimilarReceiptDto | null>(null); // penerimaan lain (entri kas masuk) bernominal sama pada akun yang sama
   const [confirmDup, setConfirmDup] = useState(false);
   const [dupReason, setDupReason] = useState("");
   const [recovery, setRecovery] = useState<{ state: "checking" | "notsaved" | "saved"; payment?: PaymentDto } | null>(null);
 
   // Mengubah isian membatalkan peringatan "serupa" (isi permintaan sudah berbeda).
-  const setPay = (f: PayForm | ((p: PayForm) => PayForm)) => { setPayRaw(f); setDup(null); setConfirmDup(false); };
+  const setPay = (f: PayForm | ((p: PayForm) => PayForm)) => { setPayRaw(f); setDup(null); setDupOther(null); setConfirmDup(false); };
 
   async function checkStatus() {
     setRecovery({ state: "checking" });
@@ -93,7 +95,7 @@ function PaymentDialogBody({ onClose, invoice, onDone }: { open: boolean; onClos
   function startFresh() {
     clearPending(invoice.id);
     setRestored(null); setKey(newRequestId()); setPayRaw(blank()); setProof(null); setProofId(null); setProofName(null); setUploadedSig(null);
-    setRecovery(null); setError(null); setNetErr(false); setDup(null); setConfirmDup(false); setDupReason("");
+    setRecovery(null); setError(null); setNetErr(false); setDup(null); setDupOther(null); setConfirmDup(false); setDupReason("");
   }
 
   async function submit(confirm = false) {
@@ -127,7 +129,10 @@ function PaymentDialogBody({ onClose, invoice, onDone }: { open: boolean; onClos
       if (e instanceof ApiClientError) {
         const unknownOutcome = e.status === 0 || e.status >= 500 || e.details.reason === "REQUEST_KEY_MISMATCH"; // mungkin sudah tersimpan
         if (!unknownOutcome) clearPending(invoice.id);
-        if (e.code === "DUPLICATE_SUSPECTED") { setDup(e.details.similar as SimilarPaymentDto); setConfirmDup(false); setDupReason(""); return; }
+        if (e.code === "DUPLICATE_SUSPECTED") {
+          if (e.details.reason === "SIMILAR_CASH_ENTRY") { setDup(null); setDupOther(e.details.similarReceipt as SimilarReceiptDto); } else { setDupOther(null); setDup(e.details.similar as SimilarPaymentDto); }
+          setConfirmDup(false); setDupReason(""); return;
+        }
         if (e.status === 0 || e.status >= 500) setNetErr(true);
         setFe(e.fieldErrors);
       }
@@ -136,7 +141,7 @@ function PaymentDialogBody({ onClose, invoice, onDone }: { open: boolean; onClos
   }
 
   const saved = recovery?.state === "saved" ? recovery.payment! : null;
-  const dupBlocking = !!dup && !confirmDup;
+  const dupBlocking = (!!dup || !!dupOther) && !confirmDup;
   const primary = saved
     ? <Button variant="primary" onClick={() => { clearPending(invoice.id); onDone(); }}>Selesai</Button>
     : confirmDup
@@ -194,11 +199,25 @@ function PaymentDialogBody({ onClose, invoice, onDone }: { open: boolean; onClos
         <TextAreaField className="sm:col-span-2" label="Catatan" rows={2} value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} error={fe.note} />
         <div className="sm:col-span-2">
           <label className="mb-1.5 block text-sm font-medium text-ink-soft" htmlFor="proof">Bukti pembayaran (opsional)</label>
-          <input id="proof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => { setProof(e.target.files?.[0] ?? null); setDup(null); setConfirmDup(false); if (e.target.files?.[0]) { setProofId(null); setProofName(null); setUploadedSig(null); } }} className={FILE_INPUT} />
+          <input id="proof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => { setProof(e.target.files?.[0] ?? null); setDup(null); setDupOther(null); setConfirmDup(false); if (e.target.files?.[0]) { setProofId(null); setProofName(null); setUploadedSig(null); } }} className={FILE_INPUT} />
           {!proof && proofId && <p className="mt-1 text-xs text-emerald-700">Bukti terlampir{proofName ? `: ${proofName}` : ""} (sudah terunggah; dipakai kembali saat kirim ulang).</p>}
           <p className="mt-1 text-xs text-muted">PNG, JPEG, atau PDF — maksimal 3 MB.</p>
         </div>
       </div>
+      {dupOther && (
+        <div className="mt-4 space-y-3" data-testid="payment-similar-entry">
+          <Notice tone="warn">
+            <p className="font-semibold">Penerimaan lain dengan uang yang sama sudah tercatat</p>
+            <p className="mt-1">{dupOther.label}: {formatRupiah(dupOther.amount, "PLAIN")} pada {formatDateLong(dupOther.date)}{dupOther.reference ? ` (no. bukti ${dupOther.reference})` : ""}, dicatat oleh {dupOther.recordedByName} pukul {jam(dupOther.createdAt)} WIB{dupOther.status === "PENDING" ? " — menunggu persetujuan" : ""}.</p>
+            <p className="mt-1">Akun dan nominal sama dalam ±7 hari. Bila ini uang yang sama, <strong>jangan dicatat dua kali</strong>: pembayaran ini sudah termasuk di penerimaan lain tersebut.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <a href="/expenses" target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center rounded-md border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas">Lihat penerimaan lain</a>
+              {!confirmDup && <Button size="sm" onClick={() => setConfirmDup(true)}>Tetap catat sebagai pembayaran terpisah</Button>}
+            </div>
+          </Notice>
+          {confirmDup && <TextAreaField label="Alasan pencatatan terpisah" required rows={2} value={dupReason} onChange={(e) => setDupReason(e.target.value)} error={fe.duplicateReason} hint="Mis. setoran sponsor berbeda dari pembayaran peserta, nominal kebetulan sama. Alasan tercatat di audit log." />}
+        </div>
+      )}
       {dup && (
         <div className="mt-4 space-y-3">
           <Notice tone="warn">
@@ -213,7 +232,7 @@ function PaymentDialogBody({ onClose, invoice, onDone }: { open: boolean; onClos
           {confirmDup && <TextAreaField label="Alasan pencatatan terpisah" required rows={2} value={dupReason} onChange={(e) => setDupReason(e.target.value)} error={fe.duplicateReason} hint="Mis. cicilan kedua dengan nominal yang sama. Alasan tercatat di audit log." />}
         </div>
       )}
-      {error && !dup && (
+      {error && !dup && !dupOther && (
         <div className="mt-4">
           <Notice tone="danger">
             {error}

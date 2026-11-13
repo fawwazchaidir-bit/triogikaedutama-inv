@@ -989,19 +989,25 @@ model CashTransfer {
 /// Jurnal MANUAL (umum/penyesuaian/saldo awal). Jurnal dari kas (pembayaran invoice, entri kas, transfer, saldo awal kas) TIDAK disimpan di sini:
 /// diturunkan langsung dari tabel sumbernya sehingga tidak mungkin berselisih. Append-only & seimbang (dijaga trigger DB).
 model JournalEntry {
-  id                String          @id @default(uuid()) @db.Uuid
+  id                      String          @id @default(uuid()) @db.Uuid
   /// Nomor urut tampilan (JU-000123); celah mungkin terjadi bila transaksi dibatalkan.
-  numberSeq         Int             @unique @default(autoincrement())
-  kind              JournalKind     @default(GENERAL)
-  entryType         LedgerEntryType @default(ENTRY)
-  reversesJournalId String?         @unique @db.Uuid
-  journalDate       DateTime        @db.Date
-  description       String
-  reference         String?
+  numberSeq               Int             @unique @default(autoincrement())
+  kind                    JournalKind     @default(GENERAL)
+  entryType               LedgerEntryType @default(ENTRY)
+  reversesJournalId       String?         @unique @db.Uuid
+  journalDate             DateTime        @db.Date
+  description             String
+  reference               String?
   /// Wajib untuk REVERSAL.
-  reason            String?
-  createdById       String          @db.Uuid
-  createdAt         DateTime        @default(now())
+  reason                  String?
+  createdById             String          @db.Uuid
+  createdAt               DateTime        @default(now())
+  /// ID permintaan dari klien (jalur UI/API): kirim ulang dengan ID + isi sama mengembalikan jurnal ini; ID sama + isi beda ditolak.
+  requestKey              String?         @unique @db.Uuid
+  /// Sidik jari isi permintaan (tanpa ID dan tanpa konfirmasi).
+  requestHash             String?
+  /// Alasan jurnal serupa tetap dicatat terpisah (konfirmasi pengguna).
+  duplicateOverrideReason String?
 
   createdBy User          @relation("JournalCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   reverses  JournalEntry? @relation("JournalReversal", fields: [reversesJournalId], references: [id], onDelete: Restrict)

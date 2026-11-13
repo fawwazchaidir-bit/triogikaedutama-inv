@@ -198,6 +198,13 @@ describe("PENGAITAN beraudit (isi-sekali) + pemeriksaan ulang", () => {
     const u2 = await unalloc((await invoice("Pagar 2")).id, 900_000, "2026-03-12");
     await sql(`INSERT INTO payment_account_checks (id, "paymentId", kind, "accountId", reason, "decidedById") VALUES ('${randomUUID()}', '${u2.id}', 'ALLOCATE', '${fx.bankAcctId}', 'Jejak untuk akun Mandiri', '${fx.finance.userId}')`);
     expect((await dbErr(`UPDATE payments SET "cashAccountId" = '${fx.cashAcctId}' WHERE id = '${u2.id}'`))?.message).toMatch(/append-only/); // akun berbeda dari jejak
+    // jejak untuk akun yang benar ada, tetapi kolom LAIN ikut diubah bersamaan dengan pengisian akun → ditolak (hanya akun yang boleh berubah)
+    expect((await dbErr(`UPDATE payments SET "cashAccountId" = '${fx.bankAcctId}', "amount" = 1 WHERE id = '${u2.id}'`))?.message).toMatch(/append-only/);
+    expect((await dbErr(`UPDATE payments SET "cashAccountId" = '${fx.bankAcctId}', "paymentDate" = '2020-01-01' WHERE id = '${u2.id}'`))?.message).toMatch(/append-only/);
+    expect((await dbErr(`UPDATE payments SET "cashAccountId" = '${fx.bankAcctId}', "reference" = 'DIUBAH' WHERE id = '${u2.id}'`))?.message).toMatch(/append-only/);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: u2.id } })).cashAccountId).toBeNull(); // tidak ada yang berubah
+    expect(await dbErr(`UPDATE payments SET "cashAccountId" = '${fx.bankAcctId}' WHERE id = '${u2.id}'`)).toBeNull(); // hanya akun (dengan jejak yang cocok) → sah
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: u2.id } })).cashAccountId).toBe(fx.bankAcctId);
     const lg = await prisma.paymentAccountCheck.findFirstOrThrow({ where: { paymentId: p.id } });
     expect(await dbErr(`UPDATE payment_account_checks SET reason = 'diubah diam-diam' WHERE id = '${lg.id}'`)).not.toBeNull();
     expect(await dbErr(`DELETE FROM payment_account_checks WHERE id = '${lg.id}'`)).not.toBeNull();
@@ -406,6 +413,10 @@ describe("pagar BASIS DATA untuk jejak pemeriksaan (SQL langsung, service dilewa
     const pe = await pay(iE.id, fx.bankAcctId, 900_000, "2026-03-14");
     const rf = await refundPayment(fx.finance, pe.id, { amount: 100_000, refundDate: "2026-03-20", method: "Transfer", cashAccountId: fx.bankAcctId, reason: "Uji pagar refund", requestKey: randomUUID() });
     expect((await ins(rf.id, "ALLOCATE", fx.bankAcctId))?.message).toMatch(/Alokasi hanya untuk pembayaran atau pembaliknya/);
+    // akun tujuan nonaktif / tidak ada → jejak ALLOCATE ditolak oleh trigger (pagar terakhir walau service dilewati)
+    await sql(`ALTER TABLE cash_accounts DISABLE TRIGGER USER`); await sql(`UPDATE cash_accounts SET "isActive" = false, "isDefault" = false WHERE id = '${fx.cashAcctId}'`); await sql(`ALTER TABLE cash_accounts ENABLE TRIGGER USER`);
+    expect((await ins(unl.id, "ALLOCATE", fx.cashAcctId))?.message).toMatch(/tidak ditemukan atau tidak aktif/);
+    expect((await ins(unl.id, "ALLOCATE", randomUUID()))?.message).toMatch(/tidak ditemukan atau tidak aktif/);
     // alasan minimal 5 karakter, ALLOCATE wajib menyebut akun
     expect(await ins(unl.id, "ALLOCATE", fx.bankAcctId, "abc")).not.toBeNull();
     expect(await ins(unl.id, "ALLOCATE", null)).not.toBeNull();

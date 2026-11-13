@@ -9,6 +9,7 @@ import { parseInput } from "../validate";
 import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { lockInvoice } from "./invoice-lock";
+import { findSimilarReceipts, lockReceiptDup, type SimilarReceiptDto } from "./receipt-dup";
 import { requireMoneyAccount } from "./cash-accounts";
 import { derivePaymentStatus } from "@/lib/finance/calculate";
 import { vatForPayment } from "@/lib/accounting/tax";
@@ -212,14 +213,25 @@ export async function recordPayment(actor: Actor, raw: unknown, opts: { requireK
       const f = await tx.storedFile.findUnique({ where: { id: input.proofFileId }, select: { kind: true } });
       if (f?.kind !== "PAYMENT_PROOF") throw Errors.validation("Bukti pembayaran tidak valid.", { proofFileId: "File tidak valid" });
     }
+    // Pintu lain: penerimaan lain (entri kas masuk) bernominal sama pada akun yang sama ±7 hari. Kunci (akun, nominal) yang SAMA dengan pencatatan penerimaan lain & DP
+    // (receipt-dup.ts) diambil lebih dulu, sehingga dua pengguna hampir bersamaan tidak lolos tanpa peringatan.
+    let similarReceipt: SimilarReceiptDto | null = null;
+    if (input.cashAccountId) {
+      await lockReceiptDup(tx, input.cashAccountId, input.amount);
+      similarReceipt = (await findSimilarReceipts(tx, { accountId: input.cashAccountId, date: input.paymentDate, cash: input.amount, entries: true, payments: false }))[0] ?? null;
+    }
     const similar = await findSimilarPayment(tx, inv.id, input);
     if (similar && !input.confirmDuplicate) {
       throw new AppError("DUPLICATE_SUSPECTED", `Pembayaran serupa sudah tercatat (${formatRupiah(similar.amount, "PLAIN")} via ${similar.method} pada ${similar.paymentDate}, oleh ${similar.recordedByName}). Periksa apakah ini transaksi yang sama.`, undefined, { similar });
     }
-    if (similar && (input.duplicateReason ?? "").trim().length < 5) {
+    if (similarReceipt && !input.confirmDuplicate) {
+      throw new AppError("DUPLICATE_SUSPECTED", `Penerimaan lain ${formatRupiah(similarReceipt.amount, "PLAIN")} pada ${similarReceipt.date} (${similarReceipt.label}, oleh ${similarReceipt.recordedByName}${similarReceipt.status === "PENDING" ? ", menunggu persetujuan" : ""}) sudah tercatat di akun yang sama. Bila ini uang yang sama, jangan dicatat dua kali.`, undefined, { reason: "SIMILAR_CASH_ENTRY", similarReceipt });
+    }
+    const anySimilar = !!similar || !!similarReceipt;
+    if (anySimilar && (input.duplicateReason ?? "").trim().length < 5) {
       throw Errors.validation("Alasan pencatatan terpisah wajib diisi (minimal 5 karakter).", { duplicateReason: "Wajib diisi, minimal 5 karakter" });
     }
-    const overrideReason = similar ? input.duplicateReason!.trim() : null;
+    const overrideReason = anySimilar ? input.duplicateReason!.trim() : null;
     const cashAccountId = (await requireMoneyAccount(tx, input.cashAccountId, input.paymentDate, { noun: "penerimaan pembayaran", confirmOpeningDate: input.confirmOpeningDate })).id;
     const vatAmount = await vatForNewPayment(tx, inv.id, settled);
     const p = await tx.payment.create({
@@ -236,7 +248,7 @@ export async function recordPayment(actor: Actor, raw: unknown, opts: { requireK
       action: "payment.record", entityType: "Invoice", entityId: inv.id,
       summary: `Pembayaran ${formatRupiah(input.amount, "PLAIN")} dicatat pada invoice ${inv.number}`,
       before: { paid: Number(inv.paidAmount), balance },
-      after: { paymentId: p.id, requestKey: input.requestKey ?? null, ...(similar ? { duplicateOverride: { ofPaymentId: similar.id, reason: overrideReason } } : {}), amount: input.amount, withholding: input.withholdingAmount, vat: vatAmount, method: input.method, reference: input.reference, cashAccountId, paid: after.paid, balance: after.balance, paymentStatus: after.status },
+      after: { paymentId: p.id, requestKey: input.requestKey ?? null, ...(anySimilar ? { duplicateOverride: { ...(similar ? { ofPaymentId: similar.id } : {}), ...(similarReceipt ? { ofCashEntryId: similarReceipt.id } : {}), reason: overrideReason } } : {}), amount: input.amount, withholding: input.withholdingAmount, vat: vatAmount, method: input.method, reference: input.reference, cashAccountId, paid: after.paid, balance: after.balance, paymentStatus: after.status },
     });
     return toPaymentDto(p);
   });

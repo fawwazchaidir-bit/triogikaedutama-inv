@@ -24,6 +24,14 @@ Akun kas/bank tidak dapat dipilih di sini; gunakan modul Kas & Bank agar saldo k
 
 {{fig:jrn-saved}}
 
+### Perlindungan dari jurnal ganda
+
+- **Kirim ulang aman.** Setiap pengiriman membawa ID permintaan. Bila Anda menekan Simpan dua kali, atau koneksi terputus lalu Anda mengirim ulang, jurnal yang sudah tercatat dikembalikan — **tidak** dibuat dua kali. Bila ragu setelah koneksi terputus, klik **Periksa status**.
+- **Jurnal serupa ditahan.** Bila sudah ada jurnal dengan isi baris yang sama persis (±7 hari), atau nomor referensi dan nilai yang sama, muncul peringatan dengan nomor jurnal sebelumnya. Periksa dulu; bila memang terpisah, pilih **Tetap catat sebagai jurnal terpisah** dan tulis alasan (tercatat di audit log).
+- **Saldo awal akun yang sama** tidak boleh dijurnal dua kali tanpa alasan, karena saldonya akan terhitung ganda.
+- Jurnal yang **sudah dibalik** tidak dihitung sebagai pembanding, sehingga mencatat ulang setelah koreksi tidak ditahan.
+- Dua orang yang menyimpan hampir bersamaan tidak akan sama-sama lolos: yang kedua selalu mendapat peringatan.
+
 ## 9.3 Membalikkan jurnal manual
 
 {{fig:jrn-reverse}}

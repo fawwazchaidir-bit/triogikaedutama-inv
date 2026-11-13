@@ -10,6 +10,7 @@ import { actorCan, assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import { shareLockCashAccount } from "./cash-accounts";
+import { findSimilarReceipts, lockReceiptDup } from "./receipt-dup";
 import { CASH_AMOUNT_MAX, PROOF_REQUIRED_ABOVE } from "@/lib/accounting/limits";
 import { isValidIsoDate } from "@/lib/finance/due-date";
 import { formatRupiah } from "@/lib/finance/money";
@@ -181,17 +182,28 @@ export async function createEntry(actor: Actor, raw: unknown, opts: { requireKey
       }
       throw Errors.conflict("Pengajuan ini sudah dibatalkan oleh pencatat. Mulai pengajuan baru bila masih diperlukan.", { reason: "REQUEST_CANCELLED" });
     }
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`entry-dup:${input.cashAccountId}:${input.direction}:${input.amount}`}, 0))`; // entri serupa dari ID berbeda diserialkan
+    // Uang MASUK memakai kunci (akun, nominal) yang sama dengan DP & pembayaran invoice (receipt-dup.ts): dicatat serentak dengan pintu mana pun, yang kedua selalu melihat yang pertama.
+    if (input.direction === "IN") await lockReceiptDup(tx, input.cashAccountId, input.amount);
+    else await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`entry-dup:${input.cashAccountId}:${input.direction}:${input.amount}`}, 0))`; // entri serupa dari ID berbeda diserialkan
     const similar = await findSimilarEntry(tx, input);
+    // Uang masuk yang sama sudah dibukukan sebagai DP / pembayaran invoice (pintu lain)? Entri sesama penerimaan lain didahulukan; bila tidak ada, bandingkan dengan pembayaran invoice.
+    const similarPayment = !similar && input.direction === "IN"
+      ? (await findSimilarReceipts(tx, { accountId: input.cashAccountId, date: input.entryDate, cash: input.amount, entries: false, payments: true }))[0] ?? null : null;
+    if (similarPayment && !input.confirmDuplicate) {
+      throw new AppError("DUPLICATE_SUSPECTED",
+        `${similarPayment.label} sebesar ${rp(similarPayment.amount)} pada ${similarPayment.date} sudah tercatat di akun yang sama (oleh ${similarPayment.recordedByName}). Bila ini uang yang sama, jangan dicatat lagi sebagai penerimaan lain.`,
+        undefined, { reason: "SIMILAR_INVOICE_PAYMENT", similarPayment });
+    }
     if (similar && !input.confirmDuplicate) {
       throw new AppError("DUPLICATE_SUSPECTED", similar.matchedBy === "NO_BUKTI"
         ? `Nomor bukti ini sudah tercatat pada entri ${rp(similar.amount)} tanggal ${similar.entryDate} (${similar.counterName}, oleh ${similar.createdByName}). Periksa apakah ini transaksi yang sama.`
         : `Entri serupa sudah tercatat (${similar.counterName}, ${rp(similar.amount)} pada ${similar.entryDate}, oleh ${similar.createdByName}). Periksa apakah ini transaksi yang sama.`, undefined, { similar });
     }
-    if (similar && (input.duplicateReason ?? "").trim().length < 5) {
+    const anySimilar = !!similar || !!similarPayment;
+    if (anySimilar && (input.duplicateReason ?? "").trim().length < 5) {
       throw Errors.validation("Alasan pencatatan terpisah wajib diisi (minimal 5 karakter).", { duplicateReason: "Wajib diisi, minimal 5 karakter" });
     }
-    const e = await createEntryTx(tx, actor, input, { requestKey: key, requestHash: hash, duplicateOverrideReason: similar ? input.duplicateReason!.trim() : undefined });
+    const e = await createEntryTx(tx, actor, input, { requestKey: key, requestHash: hash, duplicateOverrideReason: anySimilar ? input.duplicateReason!.trim() : undefined });
     return { id: e.id, replayed: false };
   });
   return { ...(await getEntryDtoById(res.id)), ...(res.replayed ? { replayed: true } : {}) };

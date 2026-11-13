@@ -9,6 +9,7 @@ import { actorCan, assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso, isoToDate, toJson } from "../json";
 import { lockInvoice } from "./invoice-lock";
+import { findSimilarReceipts, lockReceiptDup, type SimilarReceiptDto } from "./receipt-dup";
 import { requireMoneyAccount } from "./cash-accounts";
 import { applyLedger } from "./payments";
 import { assertBooksOpen } from "./books-lock";
@@ -466,27 +467,8 @@ async function assertDpDetails(tx: Tx, inv: StoredInvoice, today: string): Promi
   return { date, accountId: acct.id, accountName: acct.name, method: inv.dpMethod!.trim(), cash: dp - withholding, withholding };
 }
 
-export interface SimilarDpItemDto { type: "CASH_ENTRY" | "PAYMENT"; id: string; label: string; date: string; amount: number; reference: string | null; recordedByName: string }
-
-/** Penerimaan lain yang mungkin SAMA dengan DP ini: nominal uang sama pada akun yang sama dalam ±7 hari (entri kas masuk aktif/menunggu, atau pembayaran invoice lain). */
-async function findSimilarForDp(tx: Tx, accountId: string, date: string, cash: number): Promise<SimilarDpItemDto[]> {
-  const lo = isoToDate(new Date(Date.parse(`${date}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10));
-  const hi = isoToDate(new Date(Date.parse(`${date}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10));
-  const [entries, pays] = await Promise.all([
-    tx.cashEntry.findMany({
-      where: { cashAccountId: accountId, direction: "IN", entryType: "ENTRY", status: { in: ["APPROVED", "PENDING"] }, reversal: { is: null }, amount: BigInt(cash), entryDate: { gte: lo, lte: hi } },
-      include: { createdBy: { select: { name: true } } }, take: 5,
-    }),
-    tx.payment.findMany({
-      where: { cashAccountId: accountId, entryType: "PAYMENT", reversal: { is: null }, amount: BigInt(cash), paymentDate: { gte: lo, lte: hi } },
-      include: { recordedBy: { select: { name: true } }, invoice: { select: { number: true, customerNameSnapshot: true } } }, take: 5,
-    }),
-  ]);
-  return [
-    ...entries.map((e): SimilarDpItemDto => ({ type: "CASH_ENTRY", id: e.id, label: e.description, date: dateToIso(e.entryDate), amount: Number(e.amount), reference: e.reference, recordedByName: e.createdBy.name })),
-    ...pays.map((p): SimilarDpItemDto => ({ type: "PAYMENT", id: p.id, label: `Pembayaran invoice ${p.invoice.number ?? "—"} — ${p.invoice.customerNameSnapshot}`, date: dateToIso(p.paymentDate), amount: Number(p.amount), reference: p.reference, recordedByName: p.recordedBy.name })),
-  ];
-}
+/** Item penerimaan yang mirip dengan DP (entri kas masuk atau pembayaran invoice lain) — pencari bersama di `receipt-dup.ts` (semua pintu uang masuk memakainya). */
+export type SimilarDpItemDto = SimilarReceiptDto;
 
 export async function submitInvoice(actor: Actor, id: string): Promise<InvoiceDto> {
   assertCan(actor, "invoice:submit");
@@ -640,7 +622,9 @@ export async function issueInvoice(actor: Actor, id: string, raw: unknown = {}):
     // bukan lagi tanggal invoice + akun default. Penerimaan lain yang mirip pada akun itu → ditahan sampai Finance memastikan bukan duplikat (dengan alasan).
     let dpOverrideReason: string | null = null;
     if (dpInfo) {
-      const similar = await findSimilarForDp(tx, dpInfo.accountId, dpInfo.date, dpInfo.cash);
+      // Kunci (akun, nominal) yang SAMA dengan pencatatan penerimaan lain / pembayaran invoice: dua pengguna hampir bersamaan tidak lolos tanpa peringatan.
+      await lockReceiptDup(tx, dpInfo.accountId, dpInfo.cash);
+      const similar = await findSimilarReceipts(tx, { accountId: dpInfo.accountId, date: dpInfo.date, cash: dpInfo.cash, entries: true, payments: true });
       if (similar.length > 0) {
         if (!confirmDuplicate) {
           throw new AppError("DUPLICATE_SUSPECTED", `DP ${formatRupiah(dpInfo.cash, "PLAIN")} pada ${dpInfo.accountName} (${dpInfo.date}) mirip dengan penerimaan yang sudah tercatat. Periksa agar uang yang sama tidak dibukukan dua kali.`, undefined, { reason: "DP_SIMILAR_BOOK_ITEM", similar });

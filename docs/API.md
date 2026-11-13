@@ -157,6 +157,25 @@ Pembayaran yang bertanggal **sebelum saldo awal akunnya** dilewati buku; pembali
 
 `GET /api/payments` memuat `beforeOpening` dan `accountOpeningDate` pada setiap baris pembayaran. Peringatan "pembalikan belum diklasifikasikan" tampil di Kas & Bank, Laporan Keuangan, lonceng (`reversal-review`), dan sebagai pemeriksaan PERINGATAN Tutup Buku.
 
+## Jurnal manual: ID permintaan dan jurnal serupa
+
+| Endpoint | Izin | Perilaku |
+|---|---|---|
+| `POST /api/finance/journals` `{ requestKey, kind?, journalDate, description, reference?, lines[], confirmDuplicate?, duplicateReason? }` | `journal:record` | `requestKey` (UUID) **wajib** (tanpa → `422`). Jurnal baru → `201`; kirim ulang ID + isi sama → `200` + jurnal yang sama (`replayed: true`); ID sama + isi berbeda atau milik pengguna lain → `409` `reason: REQUEST_KEY_MISMATCH`. Jurnal serupa → `409 DUPLICATE_SUSPECTED` `reason: SIMILAR_JOURNAL` + `similar` (`matchedBy`: `ISI_SAMA` \| `REFERENSI_SAMA` \| `SALDO_AWAL_AKUN_SAMA`); lanjut dengan `confirmDuplicate: true` + `duplicateReason` ≥ 5 karakter (tanpa → `422`). Periode tertutup → `409` kunci buku (dijawab lebih dulu daripada peringatan serupa). |
+| `GET /api/finance/journals/request/:key` | `journal:record` | Pemulihan: jurnal milik pengguna ini menurut ID permintaannya, atau `data: null`. |
+
+## Pengaman ganda lintas modul (DP · pembayaran invoice · penerimaan lain)
+
+Uang masuk yang sama tidak boleh lolos tanpa peringatan lewat pintu mana pun, pada semua urutan. Kriteria serupa: akun sama + nominal uang sama + tanggal dalam ±7 hari. Semua jawaban `409 DUPLICATE_SUSPECTED` dapat dilanjutkan dengan `confirmDuplicate: true` + `duplicateReason` (≥ 5 karakter; tanpa alasan → `422`).
+
+| Endpoint | `error.reason` | Isi |
+|---|---|---|
+| `POST /api/invoices/:id/issue` (DP > 0) | `DP_SIMILAR_BOOK_ITEM` | `similar[]`: entri kas masuk **atau** pembayaran invoice yang mirip DP; penerbitan dibatalkan seluruhnya (tanpa nomor/DP). |
+| `POST /api/finance/entries` (arah `IN`) | `SIMILAR_INVOICE_PAYMENT` | `similarPayment`: DP / pembayaran invoice yang sudah ada (`isDownPayment`, `invoiceNumber`). Tanpa `reason`: entri serupa sesama penerimaan lain → `similar` (perilaku lama). |
+| `POST /api/payments` | `SIMILAR_CASH_ENTRY` | `similarReceipt`: entri kas masuk (menunggu persetujuan/berlaku) bernominal sama pada akun yang sama. Pembayaran serupa pada invoice yang sama → `similar` (perilaku lama). |
+
+Dua permintaan serentak (mis. DP diterbitkan bersamaan dengan penerimaan lain) diserialkan oleh kunci (akun, nominal): tepat satu lolos, yang kedua mendapat `409`.
+
 ## Pemeriksaan & pengaitan pembayaran lama (Tahap 2)
 
 Memeriksa **semua** pembayaran dalam lima kelompok (`NO_ACCOUNT`, `ACCOUNT`, `OPENING`, `REVERSAL_REFUND`, `DUPLICATE`). Tidak ada parameter paksa/timpa: penahan keras selalu menolak (`409`).
