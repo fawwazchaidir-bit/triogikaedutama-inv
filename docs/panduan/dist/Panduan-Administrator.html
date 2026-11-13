@@ -20,7 +20,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 .toc ul{list-style:none;padding:0;columns:1} .toc li{margin:2px 0} .toc .l1{font-weight:600;margin-top:8px} .toc .l2{padding-left:18px;font-size:12.5px} .toc a{color:var(--ink);text-decoration:none}
 .toc{page-break-after:always} .toc-h{border:0;margin-top:0}
 @media print{main{max-width:none;padding:0} h2,h3{page-break-after:avoid}}
-</style></head><body><main><header class="cover"><h1>Panduan Pengguna</h1><p><b>Trilogika Financial Management System</b></p><div class="role">Administrator</div><p class="aud">Untuk Administrator (pemilik sistem): pengguna dan peran, pengaturan, penomoran, pajak, bagan akun dan saldo awal, integrasi, audit log, dan keamanan.</p><p>31 tangkapan layar bernomor · 8 bab + lampiran</p><p>Versi 2026-11-13</p><p class="fam">Panduan ini satu dari tiga, masing-masing untuk satu peran. Panduan lain: <b>Staf Administrasi Keuangan</b> · <b>Finance Manager</b>. Nomor bab disusun per panduan; bagian yang khusus peran lain tidak dimuat.</p></header><nav class="toc"><h2 class="toc-h">Daftar Isi</h2><ul><li class="l1"><a href="#s-0">Tentang Panduan Ini</a></li><li class="l2"><a href="#s-1">Cara membaca panduan</a></li><li class="l2"><a href="#s-2">Prinsip kerja sistem (wajib dipahami)</a></li><li class="l2"><a href="#s-3">Peta menu</a></li><li class="l1"><a href="#s-4">Bab 1 — Memulai: Masuk, Keamanan, dan Mengenal Tampilan</a></li><li class="l2"><a href="#s-5">1.1 Masuk ke aplikasi</a></li><li class="l2"><a href="#s-6">1.2 Mengganti password pertama kali</a></li><li class="l2"><a href="#s-7">1.3 Mengenal kerangka aplikasi</a></li><li class="l2"><a href="#s-8">1.4 Autentikasi dua langkah (2FA)</a></li><li class="l2"><a href="#s-9">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-10">Bab 2 — Pengguna, Peran, dan Keamanan Akun</a></li><li class="l2"><a href="#s-11">2.1 Tiga peran</a></li><li class="l2"><a href="#s-12">2.2 Daftar pengguna</a></li><li class="l2"><a href="#s-13">2.3 Menambah pengguna</a></li><li class="l2"><a href="#s-14">2.4 Mengubah peran</a></li><li class="l2"><a href="#s-15">2.5 Reset password</a></li><li class="l2"><a href="#s-16">2.6 Reset 2FA</a></li><li class="l2"><a href="#s-17">2.7 Menonaktifkan dan mengaktifkan kembali</a></li><li class="l2"><a href="#s-18">2.8 Aturan keamanan yang berlaku</a></li><li class="l2"><a href="#s-19">2.9 Membuat Administrator lewat baris perintah (pemulihan akses)</a></li><li class="l2"><a href="#s-20">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-21">Bab 3 — Perusahaan, Rekening Bank, dan Penomoran Invoice</a></li><li class="l2"><a href="#s-22">3.1 Perusahaan &amp; dokumen</a></li><li class="l2"><a href="#s-23">3.2 Rekening bank</a></li><li class="l2"><a href="#s-24">3.3 Penomoran invoice</a></li><li class="l2"><a href="#s-25">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-26">Bab 4 — Bagan Akun, Akun Kas/Bank, dan Saldo Awal</a></li><li class="l2"><a href="#s-27">4.1 Konsep singkat</a></li><li class="l2"><a href="#s-28">4.2 Akun kas &amp; bank</a></li><li class="l2"><a href="#s-29">4.3 Bagan akun</a></li><li class="l2"><a href="#s-30">4.4 Saldo awal akun non-kas</a></li><li class="l2"><a href="#s-31">4.5 Memeriksa setelah menyiapkan</a></li><li class="l2"><a href="#s-32">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-33">Bab 5 — Konfigurasi Pajak dan Profil Pajak</a></li><li class="l2"><a href="#s-34">5.1 Konfigurasi pajak untuk baris invoice</a></li><li class="l2"><a href="#s-35">5.2 Profil pajak</a></li><li class="l2"><a href="#s-36">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-37">Bab 6 — Integrasi dengan Sistem Lain</a></li><li class="l2"><a href="#s-38">6.1 Mengaktifkan</a></li><li class="l2"><a href="#s-39">6.2 Membuat kredensial</a></li><li class="l2"><a href="#s-40">6.3 Rotasi rahasia</a></li><li class="l2"><a href="#s-41">6.4 Mencabut</a></li><li class="l2"><a href="#s-42">6.5 Memantau</a></li><li class="l2"><a href="#s-43">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-44">Bab 7 — Audit Log dan Pemantauan</a></li><li class="l2"><a href="#s-45">7.1 Menyaring</a></li><li class="l2"><a href="#s-46">7.2 Apa yang dicatat</a></li><li class="l2"><a href="#s-47">7.3 Yang perlu ditinjau berkala</a></li><li class="l2"><a href="#s-48">7.4 Peringatan sistem yang harus ditindaklanjuti</a></li><li class="l2"><a href="#s-49">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-50">Bab 8 — Operasional bagi Administrator dan Pemeriksaan Data</a></li><li class="l2"><a href="#s-51">8.1 Yang dapat Anda lakukan di luar administrasi</a></li><li class="l2"><a href="#s-52">8.2 Pemisahan tugas</a></li><li class="l2"><a href="#s-53">8.3 Alat pemeriksaan data di server (hanya-baca)</a></li><li class="l2"><a href="#s-54">8.4 Cadangan dan pemulihan</a></li><li class="l2"><a href="#s-55">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-56">Lampiran A — Alur Kerja End-to-End</a></li><li class="l2"><a href="#s-57">Skenario yang menjadi tugas Administrator</a></li><li class="l1"><a href="#s-58">Lampiran B — Rutinitas Kerja</a></li><li class="l1"><a href="#s-59">Lampiran C — Matriks Hak Akses</a></li><li class="l1"><a href="#s-60">Lampiran D — Pesan Galat, Penyebab, dan Solusi</a></li><li class="l2"><a href="#s-61">FAQ</a></li><li class="l1"><a href="#s-62">Lampiran E — Glosarium</a></li></ul></nav><section class="bab"><h1 id="s-0">Tentang Panduan Ini</h1>
+</style></head><body><main><header class="cover"><h1>Panduan Pengguna</h1><p><b>Trilogika Financial Management System</b></p><div class="role">Administrator</div><p class="aud">Untuk Administrator (pemilik sistem): pengguna dan peran, pengaturan, penomoran, pajak, bagan akun dan saldo awal, integrasi, audit log, dan keamanan.</p><p>31 tangkapan layar bernomor · 8 bab + lampiran</p><p>Versi 2026-11-13</p><p class="fam">Panduan ini satu dari tiga, masing-masing untuk satu peran. Panduan lain: <b>Staf Administrasi Keuangan</b> · <b>Finance Manager</b>. Nomor bab disusun per panduan; bagian yang khusus peran lain tidak dimuat.</p></header><nav class="toc"><h2 class="toc-h">Daftar Isi</h2><ul><li class="l1"><a href="#s-0">Tentang Panduan Ini</a></li><li class="l2"><a href="#s-1">Cara membaca panduan</a></li><li class="l2"><a href="#s-2">Prinsip kerja sistem (wajib dipahami)</a></li><li class="l2"><a href="#s-3">Peta menu</a></li><li class="l1"><a href="#s-4">Bab 1 — Memulai: Masuk, Keamanan, dan Mengenal Tampilan</a></li><li class="l2"><a href="#s-5">1.1 Masuk ke aplikasi</a></li><li class="l2"><a href="#s-6">1.2 Mengganti password pertama kali</a></li><li class="l2"><a href="#s-7">1.3 Mengenal kerangka aplikasi</a></li><li class="l2"><a href="#s-8">1.4 Autentikasi dua langkah (2FA)</a></li><li class="l2"><a href="#s-9">1.5 Notifikasi desktop (pop-up di layar komputer)</a></li><li class="l2"><a href="#s-10">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-11">Bab 2 — Pengguna, Peran, dan Keamanan Akun</a></li><li class="l2"><a href="#s-12">2.1 Tiga peran</a></li><li class="l2"><a href="#s-13">2.2 Daftar pengguna</a></li><li class="l2"><a href="#s-14">2.3 Menambah pengguna</a></li><li class="l2"><a href="#s-15">2.4 Mengubah peran</a></li><li class="l2"><a href="#s-16">2.5 Reset password</a></li><li class="l2"><a href="#s-17">2.6 Reset 2FA</a></li><li class="l2"><a href="#s-18">2.7 Menonaktifkan dan mengaktifkan kembali</a></li><li class="l2"><a href="#s-19">2.8 Aturan keamanan yang berlaku</a></li><li class="l2"><a href="#s-20">2.9 Membuat Administrator lewat baris perintah (pemulihan akses)</a></li><li class="l2"><a href="#s-21">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-22">Bab 3 — Perusahaan, Rekening Bank, dan Penomoran Invoice</a></li><li class="l2"><a href="#s-23">3.1 Perusahaan &amp; dokumen</a></li><li class="l2"><a href="#s-24">3.2 Rekening bank</a></li><li class="l2"><a href="#s-25">3.3 Penomoran invoice</a></li><li class="l2"><a href="#s-26">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-27">Bab 4 — Bagan Akun, Akun Kas/Bank, dan Saldo Awal</a></li><li class="l2"><a href="#s-28">4.1 Konsep singkat</a></li><li class="l2"><a href="#s-29">4.2 Akun kas &amp; bank</a></li><li class="l2"><a href="#s-30">4.3 Bagan akun</a></li><li class="l2"><a href="#s-31">4.4 Saldo awal akun non-kas</a></li><li class="l2"><a href="#s-32">4.5 Memeriksa setelah menyiapkan</a></li><li class="l2"><a href="#s-33">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-34">Bab 5 — Konfigurasi Pajak dan Profil Pajak</a></li><li class="l2"><a href="#s-35">5.1 Konfigurasi pajak untuk baris invoice</a></li><li class="l2"><a href="#s-36">5.2 Profil pajak</a></li><li class="l2"><a href="#s-37">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-38">Bab 6 — Integrasi dengan Sistem Lain</a></li><li class="l2"><a href="#s-39">6.1 Mengaktifkan</a></li><li class="l2"><a href="#s-40">6.2 Membuat kredensial</a></li><li class="l2"><a href="#s-41">6.3 Rotasi rahasia</a></li><li class="l2"><a href="#s-42">6.4 Mencabut</a></li><li class="l2"><a href="#s-43">6.5 Memantau</a></li><li class="l2"><a href="#s-44">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-45">Bab 7 — Audit Log dan Pemantauan</a></li><li class="l2"><a href="#s-46">7.1 Menyaring</a></li><li class="l2"><a href="#s-47">7.2 Apa yang dicatat</a></li><li class="l2"><a href="#s-48">7.3 Yang perlu ditinjau berkala</a></li><li class="l2"><a href="#s-49">7.4 Peringatan sistem yang harus ditindaklanjuti</a></li><li class="l2"><a href="#s-50">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-51">Bab 8 — Operasional bagi Administrator dan Pemeriksaan Data</a></li><li class="l2"><a href="#s-52">8.1 Yang dapat Anda lakukan di luar administrasi</a></li><li class="l2"><a href="#s-53">8.2 Pemisahan tugas</a></li><li class="l2"><a href="#s-54">8.3 Alat pemeriksaan data di server (hanya-baca)</a></li><li class="l2"><a href="#s-55">8.4 Cadangan dan pemulihan</a></li><li class="l2"><a href="#s-56">8.5 Mengaktifkan notifikasi desktop di server</a></li><li class="l2"><a href="#s-57">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-58">Lampiran A — Alur Kerja End-to-End</a></li><li class="l2"><a href="#s-59">Skenario yang menjadi tugas Administrator</a></li><li class="l1"><a href="#s-60">Lampiran B — Rutinitas Kerja</a></li><li class="l1"><a href="#s-61">Lampiran C — Matriks Hak Akses</a></li><li class="l1"><a href="#s-62">Lampiran D — Pesan Galat, Penyebab, dan Solusi</a></li><li class="l2"><a href="#s-63">FAQ</a></li><li class="l1"><a href="#s-64">Lampiran E — Glosarium</a></li></ul></nav><section class="bab"><h1 id="s-0">Tentang Panduan Ini</h1>
 <p>Panduan ini menjelaskan <strong>tugas Administrator</strong> pada Trilogika Financial Management System (FMS), lengkap dengan tangkapan layar bernomor: mengelola pengguna dan peran, pengaturan perusahaan, rekening, penomoran, pajak, bagan akun dan saldo awal, integrasi, serta memantau audit log dan keamanan. Administrator juga memiliki <strong>seluruh izin operasional</strong> Finance Manager; bagian operasional diringkas pada Bab 8 dan dirinci pada Panduan Finance Manager.</p>
 <p>Sistem memiliki tiga peran. Tiap peran punya panduan sendiri:</p>
 <table>
@@ -211,19 +211,37 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <blockquote>
 <p><strong>Ponsel hilang?</strong> Masuk dengan kode pemulihan, lalu daftarkan ponsel baru. Bila kode pun hilang, <strong>Administrator lain</strong> mereset 2FA Anda (Pengaturan → Pengguna → Reset 2FA; Bab 2). Bila Anda <strong>satu-satunya</strong> Administrator, pemulihan hanya lewat akses server/database — karena itu jaga minimal dua Administrator dan simpan kode pemulihan di brankas.</p>
 </blockquote>
-<h2 id="s-9">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-9">1.5 Notifikasi desktop (pop-up di layar komputer)</h2>
+<p>Selain lonceng di dalam aplikasi, FMS dapat memunculkan <strong>pop-up di layar komputer</strong> saat ada pekerjaan yang menunggu Anda — <strong>meskipun FMS tidak sedang dibuka</strong> (peramban cukup masih berjalan). Fitur ini <strong>opsional</strong> dan harus Anda aktifkan sendiri di tiap komputer yang Anda pakai.</p>
+<p><strong>Cara mengaktifkan</strong></p>
+<ol>
+<li>Klik <strong>menu pengguna</strong> (nama perusahaan di pojok kanan atas) → <strong>Notifikasi desktop</strong>.</li>
+<li>Klik <strong>Aktifkan notifikasi desktop</strong>. Peramban akan meminta izin satu kali — pilih <strong>Izinkan</strong>.</li>
+<li>Klik <strong>Kirim notifikasi uji</strong>. Dalam beberapa detik pop-up &quot;Notifikasi uji&quot; muncul di pojok layar. Bila muncul, pengaturan sudah benar.</li>
+<li>Di bagian <strong>Jenis notifikasi</strong>, matikan jenis yang tidak Anda perlukan. Di bagian <strong>Perangkat terdaftar</strong>, hapus komputer yang tidak lagi dipakai.</li>
+</ol>
+<p>Yang perlu diketahui:</p>
+<ul>
+<li>Isi pop-up <strong>sengaja singkat</strong>: nama pelanggan atau nama pengaju, <strong>tanpa nominal dan tanpa alasan</strong>. Klik pop-up untuk membuka halaman terkait (Anda akan diminta masuk bila sesi sudah berakhir).</li>
+<li>Notifikasi aktif <strong>per peramban per komputer</strong>. Bila memakai komputer bersama, <strong>matikan</strong> notifikasi sebelum pergi atau pakai tombol <strong>Keluar</strong> dan jangan mengaktifkannya di komputer yang dipakai orang lain.</li>
+<li>Bila Anda menekan <strong>Blokir</strong> pada permintaan izin, buka ikon gembok di kolom alamat → <strong>Pengaturan situs</strong> → <strong>Notifikasi</strong> → <strong>Izinkan</strong>, lalu muat ulang halaman.</li>
+<li>Pengaturan &quot;Jangan ganggu&quot;/mode Fokus pada Windows atau macOS dapat menyembunyikan pop-up. Lonceng di dalam aplikasi tetap menjadi daftar pekerjaan yang pasti — pop-up hanya pengingat.</li>
+<li>Bila halaman menyatakan <strong>&quot;belum diaktifkan di server&quot;</strong>, aktifkan dulu kunci VAPID di server (Bab 8.5).</li>
+</ul>
+<p><strong>Yang akan Anda terima:</strong> semua jenis di atas bagi Finance Manager (antrean persetujuan dan ringkasan jatuh tempo), ditambah <strong>Akun terkunci sementara</strong> — peringatan keamanan saat seorang pengguna terkunci karena salah masuk berulang (periksa Audit Log bila Anda tidak mengenal sumbernya). Anda juga dapat memilih notifikasi hasil keputusan atas pekerjaan Anda sendiri.</p>
+<h2 id="s-10">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Jangan menyimpan kode pemulihan di ponsel yang sama dengan autentikator; pakai brankas/pengelola password.</li>
 <li>Selalu <strong>Keluar</strong> bila memakai komputer bersama.</li>
 <li>Jam ponsel harus akurat; kode 6 digit bergantung pada waktu.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-10">Bab 2 — Pengguna, Peran, dan Keamanan Akun</h1>
+<section class="bab"><h1 id="s-11">Bab 2 — Pengguna, Peran, dan Keamanan Akun</h1>
 <blockquote>
 <p><strong>Peran:</strong> hanya <strong>Administrator</strong> (menu Pengaturan → Pengguna)</p>
 </blockquote>
 <p>Administrator membuat akun, menetapkan peran, dan menangani akun yang bermasalah. Prinsipnya <strong>least privilege</strong>: berikan peran yang paling kecil yang cukup untuk pekerjaan orang itu.</p>
-<h2 id="s-11">2.1 Tiga peran</h2>
+<h2 id="s-12">2.1 Tiga peran</h2>
 <table>
 <thead>
 <tr>
@@ -249,12 +267,12 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <p>Pemisahan tugas dijaga sistem: pencatat tidak dapat menyetujui entrinya sendiri. Karena itu jangan memakai satu akun bersama untuk beberapa orang, dan jangan menjadikan semua orang Administrator. Matriks lengkapnya ada di Lampiran C.</p>
-<h2 id="s-12">2.2 Daftar pengguna</h2>
+<h2 id="s-13">2.2 Daftar pengguna</h2>
 <p>Buka <strong>Pengaturan → Pengguna</strong>. Setiap baris menampilkan nama (lencana <em>Anda</em> pada akun sendiri), email, <strong>peran</strong> (pilihan), status <strong>2FA</strong>, <strong>terakhir masuk</strong>, status akun (lencana <em>Wajib ganti password</em> bila belum menggantinya), dan tombol aksi.</p>
 <figure id="fig-adm-users"><figcaption class="ft">Gambar 17 — Pengaturan → Pengguna</figcaption><img src="img/adm-users.jpg" alt="Pengaturan → Pengguna" ><p class="cap">Administrator membuat akun, menetapkan peran, mereset password/2FA, dan menonaktifkan pengguna. Peran dan status akun sendiri tidak dapat diubah.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Tambah pengguna baru (nama, email, peran, password sementara).</span></li><li value="2"><span class="n">2</span><span>Ubah peran; pengguna perlu masuk ulang.</span></li><li value="3"><span class="n">3</span><span>Reset password (pengguna wajib menggantinya saat masuk).</span></li><li value="4"><span class="n">4</span><span>Nonaktifkan akun (bukan dihapus).</span></li></ol></figure>
 
 
-<h2 id="s-13">2.3 Menambah pengguna</h2>
+<h2 id="s-14">2.3 Menambah pengguna</h2>
 <ol>
 <li>Klik <strong>Tambah pengguna</strong>.</li>
 <li>Isi <strong>Nama</strong>, <strong>Email</strong> (unik; menjadi nama masuk), dan pilih <strong>Peran</strong>.</li>
@@ -265,31 +283,31 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 
 
 <p>Pengguna baru <strong>wajib mengganti password</strong> pada login pertamanya. Finance Manager dan Administrator juga diarahkan mengaktifkan 2FA saat pertama masuk.</p>
-<h2 id="s-14">2.4 Mengubah peran</h2>
+<h2 id="s-15">2.4 Mengubah peran</h2>
 <p>Pilih peran baru pada kolom <strong>Peran</strong> di baris pengguna. Perubahan berlaku segera dan pengguna <strong>perlu masuk ulang</strong>. Anda tidak dapat mengubah peran akun Anda sendiri; minta Administrator lain.</p>
-<h2 id="s-15">2.5 Reset password</h2>
+<h2 id="s-16">2.5 Reset password</h2>
 <p>Dipakai bila pengguna lupa password atau akunnya terkunci (5 kali salah → terkunci 15 menit). Klik <strong>Reset password</strong>, isi password sementara baru, lalu <strong>Simpan</strong>. Pengguna wajib menggantinya saat masuk, dan sesinya yang lama berakhir.</p>
 <figure id="fig-adm-user-reset"><figcaption class="ft">Gambar 19 — Reset password pengguna</figcaption><img src="img/adm-user-reset.jpg" alt="Reset password pengguna" ><p class="cap">Dipakai bila pengguna lupa password atau akunnya terkunci. Sesi lama pengguna berakhir dan ia wajib menggantinya saat masuk.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Password sementara baru (kekuatan yang sama dengan password biasa).</span></li></ol></figure>
 
 
-<h2 id="s-16">2.6 Reset 2FA</h2>
+<h2 id="s-17">2.6 Reset 2FA</h2>
 <p>Bila pengguna kehilangan ponsel <strong>dan</strong> kode pemulihan, klik <strong>Reset 2FA</strong> (hanya muncul untuk pengguna yang 2FA-nya aktif, dan tidak untuk akun Anda sendiri). Semua sesinya diakhiri dan ia harus mengaktifkan 2FA lagi. Pastikan identitas pemintanya jelas sebelum mereset; tindakan ini tercatat di audit log.</p>
 <p>Bila <strong>Administrator terkunci</strong> dan Anda satu-satunya Administrator, pemulihan hanya mungkin lewat akses server/database. Karena itu <strong>jaga minimal dua Administrator</strong>, dan uji prosedur Reset 2FA sekali sebelum sistem dipakai produksi.</p>
-<h2 id="s-17">2.7 Menonaktifkan dan mengaktifkan kembali</h2>
+<h2 id="s-18">2.7 Menonaktifkan dan mengaktifkan kembali</h2>
 <p><strong>Nonaktifkan</strong> pengguna yang keluar atau berganti tugas: ia tidak dapat masuk dan sesinya berakhir. Jangan menghapus akun — riwayat transaksi dan audit log tetap utuh atas namanya. Klik <strong>Aktifkan</strong> untuk membuka kembali. Anda tidak dapat menonaktifkan akun Anda sendiri.</p>
-<h2 id="s-18">2.8 Aturan keamanan yang berlaku</h2>
+<h2 id="s-19">2.8 Aturan keamanan yang berlaku</h2>
 <ul>
 <li><strong>Password:</strong> minimal 12 karakter, bukan password umum, tidak memuat nama atau email.</li>
 <li><strong>Penguncian:</strong> 5 kali salah berturut-turut mengunci akun sementara 15 menit.</li>
 <li><strong>2FA:</strong> wajib untuk Finance Manager dan Administrator, sukarela untuk Staf Administrasi Keuangan. Peran yang diwajibkan tidak dapat mematikannya. Pengguna menyimpan 10 kode pemulihan sekali pakai (Bab 1).</li>
 <li><strong>Audit:</strong> pembuatan akun, perubahan peran, reset password/2FA, dan nonaktivasi tercatat di Audit Log (Bab 7).</li>
 </ul>
-<h2 id="s-19">2.9 Membuat Administrator lewat baris perintah (pemulihan akses)</h2>
+<h2 id="s-20">2.9 Membuat Administrator lewat baris perintah (pemulihan akses)</h2>
 <p>Untuk Administrator tambahan atau pemulihan akses, jalankan di server (bukan di aplikasi):</p>
 <pre><code>NEW_USER_PASSWORD=&#39;…&#39; npm run user:create -- --email a@b.id --name &quot;Nama&quot; --role ADMIN
 </code></pre>
 <p>Password dibaca dari environment (bukan dari argumen) agar tidak tersimpan di riwayat shell. Akun yang dibuat wajib mengganti password saat login pertama dan tercatat di audit log sebagai tindakan <code>cli</code>.</p>
-<h2 id="s-20">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-21">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Buat akun atas nama <strong>orang</strong>, bukan jabatan; satu orang satu akun.</li>
 <li>Tinjau daftar pengguna tiap bulan: peran masih sesuai, mantan karyawan sudah nonaktif.</li>
@@ -297,12 +315,12 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Ingin memberi seseorang akses baca saja? Tidak ada peran itu; peran terkecil adalah Staf Administrasi Keuangan.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-21">Bab 3 — Perusahaan, Rekening Bank, dan Penomoran Invoice</h1>
+<section class="bab"><h1 id="s-22">Bab 3 — Perusahaan, Rekening Bank, dan Penomoran Invoice</h1>
 <blockquote>
 <p><strong>Peran:</strong> hanya <strong>Administrator</strong> mengubah. Staf Administrasi Keuangan dan Finance Manager dapat melihat.</p>
 </blockquote>
 <p>Tiga tab pertama di <strong>Pengaturan</strong> menentukan tampilan dokumen yang diterima pelanggan. Perubahan berlaku untuk <strong>invoice baru</strong>; invoice yang sudah terbit tetap memakai identitas, rekening, dan nomor saat diterbitkan (dibekukan).</p>
-<h2 id="s-22">3.1 Perusahaan &amp; dokumen</h2>
+<h2 id="s-23">3.1 Perusahaan &amp; dokumen</h2>
 <p>Tab <strong>Perusahaan &amp; dokumen</strong> terdiri dari lima kartu:</p>
 <table>
 <thead>
@@ -385,7 +403,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </ol>
 <p>Penempatan di PDF: cap berada di kiri-tengah blok penutup, tanda tangan di atasnya dan menimpa sebagian kecil sisi kanan cap (seperti pada dokumen bercap), sedangkan <strong>nama penandatangan selalu di bawah keduanya dan tidak tertutup</strong>.</p>
 <p><strong>Tips:</strong> tanda tangan paling baik dibuat dengan tinta gelap di kertas putih polos, difoto/dipindai dari atas dengan cahaya merata. Pesan penolakan akan menyebutkan ukuran berkas Anda dan batas yang berlaku; pangkas tepi gambar atau ubah ukurannya lalu unggah ulang.</p>
-<h2 id="s-23">3.2 Rekening bank</h2>
+<h2 id="s-24">3.2 Rekening bank</h2>
 <p>Daftar rekening yang dicetak pada blok <strong>Transfer Via</strong> di invoice. Tambah rekening dengan <strong>Label bank</strong>, <strong>Nomor rekening</strong>, dan <strong>Nama pemilik rekening</strong>. Rekening yang <strong>dinonaktifkan</strong> tidak muncul di invoice baru; invoice lama tetap memakai rekening saat diterbitkan.</p>
 <figure id="fig-adm-banks"><figcaption class="ft">Gambar 21 — Pengaturan → Rekening bank</figcaption><img src="img/adm-banks.jpg" alt="Pengaturan → Rekening bank" ><p class="cap">Rekening yang tercetak pada blok “Transfer Via” di invoice. Rekening nonaktif tidak muncul di invoice baru.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Tambah rekening: label bank, nomor, nama pemilik.</span></li><li value="2"><span class="n">2</span><span>Ubah atau nonaktifkan rekening.</span></li></ol></figure>
 
@@ -393,7 +411,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <blockquote>
 <p>Daftar ini hanya untuk <strong>tampilan di invoice</strong>. Akun tempat uang benar-benar masuk (kas/bank di pembukuan, lengkap dengan saldo awal) diatur di tab <strong>Keuangan</strong> (Bab 4).</p>
 </blockquote>
-<h2 id="s-24">3.3 Penomoran invoice</h2>
+<h2 id="s-25">3.3 Penomoran invoice</h2>
 <p>Nomor invoice dialokasikan <strong>saat diterbitkan</strong>, berurutan, dan tidak pernah dipakai ulang (invoice batal tetap memakai nomornya).</p>
 <figure id="fig-adm-numbering"><figcaption class="ft">Gambar 22 — Pengaturan → Penomoran invoice</figcaption><img src="img/adm-numbering.jpg" alt="Pengaturan → Penomoran invoice" ><p class="cap">Format nomor memakai token {PREFIX} {YYYY} {YY} {MM} {SEQ:n}. Aktivasi penomoran wajib sebelum invoice pertama diterbitkan; nomor tidak boleh mundur.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Format nomor.</span></li><li value="2"><span class="n">2</span><span>Tidak pernah / setiap tahun / setiap bulan.</span></li></ol></figure>
 
@@ -404,14 +422,14 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li><strong>Aktivasi penomoran</strong> adalah langkah <strong>wajib sebelum invoice pertama diterbitkan</strong>: isi <strong>Nomor invoice berikutnya</strong>.</li>
 <li><strong>Naikkan nomor berikutnya</strong> dipakai, misalnya, setelah menginput invoice lama secara manual. <strong>Nomor tidak boleh mundur</strong>; isi alasan, dan setiap perubahan tercatat di audit log.</li>
 </ul>
-<h2 id="s-25">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-26">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Ubah format <strong>sebelum</strong> invoice pertama diterbitkan; mengubahnya di tengah tahun membuat nomor tidak seragam.</li>
 <li>Periksa PDF contoh (pratinjau draft) setelah mengganti identitas, logo, atau tanda tangan.</li>
 <li>Penandatangan tercetak di setiap invoice terbit: ganti dengan hati-hati dan umumkan kepada Finance Manager.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-26">Bab 4 — Bagan Akun, Akun Kas/Bank, dan Saldo Awal</h1>
+<section class="bab"><h1 id="s-27">Bab 4 — Bagan Akun, Akun Kas/Bank, dan Saldo Awal</h1>
 <blockquote>
 <p><strong>Peran:</strong> hanya <strong>Administrator</strong> mengubah (tab Pengaturan → Keuangan). Staf Administrasi Keuangan dan Finance Manager hanya melihat.</p>
 </blockquote>
@@ -419,13 +437,13 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <figure id="fig-set-finance-admin"><figcaption class="ft">Gambar 23 — Pengaturan Keuangan (Administrator)</figcaption><img src="img/set-finance-admin.jpg" alt="Pengaturan Keuangan (Administrator)" ><p class="cap">Administrator menambah akun kas/bank, saldo awal, dan mengelola bagan akun. Contoh di sini hanya untuk gambaran; Staf Administrasi Keuangan dan Finance Manager tidak melakukannya.</p></figure>
 
 
-<h2 id="s-27">4.1 Konsep singkat</h2>
+<h2 id="s-28">4.1 Konsep singkat</h2>
 <ul>
 <li><strong>Basis kas:</strong> pendapatan diakui saat uang diterima, beban saat dibayar.</li>
 <li><strong>Saldo akun = saldo awal + seluruh mutasi <em>berlaku</em> sejak tanggal saldo awal.</strong> Transaksi bertanggal <strong>sebelum</strong> saldo awal sebuah akun tidak dihitung pada akun itu.</li>
 <li><strong>Bagan akun</strong> (usulan awal berstandar SAK EMKM) memberi kategori pengeluaran dan penerimaan. Tinjau bersama akuntan.</li>
 </ul>
-<h2 id="s-28">4.2 Akun kas &amp; bank</h2>
+<h2 id="s-29">4.2 Akun kas &amp; bank</h2>
 <p>Setiap tempat uang (kas kecil, rekening bank) adalah satu akun. Pada kartu <strong>Akun kas &amp; bank</strong>, klik <strong>Tambah akun</strong> (dialog <em>Tambah akun kas/bank</em>):</p>
 <table>
 <thead>
@@ -466,7 +484,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Tanggal transaksi <strong>sebelum</strong> saldo awal akun ditolak, dan yang <strong>tepat pada</strong> tanggal saldo awal meminta konfirmasi bahwa saldo awal belum memuat transaksi hari itu — supaya tidak terhitung dua kali.</li>
 <li><strong>Nonaktifkan</strong> akun yang tidak dipakai lagi (tidak dihapus). Akun nonaktif tidak dapat menerima transaksi baru.</li>
 </ul>
-<h2 id="s-29">4.3 Bagan akun</h2>
+<h2 id="s-30">4.3 Bagan akun</h2>
 <p>Kartu <strong>Bagan akun</strong> berisi daftar akun beserta kodenya. Klik <strong>Tambah akun</strong> pada kartu itu (dialog <em>Tambah akun bagan akun</em>) untuk menambah kategori baru.</p>
 <figure id="fig-adm-coa-new"><figcaption class="ft">Gambar 25 — Menambah akun bagan akun</figcaption><img src="img/adm-coa-new.jpg" alt="Menambah akun bagan akun" ><p class="cap">Kode berformat d-dddd; digit pertama menentukan jenis (1 aset, 2 liabilitas, 3 ekuitas, 4 penghasilan, 5–7 beban).</p><ol class="legend"><li value="1"><span class="n">1</span><span>Kode akun, mis. 6-1250.</span></li><li value="2"><span class="n">2</span><span>Nama kategori.</span></li></ol></figure>
 
@@ -476,28 +494,28 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li><strong>Jenis</strong> dan <strong>Nama</strong> menentukan posisi di laporan laba rugi dan neraca. Pilih kode dalam deret yang sesuai.</li>
 <li>Akun bertanda <strong>sistem</strong> dicadangkan oleh sistem (mis. akun penampung dan akun pajak); jangan dijadikan kategori biasa.</li>
 </ul>
-<h2 id="s-30">4.4 Saldo awal akun non-kas</h2>
+<h2 id="s-31">4.4 Saldo awal akun non-kas</h2>
 <p>Saldo awal aset tetap, utang, atau modal dicatat sebagai <strong>jurnal manual jenis <em>Saldo awal</em></strong> bertanggal tepat pada tanggal mulai pembukuan, dengan debit = kredit (dikerjakan Finance Manager; lihat panduan Finance Manager, bab Jurnal). Akun kas/bank <strong>tidak</strong> dijurnal manual — saldo awalnya diisi di tab ini.</p>
-<h2 id="s-31">4.5 Memeriksa setelah menyiapkan</h2>
+<h2 id="s-32">4.5 Memeriksa setelah menyiapkan</h2>
 <ol>
 <li>Buka <strong>Kas &amp; Bank</strong>: setiap akun menampilkan saldo awal dan saldo kini yang wajar.</li>
 <li>Buka <strong>Laporan Keuangan → Neraca Saldo</strong>: total debit harus sama dengan total kredit.</li>
 <li>Pastikan tidak muncul peringatan &quot;KAS TIDAK COCOK&quot; pada Arus Kas.</li>
 <li>Di server, <code>npm run db:reconcile</code> harus bersih (lihat Bab 8).</li>
 </ol>
-<h2 id="s-32">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-33">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Siapkan akun dan saldo awal <strong>sebelum</strong> pengguna mulai mencatat transaksi.</li>
 <li>Salah tanggal saldo awal adalah sumber umum selisih dengan bank: cocokkan dengan <strong>rekening koran pada awal hari</strong> tanggal itu.</li>
 <li>Jangan membuat akun kas baru untuk &quot;memperbaiki&quot; selisih; tanyakan penyebabnya lewat rekonsiliasi bank.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-33">Bab 5 — Konfigurasi Pajak dan Profil Pajak</h1>
+<section class="bab"><h1 id="s-34">Bab 5 — Konfigurasi Pajak dan Profil Pajak</h1>
 <blockquote>
 <p><strong>Peran:</strong> hanya <strong>Administrator</strong> mengubah. Rekap pajak, register PPh, dan setoran dikerjakan Finance Manager dan Staf Administrasi Keuangan.</p>
 </blockquote>
 <p>Sistem <strong>tidak mengasumsikan tarif atau aturan pajak apa pun</strong>. Semuanya diatur di sini sesuai arahan konsultan pajak lembaga.</p>
-<h2 id="s-34">5.1 Konfigurasi pajak untuk baris invoice</h2>
+<h2 id="s-35">5.1 Konfigurasi pajak untuk baris invoice</h2>
 <p>Pengaturan → <strong>Pajak</strong> berisi daftar konfigurasi yang dapat dipilih <strong>per baris invoice</strong> (mis. PPN). Invoice terbit menyimpan <strong>salinan tarif</strong> yang dipakai, sehingga mengubah konfigurasi tidak mengubah invoice lama.</p>
 <figure id="fig-adm-tax-config"><figcaption class="ft">Gambar 26 — Pengaturan → Pajak</figcaption><img src="img/adm-tax-config.jpg" alt="Pengaturan → Pajak" ><p class="cap">Konfigurasi pajak yang dapat dipilih per baris invoice. Tarif, DPP, dan metode tidak ditanamkan di kode; invoice terbit menyimpan salinan tarifnya.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Tambah konfigurasi pajak (kode, nama, tarif, metode, faktor DPP).</span></li><li value="2"><span class="n">2</span><span>Ubah konfigurasi.</span></li></ol></figure>
 
@@ -532,7 +550,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <p>Lembaga <strong>non-PKP</strong> umumnya tidak memiliki konfigurasi pajak: semua baris invoice bebas pajak.</p>
-<h2 id="s-35">5.2 Profil pajak</h2>
+<h2 id="s-36">5.2 Profil pajak</h2>
 <p>Di menu <strong>Pajak</strong>, tombol <strong>Ubah profil pajak</strong> (hanya Administrator) membuka dialog <em>Profil pajak</em>:</p>
 <ul>
 <li><strong>Perusahaan adalah Pengusaha Kena Pajak (PKP)</strong> — menentukan apakah PPN dihitung.</li>
@@ -545,14 +563,14 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <blockquote>
 <p>Angka pada halaman Pajak adalah <strong>estimasi manajemen</strong> dari pembukuan basis kas, <strong>bukan SPT</strong>.</p>
 </blockquote>
-<h2 id="s-36">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-37">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Konsultasikan tarif, rezim, dan DPP dengan konsultan pajak <strong>sebelum</strong> mengaktifkannya.</li>
 <li>Jangan mengedit konfigurasi yang sudah dipakai invoice terbit untuk &quot;memperbaiki&quot; invoice lama; invoice terbit dibekukan.</li>
 <li>Ubah profil pajak di awal tahun buku, bukan di tengah periode yang sudah ditutup.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-37">Bab 6 — Integrasi dengan Sistem Lain</h1>
+<section class="bab"><h1 id="s-38">Bab 6 — Integrasi dengan Sistem Lain</h1>
 <blockquote>
 <p><strong>Peran:</strong> hanya <strong>Administrator</strong> (Pengaturan → Integrasi)</p>
 </blockquote>
@@ -560,9 +578,9 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <figure id="fig-adm-integration"><figcaption class="ft">Gambar 28 — Pengaturan → Integrasi</figcaption><img src="img/adm-integration.jpg" alt="Pengaturan → Integrasi" ><p class="cap">Kredensial mesin-ke-mesin untuk website dan Portal. Setiap permintaan ditandatangani HMAC, berlaku sekali, dan dibatasi per scope.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Buat kredensial baru.</span></li><li value="2"><span class="n">2</span><span>Rotasi rahasia (rahasia lama dapat tetap berlaku sementara).</span></li><li value="3"><span class="n">3</span><span>Cabut: seluruh permintaan dengan kredensial ini langsung ditolak.</span></li></ol></figure>
 
 
-<h2 id="s-38">6.1 Mengaktifkan</h2>
+<h2 id="s-39">6.1 Mengaktifkan</h2>
 <p>Fitur ini aktif bila <strong>kunci induk integrasi</strong> (<code>INTEGRATION_MASTER_KEY</code>) sudah diisi di server oleh tim teknis. Bila belum, halaman memberi tahu bahwa integrasi belum aktif dan pembuatan kredensial ditolak. <strong>Kunci induk jangan diganti</strong> setelah ada kredensial yang dipakai: semua rahasia diturunkan darinya, sehingga mengganti kunci berarti semua kredensial harus dirotasi.</p>
-<h2 id="s-39">6.2 Membuat kredensial</h2>
+<h2 id="s-40">6.2 Membuat kredensial</h2>
 <ol>
 <li>Klik <strong>Buat kredensial</strong>.</li>
 <li>Isi <strong>Nama</strong> (mis. &quot;Website pendaftaran&quot;) dan <strong>Keterangan</strong>.</li>
@@ -577,13 +595,13 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <figure id="fig-adm-integration-secret"><figcaption class="ft">Gambar 30 — Rahasia hanya tampil sekali</figcaption><img src="img/adm-integration-secret.jpg" alt="Rahasia hanya tampil sekali" ><p class="cap">Salin Key ID dan Rahasia sekarang dan simpan di tempat aman milik sistem pengirim. Rahasia tidak dapat ditampilkan lagi; bila hilang, lakukan rotasi.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Salin Key ID dan Rahasia.</span></li><li value="2"><span class="n">2</span><span>Klik hanya setelah rahasia tersimpan.</span></li></ol></figure>
 
 
-<h2 id="s-40">6.3 Rotasi rahasia</h2>
+<h2 id="s-41">6.3 Rotasi rahasia</h2>
 <p>Lakukan rotasi berkala atau bila rahasia diduga bocor. Pilih <strong>Rotasi rahasia</strong> pada kredensial; opsi <strong>Rahasia lama tetap berlaku</strong> (untuk jangka waktu tertentu) memberi sistem pengirim waktu memasang rahasia baru tanpa henti layanan. Rahasia <strong>tidak disimpan</strong> di database: kebocoran database saja tidak membocorkannya.</p>
-<h2 id="s-41">6.4 Mencabut</h2>
+<h2 id="s-42">6.4 Mencabut</h2>
 <p><strong>Cabut</strong> kredensial yang tidak dipakai lagi atau yang bocor. Seluruh permintaan dengan kredensial itu <strong>langsung ditolak</strong> dan tindakannya <strong>tidak dapat dibatalkan</strong>; untuk memakai lagi, buat kredensial baru. Alasan wajib dan tercatat.</p>
-<h2 id="s-42">6.5 Memantau</h2>
+<h2 id="s-43">6.5 Memantau</h2>
 <p>Daftar kredensial menampilkan <strong>Nama</strong>, <strong>Key ID</strong>, <strong>Scope</strong>, <strong>Batas</strong> permintaan per menit, <strong>Terakhir dipakai</strong>, dan <strong>Status</strong>; tombol <strong>Ubah</strong>, <strong>Rotasi rahasia</strong>, dan <strong>Cabut</strong> ada pada kolom Aksi. Pembuatan, rotasi, dan pencabutan tercatat di Audit Log dengan aksi berawalan <code>integration.</code> (Bab 7).</p>
-<h2 id="s-43">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-44">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Satu kredensial per sistem pengirim, dengan scope sesempit mungkin.</li>
 <li>Beri tahu pengembang bahwa tanda tangan harus dihitung atas <strong>badan permintaan yang persis sama</strong> dengan yang dikirim; contoh klien PHP tersedia di <code>docs/examples/</code>.</li>
@@ -591,7 +609,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Pastikan jam server pengirim akurat (selisih waktu maksimal 5 menit).</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-44">Bab 7 — Audit Log dan Pemantauan</h1>
+<section class="bab"><h1 id="s-45">Bab 7 — Audit Log dan Pemantauan</h1>
 <blockquote>
 <p><strong>Peran:</strong> hanya <strong>Administrator</strong> (menu Audit Log)</p>
 </blockquote>
@@ -599,7 +617,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <figure id="fig-audit-admin"><figcaption class="ft">Gambar 31 — Audit Log (Administrator)</figcaption><img src="img/audit-admin.jpg" alt="Audit Log (Administrator)" ><p class="cap">Seluruh aksi penting tercatat (siapa, kapan, apa). Menu ini hanya untuk Administrator.</p></figure>
 
 
-<h2 id="s-45">7.1 Menyaring</h2>
+<h2 id="s-46">7.1 Menyaring</h2>
 <table>
 <thead>
 <tr>
@@ -625,9 +643,9 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <p>Klik <strong>Terapkan</strong>. Pada tiap baris, <strong>Sebelum / sesudah</strong> membuka nilai yang berubah.</p>
-<h2 id="s-46">7.2 Apa yang dicatat</h2>
+<h2 id="s-47">7.2 Apa yang dicatat</h2>
 <p>Pembuatan dan perubahan data master (pelanggan, produk, pengaturan, rekening, penomoran, pajak, pengguna), seluruh transisi invoice (diajukan, dikembalikan, diterbitkan, dibatalkan), pembayaran dan pembaliknya, refund, pengaitan akun dan konfirmasi pemeriksaan pembayaran, keputusan klasifikasi pembalikan, finalisasi dan pembukaan kembali rekonsiliasi, penutupan buku, pembukaan bukti (Lihat/Unduh), ekspor laporan, serta kredensial integrasi. Tindakan lewat baris perintah tercatat dengan pelaku <code>cli</code>.</p>
-<h2 id="s-47">7.3 Yang perlu ditinjau berkala</h2>
+<h2 id="s-48">7.3 Yang perlu ditinjau berkala</h2>
 <ul>
 <li><strong>Login gagal berulang</strong> (<code>auth.login_failed</code>) dan akun terkunci: kemungkinan percobaan masuk tidak sah.</li>
 <li><strong>Perubahan peran, reset password/2FA, nonaktivasi</strong>: cocokkan dengan permintaan yang sah.</li>
@@ -635,7 +653,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li><strong>Kredensial integrasi</strong>: dibuat, dirotasi, dicabut oleh siapa.</li>
 <li><strong>Pembukaan kembali</strong> periode atau rekonsiliasi, dan <strong>pembalikan</strong> bernilai besar.</li>
 </ul>
-<h2 id="s-48">7.4 Peringatan sistem yang harus ditindaklanjuti</h2>
+<h2 id="s-49">7.4 Peringatan sistem yang harus ditindaklanjuti</h2>
 <table>
 <thead>
 <tr>
@@ -660,18 +678,18 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <td>Arahkan Finance Manager ke Kas &amp; Bank → Pemeriksaan pembayaran; jangan membalik/mencatat ulang manual</td>
 </tr>
 </tbody></table>
-<h2 id="s-49">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-50">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Audit Log tidak dapat dihapus; <strong>jangan</strong> menuliskan data sensitif (password) di kolom alasan.</li>
 <li>Sebelum menghubungi pengembang, catat waktu dan ringkasan kejadian dari Audit Log.</li>
 <li>Halaman ini hanya untuk dibaca dan disaring; tidak ada tombol ubah atau hapus. Untuk kebutuhan auditor, saring sesuai rentang dan objek lalu sertakan tangkapan layarnya, atau minta tim teknis mengekspor dari basis data.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-50">Bab 8 — Operasional bagi Administrator dan Pemeriksaan Data</h1>
+<section class="bab"><h1 id="s-51">Bab 8 — Operasional bagi Administrator dan Pemeriksaan Data</h1>
 <blockquote>
 <p><strong>Peran:</strong> Administrator memiliki <strong>seluruh izin operasional</strong> Finance Manager. Bab ini meringkasnya dan menjelaskan alat pemeriksaan data di server.</p>
 </blockquote>
-<h2 id="s-51">8.1 Yang dapat Anda lakukan di luar administrasi</h2>
+<h2 id="s-52">8.1 Yang dapat Anda lakukan di luar administrasi</h2>
 <p>Administrator dapat membuka semua menu dan melakukan semua aksi Finance Manager. Cara kerja rinci tiap modul ada di <strong>Panduan Finance Manager</strong> (dan Panduan Staf Administrasi Keuangan untuk sisi input); ringkasannya:</p>
 <table>
 <thead>
@@ -732,14 +750,14 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <td>bab Tutup Buku</td>
 </tr>
 </tbody></table>
-<h2 id="s-52">8.2 Pemisahan tugas</h2>
+<h2 id="s-53">8.2 Pemisahan tugas</h2>
 <p>Walau Anda mampu melakukan semuanya, <strong>kendali internal</strong> bergantung pada pemisahan peran:</p>
 <ul>
 <li>Sistem melarang <strong>pencatat menyetujui entrinya sendiri</strong>. Bila Anda mencatat pengeluaran atau penerimaan yang memerlukan persetujuan, mintalah Finance Manager menyetujuinya.</li>
 <li>Hindari mengerjakan <strong>seluruh</strong> siklus (mencatat → menyetujui → menutup buku) sendirian; itu menghilangkan lapisan pemeriksaan yang dirancang sistem.</li>
 <li>Gunakan akun Administrator untuk <strong>administrasi</strong>, dan biarkan pekerjaan harian dilakukan akun Staf Administrasi Keuangan dan Finance Manager.</li>
 </ul>
-<h2 id="s-53">8.3 Alat pemeriksaan data di server (hanya-baca)</h2>
+<h2 id="s-54">8.3 Alat pemeriksaan data di server (hanya-baca)</h2>
 <p>Tim teknis atau Administrator dengan akses server dapat menjalankan tiga alat berikut. Ketiganya <strong>hanya membaca</strong>: tidak ada data yang diubah. Hasilnya diserahkan kepada Finance Manager untuk diputuskan lewat aplikasi (dengan alasan dan jejak audit).</p>
 <table>
 <thead>
@@ -762,16 +780,31 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <p>Jalankan alat ini pada <strong>salinan data</strong> untuk analisis, dan jangan membalik atau mencatat ulang pembayaran secara manual berdasarkan hasilnya: pengaitan akun, konfirmasi, dan klasifikasi dilakukan Finance Manager di aplikasi (Kas &amp; Bank → Pemeriksaan pembayaran / Pembalikan perlu klasifikasi).</p>
-<h2 id="s-54">8.4 Cadangan dan pemulihan</h2>
+<h2 id="s-55">8.4 Cadangan dan pemulihan</h2>
 <p>Cadangan basis data dan pemulihannya dijalankan dengan skrip <code>backup.sh</code> dan <code>restore.sh</code> di server; runbook lengkap dan daftar periksa sebelum produksi (≥ 2 Administrator, 2FA aktif dengan kode pemulihan tersimpan, uji pemulihan) ada di <code>docs/STAGING.md</code>. Simpan kunci enkripsi dan kunci induk integrasi <strong>terpisah</strong> dari cadangan basis data.</p>
-<h2 id="s-55">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-56">8.5 Mengaktifkan notifikasi desktop di server</h2>
+<p>Notifikasi desktop (Bab 1.5) <strong>nonaktif sampai Anda mengisi kunci VAPID</strong> di environment server. Langkahnya:</p>
+<ol>
+<li>Di server, jalankan <code>npm run push:keys</code>. Perintah mencetak <code>VAPID_PUBLIC_KEY</code> dan <code>VAPID_PRIVATE_KEY</code>.</li>
+<li>Isi ketiganya di environment/<code>.env</code>: <code>VAPID_PUBLIC_KEY</code>, <code>VAPID_PRIVATE_KEY</code> (<strong>rahasia</strong> — simpan di pengelola rahasia, jangan di repository), dan <code>VAPID_SUBJECT</code> (<code>mailto:alamat@perusahaan</code> atau URL https). Mulai ulang aplikasi.</li>
+<li>Pastikan server dapat membuka koneksi <strong>keluar HTTPS</strong> ke layanan push peramban (<code>fcm.googleapis.com</code> untuk Chrome/Edge, <code>*.push.services.mozilla.com</code> untuk Firefox, <code>*.notify.windows.com</code>, <code>*.push.apple.com</code>) — periksa firewall/proxy. Aplikasi juga <strong>wajib HTTPS</strong> (peramban tidak mengizinkan notifikasi pada HTTP biasa, kecuali <code>localhost</code>).</li>
+<li>Minta Finance Manager dan Anda sendiri mengaktifkan di menu pengguna → <strong>Notifikasi desktop</strong> (Bab 1.5) lalu <strong>Kirim notifikasi uji</strong>.</li>
+</ol>
+<p>Catatan penting:</p>
+<ul>
+<li><strong>Jangan mengganti pasangan kunci</strong> tanpa alasan: semua perangkat terdaftar menjadi tidak berlaku dan tiap pengguna harus mengaktifkan ulang.</li>
+<li>Pengiriman bersifat <em>sebaik mungkin</em> lewat layanan Google/Mozilla/Microsoft/Apple. Isinya terenkripsi dan hanya memuat ringkasan (tanpa nominal/alasan).</li>
+<li>Tidak ada layar khusus status antrean: bila pengguna melaporkan tidak menerima pop-up, periksa (a) izin peramban, (b) halaman Notifikasi desktop pengguna itu — kolom <em>terkirim terakhir</em> dan jumlah kegagalan beruntun per perangkat, (c) akses keluar server ke layanan push.</li>
+<li>Perangkat yang izinnya dicabut atau yang sudah tidak berlaku dibersihkan otomatis.</li>
+</ul>
+<h2 id="s-57">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Jadwalkan <code>db:reconcile</code> harian dan tindak lanjuti setiap hasil tidak nol.</li>
 <li>Jangan memperbaiki angka lewat SQL langsung; semua koreksi lewat aplikasi agar tercatat di audit log.</li>
 <li>Uji pemulihan cadangan secara berkala; cadangan yang tidak pernah diuji belum tentu dapat dipulihkan.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-56">Lampiran A — Alur Kerja End-to-End</h1>
+<section class="bab"><h1 id="s-58">Lampiran A — Alur Kerja End-to-End</h1>
 <p>Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Administrator <strong>menyiapkan dan menjaga</strong> fondasinya. Ringkasnya:</p>
 <table>
 <thead>
@@ -831,7 +864,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <td>7</td>
 </tr>
 </tbody></table>
-<h2 id="s-57">Skenario yang menjadi tugas Administrator</h2>
+<h2 id="s-59">Skenario yang menjadi tugas Administrator</h2>
 <table>
 <thead>
 <tr>
@@ -869,7 +902,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <hr>
-<h1 id="s-58">Lampiran B — Rutinitas Kerja</h1>
+<h1 id="s-60">Lampiran B — Rutinitas Kerja</h1>
 <table>
 <thead>
 <tr>
@@ -895,7 +928,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <hr>
-<h1 id="s-59">Lampiran C — Matriks Hak Akses</h1>
+<h1 id="s-61">Lampiran C — Matriks Hak Akses</h1>
 <p>✔ = boleh · ✘ = tidak ada tombol/ditolak sistem.</p>
 <table>
 <thead>
@@ -1157,7 +1190,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <p>Sumber kebenaran: matriks ini mengikuti <code>src/lib/permissions.ts</code>. Bila ada perbedaan antara panduan dan layar, layar (pengaturan terbaru) yang benar; laporkan agar panduan diperbarui.</p>
 </blockquote>
 <hr>
-<h1 id="s-60">Lampiran D — Pesan Galat, Penyebab, dan Solusi</h1>
+<h1 id="s-62">Lampiran D — Pesan Galat, Penyebab, dan Solusi</h1>
 <table>
 <thead>
 <tr>
@@ -1492,7 +1525,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <td>Minta Administrator (Pengaturan → Keuangan)</td>
 </tr>
 </tbody></table>
-<h2 id="s-61">FAQ</h2>
+<h2 id="s-63">FAQ</h2>
 <p><strong>Mengapa pengeluaran saya belum mengurangi saldo?</strong> Masih <em>Menunggu persetujuan</em>. Saldo berubah setelah Finance Manager menyetujui.</p>
 <p><strong>Bolehkah mengedit pembayaran yang salah?</strong> Tidak. Finance Manager membalikkannya, lalu Anda mencatat ulang.</p>
 <p><strong>Kenapa nomor invoice meloncat?</strong> Nomor dialokasikan saat diterbitkan, tidak pernah dipakai ulang; invoice batal tetap memakai nomornya.</p>
@@ -1506,7 +1539,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <p><strong>Apakah gambar di panduan sama persis dengan layar saya?</strong> Tata letak sama; data pada gambar adalah data contoh, dan menu/tombol mengikuti peran Anda.</p>
 <p><strong>Mengapa nomor bab di panduan saya berbeda dari panduan peran lain?</strong> Nomor bab disusun per panduan; bagian yang khusus peran lain tidak dimuat.</p>
 <hr>
-<h1 id="s-62">Lampiran E — Glosarium</h1>
+<h1 id="s-64">Lampiran E — Glosarium</h1>
 <table>
 <thead>
 <tr>
