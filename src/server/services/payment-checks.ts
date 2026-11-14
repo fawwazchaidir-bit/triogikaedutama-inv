@@ -18,6 +18,7 @@ import { formatRupiah } from "@/lib/finance/money";
 import { formatDateLong, todayIso } from "@/lib/format";
 import { env } from "../env";
 import { requiredText, uuid } from "@/lib/validation/common";
+import { TEST_DATA_RESOLVES, deriveTestDataState, evaluateTestDataEligibility } from "@/lib/accounting/test-data-review";
 import type {
   AllocationHold, AllocationPreview, AllocationWarning, InvoiceDpCheckDto, PaymentCheckCategory, PaymentCheckFlag, PaymentCheckItemDto, PaymentCheckKindValue, PaymentCheckSummary,
 } from "@/lib/finance-types";
@@ -48,9 +49,10 @@ export interface PaymentCheckFilters {
 const checkInclude = {
   invoice: { select: { id: true, number: true, customerNameSnapshot: true, status: true } },
   cashAccount: { select: { id: true, name: true, kind: true, openingDate: true, isActive: true } },
-  reversal: { select: { id: true, paymentDate: true, amount: true } },
+  reversal: { select: { id: true, entryType: true, paymentDate: true, amount: true, withholdingAmount: true, vatAmount: true, cashAccountId: true } },
   refunds: { select: { id: true, entryType: true, paymentDate: true, amount: true, withholdingAmount: true, cashAccount: { select: { name: true } }, reversal: { select: { id: true, paymentDate: true } } } },
   accountChecks: { orderBy: { seq: "asc" }, include: { decidedBy: { select: { name: true } }, account: { select: { name: true } } } },
+  testDataReviews: { orderBy: { seq: "asc" }, include: { decidedBy: { select: { name: true } } } },
 } satisfies Prisma.PaymentInclude;
 
 /** Mesin pemeriksaan: memuat pembayaran + bukti lalu menghitung bendera. TANPA pengecekan izin — dipakai service (dengan izin) dan skrip audit baca-saja. */
@@ -69,7 +71,7 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
 
   const [matches, entries, lines, siblings] = await Promise.all([
     db.bankMatch.findMany({
-      where: { sourceType: "PAYMENT", sourceId: { in: ids }, statement: { status: { in: ["DRAFT", "FINALIZED"] } } },
+      where: { sourceType: "PAYMENT", sourceId: { in: [...ids, ...pays.flatMap((p) => (p.reversal ? [p.reversal.id] : []))] }, statement: { status: { in: ["DRAFT", "FINALIZED"] } } },
       select: { sourceId: true, statement: { select: { status: true, periodStart: true, periodEnd: true, cashAccount: { select: { name: true } } } } },
     }),
     db.cashEntry.findMany({
@@ -91,7 +93,10 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
     const opening = acct ? dateToIso(acct.openingDate) : earliestOpening;
     const flags: PaymentCheckFlag[] = [];
     const notes: string[] = [];
-    const open: PaymentCheckCategory[] = [];
+    /** Catatan yang hanya relevan selama pemeriksaannya terbuka (tanpa akun / sebelum saldo awal): dihapus bila penandaan data uji berlaku. */
+    const resolvable = new Set<string>();
+    const rnote = (n: string) => { notes.push(n); resolvable.add(n); };
+    let open: PaymentCheckCategory[] = [];
     const checks = p.accountChecks.map((c) => ({ kind: c.kind as PaymentCheckKindValue, accountName: c.account?.name ?? null, reason: c.reason, byName: c.decidedBy.name, at: c.createdAt.toISOString(), accountId: c.accountId }));
     const has = (k: PaymentCheckKindValue, accountId?: string | null) => checks.some((c) => c.kind === k && (accountId === undefined || c.accountId === accountId));
 
@@ -111,8 +116,8 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
     // 1. tanpa akun
     if (!acct) {
       flags.push("NO_ACCOUNT"); open.push("NO_ACCOUNT");
-      notes.push("Belum berakun kas/bank: dicatat ke akun penampung 1-1450 (masuk pendapatan, tidak masuk saldo rekening mana pun). Tentukan rekening yang benar-benar menerima uang.");
-      if (otherAccountLines.length > 0) notes.push(`Mutasi bank bernominal sama (±5 hari) yang belum tercocok: ${otherAccountLines.map((l) => `${l.accountName} ${l.date}`).join("; ")} — kandidat rekening tujuan.`);
+      rnote("Belum berakun kas/bank: dicatat ke akun penampung 1-1450 (masuk pendapatan, tidak masuk saldo rekening mana pun). Tentukan rekening yang benar-benar menerima uang.");
+      if (otherAccountLines.length > 0) rnote(`Mutasi bank bernominal sama (±5 hari) yang belum tercocok: ${otherAccountLines.map((l) => `${l.accountName} ${l.date}`).join("; ")} — kandidat rekening tujuan.`);
     }
     // 3. sebelum / tepat saldo awal
     if (opening !== null) {
@@ -121,16 +126,16 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
         flags.push("BEFORE_OPENING");
         const confirmed = acct ? p.accountChecks.find((c) => c.kind === "CONFIRM_IN_OPENING") : undefined;
         if (acct) {
-          notes.push(confirmed
+          rnote(confirmed
             ? `Bertanggal ${date}, sebelum saldo awal akun ${acct.name} (${opening}). DIKONFIRMASI Finance (${confirmed.decidedBy.name}): sudah termasuk saldo awal rekening itu — “${confirmed.reason}”. Buku kas akun tidak menghitungnya; tidak dibalik atau dicatat ulang.`
             : `Bertanggal ${date}, SEBELUM saldo awal akun ${acct.name} (${opening}) — PERLU PEMERIKSAAN. Buku kas akun ini hanya menghitung mutasi sejak saldo awal, jadi pembayaran ini tidak muncul di saldo/laporan akun itu. Rekening yang benar-benar menerima dan apakah nilainya sudah masuk saldo awal BELUM terbukti: periksa rekening koran dan saldo awal. Nyatakan “sudah termasuk saldo awal” hanya setelah dipastikan. Jangan dibalik atau dicatat ulang otomatis.`);
         } else {
-          notes.push(`Bertanggal ${date}, sebelum saldo awal semua akun (${opening}) — PERLU PEMERIKSAAN. Karena belum berakun, pembayaran ini MASUK buku besar lewat akun penampung 1-1450 (dihitung sebagai pendapatan) dan belum masuk saldo rekening mana pun. Belum ada akun tujuan yang sah untuk dikaitkan (semua rekening dibuka sesudah tanggal ini): tentukan dari rekening koran apakah uangnya sudah termasuk saldo awal rekening tertentu, dan putuskan penanganannya bersama akuntan. Jangan dibalik atau dicatat ulang otomatis.`);
+          rnote(`Bertanggal ${date}, sebelum saldo awal semua akun (${opening}) — PERLU PEMERIKSAAN. Karena belum berakun, pembayaran ini MASUK buku besar lewat akun penampung 1-1450 (dihitung sebagai pendapatan) dan belum masuk saldo rekening mana pun. Belum ada akun tujuan yang sah untuk dikaitkan (semua rekening dibuka sesudah tanggal ini): tentukan dari rekening koran apakah uangnya sudah termasuk saldo awal rekening tertentu, dan putuskan penanganannya bersama akuntan. Jangan dibalik atau dicatat ulang otomatis.`);
         }
         if (!(acct && confirmed)) open.push("OPENING");
       } else if (date === opening) {
         flags.push("AT_OPENING");
-        notes.push(`Bertanggal TEPAT pada saldo awal ${where} (${opening}): buku menghitungnya sebagai mutasi sesudah saldo awal. Pastikan saldo awal belum memuat transaksi hari itu agar tidak terhitung dua kali.`);
+        rnote(`Bertanggal TEPAT pada saldo awal ${where} (${opening}): buku menghitungnya sebagai mutasi sesudah saldo awal. Pastikan saldo awal belum memuat transaksi hari itu agar tidak terhitung dua kali.`);
         if (!(acct && has("CONFIRM_OPENING_EXCLUDES"))) open.push("OPENING");
       }
     }
@@ -166,6 +171,30 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
       }
     }
     if (f.proof === "NONE" && proof !== "NONE") continue;
+
+    // penandaan "data uji — sudah diperiksa": syarat dibaca ulang dari data SAAT INI; keputusan lama yang syaratnya berubah TIDAK diam-diam dianggap selesai
+    const rv = p.reversal;
+    const elig = evaluateTestDataEligibility({
+      invoiceStatus: p.invoice.status,
+      payment: { entryType: p.entryType, date, amount: Number(p.amount), withholding: Number(p.withholdingAmount), vat: Number(p.vatAmount), accountId: p.cashAccountId },
+      reversal: rv ? { entryType: rv.entryType, date: dateToIso(rv.paymentDate), amount: Number(rv.amount), withholding: Number(rv.withholdingAmount), vat: Number(rv.vatAmount), accountId: rv.cashAccountId } : null,
+      activeRefunds: activeRefunds.length,
+      bankMatches: { payment: matches.filter((m) => m.sourceId === p.id).length, reversal: rv ? matches.filter((m) => m.sourceId === rv.id).length : 0 },
+    });
+    const decisions = p.testDataReviews.map((d) => {
+      const ev = d.evidence as { confirmation?: string } | null;
+      return { action: d.action as "MARK" | "REOPEN", reason: d.reason, byName: d.decidedBy.name, at: d.createdAt.toISOString(), confirmed: d.confirmed, confirmation: ev?.confirmation ?? null };
+    });
+    const tdState = deriveTestDataState(decisions, elig.eligible);
+    const tdCurrent = tdState === "REVIEWED" || tdState === "STALE" ? decisions[decisions.length - 1]! : null;
+    if (tdState === "REVIEWED" && tdCurrent) {
+      // hanya "tanpa akun" dan "sebelum/tepat saldo awal" yang tertutup; kelompok lain (mis. mungkin ganda) tetap terbuka. Bendera (fakta) tidak dihapus.
+      open = open.filter((c) => !(TEST_DATA_RESOLVES as readonly PaymentCheckCategory[]).includes(c));
+      for (let k = notes.length - 1; k >= 0; k--) if (resolvable.has(notes[k]!)) notes.splice(k, 1);
+      notes.unshift(`DATA UJI — SUDAH DIPERIKSA oleh ${tdCurrent.byName} (${tdCurrent.at.slice(0, 10)}): “${tdCurrent.reason}”. Pembayaran dan pembaliknya tidak berakun dan saling meniadakan; tidak ada uang yang berpindah. Pembayaran TIDAK dialokasikan ke akun mana pun dan pembukuan tidak berubah — penandaan ini hanya menutup pemeriksaan.`);
+    } else if (tdState === "STALE") {
+      notes.unshift(`PENANDAAN DATA UJI TIDAK BERLAKU LAGI — keadaan transaksi berubah sejak ditandai: ${elig.failures.map((c) => c.detail).join("; ")}. Pemeriksaan dianggap BELUM selesai sampai ditinjau ulang (buka kembali penandaannya).`);
+    }
     out.push({
       paymentId: p.id, invoiceId: p.invoice.id, invoiceNumber: p.invoice.number, customerName: p.invoice.customerNameSnapshot, invoiceStatus: p.invoice.status,
       date, amount: Number(p.amount), withholding: Number(p.withholdingAmount), vat: Number(p.vatAmount), method: p.method, reference: p.reference, isDownPayment: p.isDownPayment,
@@ -177,6 +206,12 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
         reversal: p.reversal ? { id: p.reversal.id, date: dateToIso(p.reversal.paymentDate), amount: Number(p.reversal.amount) } : null, refunds: refunds.map(({ reversedOn: _x, ...r }) => r), refundNet,
       },
       checks: checks.map((c) => ({ kind: c.kind, accountName: c.accountName, reason: c.reason, byName: c.byName, at: c.at })),
+      testData: {
+        state: tdState, eligibility: { eligible: elig.eligible, checks: elig.checks },
+        reversal: rv ? { id: rv.id, date: dateToIso(rv.paymentDate), amount: Number(rv.amount), withholding: Number(rv.withholdingAmount), vat: Number(rv.vatAmount), hasAccount: rv.cashAccountId !== null } : null,
+        decisions, current: tdCurrent,
+      },
+      needsAttention: open.length > 0 || tdState === "STALE",
     });
   }
   return out;
@@ -193,20 +228,27 @@ export function summarizeChecks(items: PaymentCheckItemDto[]): PaymentCheckSumma
     for (const c of it.open) openByCategory[c]++;
     for (const c of Object.keys(CATEGORY_FLAGS) as PaymentCheckCategory[]) if (CATEGORY_FLAGS[c].some((f) => it.flags.includes(f))) flaggedByCategory[c]++;
   }
-  return { total: items.length, openByCategory, flaggedByCategory, open: items.filter((i) => i.open.length > 0).length };
+  const td = (st: string) => items.filter((i) => i.testData.state === st).length;
+  return {
+    total: items.length, openByCategory, flaggedByCategory, open: items.filter((i) => i.needsAttention).length,
+    testData: { reviewed: td("REVIEWED"), stale: td("STALE"), reopened: td("REOPENED"), eligibleUnreviewed: items.filter((i) => i.testData.eligibility.eligible && (i.testData.state === "NONE" || i.testData.state === "REOPENED")).length },
+  };
 }
 
 export async function listPaymentChecks(actor: Actor, raw: unknown = {}): Promise<{ items: PaymentCheckItemDto[]; summary: PaymentCheckSummary; page: number; pageSize: number; filtered: number }> {
   assertCan(actor, "finance:view");
   const q = parseInput(z.object({
-    category: z.enum(["NO_ACCOUNT", "ACCOUNT", "OPENING", "REVERSAL_REFUND", "DUPLICATE"]).optional(), open: z.coerce.boolean().optional(), invoice: z.string().trim().max(80).optional(),
+    category: z.enum(["NO_ACCOUNT", "ACCOUNT", "OPENING", "REVERSAL_REFUND", "DUPLICATE"]).optional(), open: z.coerce.boolean().optional(),
+    /** Tampilan "Sudah ditinjau": penandaan data uji yang berlaku (atau tidak berlaku lagi karena syaratnya berubah). */
+    reviewed: z.union([z.boolean(), z.enum(["1", "true"]).transform(() => true)]).optional(), invoice: z.string().trim().max(80).optional(),
     accountId: uuid.optional(), q: z.string().trim().max(80).optional(), proof: z.enum(["NONE"]).optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(30),
   }), raw ?? {});
   const all = await loadPaymentChecks(prisma, { invoice: q.invoice || undefined, accountId: q.accountId, q: q.q || undefined, proof: q.proof });
   const summary = summarizeChecks(all);
   let items = all;
   if (q.category) items = items.filter((i) => i.flags.some((f) => CATEGORY_FLAGS[q.category!].includes(f)));
-  if (q.open) items = items.filter((i) => i.open.length > 0 && (!q.category || i.open.includes(q.category)));
+  if (q.open) items = items.filter((i) => (q.category ? i.open.includes(q.category) : i.needsAttention));
+  if (q.reviewed) items = items.filter((i) => i.testData.state === "REVIEWED" || i.testData.state === "STALE");
   return { items: items.slice((q.page - 1) * q.pageSize, q.page * q.pageSize), summary, page: q.page, pageSize: q.pageSize, filtered: items.length };
 }
 
@@ -230,6 +272,8 @@ export async function buildAllocationPreview(db: Client, paymentId: string, acco
   const rows: Row[] = [{ id: p.id, type: "PAYMENT", date, amount: Number(p.amount) }];
   const holds: AllocationHold[] = [];
   const warnings: AllocationWarning[] = [];
+  const latestReview = await db.paymentTestDataReview.findFirst({ where: { paymentId: p.id }, orderBy: { seq: "desc" }, select: { action: true } });
+  if (latestReview?.action === "MARK") holds.push({ code: "TEST_DATA_REVIEWED", message: "Transaksi ini ditandai sebagai DATA UJI yang sudah diperiksa (tidak ada uang yang berpindah). Mengalokasikannya ke rekening akan mengarang pergerakan uang: buka kembali penandaan data uji lebih dulu bila memang perlu ditinjau ulang." });
   if (p.cashAccountId) holds.push({ code: "ALREADY_ALLOCATED", message: "Pembayaran ini sudah berakun. Alokasi hanya mengisi yang masih kosong; pembayaran berakun yang keliru dikoreksi lewat pembalikan lalu pencatatan ulang." });
   if (p.reversal) {
     if (p.reversal.cashAccountId) holds.push({ code: "NOT_ALLOCATABLE", message: "Pembaliknya sudah berakun berbeda dari pembayaran asal yang kosong: data tidak konsisten, periksa audit database." });

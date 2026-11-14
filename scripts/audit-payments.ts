@@ -76,15 +76,25 @@ async function main() {
   console.log(`  3. sebelum/tepat saldo awal            : ${sum.openByCategory.OPENING}`);
   console.log(`  4. ada pembalikan/refund (informasi)   : ${sum.flaggedByCategory.REVERSAL_REFUND}`);
   console.log(`  5. mungkin sudah dicatat sebagai penerimaan lain: ${sum.openByCategory.DUPLICATE}`);
+  console.log(`  Perlu perhatian (total pembayaran)     : ${sum.open}`);
+  // Penandaan "data uji — sudah diperiksa": aturan yang sama dengan halaman (mesin pemeriksaan yang sama). Fakta tidak disembunyikan: yang ditandai tetap terlihat di bawah.
+  console.log(`Data uji (penandaan Finance): sudah ditinjau & syarat masih terpenuhi ${sum.testData.reviewed}; TIDAK BERLAKU LAGI (syarat berubah) ${sum.testData.stale}; dibuka kembali ${sum.testData.reopened}; memenuhi syarat tetapi BELUM ditandai ${sum.testData.eligibleUnreviewed}.`);
+  if (sum.testData.stale > 0) console.log("  ⚠ Ada penandaan data uji yang syaratnya sudah berubah: transaksinya dihitung BELUM selesai diperiksa dan tampil kembali di daftar perlu tindakan.");
   console.log(`Rekening terisi: ${accounted.length} pembayaran → TERBUKTI ${proofN("BANK_MATCHED")} cocok mutasi bank + ${proofN("CONFIRMED")} dikonfirmasi Finance; BELUM TERBUKTI ${proofN("NONE")} (${accounted.filter((i) => i.flags.includes("ACCOUNT_UNPROVEN")).length} di antaranya ada petunjuk keliru).`);
   if (proofN("NONE") > 0) console.log("  ⚠ Audit ini TIDAK membuktikan bahwa rekening yang belum terbukti sudah benar — cocokkan dengan mutasi bank (rekonsiliasi) atau konfirmasi dengan bukti.");
   console.log("");
 
   for (const it of items) {
     if (!all && it.flags.length === 0 && it.accountProof !== "NONE") continue;
-    const tag = it.flags.length ? it.flags.map((f) => FLAG_LABEL[f]).join(" ") : "—";
+    const tag = (it.flags.length ? it.flags.map((f) => FLAG_LABEL[f]).join(" ") : "—") + (it.testData.state === "REVIEWED" ? " [DATA-UJI:SUDAH-DITINJAU]" : it.testData.state === "STALE" ? " [DATA-UJI:TIDAK-BERLAKU-LAGI]" : it.testData.state === "REOPENED" ? " [DATA-UJI:DIBUKA-KEMBALI]" : "");
     console.log(`${it.date}  ${(it.invoiceNumber ?? "—").padEnd(8)} ${it.customerName.slice(0, 26).padEnd(26)} ${rp(it.amount).padStart(15)}${it.isDownPayment ? " DP" : "   "}  akun=${(it.accountName ?? "—").padEnd(14)} bukti=${it.accountProof.padEnd(12)} ${it.open.length ? "⚠ PERLU-TINDAKAN " : "✓ "}${tag}`);
     for (const n of it.notes) console.log(`      · ${n}`);
+    // Kondisi pembalik dibaca LANGSUNG dari baris pembaliknya (bukan disimpulkan dari tampilan pembayaran asli) — dasar penandaan data uji.
+    if (it.testData.reversal && !it.accountId) {
+      const rv = it.testData.reversal, td = it.testData;
+      console.log(`      → pembalik: ${rv.date} ${rp(rv.amount)} PPh ${rp(rv.withholding)} PPN ${rp(rv.vat)}; akun pembalik: ${rv.hasAccount ? "SUDAH BERAKUN" : "BELUM BERAKUN"}; invoice ${it.invoiceStatus}`);
+      console.log(`      → data uji: ${td.eligibility.eligible ? "MEMENUHI semua syarat server" : `TIDAK memenuhi syarat — ${td.eligibility.checks.filter((c) => !c.ok).map((c) => c.detail).join("; ")}`}${td.current ? `; ${td.state === "REVIEWED" ? "DITANDAI" : "penandaan tidak berlaku lagi"} oleh ${td.current.byName} ${td.current.at.slice(0, 10)}: “${td.current.reason}”` : ""}`);
+    }
     if (!it.accountId) {
       const row: string[] = [];
       for (const a of accounts) {

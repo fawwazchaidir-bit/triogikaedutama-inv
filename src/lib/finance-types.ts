@@ -99,6 +99,25 @@ export interface PaymentCheckItemDto {
   };
   /** Tindakan yang sudah tercatat (append-only). */
   checks: { kind: PaymentCheckKindValue; accountName: string | null; reason: string; byName: string; at: string }[];
+  /** Penandaan "data uji — sudah diperiksa" (kasus seperti invoice 00434): keadaan, syarat kelayakan SAAT INI, dan seluruh riwayat keputusan. */
+  testData: TestDataReviewDto;
+  /** Perlu perhatian Finance: masih ada kelompok terbuka, ATAU penandaan data uji tidak berlaku lagi (syarat berubah). */
+  needsAttention: boolean;
+}
+
+export type TestDataStateValue = "NONE" | "REVIEWED" | "STALE" | "REOPENED";
+export interface TestDataCheckDto { code: string; ok: boolean; label: string; detail: string }
+export interface TestDataDecisionDto { action: "MARK" | "REOPEN"; reason: string; byName: string; at: string; confirmed: boolean; confirmation: string | null }
+export interface TestDataReviewDto {
+  state: TestDataStateValue;
+  /** Syarat kelayakan dibaca ulang dari data SAAT INI (bukan dari keputusan lama). */
+  eligibility: { eligible: boolean; checks: TestDataCheckDto[] };
+  /** Pembalik yang menunjuk pembayaran ini langsung (fakta untuk dialog). null = belum dibalik. */
+  reversal: { id: string; date: string; amount: number; withholding: number; vat: number; hasAccount: boolean } | null;
+  /** Seluruh keputusan (lama → baru). Keputusan lama TIDAK dihapus ketika dibuka kembali. */
+  decisions: TestDataDecisionDto[];
+  /** Penandaan yang sedang berlaku (null bila tidak ada, sudah dibuka kembali, atau belum pernah ditandai). */
+  current: TestDataDecisionDto | null;
 }
 
 export interface PaymentCheckSummary {
@@ -107,10 +126,13 @@ export interface PaymentCheckSummary {
   openByCategory: Record<PaymentCheckCategory, number>;
   /** Jumlah pembayaran yang BERBENDERA pada kelompok itu (termasuk yang sudah ditangani / hanya informasi) — dipakai kartu ringkasan. */
   flaggedByCategory: Record<PaymentCheckCategory, number>;
+  /** Pembayaran yang perlu perhatian (kelompok terbuka ATAU penandaan data uji tidak berlaku lagi). */
   open: number;
+  /** Penandaan data uji: berlaku dan syaratnya masih terpenuhi / tidak berlaku lagi (syarat berubah) / pernah dibuka kembali / memenuhi syarat tetapi belum ditandai. */
+  testData: { reviewed: number; stale: number; reopened: number; eligibleUnreviewed: number };
 }
 
-export interface AllocationHold { code: "ACCOUNT_INACTIVE" | "BEFORE_OPENING" | "PERIOD_CLOSED" | "RECON_FINAL" | "ALREADY_ALLOCATED" | "NOT_ALLOCATABLE"; message: string }
+export interface AllocationHold { code: "TEST_DATA_REVIEWED" | "ACCOUNT_INACTIVE" | "BEFORE_OPENING" | "PERIOD_CLOSED" | "RECON_FINAL" | "ALREADY_ALLOCATED" | "NOT_ALLOCATABLE"; message: string }
 export interface AllocationWarning { code: "AT_OPENING" | "POSSIBLE_DUPLICATE" | "METHOD_KIND" | "NO_BANK_EVIDENCE" | "BANK_EVIDENCE" | "REFUND_OTHER_ACCOUNT" | "DRAFT_RECON"; message: string; requires?: "confirmOpeningDate" | "notDuplicateReason" }
 export interface AllocationPreview {
   paymentId: string; accountId: string; accountName: string;
