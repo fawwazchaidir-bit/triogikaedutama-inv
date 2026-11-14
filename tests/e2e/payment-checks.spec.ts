@@ -183,7 +183,9 @@ test("daftar: kelompok & ringkasan; filter 'rekening belum terbukti'; ringkasan 
   await page.goto("/cash/payment-checks");
   for (const c of ["NO_ACCOUNT", "ACCOUNT", "OPENING", "REVERSAL_REFUND", "DUPLICATE"]) await expect(page.getByTestId(`sum-${c}`)).toBeVisible();
   const noAcct = Number(await page.getByTestId("sum-NO_ACCOUNT").innerText());
-  const dbNoAcct = await db.payment.count({ where: { entryType: "PAYMENT", cashAccountId: null } });
+  // yang sudah ditandai "data uji — sudah diperiksa" (penandaan berlaku) tidak lagi perlu tindakan: aturan yang sama dengan halaman & db:audit-payments
+  const dbNoAcct = await db.payment.count({ where: { entryType: "PAYMENT", cashAccountId: null } })
+    - Number((await db.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM payments p WHERE p."entryType" = 'PAYMENT' AND p."cashAccountId" IS NULL AND (SELECT r.action::text FROM payment_test_data_reviews r WHERE r."paymentId" = p.id ORDER BY r.seq DESC LIMIT 1) = 'MARK'`)[0]!.n);
   expect(noAcct).toBe(dbNoAcct);
   // kartu "pembalikan/refund" menghitung pembayaran berbendera (bukan "perlu tindakan" yang selalu 0)
   const dbRevRefund = await db.payment.count({ where: { entryType: "PAYMENT", OR: [{ reversal: { isNot: null } }, { refunds: { some: { entryType: "REFUND" } } }] } });

@@ -172,6 +172,7 @@ Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Adm
 | Penerimaan non-operasional (modal, prive, pinjaman, aset) | ✘ | ✔ | ✔ |
 | Pemeriksaan pembayaran lama: lihat | ✔ | ✔ | ✔ |
 | Pemeriksaan pembayaran lama: kaitkan akun, konfirmasi; klasifikasi pembalikan | ✘ | ✔ | ✔ |
+| Pemeriksaan pembayaran lama: tandai **data uji**, buka kembali penandaan | ✘ | ✔ | ✔ |
 | Jurnal: lihat | ✔ | ✔ | ✔ |
 | Jurnal manual | ✘ | ✔ | ✔ |
 | Rekonsiliasi: impor, cocokkan, hapus draft | ✔ | ✔ | ✔ |
@@ -330,6 +331,7 @@ Khusus Finance Manager (pemeriksaan pembayaran lama dan pembalikan):
 |---|---|
 | **Basis kas** | Pendapatan diakui saat uang diterima, beban saat dibayar |
 | **Riwayat pembayaran** | Jumlah semua baris pembayaran invoice menurut tanggal (pembayaran +, pembalikan & refund −); bukan angka buku kas |
+| **Data uji — sudah diperiksa** | Penandaan Finance Manager/Administrator bahwa pembayaran percobaan (dibayar → dibalik hari yang sama → invoice dibatalkan, tanpa akun, tanpa refund aktif/pencocokan bank) tidak memindahkan uang. Hanya menutup pemeriksaan; pembukuan tidak berubah; dapat dibuka kembali dengan alasan |
 | **Dihitung sebagai kas** | Bagian riwayat pembayaran yang dihitung buku pada saldo rekening (berakun, pada/sesudah saldo awal akun, bukan pembalikan salah catat yang dilewati) |
 | **Draft** | Invoice belum bernomor yang masih dapat diubah |
 | **Nett Total** | Total akhir invoice setelah diskon, biaya, dan pajak |
