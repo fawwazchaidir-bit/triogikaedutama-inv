@@ -133,7 +133,7 @@ export async function run({ S, F, A }) {
     await f.getByTestId("test-data-open").click();
     await f.waitForTimeout(800);
     await shot(f, "cash-checks-testdata", {
-      title: "Tandai sebagai data uji — selesai diperiksa", dialog: true,
+      title: "Tandai sebagai data uji — selesai diperiksa", dialog: true, h: 1500,
       caption: "Untuk pembayaran percobaan yang tidak pernah memindahkan uang (dibayar, dibalik pada hari yang sama, invoice dibatalkan). Server membaca ulang semua syarat; tombol hanya aktif bila semuanya terpenuhi dan Anda mengisi alasan serta mencentang pernyataan. Pembukuan tidak berubah.",
       marks: await present([
         { at: d(f).getByTestId("test-data-facts"), text: "Fakta dibaca dari data: nomor & status invoice, pembayaran asli, pembalik, dan status akun KEDUANYA (tanpa akun)." },

@@ -113,7 +113,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 13 Nov 2026",
+    "1 Jan 2026 – 14 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -156,7 +156,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 13 Nov 2026",
+    "1 Jan 2026 – 14 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -607,7 +607,7 @@
    },
    {
     "n": 3,
-    "text": "Tiga angka utama: Nilai Invoice Terbit, Penerimaan Kas, dan Piutang Belum Dibayar. Klik kartu untuk melihat rinciannya."
+    "text": "Tiga angka utama: Nilai Invoice Terbit, Pembayaran Invoice (riwayat; di bawahnya “dihitung sebagai kas di buku”), dan Piutang Belum Dibayar. Klik kartu untuk melihat rinciannya."
    },
    {
     "n": 4,
@@ -615,7 +615,7 @@
    },
    {
     "n": 5,
-    "text": "Tren per bulan: Invoice Terbit (merah) dan Penerimaan Kas (kuning). Arahkan kursor ke titik untuk melihat nilai."
+    "text": "Tren per bulan: Invoice Terbit (merah) dan Pembayaran Invoice — riwayat (kuning). Arahkan kursor ke titik untuk melihat nilai."
    },
    {
     "n": 6,
@@ -634,7 +634,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 13 Nov 2026",
+    "1 Jan 2026 – 14 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -689,7 +689,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 13 Nov 2026",
+    "1 Jan 2026 – 14 Nov 2026",
     "Bulan ini",
     "30 hari terakhir",
     "Tahun ini",
@@ -733,7 +733,7 @@
    },
    {
     "n": 2,
-    "text": "Nilai invoice terbit dan penerimaan kas tiap bulan."
+    "text": "Nilai invoice terbit, pembayaran invoice (riwayat), dan bagian yang dihitung sebagai kas tiap bulan."
    }
   ],
   "ui": {
@@ -744,7 +744,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 13 Nov 2026",
+    "1 Jan 2026 – 14 Nov 2026",
     "Tampilkan grafik",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -752,7 +752,8 @@
    "kolom": [
     "BULAN",
     "INVOICE TERBIT",
-    "PENERIMAAN KAS",
+    "PEMBAYARAN INVOICE (RIWAYAT)",
+    "DIHITUNG SEBAGAI KAS (BUKU)",
     "Januari 2026",
     "Februari 2026",
     "Maret 2026",
@@ -801,7 +802,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 13 Nov 2026",
+    "1 Jan 2026 – 14 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
@@ -4735,8 +4736,8 @@
     "Cocokkan"
    ],
    "isian": [
-    "29/09/2026 Sewa kantor bulanan -Rp 2.500.000",
-    "13/11/2026 Pembalikan transfer Bank Mandiri IDR → Kas Kecil -Rp 2.000.000"
+    "30/09/2026 Sewa kantor bulanan -Rp 2.500.000",
+    "14/11/2026 Pembalikan transfer Bank Mandiri IDR → Kas Kecil -Rp 2.000.000"
    ],
    "kolom": [],
    "pilihan": []
@@ -5146,7 +5147,7 @@
   "marks": [
    {
     "n": 1,
-    "text": "Kelompok laporan: penerbitan invoice, penerimaan kas, piutang."
+    "text": "Kelompok laporan: penerbitan invoice, pembayaran invoice, piutang."
    },
    {
     "n": 2,
@@ -5241,7 +5242,7 @@
  },
  "rpt-monthly": {
   "title": "Laporan: Rekap Bulanan & Tahunan",
-  "caption": "Membandingkan nilai invoice terbit dengan penerimaan kas per bulan. Dua angka ini berbeda dan tidak boleh dijumlahkan.",
+  "caption": "Membandingkan nilai invoice terbit dengan pembayaran invoice per bulan; riwayat pembayaran dan bagian yang dihitung sebagai kas ditampilkan terpisah. Nilai invoice dan pembayaran berbeda dan tidak boleh dijumlahkan.",
   "marks": [
    {
     "n": 1,
@@ -5255,7 +5256,8 @@
   "ui": {
    "judul": [
     "Laporan",
-    "Rekap Bulanan & Tahunan"
+    "Rekap Bulanan & Tahunan",
+    "Riwayat pembayaran vs uang yang dihitung sebagai kas"
    ],
    "tombol": [
     "Terapkan"
@@ -5270,8 +5272,9 @@
     "INVOICE TERBIT",
     "NILAI INVOICE TERBIT",
     "INVOICE BATAL",
-    "PENERIMAAN KAS",
-    "SELISIH (INVOICE − KAS)"
+    "PEMBAYARAN INVOICE (RIWAYAT)",
+    "DIHITUNG SEBAGAI KAS (BUKU)",
+    "SELISIH (INVOICE − PEMBAYARAN)"
    ],
    "pilihan": [
     "customerId: Semua pelanggan | CV Bima Satria Jaya | Hotel Tirta Asri | PT Cahaya Boga | PT Nusantara Boga | PT Rasa Bersama | SMK Negeri 3 Sleman"
@@ -5280,12 +5283,22 @@
  },
  "rpt-payments": {
   "title": "Laporan: Rekap Pembayaran Masuk",
-  "caption": "Penerimaan kas menurut tanggal pembayaran, termasuk pembalikan (negatif).",
-  "marks": [],
+  "caption": "Riwayat pembayaran invoice menurut tanggal pembayaran, termasuk pembalikan dan refund (negatif). Kolom “Di Buku Kas” menandai tiap baris; ringkasan di bawah tabel memisahkan yang dihitung sebagai kas.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Status tiap baris di buku: dihitung sebagai kas, sebelum saldo awal akun, belum berakun, atau pembalikan salah catat (dilewati)."
+   },
+   {
+    "n": 2,
+    "text": "Ringkasan: neto riwayat, yang dihitung sebagai kas, dan yang tidak dihitung menurut sebabnya. Riwayat = dihitung + tidak dihitung."
+   }
+  ],
   "ui": {
    "judul": [
     "Laporan",
-    "Rekap Pembayaran Masuk"
+    "Rekap Pembayaran Masuk",
+    "Riwayat pembayaran vs uang yang dihitung sebagai kas"
    ],
    "tombol": [
     "Terapkan"
@@ -5302,7 +5315,8 @@
     "JENIS",
     "METODE",
     "REFERENSI",
-    "UANG DITERIMA",
+    "JUMLAH (RIWAYAT)",
+    "DI BUKU KAS",
     "PPH DIPOTONG PELANGGAN",
     "PPN DALAM PEMBAYARAN",
     "KETERANGAN",
@@ -6250,6 +6264,99 @@
    "pilihan": []
   }
  },
+ "rpt-payments-buku": {
+  "title": "Rekap Pembayaran: riwayat vs uang yang dihitung sebagai kas",
+  "caption": "Pembayaran bertanggal sebelum saldo awal akun ditandai “Sebelum saldo awal akun” dan tidak dihitung sebagai kas; ringkasan di bawah tabel memisahkan neto riwayat dari yang dihitung buku beserta sebabnya.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Status tiap baris di buku (dihitung / sebelum saldo awal / belum berakun / pembalikan salah catat dilewati)."
+   },
+   {
+    "n": 2,
+    "text": "Neto riwayat, yang dihitung sebagai kas, dan yang tidak dihitung menurut sebabnya. Riwayat = dihitung + tidak dihitung."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Laporan",
+    "Rekap Pembayaran Masuk",
+    "Riwayat pembayaran vs uang yang dihitung sebagai kas"
+   ],
+   "tombol": [
+    "Terapkan"
+   ],
+   "isian": [
+    "Dari tanggal",
+    "Sampai tanggal",
+    "Pelanggan Semua pelanggan CV Bima Satria Jaya Hotel Tirta Asri PT Cahaya Boga PT Nusantara Boga PT Rasa Bersama SMK Negeri 3 Sleman"
+   ],
+   "kolom": [
+    "TANGGAL BAYAR",
+    "INVOICE",
+    "PELANGGAN",
+    "JENIS",
+    "METODE",
+    "REFERENSI",
+    "JUMLAH (RIWAYAT)",
+    "DI BUKU KAS",
+    "PPH DIPOTONG PELANGGAN",
+    "PPN DALAM PEMBAYARAN",
+    "KETERANGAN",
+    "DICATAT OLEH"
+   ],
+   "pilihan": [
+    "customerId: Semua pelanggan | CV Bima Satria Jaya | Hotel Tirta Asri | PT Cahaya Boga | PT Nusantara Boga | PT Rasa Bersama | SMK Negeri 3 Sleman"
+   ]
+  }
+ },
+ "dash-buku": {
+  "title": "Dashboard: riwayat pembayaran vs dihitung sebagai kas",
+  "caption": "Kartu Pembayaran Invoice menampilkan riwayat; di bawahnya angka yang dihitung sebagai kas di buku (pembayaran invoice saja) dan, bila berbeda, selisih beserta sebabnya. Klik kartu untuk membuka Rekap Pembayaran.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Dihitung sebagai kas di buku — ruang lingkup: pembayaran invoice saja (bandingkan dengan Penerimaan dari invoice di Arus Kas)."
+   },
+   {
+    "n": 2,
+    "text": "Bila berbeda: selisih dan sebabnya (sebelum saldo awal akun, belum berakun, pembalikan salah catat dilewati)."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Dashboard Keuangan",
+    "Tren per Bulan",
+    "Invoice Terbaru",
+    "Ringkasan Status Invoice"
+   ],
+   "tombol": [
+    "1 Jan 2026 – 14 Nov 2026",
+    "Tampilkan tabel",
+    "Definisi angka (agar tidak terjadi hitung ganda)"
+   ],
+   "isian": [],
+   "kolom": [
+    "No. Invoice",
+    "Pelanggan",
+    "Tanggal",
+    "Jatuh Tempo",
+    "Total",
+    "Status",
+    "Jumlah Invoice",
+    "Belum dibayar",
+    "Sebagian",
+    "Lunas",
+    "Jatuh tempo",
+    "Menunggu verifikasi",
+    "Draft",
+    "Dibatalkan"
+   ],
+   "pilihan": [
+    "Pelanggan: Semua Pelanggan | CV Bima Satria Jaya | Hotel Tirta Asri | PT Cahaya Boga | PT Nusantara Boga | PT Rasa Bersama | SMK Negeri 3 Sleman"
+   ]
+  }
+ },
  "cash-checks": {
   "title": "Pemeriksaan pembayaran",
   "caption": "Memeriksa semua pembayaran dalam lima kelompok. Kartu Pembalikan/refund menghitung pembayaran berbendera (informasi); kelompok lain menampilkan yang perlu tindakan.",
@@ -6309,6 +6416,78 @@
    "tombol": [
     "Konfirmasi rekening benar",
     "Konfirmasi sudah termasuk saldo awal"
+   ],
+   "isian": [],
+   "kolom": [],
+   "pilihan": []
+  }
+ },
+ "cash-checks-testdata": {
+  "title": "Tandai sebagai data uji — selesai diperiksa",
+  "caption": "Untuk pembayaran percobaan yang tidak pernah memindahkan uang (dibayar, dibalik pada hari yang sama, invoice dibatalkan). Server membaca ulang semua syarat; tombol hanya aktif bila semuanya terpenuhi dan Anda mengisi alasan serta mencentang pernyataan. Pembukuan tidak berubah.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Fakta dibaca dari data: nomor & status invoice, pembayaran asli, pembalik, dan status akun KEDUANYA (tanpa akun)."
+   },
+   {
+    "n": 2,
+    "text": "Syarat yang diperiksa server: invoice dibatalkan, pembalik langsung, netral (uang/PPh/PPN), tanggal sama, tanpa akun, tanpa refund aktif, tanpa pencocokan bank."
+   },
+   {
+    "n": 3,
+    "text": "Hanya menutup pemeriksaan: tidak ada angka pembukuan yang berubah dan tidak ada akun yang diisi."
+   },
+   {
+    "n": 4,
+    "text": "Pernyataan wajib dicentang, bersama alasan (minimal 10 karakter)."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Tandai sebagai data uji — selesai diperiksa"
+   ],
+   "tombol": [
+    "Tutup",
+    "Batal",
+    "Tandai selesai diperiksa"
+   ],
+   "isian": [
+    "Alasan *",
+    "Saya memastikan transaksi ini hanya data uji dan tidak ada uang yang benar-benar berpindah."
+   ],
+   "kolom": [],
+   "pilihan": []
+  }
+ },
+ "cash-checks-reviewed": {
+  "title": "Pemeriksaan pembayaran — Sudah ditinjau (data uji)",
+  "caption": "Transaksi yang sudah ditandai tetap dapat ditemukan: alasan, pengguna, dan waktu keputusan terlihat. Barisnya tetap bertanda Tanpa akun dan Ada pembalikan (tidak tampak dialokasikan) dan dapat dibuka kembali dengan alasan.",
+  "marks": [
+   {
+    "n": 1,
+    "text": "Jumlah transaksi yang ditandai data uji dan syaratnya masih terpenuhi."
+   },
+   {
+    "n": 2,
+    "text": "Data uji — sudah diperiksa: keluar dari daftar perlu tindakan."
+   },
+   {
+    "n": 3,
+    "text": "Alasan, pengguna, dan waktu keputusan; pembayaran tetap tanpa akun dan tidak ada angka pembukuan yang berubah."
+   },
+   {
+    "n": 4,
+    "text": "Keliru? Buka kembali dengan alasan; keputusan lama tetap sebagai riwayat."
+   }
+  ],
+  "ui": {
+   "judul": [
+    "Pemeriksaan pembayaran"
+   ],
+   "tombol": [
+    "Buka kembali pemeriksaan",
+    "Riwayat penandaan data uji (1)"
    ],
    "isian": [],
    "kolom": [],
@@ -6873,7 +7052,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 13 Nov 2026",
+    "1 Jan 2026 – 14 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],
