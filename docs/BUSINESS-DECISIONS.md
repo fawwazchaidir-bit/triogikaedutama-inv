@@ -16,6 +16,8 @@ Semua dapat diubah lewat **Pengaturan** (tanpa mengedit kode) kecuali yang berta
 
 ## B. Kebijakan yang diambil (dapat dibalik bila tidak sesuai)
 
+* **Laporan pembayaran & dashboard menampilkan RIWAYAT, dan memisahkan yang DIHITUNG SEBAGAI KAS.** Istilah "penerimaan kas" **tidak dipakai lagi** untuk jumlah baris pembayaran: yang tampil adalah *Pembayaran Invoice (riwayat)* — pembayaran + DP, pembalikan & refund mengurangi — dan, terpisah, *Dihitung sebagai kas di buku* menurut aturan yang sama dengan Arus Kas (sebelum saldo awal akun, belum berakun, dan pembalikan salah catat tidak dihitung; sebabnya selalu tampil). Ruang lingkup perbandingan dinyatakan: **pembayaran invoice saja** (bandingkan dengan *Penerimaan dari invoice* di Arus Kas, bukan dengan seluruh buku kas). Dampak: tidak ada angka buku yang berubah; hanya penamaan, pemisahan, dan penjelasan sebab selisih.
+
 * **Notifikasi desktop (push) — opt-in per perangkat, penerima menurut izin.** Finance Manager & Administrator menerima antrean persetujuan (invoice diajukan, pengeluaran/penerimaan menunggu); Administrator juga peringatan akun terkunci; Staf menerima hasil keputusan atas pekerjaannya (dikembalikan/terbit, disetujui/ditolak); semua peran yang boleh melihat pembayaran dapat memilih ringkasan jatuh tempo harian. **Isi pop-up sengaja tanpa nominal dan tanpa alasan** (hanya nama pelanggan/pengaju) karena lewat layanan push pihak ketiga; rincian dibuka di aplikasi setelah masuk. Pengguna dapat mematikan tiap jenis dan tiap perangkat. Fitur nonaktif sampai Administrator mengisi kunci VAPID.
 
 | # | Topik | Keputusan | Alternatif |

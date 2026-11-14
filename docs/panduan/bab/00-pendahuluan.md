@@ -31,7 +31,7 @@ Sistem memiliki tiga peran. Tiap peran punya panduan sendiri:
 1. **Draft → Diajukan → Diterbitkan.** Staf Administrasi Keuangan menyusun dan mengajukan; Finance Manager menerbitkan. Invoice terbit bernomor, bertanda tangan, dan **dibekukan**.
 2. **Tidak ada hapus/ubah diam-diam.** Transaksi yang sudah berlaku (pembayaran, pengeluaran, transfer, jurnal) tidak dapat diedit atau dihapus. Koreksi dilakukan dengan **pembalikan** oleh Finance Manager; transaksi asli tetap tampil sehingga jejaknya utuh.
 3. **Dua tahap untuk uang keluar.** Pengeluaran yang dicatat Staf Administrasi Keuangan berstatus *Menunggu persetujuan* dan **belum** memengaruhi saldo/laporan sampai Finance Manager menyetujui. Pencatat tidak dapat menyetujui entrinya sendiri.
-4. **Basis kas.** Laporan keuangan mengakui pendapatan saat uang diterima dan beban saat dibayar. Nilai *invoice terbit* dan *penerimaan kas* dilaporkan terpisah dan tidak boleh dijumlahkan.
+4. **Basis kas.** Laporan keuangan mengakui pendapatan saat uang diterima dan beban saat dibayar. Nilai *invoice terbit* dan *pembayaran invoice* dilaporkan terpisah dan tidak boleh dijumlahkan. Pada laporan pembayaran dan dashboard, **riwayat pembayaran** (semua baris, termasuk pembalikan dan refund) dibedakan dari **uang yang dihitung sebagai kas** di buku.
 5. **Buku dikunci per bulan.** Setelah bulan ditutup, transaksi bertanggal pada bulan itu ditolak. Koreksi dilakukan lewat pembalikan bertanggal hari ini.
 6. **Semua tercatat.** Siapa melakukan apa dan kapan terekam di riwayat invoice dan audit log.
 

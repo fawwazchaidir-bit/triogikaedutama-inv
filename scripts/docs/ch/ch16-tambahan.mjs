@@ -74,6 +74,28 @@ export async function run({ S, F, A }) {
       ]),
     });
 
+    // B3: riwayat vs buku — pembayaran pra-saldo-awal dan pembalikannya tampil terpisah di Rekap Pembayaran dan Dashboard (sebelum diklasifikasikan: pembalik masih dihitung)
+    await f.goto(`${BASE}/reports?type=payments`);
+    await f.waitForLoadState("networkidle");
+    await shot(f, "rpt-payments-buku", {
+      title: "Rekap Pembayaran: riwayat vs uang yang dihitung sebagai kas", fit: true,
+      caption: "Pembayaran bertanggal sebelum saldo awal akun ditandai “Sebelum saldo awal akun” dan tidak dihitung sebagai kas; ringkasan di bawah tabel memisahkan neto riwayat dari yang dihitung buku beserta sebabnya.",
+      marks: await present([
+        { at: f.getByRole("columnheader", { name: "Di Buku Kas" }), text: "Status tiap baris di buku (dihitung / sebelum saldo awal / belum berakun / pembalikan salah catat dilewati)." },
+        { at: f.getByTestId("report-summary"), text: "Neto riwayat, yang dihitung sebagai kas, dan yang tidak dihitung menurut sebabnya. Riwayat = dihitung + tidak dihitung." },
+      ]),
+    });
+    await f.goto(`${BASE}/dashboard`);
+    await f.waitForLoadState("networkidle");
+    await shot(f, "dash-buku", {
+      title: "Dashboard: riwayat pembayaran vs dihitung sebagai kas", fit: true,
+      caption: "Kartu Pembayaran Invoice menampilkan riwayat; di bawahnya angka yang dihitung sebagai kas di buku (pembayaran invoice saja) dan, bila berbeda, selisih beserta sebabnya. Klik kartu untuk membuka Rekap Pembayaran.",
+      marks: await present([
+        { at: f.getByTestId("kpi-extra").first(), text: "Dihitung sebagai kas di buku — ruang lingkup: pembayaran invoice saja (bandingkan dengan Penerimaan dari invoice di Arus Kas)." },
+        { at: f.getByTestId("kpi-extra").nth(1), text: "Bila berbeda: selisih dan sebabnya (sebelum saldo awal akun, belum berakun, pembalikan salah catat dilewati)." },
+      ]),
+    });
+
     await f.goto(`${BASE}/cash/payment-checks`);
     await f.waitForLoadState("networkidle");
     await shot(f, "cash-checks", {

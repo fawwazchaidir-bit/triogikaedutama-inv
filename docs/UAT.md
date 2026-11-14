@@ -36,7 +36,7 @@ Dipakai bersama [STAGING.md](STAGING.md) §8–§9. **P0** = wajib lulus untuk g
 | ID | Pelaku | Skenario | Hasil yang diharapkan | Hasil |
 |---|---|---|---|---|
 | C1 | Staf | Catat pembayaran sebagian (Transfer, akun bank dipilih) | Saldo invoice turun; status "Sebagian"; masuk buku kas akun itu | |
-| C2 | Staf | Catat pelunasan | Status Lunas; saldo 0; dashboard "Penerimaan Kas" naik tepat sekali (DP tidak terhitung ganda) | |
+| C2 | Staf | Catat pelunasan | Status Lunas; saldo 0; dashboard "Pembayaran Invoice" (riwayat) dan baris "Dihitung sebagai kas di buku" naik tepat sekali (DP tidak terhitung ganda) | |
 | C3 | Staf | Bayar melebihi sisa tagihan | Ditolak dengan pesan jelas | |
 | C4 | Finance | Balikkan pembayaran (alasan) | Entri pembalik tercatat; status invoice kembali; kas/bank terkoreksi | |
 | C5 | Finance | Invoice lewat jatuh tempo | Muncul "Jatuh tempo" di dashboard, lonceng, dan daftar; angka sama di ketiganya | |
@@ -166,6 +166,9 @@ Invoice **tidak dibalik** saat uang dikembalikan; gunakan **Refund** (halaman in
 |---|---|---|---|---|
 | F1 | Finance | Laba rugi, neraca, arus kas bulan uji; ekspor CSV/Excel/PDF | Angka identik di layar & ketiga ekspor; neraca seimbang; kas arus kas = kas neraca | |
 | F2 | Finance | Banding dengan periode sebelumnya | Kolom periode ini/pembanding/selisih benar | |
+| F2a | Finance | Rekap Pembayaran Masuk pada rentang yang memuat pembayaran sebelum saldo awal akun, pembayaran belum berakun, dan pembalikan yang sudah diklasifikasikan salah catat | Kolom **Di Buku Kas** menandai tiap baris; total berlabel **Neto riwayat** (bukan penerimaan kas); ringkasan memisahkan riwayat, dihitung sebagai kas, dan tidak dihitung per sebab; **riwayat = dihitung + tidak dihitung** | |
+| F2b | Finance | Bandingkan **Dihitung sebagai kas** (Rekap Pembayaran & Dashboard) dengan **Penerimaan dari invoice** di Arus Kas, rentang sama | Ketiganya **sama persis**; bila dibandingkan dengan seluruh mutasi rekening, selisihnya = penerimaan lain − pengeluaran (ruang lingkup berbeda) | |
+| F2c | Finance | Dashboard: tile **Pembayaran Invoice** bila ada selisih riwayat vs buku | Tile menampilkan baris "Dihitung sebagai kas di buku (pembayaran invoice saja)" dan baris selisih beserta sebabnya; klik membuka Rekap Pembayaran; ekspor CSV/Excel/PDF memuat ringkasan yang sama | |
 | F3 | Finance + konsultan pajak | Pembayaran dengan PPh dipotong pelanggan → register & laporan pajak | Sesuai perhitungan konsultan; **non-PKP: tidak ada PPN** | |
 
 ## G. Tutup buku — P1
