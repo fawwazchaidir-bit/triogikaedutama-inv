@@ -40,7 +40,24 @@ const TILE_TONE = {
   amber: "bg-amber-50 text-amber-600",
 } as const;
 
-function Kpi({ icon: Icon, tone, label, value, hint, href, alert }: { icon: typeof FileText; tone: keyof typeof TILE_TONE; label: string; value: string; hint: string; href: string; alert?: boolean }) {
+/**
+ * Pemisah riwayat vs buku: SATU baris "dihitung sebagai kas" (lingkup: pembayaran invoice saja) dan, bila berbeda, SATU baris selisih beserta sebabnya.
+ * Angka utama tile adalah RIWAYAT — bukan angka buku kas; jangan menamainya "penerimaan kas".
+ */
+function paymentCashLines(pc: { countedAmount: number; difference: number; notCounted: { beforeOpening: number; noAccount: number; skippedReversal: number } }, history: number, R: (v: number) => string) {
+  const lines: { text: string; warn?: boolean }[] = [{ text: `Dihitung sebagai kas di buku: ${R(pc.countedAmount)} (pembayaran invoice saja)` }];
+  if (pc.difference !== 0) {
+    const why = [
+      pc.notCounted.beforeOpening !== 0 && `sebelum saldo awal akun ${R(pc.notCounted.beforeOpening)}`,
+      pc.notCounted.noAccount !== 0 && `belum berakun ${R(pc.notCounted.noAccount)}`,
+      pc.notCounted.skippedReversal !== 0 && `pembalikan salah catat dilewati ${R(pc.notCounted.skippedReversal)}`,
+    ].filter(Boolean).join("; ");
+    lines.push({ text: `Beda ${R(pc.difference)} dari riwayat ${R(history)}: ${why}. Rincian di Rekap Pembayaran.`, warn: true });
+  }
+  return lines;
+}
+
+function Kpi({ icon: Icon, tone, label, value, hint, href, alert, extra }: { icon: typeof FileText; tone: keyof typeof TILE_TONE; label: string; value: string; hint: string; href: string; alert?: boolean; extra?: { text: string; warn?: boolean }[] }) {
   return (
     <Link href={href} className="group flex items-center gap-5 rounded-2xl border border-line bg-surface p-5 shadow-sm transition-colors hover:border-brand-200">
       <span aria-hidden className={cn("flex size-16 shrink-0 items-center justify-center rounded-2xl", TILE_TONE[tone])}><Icon className="size-8" strokeWidth={1.75} /></span>
@@ -48,6 +65,7 @@ function Kpi({ icon: Icon, tone, label, value, hint, href, alert }: { icon: type
         <span className="block text-sm font-medium text-ink-soft">{label}</span>
         <span className={cn("tabular mt-1 block truncate text-[1.65rem] font-extrabold leading-tight tracking-tight", alert ? "text-brand-700" : "text-ink")}>{value}</span>
         <span className="mt-1 block text-xs text-muted">{hint}</span>
+        {extra?.map((e, i) => <span key={i} data-testid="kpi-extra" className={cn("mt-1 block text-xs", e.warn ? "font-medium text-amber-700 dark:text-amber-300" : "text-ink-soft")}>{e.text}</span>)}
       </span>
     </Link>
   );
@@ -117,7 +135,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: SP
         <>
           <section aria-label="Ringkasan keuangan" className="mb-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <Kpi icon={FileText} tone="brand" label="Nilai Invoice Terbit" value={R(dash.invoicedAmount)} hint={`${dash.issuedCount} invoice · menurut tanggal invoice`} href={inv({ status: "ISSUED" })} />
-            <Kpi icon={Coins} tone="green" label="Penerimaan Kas" value={R(dash.receivedAmount)} hint="Pembayaran masuk, termasuk DP" href="/payments" />
+            <Kpi icon={Coins} tone="green" label="Pembayaran Invoice" value={R(dash.receivedAmount)} hint="Riwayat pembayaran invoice, termasuk DP; pembalikan & refund mengurangi" href={`/reports?${new URLSearchParams({ type: "payments", from, to, ...(f.customerId ? { customerId: f.customerId } : {}) })}`}
+              extra={paymentCashLines(dash.paymentCash, dash.receivedAmount, R)} />
             <Kpi icon={ReceiptText} tone="amber" label="Piutang Belum Dibayar" value={R(dash.outstandingAmount)} hint="Sisa tagihan invoice terbit pada periode ini" href={inv({ status: "ISSUED" })} alert={dash.outstandingAmount > 0} />
           </section>
 
@@ -139,7 +158,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: SP
           </section>
 
           <Card className="mb-5 rounded-2xl">
-            <CardHeader title={<AccentTitle text="Tren per Bulan" />} description="Nilai invoice terbit dan penerimaan kas pada periode terpilih." />
+            <CardHeader title={<AccentTitle text="Tren per Bulan" />} description="Nilai invoice terbit dan pembayaran invoice (riwayat) pada periode terpilih. Bagian yang dihitung sebagai kas di buku ada di tabel." />
             <div className="p-5"><TrendChart data={dash.trend} /></div>
           </Card>
 

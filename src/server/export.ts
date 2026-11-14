@@ -5,6 +5,10 @@ export type ColumnType = "text" | "money" | "date" | "number" | "datetime";
 
 export interface ReportColumn { key: string; label: string; type: ColumnType; width?: number }
 
+/** Ringkasan pemisah di bawah tabel (mis. riwayat pembayaran vs yang dihitung sebagai kas). Selalu disertakan di tampilan, CSV, XLSX, dan PDF. */
+export interface ReportSummaryLine { label: string; /** jumlah baris (opsional) */ count?: number | null; amount: number; emphasis?: boolean }
+export interface ReportSummary { heading: string; lines: ReportSummaryLine[]; /** keterangan ruang lingkup / cara membaca */ note?: string }
+
 export interface ReportTable {
   type: string;
   title: string;
@@ -19,6 +23,8 @@ export interface ReportTable {
   totals: Record<string, string | number | null> | null;
   /** Keterangan periode pembanding (hanya bila laporan dibandingkan). */
   compareLabel?: string;
+  /** Ringkasan pemisah di bawah tabel (opsional). */
+  summary?: ReportSummary | null;
 }
 
 /**
@@ -45,6 +51,11 @@ export function toCsv(t: ReportTable): string {
   lines.push(t.columns.map((c) => csvCell(c.label, "text")).join(","));
   for (const r of t.rows) lines.push(t.columns.map((c) => csvCell(r[c.key] ?? null, c.type)).join(","));
   if (t.totals) lines.push(t.columns.map((c, i) => csvCell(i === 0 && t.totals![c.key] == null ? "TOTAL" : (t.totals![c.key] ?? null), c.type)).join(","));
+  if (t.summary) {
+    lines.push("", csvCell(t.summary.heading, "text"), [csvCell("Keterangan", "text"), csvCell("Jumlah Baris", "text"), csvCell("Jumlah (Rp)", "text")].join(","));
+    for (const l of t.summary.lines) lines.push([csvCell(l.label, "text"), csvCell(l.count ?? null, "number"), csvCell(l.amount, "money")].join(","));
+    if (t.summary.note) lines.push(csvCell(t.summary.note, "text"));
+  }
   return "﻿" + lines.join("\r\n") + "\r\n";
 }
 
@@ -88,6 +99,18 @@ export async function toXlsx(t: ReportTable): Promise<Buffer> {
   };
   t.rows.forEach((r) => put(r));
   if (t.totals) put(t.totals, true);
+  if (t.summary) {
+    ws.addRow([]);
+    ws.addRow([t.summary.heading]).font = { bold: true };
+    const h = ws.addRow(["Keterangan", "Jumlah Baris", "Jumlah (Rp)"]);
+    h.font = { bold: true };
+    for (const l of t.summary.lines) {
+      const row = ws.addRow([l.label, l.count ?? null, l.amount]); // label string biasa → tidak pernah dievaluasi sebagai formula
+      row.getCell(3).numFmt = '#,##0;[Red]-#,##0';
+      if (l.emphasis) row.font = { bold: true };
+    }
+    if (t.summary.note) ws.addRow([t.summary.note]).font = { italic: true, color: { argb: "FF6B6760" }, size: 9 };
+  }
 
   t.columns.forEach((c, i) => {
     ws.getColumn(i + 1).width = c.width ?? (c.type === "money" ? 18 : c.type === "date" ? 13 : c.type === "text" ? 30 : 14);

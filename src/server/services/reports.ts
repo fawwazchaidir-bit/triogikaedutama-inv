@@ -11,6 +11,8 @@ import type { ReportColumn, ReportTable } from "../export";
 import { diffDays } from "@/lib/finance/due-date";
 import { formatDateLong, monthLabel, todayIso } from "@/lib/format";
 import { isoDate } from "@/lib/validation/common";
+import { PAYMENT_BOOK_STATUS_LABEL } from "@/lib/accounting/payment-cash";
+import { loadInvoicePaymentCash, paymentCashReportSummary } from "./payment-cash";
 
 export const REPORT_TYPES = [
   "invoices", "by-customer", "by-product", "payments", "receivables", "overdue", "paid", "cancelled", "monthly",
@@ -21,17 +23,17 @@ export const REPORT_META: Record<ReportType, { title: string; description: strin
   invoices: { title: "Daftar Invoice", kind: "penerbitan", description: "Seluruh invoice terbit & batal menurut tanggal invoice (penerbitan, bukan uang masuk)." },
   "by-customer": { title: "Rekap per Pelanggan", kind: "penerbitan", description: "Nilai invoice terbit per pelanggan beserta jumlah yang sudah dibayar dan sisanya." },
   "by-product": { title: "Rekap per Produk / Skema", kind: "penerbitan", description: "Nilai bersih baris invoice terbit per produk & skema pelatihan (sebelum diskon tambahan dan pajak)." },
-  payments: { title: "Rekap Pembayaran Masuk", kind: "kas", description: "Penerimaan kas menurut tanggal pembayaran, termasuk pembalikan (negatif). Berbeda dari nilai invoice." },
+  payments: { title: "Rekap Pembayaran Masuk", kind: "kas", description: "RIWAYAT pembayaran invoice menurut tanggal pembayaran, termasuk pembalikan dan refund (negatif). Bukan buku kas: kolom \"Di Buku Kas\" dan ringkasan di bawah memisahkan yang dihitung sebagai kas dari yang dilewati buku." },
   receivables: { title: "Daftar Piutang", kind: "piutang", description: "Invoice terbit dengan sisa tagihan > 0 per hari ini, beserta umur piutang." },
   overdue: { title: "Invoice Jatuh Tempo", kind: "piutang", description: "Invoice terbit yang melewati jatuh tempo dan belum lunas per hari ini." },
   paid: { title: "Invoice Lunas", kind: "penerbitan", description: "Invoice terbit yang sudah lunas, menurut tanggal invoice." },
   cancelled: { title: "Invoice Dibatalkan", kind: "penerbitan", description: "Invoice yang dibatalkan beserta alasan dan pelakunya (nomor tetap tercatat)." },
-  monthly: { title: "Rekap Bulanan & Tahunan", kind: "kas", description: "Nilai invoice terbit vs penerimaan kas per bulan dan total per tahun." },
+  monthly: { title: "Rekap Bulanan & Tahunan", kind: "kas", description: "Nilai invoice terbit vs pembayaran invoice per bulan dan total per tahun — riwayat pembayaran dan yang dihitung sebagai kas di buku ditampilkan terpisah." },
 };
 
 const DISCLAIMER =
   "Laporan operasional penagihan dari data sistem — BUKAN laporan akuntansi (tidak memuat jurnal, pengakuan pendapatan, atau penyesuaian). " +
-  "Nilai invoice (penerbitan) dan penerimaan kas dilaporkan terpisah dan tidak boleh dijumlahkan.";
+  "Nilai invoice (penerbitan) dan pembayaran dilaporkan terpisah dan tidak boleh dijumlahkan. Riwayat pembayaran invoice bukan buku kas.";
 
 export const reportQuerySchema = z.object({
   from: isoDate.optional(),
@@ -69,6 +71,7 @@ export async function runReport(actor: Actor, type: string, raw: unknown = {}): 
   let columns: ReportColumn[] = [];
   let rows: Record<string, string | number | null>[] = [];
   let totals: Record<string, string | number | null> | null = null;
+  let summary: ReportTable["summary"] = null;
 
   switch (t) {
     case "invoices": {
@@ -123,19 +126,21 @@ export async function runReport(actor: Actor, type: string, raw: unknown = {}): 
       break;
     }
     case "payments": {
+      const pc = await loadInvoicePaymentCash({ from, to, customerId: f.customerId }); // satu aturan buku (sama dengan Arus Kas & Dashboard)
       const r = await prisma.$queryRaw<Record<string, unknown>[]>`
-        SELECT p."paymentDate", i."number", i."customerNameSnapshot" AS customer, p."entryType", p."isDownPayment" AS dp, p."method", p."reference",
+        SELECT p."id", p."paymentDate", i."number", i."customerNameSnapshot" AS customer, p."entryType", p."isDownPayment" AS dp, p."method", p."reference",
                p."amount", p."withholdingAmount" AS wh, p."vatAmount" AS vat, p."reason", u."name" AS recorder
           FROM payments p JOIN invoices i ON i."id" = p."invoiceId" JOIN users u ON u."id" = p."recordedById"
          WHERE p."paymentDate" BETWEEN ${isoToDate(from)} AND ${isoToDate(to)} AND i."status" NOT IN ('DRAFT','SUBMITTED') ${customer}
          ORDER BY p."paymentDate", p."createdAt"`;
-      columns = [date("date", "Tanggal Bayar"), text("number", "Invoice", 14), text("customer", "Pelanggan"), text("type", "Jenis", 16), text("method", "Metode", 14), text("reference", "Referensi", 22), money("amount", "Uang Diterima"), money("wh", "PPh Dipotong Pelanggan"), money("vat", "PPN dalam Pembayaran"), text("note", "Keterangan", 28), text("recorder", "Dicatat Oleh", 18)];
+      columns = [date("date", "Tanggal Bayar"), text("number", "Invoice", 14), text("customer", "Pelanggan"), text("type", "Jenis", 16), text("method", "Metode", 14), text("reference", "Referensi", 22), money("amount", "Jumlah (Riwayat)"), text("book", "Di Buku Kas", 24), money("wh", "PPh Dipotong Pelanggan"), money("vat", "PPN dalam Pembayaran"), text("note", "Keterangan", 28), text("recorder", "Dicatat Oleh", 18)];
       rows = r.map((x) => ({
         date: d(x.paymentDate as Date), number: x.number as string, customer: x.customer as string,
         type: x.entryType === "REVERSAL" ? "Pembalikan" : x.entryType === "REFUND" ? "Refund" : x.entryType === "REFUND_REVERSAL" ? "Pembalikan refund" : x.dp ? "Down Payment" : "Pembayaran", method: x.method as string,
-        reference: (x.reference as string) ?? null, amount: n(x.amount), wh: n(x.wh), vat: n(x.vat), note: (x.reason as string) ?? null, recorder: x.recorder as string,
+        reference: (x.reference as string) ?? null, amount: n(x.amount), book: PAYMENT_BOOK_STATUS_LABEL[pc.statusById.get(x.id as string) ?? "COUNTED"], wh: n(x.wh), vat: n(x.vat), note: (x.reason as string) ?? null, recorder: x.recorder as string,
       }));
-      totals = { date: "PENERIMAAN KAS BERSIH", amount: sum(rows, "amount"), wh: sum(rows, "wh"), vat: sum(rows, "vat") };
+      totals = { date: "NETO RIWAYAT PEMBAYARAN INVOICE", amount: sum(rows, "amount"), wh: sum(rows, "wh"), vat: sum(rows, "vat") };
+      summary = paymentCashReportSummary(pc.total);
       break;
     }
     case "receivables":
@@ -180,37 +185,36 @@ export async function runReport(actor: Actor, type: string, raw: unknown = {}): 
       break;
     }
     case "monthly": {
-      const [inv, cash, canc] = await Promise.all([
+      const [inv, pc, canc] = await Promise.all([
         prisma.$queryRaw<{ m: string; cnt: number; amount: bigint }[]>`
           SELECT to_char(i."invoiceDate",'YYYY-MM') AS m, COUNT(*)::int AS cnt, SUM(i."totalAmount") AS amount FROM invoices i
            WHERE i."status" = 'ISSUED' AND ${range} ${customer} GROUP BY 1`,
-        prisma.$queryRaw<{ m: string; amount: bigint }[]>`
-          SELECT to_char(p."paymentDate",'YYYY-MM') AS m, SUM(p."amount") AS amount FROM payments p JOIN invoices i ON i."id" = p."invoiceId"
-           WHERE p."paymentDate" BETWEEN ${isoToDate(from)} AND ${isoToDate(to)} AND i."status" NOT IN ('DRAFT','SUBMITTED') ${customer} GROUP BY 1`,
+        loadInvoicePaymentCash({ from, to, customerId: f.customerId }), // pembayaran per bulan: riwayat dan yang dihitung sebagai kas (satu aturan buku)
         prisma.$queryRaw<{ m: string; cnt: number }[]>`
           SELECT to_char(i."invoiceDate",'YYYY-MM') AS m, COUNT(*)::int AS cnt FROM invoices i
            WHERE i."status" = 'CANCELLED' AND ${range} ${customer} GROUP BY 1`,
       ]);
-      const months = new Set([...inv.map((x) => x.m), ...cash.map((x) => x.m), ...canc.map((x) => x.m)]);
+      const months = new Set([...inv.map((x) => x.m), ...pc.byMonth.keys(), ...canc.map((x) => x.m)]);
       const ordered = [...months].sort();
-      const im = new Map(inv.map((x) => [x.m, x])); const cm = new Map(cash.map((x) => [x.m, n(x.amount)])); const xm = new Map(canc.map((x) => [x.m, x.cnt]));
-      columns = [text("period", "Periode", 22), num("count", "Invoice Terbit"), money("invoiced", "Nilai Invoice Terbit"), num("cancelled", "Invoice Batal"), money("received", "Penerimaan Kas"), money("gap", "Selisih (Invoice − Kas)")];
-      const mk = (label: string, c: number, a: number, x: number, k: number) => ({ period: label, count: c, invoiced: a, cancelled: x, received: k, gap: a - k });
-      const years = new Map<string, { c: number; a: number; x: number; k: number }>();
+      const im = new Map(inv.map((x) => [x.m, x])); const cm = new Map([...pc.byMonth].map(([m, v]) => [m, { history: v.history, counted: v.counted.amount }])); const xm = new Map(canc.map((x) => [x.m, x.cnt]));
+      columns = [text("period", "Periode", 22), num("count", "Invoice Terbit"), money("invoiced", "Nilai Invoice Terbit"), num("cancelled", "Invoice Batal"), money("received", "Pembayaran Invoice (Riwayat)"), money("cashCounted", "Dihitung sebagai Kas (Buku)"), money("gap", "Selisih (Invoice − Pembayaran)")];
+      const mk = (label: string, c: number, a: number, x: number, k: number, kc: number) => ({ period: label, count: c, invoiced: a, cancelled: x, received: k, cashCounted: kc, gap: a - k });
+      const years = new Map<string, { c: number; a: number; x: number; k: number; kc: number }>();
       for (const m of ordered) {
-        const c = im.get(m)?.cnt ?? 0, a = n(im.get(m)?.amount), x = xm.get(m) ?? 0, k = cm.get(m) ?? 0;
-        rows.push(mk(monthLabel(m), c, a, x, k));
-        const y = m.slice(0, 4), cur = years.get(y) ?? { c: 0, a: 0, x: 0, k: 0 };
-        years.set(y, { c: cur.c + c, a: cur.a + a, x: cur.x + x, k: cur.k + k });
+        const c = im.get(m)?.cnt ?? 0, a = n(im.get(m)?.amount), x = xm.get(m) ?? 0, k = cm.get(m)?.history ?? 0, kc = cm.get(m)?.counted ?? 0;
+        rows.push(mk(monthLabel(m), c, a, x, k, kc));
+        const y = m.slice(0, 4), cur = years.get(y) ?? { c: 0, a: 0, x: 0, k: 0, kc: 0 };
+        years.set(y, { c: cur.c + c, a: cur.a + a, x: cur.x + x, k: cur.k + k, kc: cur.kc + kc });
       }
-      for (const [y, v] of years) rows.push(mk(`TOTAL TAHUN ${y}`, v.c, v.a, v.x, v.k));
+      for (const [y, v] of years) rows.push(mk(`TOTAL TAHUN ${y}`, v.c, v.a, v.x, v.k, v.kc));
       totals = null;
+      summary = paymentCashReportSummary(pc.total);
       break;
     }
   }
 
   return {
     type: t, title: REPORT_META[t].title, description: REPORT_META[t].description, disclaimer: DISCLAIMER, periodLabel,
-    generatedAt: new Date().toISOString(), columns, rows, totals,
+    generatedAt: new Date().toISOString(), columns, rows, totals, summary,
   };
 }

@@ -42,6 +42,10 @@ const s = StyleSheet.create({
   ruled: { borderBottomWidth: 0.4, borderBottomColor: "#d6d3d1" },
   footer: { position: "absolute", left: 36, right: 36, bottom: 24, fontSize: 7, color: "#57534e" },
   footerLine: { flexDirection: "row", justifyContent: "space-between", marginTop: 3 },
+  sumBox: { marginTop: 12, paddingTop: 5, borderTopWidth: 0.7, borderTopColor: INK },
+  sumHead: { fontFamily: "Helvetica-Bold", marginBottom: 3 },
+  sumRow: { flexDirection: "row", paddingVertical: 1.5 },
+  sumNote: { marginTop: 3, fontFamily: "Helvetica-Oblique", fontSize: 8, color: "#57534e" },
 });
 
 export function ReportPdf({ data }: { data: ReportPdfData }) {
@@ -80,6 +84,19 @@ export function ReportPdf({ data }: { data: ReportPdfData }) {
           {t.totals && (
             <View wrap={false} style={[s.row, s.bold, s.totalRow]}>
               {t.columns.map((c, ci) => <Text key={c.key} style={{ width: w(c), textAlign: right(c) ? "right" : "left", paddingRight: 4 }}>{ci === 0 && t.totals![c.key] == null ? "TOTAL" : cell(t.totals![c.key], c)}</Text>)}
+            </View>
+          )}
+          {t.summary && (
+            <View wrap={false} style={s.sumBox}>
+              <Text style={s.sumHead}>{pdfSafe(t.summary.heading)}</Text>
+              {t.summary.lines.map((l, i) => (
+                <View key={i} style={[s.sumRow, l.emphasis ? s.bold : {}]}>
+                  <Text style={{ width: "62%", paddingRight: 4 }}>{pdfSafe(l.label)}</Text>
+                  <Text style={{ width: "14%", textAlign: "right", paddingRight: 4 }}>{l.count == null ? "" : NUM.format(l.count)}</Text>
+                  <Text style={{ width: "24%", textAlign: "right" }}>{NUM.format(l.amount)}</Text>
+                </View>
+              ))}
+              {t.summary.note && <Text style={s.sumNote}>{pdfSafe(t.summary.note)}</Text>}
             </View>
           )}
         </View>

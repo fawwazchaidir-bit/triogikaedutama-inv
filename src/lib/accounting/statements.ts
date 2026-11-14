@@ -9,6 +9,8 @@
  *  • Laba rugi (basis kas): penerimaan invoice (neto pembalikan) + pendapatan lain − beban (neto pembalikan). Pendapatan DIAKUI SAAT UANG DITERIMA.
  */
 
+import { isCountedAsCash } from "./payment-cash";
+
 export interface StmtAccount { id: string; name: string; kind: "KAS" | "BANK"; openingBalance: number; openingDate: string }
 
 export interface StmtCounter { id: string; code: string; name: string; type: "ASET" | "KEWAJIBAN" | "EKUITAS" | "PENDAPATAN" | "BEBAN"; section: "OPERASI" | "INVESTASI" | "PENDANAAN" }
@@ -98,9 +100,11 @@ export function buildCashFlow(data: StmtData, from: string, to: string): CashFlo
 
   let invoiceReceipts = 0;
   let notInBalances = 0;
+  const openings = new Map(data.accounts.map((a) => [a.id, a.openingDate]));
   for (const p of data.payments) {
     if (!inRange(p.date, from, to)) continue;
-    if (!p.excluded && counts(p.accountId, p.date)) invoiceReceipts += p.amount;
+    // SATU definisi "dihitung sebagai kas" untuk pembayaran invoice (payment-cash.ts) — juga dipakai Rekap Pembayaran, Rekap Bulanan, dan Dashboard.
+    if (isCountedAsCash(p, openings)) invoiceReceipts += p.amount;
     else notInBalances += p.amount; // termasuk pembalikan salah catat yang dilewati: tidak masuk saldo mana pun, sepasang dengan pembayaran asalnya yang juga tidak masuk
   }
 

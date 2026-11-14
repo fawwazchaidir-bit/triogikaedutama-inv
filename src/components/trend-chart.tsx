@@ -4,15 +4,15 @@ import { formatNumberId, formatRupiah } from "@/lib/finance/money";
 import { monthLabel } from "@/lib/format";
 
 /**
- * Grafik garis + area: Nilai invoice terbit vs Penerimaan kas per bulan. Satu sumbu (tidak ada dual-axis); dua seri → legenda wajib.
+ * Grafik garis + area: Nilai invoice terbit vs pembayaran invoice (riwayat) per bulan; tabel menambah kolom "dihitung sebagai kas" menurut buku. Satu sumbu (tidak ada dual-axis); dua seri → legenda wajib.
  * Warna seri memakai token tema (`series-a` raspberry, `series-b` emas) sehingga kontras terjaga di tema terang & gelap; seluruh
  * garis bantu/teks juga token (tanpa hex tetap). Tooltip, fokus keyboard, dan tombol "Tampilkan tabel" menjamin nilai tak bergantung hover.
  */
-export interface TrendPoint { month: string; invoiced: number; received: number }
+export interface TrendPoint { month: string; invoiced: number; /** neto RIWAYAT pembayaran invoice (bukan angka buku kas) */ received: number; /** bagian yang dihitung sebagai kas di buku (opsional) */ cashCounted?: number }
 
 const SERIES = [
   { key: "invoiced", label: "Invoice Terbit", cls: { stroke: "stroke-series-a", fill: "fill-series-a", bg: "bg-series-a" } },
-  { key: "received", label: "Penerimaan Kas", cls: { stroke: "stroke-series-b", fill: "fill-series-b", bg: "bg-series-b" } },
+  { key: "received", label: "Pembayaran Invoice (riwayat)", cls: { stroke: "stroke-series-b", fill: "fill-series-b", bg: "bg-series-b" } },
 ] as const;
 
 const dec = (v: number) => String(+v.toFixed(1)).replace(".", ",");
@@ -88,13 +88,14 @@ export function TrendChart({ data }: { data: TrendPoint[] }) {
 
       {table ? (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[420px] border-collapse text-sm">
-            <caption className="sr-only">Nilai invoice terbit dan penerimaan kas per bulan</caption>
+          <table className="w-full min-w-[560px] border-collapse text-sm">
+            <caption className="sr-only">Nilai invoice terbit, pembayaran invoice (riwayat), dan bagian yang dihitung sebagai kas per bulan</caption>
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
                 <th scope="col" className="py-2 pr-4">Bulan</th>
                 <th scope="col" className="py-2 pr-4 text-right">Invoice Terbit</th>
-                <th scope="col" className="py-2 text-right">Penerimaan Kas</th>
+                <th scope="col" className="py-2 pr-4 text-right">Pembayaran Invoice (riwayat)</th>
+                <th scope="col" className="py-2 text-right">Dihitung sebagai Kas (buku)</th>
               </tr>
             </thead>
             <tbody>
@@ -102,7 +103,8 @@ export function TrendChart({ data }: { data: TrendPoint[] }) {
                 <tr key={d.month} className="border-b border-line/60">
                   <th scope="row" className="py-2 pr-4 text-left font-normal">{monthLabel(d.month)}</th>
                   <td className="tabular py-2 pr-4 text-right">{formatRupiah(d.invoiced, "PLAIN")}</td>
-                  <td className="tabular py-2 text-right">{formatRupiah(d.received, "PLAIN")}</td>
+                  <td className="tabular py-2 pr-4 text-right">{formatRupiah(d.received, "PLAIN")}</td>
+                  <td className="tabular py-2 text-right">{d.cashCounted === undefined ? "—" : formatRupiah(d.cashCounted, "PLAIN")}</td>
                 </tr>
               ))}
             </tbody>
@@ -111,7 +113,7 @@ export function TrendChart({ data }: { data: TrendPoint[] }) {
       ) : (
         // overflow-hidden + max-w-full: lebar awal 720 px (sebelum ResizeObserver) tidak boleh melebarkan halaman di ponsel.
         <div ref={wrap} className="relative w-full min-w-0 max-w-full overflow-hidden">
-          <svg width={width} height={H} style={{ maxWidth: "100%" }} role="img" aria-label={`Grafik garis nilai invoice terbit dan penerimaan kas per bulan, ${data.length} bulan`} onPointerLeave={() => setActive(null)}>
+          <svg width={width} height={H} style={{ maxWidth: "100%" }} role="img" aria-label={`Grafik garis nilai invoice terbit dan pembayaran invoice (riwayat) per bulan, ${data.length} bulan`} onPointerLeave={() => setActive(null)}>
             <defs>
               {SERIES.map((s) => (
                 <linearGradient key={s.key} id={`${gid}-${s.key}`} x1="0" y1="0" x2="0" y2="1">
@@ -144,7 +146,7 @@ export function TrendChart({ data }: { data: TrendPoint[] }) {
                 {/* Area sentuh sebesar seluruh pita bulan (lebih besar dari tanda), juga fokus keyboard. */}
                 <rect
                   x={m.left + band * i} y={m.top} width={band} height={innerH + 26} fill="transparent" tabIndex={0}
-                  aria-label={`${monthLabel(d.month)}: nilai invoice ${formatRupiah(d.invoiced, "PLAIN")}, penerimaan kas ${formatRupiah(d.received, "PLAIN")}`}
+                  aria-label={`${monthLabel(d.month)}: nilai invoice ${formatRupiah(d.invoiced, "PLAIN")}, pembayaran invoice (riwayat) ${formatRupiah(d.received, "PLAIN")}${d.cashCounted === undefined ? "" : `, dihitung sebagai kas ${formatRupiah(d.cashCounted, "PLAIN")}`}`}
                   onPointerEnter={() => setActive(i)} onPointerMove={() => setActive(i)} onFocus={() => setActive(i)} onBlur={() => setActive(null)}
                 />
               </g>

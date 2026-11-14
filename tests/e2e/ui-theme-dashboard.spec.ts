@@ -82,7 +82,7 @@ test.describe("dashboard keuangan", () => {
     await expect(page.getByLabel("Pelanggan", { exact: true })).toBeVisible();
 
     const kpi = page.getByRole("region", { name: "Ringkasan keuangan" });
-    for (const label of ["Nilai Invoice Terbit", "Penerimaan Kas", "Piutang Belum Dibayar"]) await expect(kpi.getByText(label, { exact: true })).toBeVisible();
+    for (const label of ["Nilai Invoice Terbit", "Pembayaran Invoice", "Piutang Belum Dibayar"]) await expect(kpi.getByText(label, { exact: true })).toBeVisible();
     await expect(kpi.getByText(/^Rp /)).toHaveCount(3);
 
     const strip = page.getByRole("region", { name: "Sebaran status" });
@@ -90,9 +90,13 @@ test.describe("dashboard keuangan", () => {
     for (const label of ["Belum dibayar", "Sebagian", "Lunas", "Jatuh tempo", "Menunggu verifikasi", "Draft"]) await expect(strip.getByText(label, { exact: true })).toBeVisible();
 
     await expect(page.getByRole("heading", { name: "Tren per Bulan" })).toBeVisible();
-    await expect(page.getByRole("img", { name: /Grafik garis nilai invoice terbit dan penerimaan kas per bulan/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: /Grafik garis nilai invoice terbit dan pembayaran invoice \(riwayat\) per bulan/ })).toBeVisible();
     await expect(page.getByRole("list", { name: "Legenda" })).toContainText("Invoice Terbit");
-    await expect(page.getByRole("list", { name: "Legenda" })).toContainText("Penerimaan Kas");
+    await expect(page.getByRole("list", { name: "Legenda" })).toContainText("Pembayaran Invoice (riwayat)");
+    // Riwayat dan buku kas dipisahkan: tile menampilkan angka dihitung-sebagai-kas beserta ruang lingkupnya, dan label lama "Penerimaan Kas" tidak dipakai lagi.
+    await expect(kpi.getByTestId("kpi-extra").first()).toContainText("Dihitung sebagai kas di buku");
+    await expect(kpi.getByTestId("kpi-extra").first()).toContainText("pembayaran invoice saja");
+    await expect(page.getByText("Penerimaan Kas", { exact: true })).toHaveCount(0);
 
     const recent = page.locator("section").filter({ has: page.getByRole("heading", { name: "Invoice Terbaru" }) });
     await expect(recent.getByRole("columnheader")).toHaveText(["No. Invoice", "Pelanggan", "Tanggal", "Jatuh Tempo", "Total", "Status"]);

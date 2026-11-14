@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { env } from "../env";
+import { loadInvoicePaymentCash } from "./payment-cash";
 import { assertCan, type Actor } from "../actor";
 import { isoToDate } from "../json";
 import { parseInput } from "../validate";
@@ -39,7 +40,18 @@ export interface DashboardData {
   /** KPI untuk periode & filter terpilih */
   issuedCount: number;
   invoicedAmount: number;
+  /**
+   * NETO RIWAYAT pembayaran invoice pada periode (pembayaran + DP, pembalikan & refund negatif) — BUKAN angka buku kas.
+   * Jangan menamainya "penerimaan kas": bagian yang dihitung sebagai kas di buku ada di `paymentCash.countedAmount`.
+   */
   receivedAmount: number;
+  /** Pembayaran invoice yang dihitung sebagai kas di buku vs yang dilewati (aturan sama dengan Arus Kas). Ruang lingkup: pembayaran invoice saja. */
+  paymentCash: {
+    countedAmount: number;
+    /** receivedAmount − countedAmount; 0 bila riwayat dan buku sepakat */
+    difference: number;
+    notCounted: { beforeOpening: number; noAccount: number; skippedReversal: number };
+  };
   outstandingAmount: number;
   unpaidCount: number;
   partialCount: number;
@@ -56,7 +68,7 @@ export interface DashboardData {
    */
   statuses: { key: DerivedStatus; count: number; amount: number }[];
   /** Tren per bulan pada periode terpilih */
-  trend: { month: string; invoiced: number; received: number }[];
+  trend: { month: string; invoiced: number; received: number; cashCounted: number }[];
 }
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -97,7 +109,7 @@ export async function getDashboard(actor: Actor, raw: unknown = {}): Promise<Das
 
   const sumTotal = { _sum: { totalAmount: true }, _count: { _all: true } } as const;
   const notYetDue = { dueDate: { gte: isoToDate(today) } };
-  const [monthAgg, yearAgg, issuedAgg, unpaid, partial, paid, overdueAgg, cancelled, drafts, pending, cash, invTrend, cashTrend, unpaidOnly, partialOnly, paidAgg, cancelledAgg, draftAgg, pendingAgg] = await Promise.all([
+  const [monthAgg, yearAgg, issuedAgg, unpaid, partial, paid, overdueAgg, cancelled, drafts, pending, pc, invTrend, unpaidOnly, partialOnly, paidAgg, cancelledAgg, draftAgg, pendingAgg] = await Promise.all([
     prisma.invoice.aggregate({ where: { ...base, status: "ISSUED", invoiceDate: { gte: monthStart, lte: todayDate } }, _sum: { totalAmount: true } }),
     prisma.invoice.aggregate({ where: { ...base, status: "ISSUED", invoiceDate: { gte: yearStart, lte: todayDate } }, _sum: { totalAmount: true } }),
     prisma.invoice.aggregate({ where: issued, _sum: { totalAmount: true, balanceAmount: true }, _count: { _all: true } }),
@@ -108,16 +120,11 @@ export async function getDashboard(actor: Actor, raw: unknown = {}): Promise<Das
     prisma.invoice.count({ where: { ...inPeriod, status: "CANCELLED" } }),
     prisma.invoice.count({ where: { ...inPeriod, status: "DRAFT" } }),
     prisma.invoice.count({ where: { ...inPeriod, status: "SUBMITTED" } }),
-    prisma.$queryRaw<{ total: bigint | null }[]>`
-      SELECT SUM(p."amount") AS total FROM payments p JOIN invoices i ON i."id" = p."invoiceId"
-       WHERE p."paymentDate" BETWEEN ${isoToDate(from)} AND ${isoToDate(to)} AND i."status" NOT IN ('DRAFT','SUBMITTED') ${customerSql} ${qSql}`,
+    // Pembayaran invoice pada periode: neto RIWAYAT vs yang DIHITUNG sebagai kas di buku (satu aturan dengan Arus Kas & Rekap Pembayaran; lihat payment-cash.ts).
+    loadInvoicePaymentCash({ from, to, customerId: f.customerId, q: f.q }),
     prisma.$queryRaw<{ m: string; amount: bigint }[]>`
       SELECT to_char(i."invoiceDate", 'YYYY-MM') AS m, SUM(i."totalAmount") AS amount FROM invoices i
        WHERE i."status" = 'ISSUED' AND i."invoiceDate" BETWEEN ${isoToDate(from)} AND ${isoToDate(to)} ${customerSql} ${qSql}
-       GROUP BY 1`,
-    prisma.$queryRaw<{ m: string; amount: bigint }[]>`
-      SELECT to_char(p."paymentDate", 'YYYY-MM') AS m, SUM(p."amount") AS amount FROM payments p JOIN invoices i ON i."id" = p."invoiceId"
-       WHERE p."paymentDate" BETWEEN ${isoToDate(from)} AND ${isoToDate(to)} AND i."status" NOT IN ('DRAFT','SUBMITTED') ${customerSql} ${qSql}
        GROUP BY 1`,
     prisma.invoice.aggregate({ where: { ...issuedBase, paymentStatus: "UNPAID", ...notYetDue }, ...sumTotal }),
     prisma.invoice.aggregate({ where: { ...issuedBase, paymentStatus: "PARTIALLY_PAID", ...notYetDue }, ...sumTotal }),
@@ -136,13 +143,18 @@ export async function getDashboard(actor: Actor, raw: unknown = {}): Promise<Das
     if (months.length > 60) break;
   }
   const inv = new Map(invTrend.map((r) => [r.m, n(r.amount)]));
-  const rec = new Map(cashTrend.map((r) => [r.m, n(r.amount)]));
+  const rec = new Map([...pc.byMonth].map(([m, v]) => [m, { history: v.history, counted: v.counted.amount }]));
 
   return {
     period: { from, to }, today,
     monthInvoiced: n(monthAgg._sum.totalAmount), yearInvoiced: n(yearAgg._sum.totalAmount),
     issuedCount: issuedAgg._count._all, invoicedAmount: n(issuedAgg._sum.totalAmount),
-    receivedAmount: n(cash[0]?.total), outstandingAmount: n(issuedAgg._sum.balanceAmount),
+    receivedAmount: pc.total.history,
+    paymentCash: {
+      countedAmount: pc.total.counted.amount, difference: pc.total.difference,
+      notCounted: { beforeOpening: pc.total.notCounted.BEFORE_OPENING.amount, noAccount: pc.total.notCounted.NO_ACCOUNT.amount, skippedReversal: pc.total.notCounted.SKIPPED_REVERSAL.amount },
+    },
+    outstandingAmount: n(issuedAgg._sum.balanceAmount),
     unpaidCount: unpaid, partialCount: partial, paidCount: paid,
     overdueCount: overdueAgg._count._all, overdueAmount: n(overdueAgg._sum.balanceAmount),
     cancelledCount: cancelled, draftCount: drafts, pendingCount: pending,
@@ -150,6 +162,6 @@ export async function getDashboard(actor: Actor, raw: unknown = {}): Promise<Das
       const a = { UNPAID: unpaidOnly, PARTIAL: partialOnly, PAID: paidAgg, OVERDUE: overdueAgg, PENDING: pendingAgg, DRAFT: draftAgg, CANCELLED: cancelledAgg }[key];
       return { key, count: a._count._all, amount: n(a._sum.totalAmount) };
     }),
-    trend: months.map((m) => ({ month: m, invoiced: inv.get(m) ?? 0, received: rec.get(m) ?? 0 })),
+    trend: months.map((m) => ({ month: m, invoiced: inv.get(m) ?? 0, received: rec.get(m)?.history ?? 0, cashCounted: rec.get(m)?.counted ?? 0 })),
   };
 }
