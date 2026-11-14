@@ -65,7 +65,7 @@ function Kpi({ icon: Icon, tone, label, value, hint, href, alert, extra }: { ico
         <span className="block text-sm font-medium text-ink-soft">{label}</span>
         <span className={cn("tabular mt-1 block truncate text-[1.65rem] font-extrabold leading-tight tracking-tight", alert ? "text-brand-700" : "text-ink")}>{value}</span>
         <span className="mt-1 block text-xs text-muted">{hint}</span>
-        {extra?.map((e, i) => <span key={i} data-testid="kpi-extra" className={cn("mt-1 block text-xs", e.warn ? "font-medium text-amber-700 dark:text-amber-300" : "text-ink-soft")}>{e.text}</span>)}
+        {extra?.map((e, i) => <span key={i} data-testid="kpi-extra" className={cn("mt-1 block text-xs", e.warn ? "font-medium text-amber-700" : "text-ink-soft")}>{e.text}</span>)}
       </span>
     </Link>
   );
