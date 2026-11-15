@@ -15,6 +15,7 @@ import { DERIVED_STATUS_LABEL, derivedStatus, type DerivedStatus } from "@/lib/i
 import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
 import { cn } from "@/lib/cn";
+import { paymentCashLines, type KpiLine } from "@/lib/dashboard-payment-lines";
 
 export const metadata: Metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
@@ -40,24 +41,7 @@ const TILE_TONE = {
   amber: "bg-amber-50 text-amber-600",
 } as const;
 
-/**
- * Pemisah riwayat vs buku: SATU baris "dihitung sebagai kas" (lingkup: pembayaran invoice saja) dan, bila berbeda, SATU baris selisih beserta sebabnya.
- * Angka utama tile adalah RIWAYAT — bukan angka buku kas; jangan menamainya "penerimaan kas".
- */
-function paymentCashLines(pc: { countedAmount: number; difference: number; notCounted: { beforeOpening: number; noAccount: number; skippedReversal: number } }, history: number, R: (v: number) => string) {
-  const lines: { text: string; warn?: boolean }[] = [{ text: `Dihitung sebagai kas di buku: ${R(pc.countedAmount)} (pembayaran invoice saja)` }];
-  if (pc.difference !== 0) {
-    const why = [
-      pc.notCounted.beforeOpening !== 0 && `sebelum saldo awal akun ${R(pc.notCounted.beforeOpening)}`,
-      pc.notCounted.noAccount !== 0 && `belum berakun ${R(pc.notCounted.noAccount)}`,
-      pc.notCounted.skippedReversal !== 0 && `pembalikan salah catat dilewati ${R(pc.notCounted.skippedReversal)}`,
-    ].filter(Boolean).join("; ");
-    lines.push({ text: `Beda ${R(pc.difference)} dari riwayat ${R(history)}: ${why}. Rincian di Rekap Pembayaran.`, warn: true });
-  }
-  return lines;
-}
-
-function Kpi({ icon: Icon, tone, label, value, hint, href, alert, extra }: { icon: typeof FileText; tone: keyof typeof TILE_TONE; label: string; value: string; hint: string; href: string; alert?: boolean; extra?: { text: string; warn?: boolean }[] }) {
+function Kpi({ icon: Icon, tone, label, value, hint, href, alert, extra }: { icon: typeof FileText; tone: keyof typeof TILE_TONE; label: string; value: string; hint: string; href: string; alert?: boolean; extra?: KpiLine[] }) {
   return (
     <Link href={href} className="group flex items-center gap-5 rounded-2xl border border-line bg-surface p-5 shadow-sm transition-colors hover:border-brand-200">
       <span aria-hidden className={cn("flex size-16 shrink-0 items-center justify-center rounded-2xl", TILE_TONE[tone])}><Icon className="size-8" strokeWidth={1.75} /></span>
@@ -65,7 +49,14 @@ function Kpi({ icon: Icon, tone, label, value, hint, href, alert, extra }: { ico
         <span className="block text-sm font-medium text-ink-soft">{label}</span>
         <span className={cn("tabular mt-1 block truncate text-[1.65rem] font-extrabold leading-tight tracking-tight", alert ? "text-brand-700" : "text-ink")}>{value}</span>
         <span className="mt-1 block text-xs text-muted">{hint}</span>
-        {extra?.map((e, i) => <span key={i} data-testid="kpi-extra" className={cn("mt-1 block text-xs", e.warn ? "font-medium text-amber-700" : "text-ink-soft")}>{e.text}</span>)}
+        {extra?.map((e, i) => e.link
+          ? (
+            // Seluruh kartu adalah tautan (ke Rekap Pembayaran), jadi ini sengaja <span> bergaya tautan — tautan di dalam tautan tidak sah.
+            <span key={i} data-testid="kpi-extra" data-kind="diff-link" title={e.detail} className="mt-1 flex w-fit items-center gap-1 text-xs font-semibold text-amber-700 underline decoration-dotted underline-offset-4 group-hover:decoration-solid">
+              {e.text}<span aria-hidden>→</span>{e.detail && <span className="sr-only">. {e.detail}</span>}
+            </span>
+          )
+          : <span key={i} data-testid="kpi-extra" className={cn("mt-1 block text-xs", e.warn ? "font-medium text-amber-700" : "text-ink-soft")}>{e.text}</span>)}
       </span>
     </Link>
   );
