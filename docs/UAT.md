@@ -176,7 +176,7 @@ Invoice **tidak dibalik** saat uang dikembalikan; gunakan **Refund** (halaman in
 | F2 | Finance | Banding dengan periode sebelumnya | Kolom periode ini/pembanding/selisih benar | |
 | F2a | Finance | Rekap Pembayaran Masuk pada rentang yang memuat pembayaran sebelum saldo awal akun, pembayaran belum berakun, dan pembalikan yang sudah diklasifikasikan salah catat | Kolom **Di Buku Kas** menandai tiap baris; total berlabel **Neto riwayat** (bukan penerimaan kas); ringkasan memisahkan riwayat, dihitung sebagai kas, dan tidak dihitung per sebab; **riwayat = dihitung + tidak dihitung** | |
 | F2b | Finance | Bandingkan **Dihitung sebagai kas** (Rekap Pembayaran & Dashboard) dengan **Penerimaan dari invoice** di Arus Kas, rentang sama | Ketiganya **sama persis**; bila dibandingkan dengan seluruh mutasi rekening, selisihnya = penerimaan lain − pengeluaran (ruang lingkup berbeda) | |
-| F2c | Finance | Dashboard: tile **Pembayaran Invoice** bila ada selisih riwayat vs buku | Tile menampilkan baris "Dihitung sebagai kas di buku (pembayaran invoice saja)" dan baris selisih beserta sebabnya; klik membuka Rekap Pembayaran; ekspor CSV/Excel/PDF memuat ringkasan yang sama | |
+| F2c | Finance | Dashboard: tile **Pembayaran Invoice** bila ada selisih riwayat vs buku | Tile menampilkan baris "Dihitung sebagai kas di buku (pembayaran invoice saja)" dan tautan kuning **Lihat selisih →** (selisih dan sebabnya sebagai keterangan/tooltip); klik membuka Rekap Pembayaran; ekspor CSV/Excel/PDF memuat ringkasan yang sama | |
 | F3 | Finance + konsultan pajak | Pembayaran dengan PPh dipotong pelanggan → register & laporan pajak | Sesuai perhitungan konsultan; **non-PKP: tidak ada PPN** | |
 
 ## G. Tutup buku — P1

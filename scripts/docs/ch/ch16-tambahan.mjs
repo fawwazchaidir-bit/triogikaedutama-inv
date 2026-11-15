@@ -89,10 +89,10 @@ export async function run({ S, F, A }) {
     await f.waitForLoadState("networkidle");
     await shot(f, "dash-buku", {
       title: "Dashboard: riwayat pembayaran vs dihitung sebagai kas", fit: true,
-      caption: "Kartu Pembayaran Invoice menampilkan riwayat; di bawahnya angka yang dihitung sebagai kas di buku (pembayaran invoice saja) dan, bila berbeda, selisih beserta sebabnya. Klik kartu untuk membuka Rekap Pembayaran.",
+      caption: "Kartu Pembayaran Invoice menampilkan riwayat; di bawahnya angka yang dihitung sebagai kas di buku (pembayaran invoice saja) dan, bila berbeda, tautan Lihat selisih (selisih dan sebabnya muncul sebagai keterangan). Klik kartu atau tautannya untuk membuka Rekap Pembayaran.",
       marks: await present([
         { at: f.getByTestId("kpi-extra").first(), text: "Dihitung sebagai kas di buku — ruang lingkup: pembayaran invoice saja (bandingkan dengan Penerimaan dari invoice di Arus Kas)." },
-        { at: f.getByTestId("kpi-extra").nth(1), text: "Bila berbeda: selisih dan sebabnya (sebelum saldo awal akun, belum berakun, pembalikan salah catat dilewati)." },
+        { at: f.getByTestId("kpi-extra").nth(1), text: "Bila berbeda: tautan Lihat selisih menuju Rekap Pembayaran; arahkan kursor untuk keterangan selisih dan sebabnya (sebelum saldo awal akun, belum berakun, pembalikan salah catat dilewati)." },
       ]),
     });
 

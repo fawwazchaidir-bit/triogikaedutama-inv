@@ -6312,7 +6312,7 @@
  },
  "dash-buku": {
   "title": "Dashboard: riwayat pembayaran vs dihitung sebagai kas",
-  "caption": "Kartu Pembayaran Invoice menampilkan riwayat; di bawahnya angka yang dihitung sebagai kas di buku (pembayaran invoice saja) dan, bila berbeda, selisih beserta sebabnya. Klik kartu untuk membuka Rekap Pembayaran.",
+  "caption": "Kartu Pembayaran Invoice menampilkan riwayat; di bawahnya angka yang dihitung sebagai kas di buku (pembayaran invoice saja) dan, bila berbeda, tautan Lihat selisih (selisih dan sebabnya muncul sebagai keterangan). Klik kartu atau tautannya untuk membuka Rekap Pembayaran.",
   "marks": [
    {
     "n": 1,
@@ -6320,7 +6320,7 @@
    },
    {
     "n": 2,
-    "text": "Bila berbeda: selisih dan sebabnya (sebelum saldo awal akun, belum berakun, pembalikan salah catat dilewati)."
+    "text": "Bila berbeda: tautan Lihat selisih menuju Rekap Pembayaran; arahkan kursor untuk keterangan selisih dan sebabnya (sebelum saldo awal akun, belum berakun, pembalikan salah catat dilewati)."
    }
   ],
   "ui": {
@@ -6331,7 +6331,7 @@
     "Ringkasan Status Invoice"
    ],
    "tombol": [
-    "1 Jan 2026 – 14 Nov 2026",
+    "1 Jan 2026 – 15 Nov 2026",
     "Tampilkan tabel",
     "Definisi angka (agar tidak terjadi hitung ganda)"
    ],

@@ -24,7 +24,7 @@ Di bawah angka **Pembayaran Invoice** ada baris *“Dihitung sebagai kas di buku
 - **Riwayat** = jumlah semua baris pembayaran pada periode (pembayaran +, pembalikan dan refund −). Cocok untuk melihat piutang dan penagihan.
 - **Dihitung sebagai kas** = bagian yang dihitung buku sebagai uang pada saldo rekening. Buku **tidak** menghitung: pembayaran bertanggal **sebelum saldo awal** akunnya (dianggap bagian saldo awal; belum tentu terbukti), pembayaran yang **belum berakun**, dan **pembalikan salah catat** (dilewati bersama pembayaran aslinya).
 
-Bila beda, dashboard menampilkan baris peringatan berisi **selisih dan sebabnya**. Klik kartu untuk membuka **Rekap Pembayaran Masuk** (Bab {{ref:11}}) yang menandai tiap baris dan merinci sebabnya.
+Bila beda, dashboard menampilkan tautan kuning **Lihat selisih →** (angka selisih dan sebabnya muncul sebagai keterangan saat kursor diarahkan ke tautan). Klik **Lihat selisih** atau kartunya untuk membuka **Rekap Pembayaran Masuk** (Bab {{ref:11}}) yang menandai tiap baris dan merinci sebabnya. Hitungannya tidak berubah; hanya tampilannya yang diringkas.
 
 {{fig:dash-buku}}
 
