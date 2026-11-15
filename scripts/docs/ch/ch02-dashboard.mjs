@@ -10,9 +10,9 @@ export async function run({ F }) {
     marks: [
       { at: f.getByTestId("period-filter"), text: "Periode tanggal yang dianalisis (bawaan: 1 Januari s.d. hari ini)." },
       { at: f.getByLabel("Pelanggan", { exact: true }), text: "Saring seluruh angka untuk satu pelanggan." },
-      { at: f.getByRole("region", { name: "Ringkasan keuangan" }), text: "Tiga angka utama: Nilai Invoice Terbit, Penerimaan Kas, dan Piutang Belum Dibayar. Klik kartu untuk melihat rinciannya." },
+      { at: f.getByRole("region", { name: "Ringkasan keuangan" }), text: "Tiga angka utama: Nilai Invoice Terbit, Pembayaran Invoice (riwayat; di bawahnya “dihitung sebagai kas di buku”), dan Piutang Belum Dibayar. Klik kartu untuk melihat rinciannya." },
       { at: f.getByRole("region", { name: "Sebaran status" }), text: "Enam status invoice yang SALING LEPAS (satu invoice hanya masuk satu status). Klik untuk membuka daftar yang cocok." },
-      { at: f.getByRole("img", { name: /Grafik garis/ }), text: "Tren per bulan: Invoice Terbit (merah) dan Penerimaan Kas (kuning). Arahkan kursor ke titik untuk melihat nilai." },
+      { at: f.getByRole("img", { name: /Grafik garis/ }), text: "Tren per bulan: Invoice Terbit (merah) dan Pembayaran Invoice — riwayat (kuning). Arahkan kursor ke titik untuk melihat nilai." },
       { at: card("Invoice Terbaru"), text: "Lima invoice terbaru pada periode; klik nomor untuk membuka." },
       { at: card("Ringkasan Status Invoice"), text: "Jumlah & nilai per status (termasuk Dibatalkan). Baris Total = seluruh invoice pada periode." },
     ],
@@ -33,7 +33,7 @@ export async function run({ F }) {
   await f.waitForTimeout(250);
   await shot(f, "dash-table", {
     title: "Grafik dalam bentuk tabel", caption: "Tombol “Tampilkan tabel” mengganti grafik dengan tabel angka (berguna untuk dicetak atau dibaca pembaca layar).", fit: true,
-    marks: [{ at: f.getByRole("button", { name: "Tampilkan grafik" }), text: "Kembali ke grafik." }, { at: f.getByRole("table").first(), text: "Nilai invoice terbit dan penerimaan kas tiap bulan." }],
+    marks: [{ at: f.getByRole("button", { name: "Tampilkan grafik" }), text: "Kembali ke grafik." }, { at: f.getByRole("table").first(), text: "Nilai invoice terbit, pembayaran invoice (riwayat), dan bagian yang dihitung sebagai kas tiap bulan." }],
   });
   await f.getByRole("button", { name: "Tampilkan grafik" }).click();
   await f.getByLabel("Pelanggan", { exact: true }).selectOption({ label: "CV Bima Satria Jaya" });

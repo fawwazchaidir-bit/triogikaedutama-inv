@@ -129,6 +129,21 @@ Setiap baris juga menyebut **bukti rekening**: *tercocok mutasi bank*, *dikonfir
 Setelah Anda memastikan, tekan **Konfirmasi sudah termasuk saldo awal** — barulah tampil "DIKONFIRMASI Finance". DP **tidak otomatis dibalik atau dicatat ulang**. DP yang belum berakun tetap dihitung lewat akun penampung 1-1450 (pendapatan) tetapi belum di saldo rekening mana pun.
 
 {{fig:cash-checks-dp}}
+
+**Pembayaran uji coba yang tidak pernah memindahkan uang (mis. invoice 00434 – CONTOH)** — pembayaran yang dibayar, **dibalik pada hari yang sama**, lalu invoicenya **dibatalkan** ("CONTOH SAJA") tidak punya rekening karena memang tidak ada rekening yang menerima uang. Jangan dialokasikan ke rekening sembarang. Bila pemilik sudah memastikan itu hanya data uji, klik **Tandai sebagai data uji — selesai diperiksa**:
+
+{{fig:cash-checks-testdata}}
+
+1. Dialog menampilkan nomor dan status invoice, tanggal dan nominal pembayaran asli, tanggal dan nominal pembaliknya, serta status akun **keduanya**. Bacalah daftar syarat: **server** membaca ulang dari data — invoice dibatalkan; pembayaran punya pembalik langsung; pembayaran dan pembalik saling meniadakan (uang, PPh, PPN); tanggalnya sama; **pembayaran dan pembaliknya** sama-sama tanpa akun; tidak ada refund aktif; tidak ada pencocokan mutasi bank. Bila satu syarat saja tidak terpenuhi, tombol tidak muncul (atau penyimpanan ditolak) dengan alasan yang jelas — **kondisi netral saja tidak otomatis membuktikan data uji**.
+2. Isi **alasan** (minimal 10 karakter), mis. *Transaksi uji coba awal. Tidak ada uang yang benar-benar diterima atau dikeluarkan. Pembayaran telah dibalik dan invoice dibatalkan dengan alasan contoh.*, lalu centang **"Saya memastikan transaksi ini hanya data uji dan tidak ada uang yang benar-benar berpindah."** dan simpan.
+
+Penandaan **hanya menutup pemeriksaan**: tidak ada pembayaran, refund, jurnal, atau pembalikan baru; tidak ada akun yang diisi; saldo bank, akun penampung 1-1450, pendapatan, PPN, PPh, status dan PDF invoice, rekonsiliasi final, serta periode tutup buku **tidak berubah**. Setelah tersimpan, hitungan **Tanpa akun** dan **Sebelum/tepat saldo awal** berkurang untuk transaksi itu saja; penanda lain yang masih terbuka (mis. *Mungkin ganda*) **tetap perlu tindakan**. Barisnya tetap bertanda *Tanpa akun* dan *Ada pembalikan* — fakta tidak disembunyikan.
+
+{{fig:cash-checks-reviewed}}
+
+- **Sudah ditinjau (data uji)** menampilkan semua yang sudah ditandai beserta alasan, pengguna, dan waktunya. Pilihan **Semua** juga menampilkan yang sudah ditinjau; **Hanya yang perlu tindakan** menyembunyikannya.
+- **Keliru?** Klik **Buka kembali pemeriksaan** dan isi alasan. Keputusan lama tetap menjadi riwayat dan pembukaan kembali tercatat di audit log; pemeriksaan kembali terbuka.
+- Bila keadaan transaksi **berubah** sehingga syaratnya tidak lagi terpenuhi, penandaan **tidak berlaku lagi**: transaksi kembali tampil perlu perhatian dan sistem memberi peringatan merah. Hanya Finance Manager dan Administrator yang dapat menandai atau membuka kembali; Staf hanya melihat.
 <!--/role-->
 
 ## Tips & Kesalahan Umum

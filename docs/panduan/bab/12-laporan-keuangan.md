@@ -32,6 +32,8 @@ Pilih **Pembanding** (periode sebelumnya / tahun lalu) untuk laba rugi, neraca, 
 
 ## 12.3 Arus Kas
 
+Baris **Penerimaan dari invoice** adalah pembayaran invoice yang **dihitung sebagai kas** di buku (pada/sesudah saldo awal akun, berakun, dan tanpa pembalikan salah catat yang dilewati). Angkanya harus sama dengan “Dihitung sebagai kas” pada Rekap Pembayaran dan Dashboard untuk periode yang sama (Bab {{ref:11}}). Pembayaran yang tidak masuk saldo ditampilkan terpisah di catatan laporan ini.
+
 Baris pengecekan memastikan **kas akhir arus kas = kas pada neraca**. Bila tampil merah “KAS TIDAK COCOK”, hubungi Administrator.
 
 {{fig:stm-cashflow}}

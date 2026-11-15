@@ -3,7 +3,7 @@
 
 > **Peran:** Staf Administrasi Keuangan ✔ · Finance Manager ✔ (lihat & ekspor CSV/Excel)
 
-Laporan operasional penagihan. **Bukan** laporan akuntansi: nilai invoice (penerbitan) dan penerimaan kas dilaporkan terpisah dan tidak boleh dijumlahkan.
+Laporan operasional penagihan. **Bukan** laporan akuntansi: nilai invoice (penerbitan) dan pembayaran dilaporkan terpisah dan tidak boleh dijumlahkan. **Riwayat pembayaran invoice juga bukan buku kas** — lihat “Riwayat vs buku kas” di bawah.
 
 | Kelompok | Laporan | Fungsi |
 |---|---|---|
@@ -12,8 +12,8 @@ Laporan operasional penagihan. **Bukan** laporan akuntansi: nilai invoice (pener
 | | Rekap per Produk / Skema | Nilai bersih baris per produk |
 | | Invoice Lunas | Invoice terbit yang sudah lunas |
 | | Invoice Dibatalkan | Beserta alasan dan pelakunya |
-| Penerimaan kas | Rekap Pembayaran Masuk | Menurut tanggal pembayaran, termasuk pembalikan |
-| | Rekap Bulanan & Tahunan | Invoice terbit vs penerimaan kas per bulan |
+| Pembayaran invoice | Rekap Pembayaran Masuk | **Riwayat** menurut tanggal pembayaran (pembalikan & refund negatif), tiap baris ditandai “Di Buku Kas” |
+| | Rekap Bulanan & Tahunan | Invoice terbit vs pembayaran invoice per bulan, **riwayat** dan **dihitung sebagai kas** terpisah |
 | Piutang | Daftar Piutang | Sisa tagihan > 0 per hari ini beserta umur piutang |
 | | Invoice Jatuh Tempo | Melewati jatuh tempo, belum lunas |
 
@@ -25,6 +25,19 @@ Laporan operasional penagihan. **Bukan** laporan akuntansi: nilai invoice (pener
 
 {{fig:rpt-payments}}
 
+## Riwayat vs buku kas
+
+*Rekap Pembayaran Masuk* dan *Rekap Bulanan* menampilkan **riwayat** pembayaran invoice. Untuk mencegah salah baca, keduanya memisahkan **uang yang dihitung sebagai kas** di buku:
+
+- Kolom **Di Buku Kas** (Rekap Pembayaran) menandai tiap baris: *Dihitung sebagai kas*, *Sebelum saldo awal akun*, *Belum berakun*, atau *Pembalikan salah catat (dilewati)*.
+- Baris total berlabel **Neto riwayat pembayaran invoice** (bukan “penerimaan kas”). Di bawah tabel ada **ringkasan**: neto riwayat, yang dihitung sebagai kas, dan yang tidak dihitung menurut sebabnya. Jumlahnya selalu cocok: *riwayat = dihitung + tidak dihitung*.
+- Rekap Bulanan memuat dua kolom: **Pembayaran Invoice (Riwayat)** dan **Dihitung sebagai Kas (Buku)**.
+- Ringkasan ikut di **CSV, Excel, dan PDF**.
+
+{{fig:rpt-payments-buku}}
+
+**Cara membandingkan dengan buku kas:** cocokkan **Dihitung sebagai kas** dengan baris **Penerimaan dari invoice** di Laporan Keuangan → Arus Kas pada periode yang sama. Keduanya memakai aturan yang sama dan harus sama persis. Jangan membandingkan riwayat dengan saldo atau mutasi seluruh buku kas — buku kas juga memuat penerimaan lain, pengeluaran, dan transfer.
+
 ## Cara memakai
 
 1. Pilih jenis laporan.
@@ -34,4 +47,4 @@ Laporan operasional penagihan. **Bukan** laporan akuntansi: nilai invoice (pener
 ## Tips
 
 - Gunakan *Daftar Piutang* untuk menyusun penagihan mingguan.
-- Gunakan *Rekap Bulanan* untuk membandingkan penerbitan vs kas.
+- Gunakan *Rekap Bulanan* untuk membandingkan penerbitan vs pembayaran; bila angka riwayat dan “dihitung sebagai kas” berbeda, lihat ringkasan di bawah tabel untuk sebabnya.

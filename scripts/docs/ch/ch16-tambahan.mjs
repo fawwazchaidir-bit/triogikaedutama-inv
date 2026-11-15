@@ -74,6 +74,28 @@ export async function run({ S, F, A }) {
       ]),
     });
 
+    // B3: riwayat vs buku — pembayaran pra-saldo-awal dan pembalikannya tampil terpisah di Rekap Pembayaran dan Dashboard (sebelum diklasifikasikan: pembalik masih dihitung)
+    await f.goto(`${BASE}/reports?type=payments`);
+    await f.waitForLoadState("networkidle");
+    await shot(f, "rpt-payments-buku", {
+      title: "Rekap Pembayaran: riwayat vs uang yang dihitung sebagai kas", fit: true,
+      caption: "Pembayaran bertanggal sebelum saldo awal akun ditandai “Sebelum saldo awal akun” dan tidak dihitung sebagai kas; ringkasan di bawah tabel memisahkan neto riwayat dari yang dihitung buku beserta sebabnya.",
+      marks: await present([
+        { at: f.getByRole("columnheader", { name: "Di Buku Kas" }), text: "Status tiap baris di buku (dihitung / sebelum saldo awal / belum berakun / pembalikan salah catat dilewati)." },
+        { at: f.getByTestId("report-summary"), text: "Neto riwayat, yang dihitung sebagai kas, dan yang tidak dihitung menurut sebabnya. Riwayat = dihitung + tidak dihitung." },
+      ]),
+    });
+    await f.goto(`${BASE}/dashboard`);
+    await f.waitForLoadState("networkidle");
+    await shot(f, "dash-buku", {
+      title: "Dashboard: riwayat pembayaran vs dihitung sebagai kas", fit: true,
+      caption: "Kartu Pembayaran Invoice menampilkan riwayat; di bawahnya angka yang dihitung sebagai kas di buku (pembayaran invoice saja) dan, bila berbeda, selisih beserta sebabnya. Klik kartu untuk membuka Rekap Pembayaran.",
+      marks: await present([
+        { at: f.getByTestId("kpi-extra").first(), text: "Dihitung sebagai kas di buku — ruang lingkup: pembayaran invoice saja (bandingkan dengan Penerimaan dari invoice di Arus Kas)." },
+        { at: f.getByTestId("kpi-extra").nth(1), text: "Bila berbeda: selisih dan sebabnya (sebelum saldo awal akun, belum berakun, pembalikan salah catat dilewati)." },
+      ]),
+    });
+
     await f.goto(`${BASE}/cash/payment-checks`);
     await f.waitForLoadState("networkidle");
     await shot(f, "cash-checks", {
@@ -96,6 +118,44 @@ export async function run({ S, F, A }) {
         { at: f.getByTestId("dp-check"), text: "Kartu pemeriksaan DP: akun yang tercatat menerima, hubungan dengan saldo awal, mutasi bank bernominal sama, dan kesimpulan." },
         { at: f.getByTestId("dp-book-effect"), text: "Dampak buku: tidak dihitung di saldo rekening (sebelum saldo awal)." },
         { at: f.getByRole("button", { name: "Konfirmasi sudah termasuk saldo awal" }), text: "Finance menekannya HANYA setelah memastikan dari rekening koran; barulah tampil “DIKONFIRMASI Finance”." },
+      ]),
+    });
+
+    // B4: kasus invoice 00434 — pembayaran uji coba TANPA akun, dibalik pada hari yang sama, invoice dibatalkan "CONTOH SAJA" → ditandai "data uji — selesai diperiksa"
+    const invTd = await mk("Contoh uji coba — Nila Assyifa (CONTOH)", 2_000_000);
+    const payTd = await json(await f.request.post(`${BASE}/api/payments`, { headers: O, data: { invoiceId: invTd.id, paymentDate: wib(), amount: 2_000_000, method: "Transfer", reference: "UJI-COBA", cashAccountId: bank.id, requestKey: randomUUID() } }));
+    await legacy(`UPDATE payments SET "cashAccountId" = NULL WHERE id = '${payTd.id}'`);
+    const revTd = await json(await f.request.post(`${BASE}/api/payments/${payTd.id}/reverse`, { headers: O, data: { reason: "Transaksi uji coba awal: dibalik" } }));
+    await json(await f.request.post(`${BASE}/api/invoices/${invTd.id}/cancel`, { headers: O, data: { reason: "CONTOH SAJA" } }));
+    await legacy(`UPDATE payments SET "paymentDate" = '${before(5)}' WHERE id IN ('${payTd.id}', '${revTd.id}')`);
+    await f.goto(`${BASE}/cash/payment-checks?invoice=${invTd.number}`);
+    await f.waitForLoadState("networkidle");
+    await f.getByTestId("test-data-open").click();
+    await f.waitForTimeout(800);
+    await shot(f, "cash-checks-testdata", {
+      title: "Tandai sebagai data uji — selesai diperiksa", dialog: true, h: 1500,
+      caption: "Untuk pembayaran percobaan yang tidak pernah memindahkan uang (dibayar, dibalik pada hari yang sama, invoice dibatalkan). Server membaca ulang semua syarat; tombol hanya aktif bila semuanya terpenuhi dan Anda mengisi alasan serta mencentang pernyataan. Pembukuan tidak berubah.",
+      marks: await present([
+        { at: d(f).getByTestId("test-data-facts"), text: "Fakta dibaca dari data: nomor & status invoice, pembayaran asli, pembalik, dan status akun KEDUANYA (tanpa akun)." },
+        { at: d(f).getByTestId("test-data-checks"), text: "Syarat yang diperiksa server: invoice dibatalkan, pembalik langsung, netral (uang/PPh/PPN), tanggal sama, tanpa akun, tanpa refund aktif, tanpa pencocokan bank." },
+        { at: d(f).getByTestId("test-data-scope"), text: "Hanya menutup pemeriksaan: tidak ada angka pembukuan yang berubah dan tidak ada akun yang diisi." },
+        { at: d(f).getByTestId("test-data-confirm"), text: "Pernyataan wajib dicentang, bersama alasan (minimal 10 karakter)." },
+      ]),
+    });
+    await d(f).getByLabel(/Alasan/).fill("Transaksi uji coba awal. Tidak ada uang yang benar-benar diterima atau dikeluarkan. Pembayaran telah dibalik dan invoice dibatalkan dengan alasan contoh.");
+    await d(f).getByRole("checkbox").check();
+    await d(f).getByTestId("test-data-submit").click();
+    await f.getByTestId("badge-test-data").waitFor();
+    await f.goto(`${BASE}/cash/payment-checks?reviewed=1`);
+    await f.waitForLoadState("networkidle");
+    await shot(f, "cash-checks-reviewed", {
+      title: "Pemeriksaan pembayaran — Sudah ditinjau (data uji)", fit: true,
+      caption: "Transaksi yang sudah ditandai tetap dapat ditemukan: alasan, pengguna, dan waktu keputusan terlihat. Barisnya tetap bertanda Tanpa akun dan Ada pembalikan (tidak tampak dialokasikan) dan dapat dibuka kembali dengan alasan.",
+      marks: await present([
+        { at: f.getByTestId("sum-TEST_DATA"), text: "Jumlah transaksi yang ditandai data uji dan syaratnya masih terpenuhi." },
+        { at: f.getByTestId("badge-test-data").first(), text: "Data uji — sudah diperiksa: keluar dari daftar perlu tindakan." },
+        { at: f.getByTestId("test-data-current").first(), text: "Alasan, pengguna, dan waktu keputusan; pembayaran tetap tanpa akun dan tidak ada angka pembukuan yang berubah." },
+        { at: f.getByTestId("test-data-reopen").first(), text: "Keliru? Buka kembali dengan alasan; keputusan lama tetap sebagai riwayat." },
       ]),
     });
 

@@ -171,6 +171,7 @@ model User {
   payments            Payment[]
   reversalReviews     PaymentReversalReview[]  @relation("ReversalReviewDecider")
   paymentChecksMade   PaymentAccountCheck[]    @relation("PaymentCheckDecider")
+  testDataReviewsMade PaymentTestDataReview[]  @relation("TestDataReviewDecider")
   files               StoredFile[]
   entriesCreated      CashEntry[]              @relation("CashEntryCreatedBy")
   entriesApproved     CashEntry[]              @relation("CashEntryApprovedBy")
@@ -770,18 +771,21 @@ model Payment {
   /// Alasan pengguna bila pembayaran dicatat setelah peringatan "pembayaran serupa" dikonfirmasi.
   duplicateOverrideReason String?
 
-  cashAccount   CashAccount?            @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
-  invoice       Invoice                 @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
-  recordedBy    User                    @relation(fields: [recordedById], references: [id], onDelete: Restrict)
-  proofFile     StoredFile?             @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
-  reverses      Payment?                @relation("PaymentReversal", fields: [reversesPaymentId], references: [id], onDelete: Restrict)
-  reversal      Payment?                @relation("PaymentReversal")
-  refundOf      Payment?                @relation("PaymentRefund", fields: [refundsPaymentId], references: [id], onDelete: Restrict)
-  refunds       Payment[]               @relation("PaymentRefund")
+  cashAccount               CashAccount?            @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
+  invoice                   Invoice                 @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  recordedBy                User                    @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  proofFile                 StoredFile?             @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
+  reverses                  Payment?                @relation("PaymentReversal", fields: [reversesPaymentId], references: [id], onDelete: Restrict)
+  reversal                  Payment?                @relation("PaymentReversal")
+  refundOf                  Payment?                @relation("PaymentRefund", fields: [refundsPaymentId], references: [id], onDelete: Restrict)
+  refunds                   Payment[]               @relation("PaymentRefund")
   /// Keputusan Finance atas pembalikan pembayaran yang aslinya mendahului saldo awal akun (lihat PaymentReversalReview).
-  reviews       PaymentReversalReview[] @relation("PaymentReversalReview")
+  reviews                   PaymentReversalReview[] @relation("PaymentReversalReview")
   /// Jejak pemeriksaan/alokasi akun (lihat PaymentAccountCheck).
-  accountChecks PaymentAccountCheck[]   @relation("PaymentAccountChecks")
+  accountChecks             PaymentAccountCheck[]   @relation("PaymentAccountChecks")
+  /// Penandaan "data uji — sudah diperiksa" pada pembayaran ini (lihat PaymentTestDataReview).
+  testDataReviews           PaymentTestDataReview[] @relation("TestDataReviewPayment")
+  testDataReviewsAsReversal PaymentTestDataReview[] @relation("TestDataReviewReversal")
 
   @@index([invoiceId])
   @@index([refundsPaymentId])
@@ -946,6 +950,42 @@ model PaymentReversalReview {
 
   @@index([reversalPaymentId])
   @@map("payment_reversal_reviews")
+}
+
+enum TestDataReviewAction {
+  /// Finance menyatakan transaksi ini data uji yang sudah diperiksa (hanya menutup pemeriksaan; pembukuan tidak berubah).
+  MARK
+  /// Penandaan dicabut: pemeriksaan terbuka kembali. Baris MARK lama tetap sebagai riwayat.
+  REOPEN
+}
+
+/// Keputusan Finance "transaksi ini data uji yang sudah diperiksa" untuk pembayaran lama tanpa akun yang sudah dibalik dan invoicenya dibatalkan (mis. invoice 00434).
+/// APPEND-ONLY (yang berlaku = baris terbaru per pembayaran). TIDAK mengubah baris pembayaran/pembalik, tidak mengisi akun, tidak membuat jurnal/refund/pembayaran —
+/// hanya menutup pemeriksaan. Pagar basis data memeriksa ulang syarat kelayakan, urutan keputusan (MARK → REOPEN → MARK …), dan melarang timpa/hapus.
+model PaymentTestDataReview {
+  id          String               @id @default(uuid()) @db.Uuid
+  seq         BigInt               @unique @default(autoincrement())
+  /// Pembayaran asli (PAYMENT) dan pembaliknya (REVERSAL yang menunjuk pembayaran itu langsung).
+  paymentId   String               @db.Uuid
+  reversalId  String               @db.Uuid
+  action      TestDataReviewAction
+  reason      String
+  /// MARK: pernyataan "tidak ada uang yang benar-benar berpindah" dicentang (wajib true).
+  confirmed   Boolean              @default(false)
+  /// Cuplikan keadaan saat keputusan (fakta + hasil tiap syarat + pernyataan) untuk audit.
+  evidence    Json                 @default("{}")
+  /// ID permintaan dari klien: klik ganda / kirim ulang dengan ID yang sama tidak membuat keputusan ganda.
+  requestKey  String?              @unique @db.Uuid
+  requestHash String?
+  decidedById String               @db.Uuid
+  createdAt   DateTime             @default(now())
+
+  payment   Payment @relation("TestDataReviewPayment", fields: [paymentId], references: [id], onDelete: Restrict)
+  reversal  Payment @relation("TestDataReviewReversal", fields: [reversalId], references: [id], onDelete: Restrict)
+  decidedBy User    @relation("TestDataReviewDecider", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([paymentId])
+  @@map("payment_test_data_reviews")
 }
 
 model RequestTombstone {

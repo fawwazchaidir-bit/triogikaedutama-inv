@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 
 const GROUPS: { label: string; types: ReportType[] }[] = [
   { label: "Penerbitan invoice", types: ["invoices", "by-customer", "by-product", "paid", "cancelled"] },
-  { label: "Penerimaan kas", types: ["payments", "monthly"] },
+  { label: "Pembayaran invoice", types: ["payments", "monthly"] },
   { label: "Piutang", types: ["receivables", "overdue"] },
 ];
 
@@ -108,6 +108,20 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                 </tbody>
               </Table>
             </TableWrap>
+          )}
+          {table.summary && (
+            <section aria-label={table.summary.heading} className="border-t border-line px-5 py-4" data-testid="report-summary">
+              <h3 className="text-sm font-semibold">{table.summary.heading}</h3>
+              <dl className="mt-2 divide-y divide-line text-sm">
+                {table.summary.lines.map((l, i) => (
+                  <div key={i} className={cn("flex items-baseline justify-between gap-4 py-1.5", l.emphasis && "font-semibold")}>
+                    <dt className="min-w-0">{l.label}{l.count != null && <span className="ml-2 text-xs font-normal text-muted">({formatNumberId(l.count)} baris)</span>}</dt>
+                    <dd className="shrink-0 tabular-nums">{formatRupiah(l.amount, "PLAIN")}</dd>
+                  </div>
+                ))}
+              </dl>
+              {table.summary.note && <p className="mt-2 text-xs text-muted">{table.summary.note}</p>}
+            </section>
           )}
           <p className="border-t border-line px-5 py-3 text-xs text-muted">{table.disclaimer} Dibuat {formatDateTime(table.generatedAt)}.</p>
         </Card>

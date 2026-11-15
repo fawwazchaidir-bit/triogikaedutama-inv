@@ -82,7 +82,7 @@ test.describe("dashboard keuangan", () => {
     await expect(page.getByLabel("Pelanggan", { exact: true })).toBeVisible();
 
     const kpi = page.getByRole("region", { name: "Ringkasan keuangan" });
-    for (const label of ["Nilai Invoice Terbit", "Penerimaan Kas", "Piutang Belum Dibayar"]) await expect(kpi.getByText(label, { exact: true })).toBeVisible();
+    for (const label of ["Nilai Invoice Terbit", "Pembayaran Invoice", "Piutang Belum Dibayar"]) await expect(kpi.getByText(label, { exact: true })).toBeVisible();
     await expect(kpi.getByText(/^Rp /)).toHaveCount(3);
 
     const strip = page.getByRole("region", { name: "Sebaran status" });
@@ -90,9 +90,13 @@ test.describe("dashboard keuangan", () => {
     for (const label of ["Belum dibayar", "Sebagian", "Lunas", "Jatuh tempo", "Menunggu verifikasi", "Draft"]) await expect(strip.getByText(label, { exact: true })).toBeVisible();
 
     await expect(page.getByRole("heading", { name: "Tren per Bulan" })).toBeVisible();
-    await expect(page.getByRole("img", { name: /Grafik garis nilai invoice terbit dan penerimaan kas per bulan/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: /Grafik garis nilai invoice terbit dan pembayaran invoice \(riwayat\) per bulan/ })).toBeVisible();
     await expect(page.getByRole("list", { name: "Legenda" })).toContainText("Invoice Terbit");
-    await expect(page.getByRole("list", { name: "Legenda" })).toContainText("Penerimaan Kas");
+    await expect(page.getByRole("list", { name: "Legenda" })).toContainText("Pembayaran Invoice (riwayat)");
+    // Riwayat dan buku kas dipisahkan: tile menampilkan angka dihitung-sebagai-kas beserta ruang lingkupnya, dan label lama "Penerimaan Kas" tidak dipakai lagi.
+    await expect(kpi.getByTestId("kpi-extra").first()).toContainText("Dihitung sebagai kas di buku");
+    await expect(kpi.getByTestId("kpi-extra").first()).toContainText("pembayaran invoice saja");
+    await expect(page.getByText("Penerimaan Kas", { exact: true })).toHaveCount(0);
 
     const recent = page.locator("section").filter({ has: page.getByRole("heading", { name: "Invoice Terbaru" }) });
     await expect(recent.getByRole("columnheader")).toHaveText(["No. Invoice", "Pelanggan", "Tanggal", "Jatuh Tempo", "Total", "Status"]);
@@ -110,6 +114,35 @@ test.describe("dashboard keuangan", () => {
     // angka pada strip = angka pada tabel ringkasan (sumber data sama)
     const stripCounts = await strip.getByRole("link").evaluateAll((els) => els.map((e) => Number(e.querySelector("p span")?.textContent)));
     expect(stripCounts).toEqual(counts.slice(0, 6));
+  });
+
+  test("riwayat vs buku kas: tile Pembayaran Invoice menaut ke Rekap Pembayaran yang memisahkan 'Di Buku Kas' dan merinci ringkasan; ruang lingkup dinyatakan", async ({ page }) => {
+    await login(page, "finance");
+    const kpi = page.getByRole("region", { name: "Ringkasan keuangan" });
+    const tile = kpi.getByRole("link").filter({ hasText: "Pembayaran Invoice" });
+    await expect(tile).toHaveAttribute("href", /^\/reports\?type=payments&from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}/);
+    await expect(tile).toContainText("Riwayat pembayaran invoice");
+    await tile.click();
+    await expect(page).toHaveURL(/\/reports\?type=payments/);
+    await expect(page.getByRole("heading", { name: "Rekap Pembayaran Masuk" })).toBeVisible();
+    const summary = page.getByTestId("report-summary");
+    await expect(summary).toBeVisible();
+    await expect(summary).toContainText("Riwayat pembayaran vs uang yang dihitung sebagai kas");
+    for (const label of [/^Neto riwayat pembayaran invoice/, /^Dihitung sebagai kas di buku/, /Tidak dihitung — sebelum saldo awal akun/, /Tidak dihitung — belum berakun/, /Tidak dihitung — pembalikan salah catat/]) {
+      await expect(summary.locator("dt").filter({ hasText: label })).toHaveCount(1);
+    }
+    await expect(summary).toContainText("hanya pembayaran invoice");
+    await expect(summary).toContainText("Penerimaan dari invoice");
+    // kolom per baris + total berlabel riwayat (bukan penerimaan kas)
+    await expect(page.getByRole("columnheader", { name: "Di Buku Kas" })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Jumlah (Riwayat)" })).toBeVisible();
+    await expect(page.getByText("PENERIMAAN KAS BERSIH")).toHaveCount(0);
+    await expect(page.getByText("NETO RIWAYAT PEMBAYARAN INVOICE", { exact: true })).toBeVisible();
+    // rekap bulanan memisahkan dua kolom
+    await page.goto("/reports?type=monthly");
+    await expect(page.getByRole("columnheader", { name: "Pembayaran Invoice (Riwayat)" })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Dihitung sebagai Kas (Buku)" })).toBeVisible();
+    await expect(page.getByTestId("report-summary")).toBeVisible();
   });
 
   test("filter periode (preset & tanggal bebas) dan pelanggan mengubah URL serta seluruh angka; tautan status membuka daftar yang cocok", async ({ page }) => {
