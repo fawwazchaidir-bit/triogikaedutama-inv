@@ -204,7 +204,7 @@ Sumber kebenaran: `src/lib/permissions.ts` (dengan tes — termasuk tes yang mem
 ditambah `invoice:submit` milik staff). Label peran di UI: *Administrator*, *Finance Manager*, *Staf Administrasi Keuangan* (nilai internal enum tetap `ADMIN/FINANCE/STAFF`).
 Karena Pembayaran dan Laporan memuat data seluruh invoice, Staff memang melihat semua invoice; yang tetap dibatasi hanyalah **menyunting/menghapus/mengajukan draft milik orang lain** (→ 404).
 
-### Hak akses modul keuangan (basis kas)
+### Hak akses modul keuangan (buku kas)
 
 | Izin | Admin | Finance Manager | Staf Administrasi Keuangan |
 |---|:--:|:--:|:--:|
@@ -266,7 +266,7 @@ Deviasi sadar dari referensi: (a) **A4 landscape** (atas permintaan revisi; refe
 (d) baris *Subtotal/Discount/Sisa Tagihan* hanya muncul bila relevan; (e) nama penandatangan mengikuti brief (`Elva Aditya Fawwaz, S.E.`) — referensi bertuliskan `Elva Aditya S, S.E.` (ubah di Pengaturan);
 (f) jabatan penandatangan **Finance Manager** (referensi: Finance).
 
-## 10b. Modul keuangan — tahap 1 (basis kas, SAK EMKM)
+## 10b. Modul keuangan — tahap 1 (buku kas internal; struktur akun SAK EMKM)
 
 Cakupan tahap 1: **pengeluaran, kas & bank, arus kas, laba rugi (basis kas)**. Neraca, jurnal berpasangan, dan buku besar ada di **tahap 2** (§10c); pajak di §10d,
 rekonsiliasi bank di §10e, tutup buku bulanan di §10f, laporan (pembanding, PDF, kecocokan kas) di §10g. Seluruh data tahap 1 dirancang kompatibel dengan jurnal
@@ -373,6 +373,7 @@ Halaman `/closing`; API `/api/finance/periods{,/checklist,/close,/reopen}`; hak 
 * **PDF** (`ReportPdf.tsx`): satu templat untuk semua laporan dari `ReportTable` yang sama dengan CSV/Excel (angka identik); potret ≤ 4 kolom, lanskap bila lebih lebar; judul kolom, penafian, dan nomor halaman berulang di setiap halaman; simbol di luar WinAnsi diganti/dibuang (`pdfSafe`).
   PDF juga tersedia untuk laporan pajak dan laporan rekonsiliasi bank.
 * Penafian laporan: basis kas, struktur SAK EMKM tetapi **bukan** laporan keuangan resmi lengkap (belum ada Catatan atas Laporan Keuangan) dan bukan SPT.
+  Sejak keputusan #69 laporan **resmi** = buku akrual (§10m); laporan kas menjadi *Laporan Manajemen — Basis Kas (internal)* (judul & penafian diganti di WP-04).
 
 ## 10g-2. Riwayat pembayaran invoice vs uang yang dihitung sebagai kas
 
@@ -426,6 +427,58 @@ Tujuan: pembayaran percobaan awal yang **tidak pernah memindahkan uang** (dibaya
 * **Service** (`services/test-data-review.ts`; izin `payment:reverse` = Finance Manager + Administrator; melihat = `finance:view`): kunci invoice → baca ulang keadaan → periksa syarat → **satu** baris keputusan + **satu** audit log (`payment.test_data_review` / `payment.test_data_reopen`) dalam **satu transaksi**. Kirim ulang dengan ID yang sama → hasil sama (`replayed`); dua klik berbeda ID → satu menang, satu `409 ALREADY_REVIEWED`. Tidak menyentuh baris pembayaran/pembalik, akun, jurnal, refund, saldo, 1-1450, pendapatan, PPN, PPh, status/PDF invoice, rekonsiliasi final, atau periode tutup buku (tidak ada angka pembukuan yang bergerak — dibuktikan tes sidik-jari semua tabel + semua laporan).
 * **Tampilan:** Kas & Bank → Pemeriksaan pembayaran: tombol **"Tandai sebagai data uji — selesai diperiksa"** (hanya bila syarat terpenuhi; bila belum, rincian syarat yang gagal), dialog fakta + syarat + pernyataan + alasan wajib, kartu **Data uji — sudah ditinjau**, filter **Sudah ditinjau (data uji)** (keputusan, alasan, pengguna, waktu), **Buka kembali pemeriksaan** (alasan wajib; riwayat tetap). Pilihan **Semua** juga menampilkan yang sudah ditinjau (dijelaskan di layar); **Hanya yang perlu tindakan** menyembunyikannya.
 
+## 10m. Buku akrual (laporan resmi mulai 1 Januari 2027)
+
+Keputusan pimpinan final K-1…K-8 = [BUSINESS-DECISIONS.md](BUSINESS-DECISIONS.md) #68–#75; instruksi kerja lengkap (paket WP-00…WP-12, aturan jurnal, invarian, hak akses):
+**[RENCANA-AKRUAL.md](RENCANA-AKRUAL.md)**. Ringkasan:
+
+**Dua buku, satu sumber data.** Seperti buku kas (§10c), buku akrual **tidak menyimpan jurnal kejadian** — diturunkan setiap kali dari tabel sumber yang sama (invoice, pembayaran, entri kas,
+transfer, jurnal manual) **ditambah tabel akrual-saja yang baru** (rencana pengakuan, nota kredit, tagihan pemasok + tautan bayar, jadwal prabayar, jurnal penyesuaian akrual, saldo awal akrual,
+foto periode akrual). `deriveLines`/`loadGl` (buku kas), `statements.ts`, `payment-cash.ts`, `buildCashFlow` **tidak diubah**; buku akrual memakai fungsi kedua
+`deriveAccrualLines` (`src/lib/accounting/accrual/*`, murni) yang untuk kejadian non-invoice mengambil baris buku kas apa adanya. Fungsi laporan yang ada (`trialBalance`, `generalLedger`,
+`glIncome`, `balanceSheet`, `groupJournals`, `compare.ts`, PDF/CSV/Excel) dipakai ulang di atas `GlLine[]`. **Arus kas tetap satu** (memang basis kas). API laporan tanpa `basis` = basis kas (kompatibel).
+
+**Aturan jurnal akrual** (`S` = `accrualStartDate` = 2027-01-01; nominal bulat, alokasi `allocateProRata` sehingga jumlah selalu persis):
+
+| # | Kejadian | Jurnal akrual |
+|---|---|---|
+| R0 | Saldo awal akrual (tanggal `S`) | pindahan neraca buku kas per `S−1` (laba rugi → 3-2100) + penyesuaian: reset 1-1300 ke Σ piutang per invoice, 2-1300 untuk program yang berlangsung ≥ `S`, 2-1310 uang muka, reset 2-1100 ke tagihan pembuka, 1-1500 prabayar, 2-1400 beban terutang (dikonfirmasi Finance Manager di wizard) |
+| R1 | Invoice terbit (≥ `S`) | Dr 1-1300 total / Cr 2-1210 PPN (K-6) / Cr 4-1100 porsi hari program yang sudah lewat + Cr 2-1300 sisanya (K-3, K-4: DPP termasuk transport & administrasi, dialokasikan pro-rata per baris) |
+| R2 | Pengakuan per segmen bulanan | Dr 2-1300 / Cr 4-1100 — proporsional per hari kalender atas **sisa** yang ditangguhkan, bertanggal akhir segmen |
+| R3 | Pembayaran / DP | sisi kas **sama persis** dengan buku kas; Dr kas + Dr 1-1400 PPh / Cr 1-1300 (Cr 2-1310 bila sebelum tanggal invoice); tanpa kaki PPN. Pembalikan/refund = cermin |
+| R4–R5 | Nota kredit (K-5) / pembatalan invoice | Dr 2-1210 + Dr 2-1300 (sisa ditangguhkan) + Dr 4-1900 sisanya / Cr 1-1300 |
+| R6–R9 | Jurnal penyesuaian akrual, tagihan pemasok (Dr beban + 1-1410 / Cr 2-1100), pembayaran tagihan (Dr 2-1100 menggantikan beban), prabayar (Dr 1-1500, diamortisasi) | buku kas tetap seperti sekarang |
+| R10 | Semua baris buku kas lain bertanggal ≥ `S` | identik dengan buku kas |
+
+**Invarian yang dibuktikan tes** (dan dipakai daftar periksa tutup buku / `db:reconcile`): I-1 saldo setiap akun kas/bank di buku akrual = buku kas; I-2 neraca saldo seimbang & Aset = Liabilitas + Ekuitas;
+I-3 1-1300 = Σ sisa piutang per invoice; I-4 2-1310 = Σ uang masuk sebelum tanggal invoice; I-5 kekekalan per baris invoice (diakui + ditangguhkan + nota kredit + batal = DPP baris);
+I-6 2-1100 = Σ sisa tagihan, 1-1500 = Σ sisa prabayar; I-7 jembatan laba kas ↔ akrual tanpa selisih tak terjelaskan.
+
+**Pagar regresi (syarat setiap paket):** buku kas tidak bergeser satu rupiah pun — **test emas kas** `tests/integration/cash-golden.test.ts` (fixture fuzz bersemi tetap, > 300 kejadian, simulasi
+kronologis dengan jam palsu) menserialisasi kanonik neraca saldo, buku besar semua akun, laba rugi, neraca, arus kas, tabel laporan, dan foto + hash periode tertutup, lalu membandingkannya **byte per byte**
+dengan `tests/fixtures/cash-golden.json` yang dibuat **sebelum** perubahan akrual apa pun; hash foto periode tertutup tetap cocok; `db:reconcile` bersih; migrasi hanya aditif.
+
+**Status per paket kerja:**
+
+| Paket | Isi | Status |
+|---|---|---|
+| WP-00 | Dokumentasi keputusan #68–#75, revisi #26/#35, bagian ini, README | selesai |
+| WP-01 | Akun bagan 1-1310, 1-1500, 2-1300, 2-1310, 2-1400, 4-1900 (`coa-seed.ts` + migrasi `20261206000000_accrual_foundation`, akun sistem, tidak dapat dipilih pada entri kas); kolom `company_settings.accrualStartDate` (diisi 2027-01-01); `ACCRUAL_MATERIALITY = 500_000`; pengetatan pagar buku kas; test emas kas | sedang dikerjakan (test emas + baseline sudah di-commit lebih dulu) |
+| WP-02 … WP-12 | mesin akrual, periode program pada invoice, laporan akrual, nota kredit, jurnal penyesuaian, tagihan pemasok, prabayar, saldo awal, tutup buku akrual, dashboard, panduan/UAT | belum |
+
+**Pengetatan pagar buku kas (WP-01)** — service (`journals.ts`, `cash-entries.ts`, aturan murni `src/lib/accounting/accrual/accounts.ts`) **dan** trigger database (`trg_journal_lines_check`,
+`trg_cash_entries_counter_accrual`), hanya untuk INSERT baru:
+
+| Aturan | Berlaku |
+|---|---|
+| Akun khusus akrual (1-1310, 1-1500, 2-1300, 2-1310, 2-1400, 4-1900) ditolak sebagai baris jurnal manual kas (termasuk jurnal saldo awal) | selalu |
+| Akun khusus akrual ditolak sebagai akun lawan entri kas (juga bila penanda `manualEntry`/CHECK lama ditembus lewat SQL langsung) | selalu |
+| 1-1300 Piutang Usaha & 2-1100 Utang Usaha ditolak pada jurnal manual kas bertanggal ≥ `accrualStartDate` (dikelola sub-buku invoice/tagihan) | bila `accrualStartDate` terisi |
+| Jurnal lama dan **pembaliknya** tidak diperiksa (pola yang sama dengan akun cadangan 4-1100/1-1450/3-2200) | — |
+
+`db:reconcile` memeriksa ulang ketiganya dalam SQL murni (baris yang menembus trigger terdeteksi). Uji: `tests/integration/accrual-foundation.test.ts` (service, SQL langsung, `db:reconcile`, uji mutasi
+trigger), `tests/unit/accrual-accounts.test.ts`, `tests/integration/cash-golden.test.ts`.
+
 ## 11. Risiko teknis & mitigasi
 
 | Risiko | Mitigasi | Bukti |
@@ -452,5 +505,6 @@ Tujuan: pembayaran percobaan awal yang **tidak pernah memindahkan uang** (dibaya
 
 ## 12. Status implementasi terhadap brief
 
-Seluruh bagian 3–19 brief **terimplementasi dan teruji**, ditambah modul keuangan basis kas (kas & bank, buku besar, laporan, pajak, rekonsiliasi bank, tutup buku bulanan). Hal yang sengaja belum ada / perlu keputusan dicatat di
-[BUSINESS-DECISIONS.md](BUSINESS-DECISIONS.md) (mis. token API untuk integrasi server-to-server, MFA, kalender libur, Catatan atas Laporan Keuangan, maker-checker jurnal manual, akrual).
+Seluruh bagian 3–19 brief **terimplementasi dan teruji**, ditambah modul keuangan buku kas (kas & bank, buku besar, laporan, pajak, rekonsiliasi bank, tutup buku bulanan). **Buku akrual** (laporan resmi mulai 1 Jan 2027) sudah diputuskan
+(#68–#75) dan dikerjakan bertahap per paket kerja — status di §10m. Hal yang sengaja belum ada / perlu keputusan dicatat di
+[BUSINESS-DECISIONS.md](BUSINESS-DECISIONS.md) (mis. token API untuk integrasi server-to-server, MFA, kalender libur, Catatan atas Laporan Keuangan, maker-checker jurnal manual).
