@@ -342,6 +342,9 @@ model CompanySettings {
 
   /// Penutupan buku: pembayaran, entri kas, transfer, dan jurnal bertanggal ≤ tanggal ini ditolak (kosong = tidak ada penutupan).
   booksLockedThrough DateTime? @db.Date
+  /// Tanggal mulai buku akrual (laporan resmi, SAK EMKM; keputusan #68). Kosong = buku akrual belum aktif. Mulai tanggal ini akun 1-1300/2-1100
+  /// tidak boleh dijurnal manual di buku kas (dikelola sub-buku). Diisi 2027-01-01 oleh migrasi; dikunci setelah saldo awal akrual dikunci (WP-09).
+  accrualStartDate DateTime? @db.Date
 
   // ── Profil pajak (tarif TIDAK diasumsikan sistem; diisi pengguna sesuai arahan konsultan pajak) ──
   /// Pengusaha Kena Pajak (informasi pada laporan PPN).

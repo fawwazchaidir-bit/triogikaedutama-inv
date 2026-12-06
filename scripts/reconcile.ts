@@ -16,6 +16,8 @@
  *  8. rekonsiliasi bank: rekening koran final — mutasi = selisih saldo, tiap baris cocok penuh, pencocokan sesuai transaksi buku, saldo menyambung,
  *     saldo bank + transaksi beredar = saldo buku
  *     akun lawan entri kas bukan akun kas/bank maupun akun cadangan; PPN per pembayaran ≤ PPN invoice, PPh dipotong ≤ nilai sebelum PPN, pembalikan = cermin (uang, PPh, PPN)
+ * 7b. buku akrual (WP-01, keputusan #68–#75): akun khusus akrual (1-1310, 1-1500, 2-1300, 2-1310, 2-1400, 4-1900) ada & aktif; tidak ada jurnal manual kas
+ *     (ENTRY) maupun entri kas yang memakainya; tidak ada jurnal manual kas (ENTRY) ke 1-1300/2-1100 bertanggal ≥ company_settings.accrualStartDate
  *  9. tutup buku bulanan: periode tertutup berurutan dari bulan mulai pembukuan tanpa celah, kunci buku = akhir periode tertutup terakhir,
  *     total aset pada foto tiap periode tertutup = hitung ulang SQL murni dari data sumber (mendeteksi perubahan diam-diam pada periode yang sudah ditutup)
  *  PERINGATAN (tidak menggagalkan): akun bersaldo negatif, akun nonaktif bersaldo ≠ 0, pengeluaran menunggu > 14 hari,
@@ -143,7 +145,7 @@ async function main() {
 
   // ───────────── Buku besar & jurnal manual (tahap 2) ─────────────
   add("akun sistem buku besar hilang / nonaktif", await q(`
-    SELECT c."code" AS ref, 'tidak ada atau nonaktif' AS detail FROM (VALUES ('3-2100'), ('4-1100'), ('1-1450')) c("code")
+    SELECT c."code" AS ref, 'tidak ada atau nonaktif' AS detail FROM (VALUES ('3-2100'), ('4-1100'), ('1-1450'), ('1-1310'), ('1-1500'), ('2-1300'), ('2-1310'), ('2-1400'), ('4-1900')) c("code")
       LEFT JOIN coa_accounts a ON a."code" = c."code" WHERE a."id" IS NULL OR NOT a."isActive"`));
   add("jurnal manual tidak seimbang / kurang dari dua baris", await q(`
     SELECT 'JU-' || lpad(j."numberSeq"::text, 6, '0') AS ref, 'debit=' || COALESCE(SUM(l."debit"), 0) || ' kredit=' || COALESCE(SUM(l."credit"), 0) || ' baris=' || COUNT(l."id") AS detail
@@ -175,6 +177,21 @@ async function main() {
     SELECT e."id"::text AS ref, c."code" || ' ' || c."name" AS detail
       FROM cash_entries e JOIN coa_accounts c ON c."id" = e."counterAccountId"
      WHERE c."code" IN ('4-1100', '1-1450', '3-2100') OR EXISTS (SELECT 1 FROM cash_accounts k WHERE k."coaAccountId" = c."id")`));
+
+  // ───────────── Buku akrual: pagar buku kas (WP-01) ─────────────
+  // Akun khusus akrual dikelola sub-buku akrual; 1-1300/2-1100 dikelola sub-buku invoice/tagihan mulai accrualStartDate. Pembalik jurnal lama tidak dihitung
+  // (jurnal lama tidak terpengaruh — sama dengan pagar trigger `trg_journal_lines_check`).
+  add("jurnal manual kas menyentuh akun yang dikelola buku akrual", await q(`
+    SELECT 'JU-' || lpad(j."numberSeq"::text, 6, '0') AS ref, c."code" || ' ' || c."name" || ' tanggal=' || j."journalDate" AS detail
+      FROM journal_lines l JOIN journal_entries j ON j."id" = l."journalId" JOIN coa_accounts c ON c."id" = l."accountId"
+      LEFT JOIN company_settings s ON s."id" = 1
+     WHERE j."entryType" = 'ENTRY'
+       AND (c."code" IN ('1-1310', '1-1500', '2-1300', '2-1310', '2-1400', '4-1900')
+            OR (c."code" IN ('1-1300', '2-1100') AND s."accrualStartDate" IS NOT NULL AND j."journalDate" >= s."accrualStartDate"))`));
+  add("akun lawan entri kas adalah akun khusus buku akrual", await q(`
+    SELECT e."id"::text AS ref, c."code" || ' ' || c."name" AS detail
+      FROM cash_entries e JOIN coa_accounts c ON c."id" = e."counterAccountId"
+     WHERE c."code" IN ('1-1310', '1-1500', '2-1300', '2-1310', '2-1400', '4-1900')`));
 
   // ───────────── Pembalikan atas pembayaran pra-saldo-awal ─────────────
   add("pembalikan salah catat (dilewati buku) tetapi sudah dicocokkan dengan mutasi bank — uang bergerak nyata, bukan salah catat", await q(`

@@ -12,6 +12,8 @@ import { assertBooksOpen } from "./books-lock";
 import { dateToIso, isoToDate } from "../json";
 import { CASH_AMOUNT_MAX } from "@/lib/accounting/limits";
 import { RESERVED_JOURNAL_CODES } from "@/lib/accounting/ledger";
+import { cashJournalAccountBlock } from "@/lib/accounting/accrual/accounts";
+import { getAccrualStartDate } from "./accrual-settings";
 import { isValidIsoDate } from "@/lib/finance/due-date";
 import { refKey } from "@/lib/finance/reference";
 import { formatRupiah } from "@/lib/finance/money";
@@ -25,6 +27,8 @@ import type { Paged } from "@/lib/types";
  *  • Seimbang (Σ debit = Σ kredit), ≥ 2 akun berbeda; tiap baris tepat satu sisi positif.
  *  • Tidak boleh menyentuh akun yang dipetakan ke kas/bank (saldo kas hanya bergerak lewat modul kas) maupun akun cadangan:
  *    4-1100 pendapatan invoice, 1-1450 penampung, 3-2200 laba tahun berjalan (dihitung di neraca).
+ *  • Tidak boleh menyentuh akun khusus buku akrual (1-1310, 1-1500, 2-1300, 2-1310, 2-1400, 4-1900), dan mulai `accrualStartDate`
+ *    juga tidak boleh menyentuh 1-1300 Piutang Usaha / 2-1100 Utang Usaha (dikelola sub-buku invoice/tagihan) — keputusan #68–#75.
  *  • Berlaku langsung; setelah itu append-only — koreksi = jurnal pembalik bertanggal hari ini (alasan wajib).
  *  • Jurnal SALDO AWAL (OPENING): hanya akun neraca, tepat pada tanggal mulai pembukuan (saldo awal akun kas tertua).
  */
@@ -183,12 +187,15 @@ export async function createJournalTx(tx: Tx, actor: Actor, input: z.infer<typeo
   const accounts = await tx.coaAccount.findMany({ where: { id: { in: input.lines.map((l) => l.accountId) } } });
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const cashCoa = new Set((await tx.cashAccount.findMany({ select: { coaAccountId: true } })).map((c) => c.coaAccountId));
+  const accrualStart = await getAccrualStartDate(tx);
   input.lines.forEach((l, i) => {
     const a = byId.get(l.accountId);
     const key = `lines.${i}.accountId`;
     if (!a || !a.isActive) throw Errors.validation(`Baris ${i + 1}: akun tidak ditemukan atau tidak aktif.`, { [key]: "Pilih akun aktif" });
     if (cashCoa.has(a.id)) throw Errors.validation(`Baris ${i + 1}: akun ${a.code} dipetakan ke kas/bank dan tidak boleh dijurnal manual — gunakan modul Kas & Bank.`, { [key]: "Akun kas/bank: pakai modul kas" });
     if (RESERVED_CODES.has(a.code)) throw Errors.validation(`Baris ${i + 1}: akun ${a.code} dicadangkan (dicatat/dihitung otomatis) dan tidak boleh dijurnal manual.`, { [key]: "Akun dicadangkan" });
+    const accrualBlock = cashJournalAccountBlock(a.code, input.journalDate, accrualStart);
+    if (accrualBlock) throw Errors.validation(`Baris ${i + 1}: ${accrualBlock}.`, { [key]: "Akun dikelola otomatis (buku akrual)" });
     if (input.kind === "OPENING" && (a.type === "PENDAPATAN" || a.type === "BEBAN")) throw Errors.validation(`Baris ${i + 1}: jurnal saldo awal hanya boleh memuat akun neraca (aset, liabilitas, ekuitas).`, { [key]: "Hanya akun neraca" });
   });
 

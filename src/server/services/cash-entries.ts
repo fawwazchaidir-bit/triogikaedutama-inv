@@ -12,6 +12,7 @@ import { dateToIso, isoToDate } from "../json";
 import { shareLockCashAccount } from "./cash-accounts";
 import { findSimilarReceipts, lockReceiptDup } from "./receipt-dup";
 import { CASH_AMOUNT_MAX, PROOF_REQUIRED_ABOVE } from "@/lib/accounting/limits";
+import { cashEntryCounterBlock } from "@/lib/accounting/accrual/accounts";
 import { isValidIsoDate } from "@/lib/finance/due-date";
 import { formatRupiah } from "@/lib/finance/money";
 import { todayIso } from "@/lib/format";
@@ -218,6 +219,9 @@ export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, ext
   {
     await assertBooksOpen(tx, input.entryDate, "entri kas", "entryDate");
     const counter = await tx.coaAccount.findUnique({ where: { id: input.counterAccountId } });
+    // Akun khusus buku akrual tidak pernah menjadi kategori entri kas (juga dijaga trigger `cash_entries_zz_counter_accrual`).
+    const accrualBlock = counter ? cashEntryCounterBlock(counter.code) : null;
+    if (accrualBlock) throw Errors.validation(accrualBlock, { counterAccountId: "Pilih kategori yang tersedia" });
     if (!counter || !counter.isActive || !counter.manualEntry) {
       throw Errors.validation("Akun kategori tidak tersedia untuk pencatatan manual.", { counterAccountId: "Pilih kategori yang tersedia" });
     }

@@ -6,3 +6,9 @@ export const CASH_AMOUNT_MAX = 10_000_000_000_000;
  * Pagar yang sama ada di trigger database (`trg_cash_entries_insert_check`); mengubah angka ini berarti membuat migrasi baru.
  */
 export const PROOF_REQUIRED_ABOVE = 1_000_000;
+
+/**
+ * K-7 (keputusan #74): batas materialitas buku akrual. Beban akrual, beban dibayar di muka, dan tagihan pemasok DI BAWAH nominal ini boleh langsung dicatat
+ * sebagai pengeluaran kas biasa; daftar periksa hanya menandai pos ≥ Rp500.000. Ini peringatan/penanda, BUKAN blokir keras.
+ */
+export const ACCRUAL_MATERIALITY = 500_000;
