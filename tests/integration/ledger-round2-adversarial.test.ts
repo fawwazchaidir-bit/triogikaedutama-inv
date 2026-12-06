@@ -124,7 +124,7 @@ describe("pagar database jurnal (SQL langsung)", () => {
 
 describe("pagar pemetaan akun kas ↔ bagan akun (identitas buku besar kas = modul kas)", () => {
   it("akun bagan akun yang sudah punya jurnal tidak dapat dipetakan ke akun kas/bank (baru maupun pindah)", async () => {
-    const piutang = await createCoaAccount(fx.admin, { code: "1-1500", name: "Piutang Karyawan", type: "ASET", section: "OPERASI", manualEntry: false });
+    const piutang = await createCoaAccount(fx.admin, { code: "1-1600", name: "Piutang Karyawan", type: "ASET", section: "OPERASI", manualEntry: false });
     await createJournal(fx.finance, { journalDate: "2026-02-28", description: "Pinjaman karyawan", lines: [{ accountId: piutang.id, debit: 500_000, credit: 0 }, { accountId: c("3-1100"), debit: 0, credit: 500_000 }] });
     const e1 = await err(createCashAccount(fx.admin, { name: "Bank Baru", kind: "BANK", coaAccountId: piutang.id, openingBalance: 0, openingDate: "2026-01-01" }));
     expect(e1?.message).toMatch(/sudah memiliki jurnal manual/);
