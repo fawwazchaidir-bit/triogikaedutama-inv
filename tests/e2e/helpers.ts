@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { PrismaClient } from "@prisma/client";
 import { E2E_PASSWORD } from "./global-setup";
 
 export const USERS = { admin: "admin@trilogika.test", finance: "finance@trilogika.test", staff: "staff@trilogika.test" } as const;
@@ -29,4 +30,17 @@ export async function moneyAccounts(page: Page): Promise<{ bank: string; kas: st
   // Akun bawaan (isDefault) = Bank Mandiri IDR / Kas Kecil dari data demo (saldo awal 90 hari lalu); akun lain yang dibuat spesifikasi lain (mis. Bank E2E BCA, saldo awal HARI INI) sengaja dihindari.
   const pick = (kind: string) => (all.find((a) => a.kind === kind && a.isDefault) ?? all.find((a) => a.kind === kind))!.id;
   return { bank: pick("BANK"), kas: pick("KAS"), all };
+}
+
+/**
+ * Tanggal mulai buku akrual di DB uji. E2E berjalan dengan `null` (perilaku buku kas lama, tidak bergantung tanggal hari ini — lihat global-setup);
+ * spesifikasi buku akrual menyalakannya sendiri di beforeAll dan mengembalikannya ke `null` di afterAll (workers: 1, berurutan).
+ */
+export async function setAccrualStartDate(iso: string | null) {
+  const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
+  try {
+    await prisma.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: iso ? new Date(`${iso}T00:00:00.000Z`) : null } });
+  } finally {
+    await prisma.$disconnect();
+  }
 }

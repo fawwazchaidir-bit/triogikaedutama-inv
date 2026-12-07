@@ -23,4 +23,14 @@ export default async function globalSetup() {
   }
   const out = run("npm run -s db:seed:dev");
   if (!out.includes("Seed development selesai")) throw new Error(`Seed dev gagal:\n${out}`);
+  // Seed dev mengisi accrualStartDate = 2027-01-01 (meniru produksi). Spesifikasi E2E lama membuat invoice/jurnal bertanggal HARI INI, sehingga
+  // mulai 1 Jan 2027 aturan buku akrual (periode program wajib, jurnal kas tak boleh menyentuh piutang/utang, dst.) akan aktif hanya karena
+  // kalender berganti. Sama seperti fixture integration: bawaan E2E = buku akrual belum diaktifkan; spesifikasi akrual menyalakannya sendiri
+  // (helpers.setAccrualStartDate).
+  const p2 = new PrismaClient({ datasources: { db: { url } } });
+  try {
+    await p2.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: null } });
+  } finally {
+    await p2.$disconnect();
+  }
 }

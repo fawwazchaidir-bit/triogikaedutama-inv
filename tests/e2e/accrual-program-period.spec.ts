@@ -3,15 +3,17 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { login } from "./helpers";
+import { login, setAccrualStartDate } from "./helpers";
 
 /**
- * BUKU AKRUAL WP-03 — periode pelaksanaan program di form invoice (data demo: accrualStartDate = 2027-01-01).
+ * BUKU AKRUAL WP-03 — periode pelaksanaan program di form invoice (accrualStartDate = 2027-01-01 dinyalakan di beforeAll; bawaan E2E = null).
  * Staf mengisi periode per baris (+ "Terapkan ke semua baris"); invoice bertanggal ≥ 1 Jan 2027 tanpa periode tidak dapat diajukan;
  * penyetuju melihat periodenya saat verifikasi; setelah terbit tampil panel "Jadwal pengakuan pendapatan" dan Finance dapat mengubah jadwal;
  * PDF invoice tidak berubah (periode tidak tercetak).
  */
 test.describe.configure({ mode: "serial" });
+test.beforeAll(() => setAccrualStartDate("2027-01-01"));
+test.afterAll(() => setAccrualStartDate(null));
 
 test("staf mengisi periode → ajukan → Finance verifikasi & terbitkan → jadwal pengakuan → ubah jadwal; PDF tanpa periode", async ({ browser }) => {
   const staffCtx = await browser.newContext();
