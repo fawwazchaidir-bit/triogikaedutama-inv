@@ -1,10 +1,11 @@
 -- Buku akrual WP-05 — perbaikan hasil review (aditif; hanya CREATE OR REPLACE fungsi, tanpa mengubah tabel):
--- 1. trg_credit_notes_check: PPN kumulatif nota kredit manual dihitung dalam numeric (sebelumnya bigint × bigint dapat melampaui batas bigint pada
---    invoice sangat besar) — sama dengan trigger PPN pembayaran (20261027011223_payment_tax).
+-- 1. trg_credit_notes_check: PPN kumulatif nota kredit manual dihitung dengan div() pada numeric = pembagian bulat PERSIS (sama dengan BigInt di
+--    vatForPayment). Sebelumnya bigint × bigint dapat melampaui batas bigint pada invoice sangat besar; floor(numeric / numeric) TIDAK dipakai karena
+--    pembagian numeric dibulatkan ke skala terbatas lebih dulu (dapat selisih 1 rupiah).
 -- 2. trg_payments_credit_notes: batas "pembayaran bersih + nota kredit terbit ≤ total invoice" kini juga berlaku untuk REFUND_REVERSAL (pembalikan refund
 --    yang tidak punya nota kredit — mis. refund sebelum tanggal mulai buku akrual — dapat melampaui total bila sudah ada nota kredit manual).
 -- 3. backfill_refund_credit_notes: refund yang cerminnya melebihi total/pajak invoice (pengembalian kelebihan bayar pada data lama) dilewati, bukan
---    menggagalkan seluruh backfill; db:reconcile menampilkannya sebagai peringatan.
+--    menggagalkan seluruh backfill; db:reconcile menampilkannya sebagai peringatan. Backfill saat deploy dijalankan DI SINI (bukan di 20261208).
 
 CREATE OR REPLACE FUNCTION trg_credit_notes_check() RETURNS trigger AS $$
 DECLARE
@@ -106,7 +107,7 @@ BEGIN
         expected_vat := 0;
       ELSE
         after_amt := paid_amt + other_amt + NEW."amount";
-        target := CASE WHEN after_amt >= inv."totalAmount" THEN inv."taxAmount" ELSE floor(after_amt::numeric * inv."taxAmount" / inv."totalAmount")::bigint END;
+        target := CASE WHEN after_amt >= inv."totalAmount" THEN inv."taxAmount" ELSE div(after_amt::numeric * inv."taxAmount", inv."totalAmount")::bigint END;
         expected_vat := target - (paid_vat + other_vat);
         cap := LEAST(NEW."amount", inv."taxAmount" - (paid_vat + other_vat));
         IF expected_vat > cap THEN expected_vat := cap; END IF;

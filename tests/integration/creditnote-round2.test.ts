@@ -2,17 +2,13 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/server/db";
 import { demiChefInput, resetDb, seedFixtures, type Fixtures } from "../helpers/db";
-import { cancelInvoice, createDraft, getInvoice, issueInvoice, listInvoices } from "@/server/services/invoices";
+import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment, refundPayment, reversePayment } from "@/server/services/payments";
 import {
-  cancelCreditNote, createCreditNote, deleteCreditNote, getCreditNote, getInvoiceCreditSummary, issueCreditNote, listCreditNotes,
-  recallCreditNote, returnCreditNote, submitCreditNote, updateCreditNote, backfillRefundCreditNotes,
+  createCreditNote, deleteCreditNote, getCreditNote, issueCreditNote, listCreditNotes, updateCreditNote, backfillRefundCreditNotes,
 } from "@/server/services/credit-notes";
 import { loadAccrualGl } from "@/server/services/accrual-ledger";
-import { getRevenueSchedule } from "@/server/services/revenue-plans";
-import { runReport } from "@/server/services/reports";
 import { getDashboard } from "@/server/services/dashboard";
-import { renderCreditNotePdf } from "@/server/pdf/render";
 import { checkAccrualInvariants } from "@/lib/accounting/accrual/invariants";
 import type { AppError } from "@/server/errors";
 
@@ -29,8 +25,6 @@ let tick = 0;
 const setDay = (day: string) => vi.setSystemTime(new Date(Date.parse(`${day}T05:00:00.000Z`) + (tick++) * 1000));
 const setAccrualStart = (d: string | null) => prisma.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: d ? new Date(`${d}T00:00:00.000Z`) : null } });
 const err = async (p: Promise<unknown>) => (await p.then(() => null, (e) => e)) as AppError | null;
-const sql = (q: string) => prisma.$executeRawUnsafe(q);
-const sqlErr = async (q: string) => ((await sql(q).then(() => null, (e: Error) => e)) as Error | null)?.message ?? "";
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -90,6 +84,29 @@ describe("perbaikan review WP-05", () => {
     const paidVat = Number((await prisma.payment.aggregate({ where: { invoiceId: inv.id }, _sum: { vatAmount: true } }))._sum.vatAmount);
     const nk = await issueCreditNote(fx.finance, (await draft(fx.finance, inv.id, 400_000_000, "2027-01-10")).id);
     expect(nk.vatAmount).toBe(981_081_081 - paidVat);
+  });
+
+  it("PPN NK manual di trigger = pembagian bulat PERSIS (div), bukan floor(numeric/numeric) yang membulatkan ke atas pada ~Rp1 M", async () => {
+    // kasus review: 1.079.166.678 × 108.641.975 / 1.096.296.299 = 106.944.444,99999999… → harus 106.944.444
+    const [row] = await prisma.$queryRawUnsafe<{ d: bigint; f: bigint }[]>(
+      `SELECT div(1079166678::numeric * 108641975, 1096296299)::bigint AS d, floor(1079166678::numeric * 108641975 / 1096296299)::bigint AS f`);
+    expect(Number(row!.d)).toBe(Number((1_079_166_678n * 108_641_975n) / 1_096_296_299n));
+    expect(Number(row!.d)).toBe(106_944_444);
+    // alur penuh pada invoice ~Rp1 M: NK manual hampir seluruh tagihan tanpa pembayaran → terbit (trigger setuju dengan aplikasi)
+    setDay("2027-01-05");
+    const base = demiChefInput(fx, { invoiceDate: "2027-01-05" });
+    const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, { ...base, lines: [{ ...base.lines[0]!, quantity: 1, unitPrice: 987_654_324, taxConfigId: fx.ppnId, programStart: "2027-01-20", programEnd: "2027-02-18" }] })).id);
+    const r = await invRow(inv.id);
+    const total = BigInt(r.totalAmount), tax = BigInt(r.taxAmount);
+    setDay("2027-01-10");
+    for (const amount of [1_079_166_678n, total - 1n, total / 3n]) {
+      if (amount >= total) continue;
+      const d = await draft(fx.finance, inv.id, Number(amount), "2027-01-10");
+      expect(d.vatAmount).toBe(Number((amount * tax) / total));
+      await deleteCreditNote(fx.finance, d.id);
+    }
+    const nk = await issueCreditNote(fx.finance, (await draft(fx.finance, inv.id, 1_079_166_678, "2027-01-10")).id);
+    expect(nk.vatAmount).toBe(Number((1_079_166_678n * tax) / total));
   });
 
   it("terbitkan dengan expectedVersion: draft yang diubah pembuatnya setelah dilihat penyetuju → VERSION_MISMATCH, tidak terbit", async () => {

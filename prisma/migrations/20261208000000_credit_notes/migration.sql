@@ -369,4 +369,4 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-SELECT backfill_refund_credit_notes();
+-- Backfill saat deploy dijalankan oleh migrasi 20261209000000_credit_note_fixes (fungsi yang melewati refund kelebihan bayar pada data lama).
