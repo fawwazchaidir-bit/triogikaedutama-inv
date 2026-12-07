@@ -4,7 +4,8 @@
 --    pembagian numeric dibulatkan ke skala terbatas lebih dulu (dapat selisih 1 rupiah).
 -- 2. trg_payments_credit_notes: batas "pembayaran bersih + nota kredit terbit ≤ total invoice" kini juga berlaku untuk REFUND_REVERSAL (pembalikan refund
 --    yang tidak punya nota kredit — mis. refund sebelum tanggal mulai buku akrual — dapat melampaui total bila sudah ada nota kredit manual).
--- 3. backfill_refund_credit_notes: refund yang cerminnya melebihi total/pajak invoice (pengembalian kelebihan bayar pada data lama) dilewati, bukan
+-- 3. backfill_refund_credit_notes: refund yang cerminnya membuat pembayaran bersih (akhir) + nota kredit > total, atau Σ PPN > pajak invoice
+--    (data lama "dibayar ulang setelah refund" / pengembalian kelebihan bayar) dilewati, bukan
 --    menggagalkan seluruh backfill; db:reconcile menampilkannya sebagai peringatan. Backfill saat deploy dijalankan DI SINI (bukan di 20261208).
 
 CREATE OR REPLACE FUNCTION trg_credit_notes_check() RETURNS trigger AS $$
@@ -207,15 +208,18 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM "credit_notes" c WHERE c."refundPaymentId" = p."id")
      ORDER BY p."paymentDate", p."createdAt", p."id"
   LOOP
-    -- Refund yang cerminnya membuat Σ nota kredit terbit > total (atau Σ PPN > pajak) invoice = pengembalian KELEBIHAN BAYAR (data lama: dibayar ulang
-    -- setelah refund): tagihan sudah habis oleh nota kredit sebelumnya, sehingga refund ini hanya mengembalikan titipan pelanggan dan TIDAK mengurangi
-    -- pendapatan lagi. Dilewati (tanpa nota kredit) agar backfill tidak gagal seluruhnya; db:reconcile menampilkannya sebagai peringatan untuk ditinjau.
+    -- Refund yang cerminnya akan melanggar "pembayaran bersih + nota kredit terbit ≤ total invoice" (atau Σ PPN nota kredit ≤ pajak) = data lama
+    -- "dibayar ulang setelah refund" (pembayaran bersih AKHIR sudah melunasi tagihan): refund itu bukan pengurangan tagihan (pendapatan tidak berkurang),
+    -- melainkan pengembalian uang yang kemudian dibayar lagi / kelebihan bayar. Dilewati (tanpa nota kredit) agar buku akrual tetap benar dan backfill
+    -- tidak gagal seluruhnya; db:reconcile menampilkannya sebagai PERINGATAN untuk ditinjau bersama akuntan.
     SELECT i."totalAmount" AS total, i."taxAmount" AS tax,
+           (SELECT COALESCE(SUM(x."amount" + x."withholdingAmount"), 0) FROM "payments" x WHERE x."invoiceId" = i."id") AS paid,
            (SELECT COALESCE(SUM(c."amount"), 0) FROM "credit_notes" c WHERE c."invoiceId" = i."id" AND c."status"::text = 'ISSUED') AS cn_amt,
            (SELECT COALESCE(SUM(c."vatAmount"), 0) FROM "credit_notes" c WHERE c."invoiceId" = i."id" AND c."status"::text = 'ISSUED') AS cn_vat
       INTO inv FROM "invoices" i WHERE i."id" = r."invoiceId";
-    IF inv.cn_amt - (r."amount" + r."withholdingAmount") > inv.total OR inv.cn_vat - r."vatAmount" > inv.tax THEN
-      RAISE NOTICE 'backfill nota kredit: refund % dilewati (melebihi total/pajak invoice — pengembalian kelebihan bayar)', r."id";
+    IF inv.paid + inv.cn_amt - (r."amount" + r."withholdingAmount") > inv.total OR inv.cn_amt - (r."amount" + r."withholdingAmount") > inv.total
+       OR inv.cn_vat - r."vatAmount" > inv.tax THEN
+      RAISE NOTICE 'backfill nota kredit: refund % dilewati (dibayar bersih + nota kredit akan melebihi total/pajak invoice — dibayar ulang setelah refund)', r."id";
       CONTINUE;
     END IF;
     scope := to_char(r."paymentDate", 'YYYY');

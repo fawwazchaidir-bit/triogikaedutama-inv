@@ -202,6 +202,8 @@ async function main() {
      WHERE p."entryType" = 'REFUND' AND s."accrualStartDate" IS NOT NULL AND p."paymentDate" >= s."accrualStartDate" AND p."paymentDate" >= i."invoiceDate"
        AND NOT EXISTS (SELECT 1 FROM credit_notes c WHERE c."refundPaymentId" = p."id")
        AND NOT ((SELECT COALESCE(SUM(c."amount"), 0) FROM credit_notes c WHERE c."invoiceId" = i."id" AND c."status" = 'ISSUED') - (p."amount" + p."withholdingAmount") > i."totalAmount"
+            OR (SELECT COALESCE(SUM(x."amount" + x."withholdingAmount"), 0) FROM payments x WHERE x."invoiceId" = i."id")
+               + (SELECT COALESCE(SUM(c."amount"), 0) FROM credit_notes c WHERE c."invoiceId" = i."id" AND c."status" = 'ISSUED') - (p."amount" + p."withholdingAmount") > i."totalAmount"
             OR (SELECT COALESCE(SUM(c."vatAmount"), 0) FROM credit_notes c WHERE c."invoiceId" = i."id" AND c."status" = 'ISSUED') - p."vatAmount" > i."taxAmount")`));
   add("nota kredit refund tidak sama dengan refund-nya / status tidak mengikuti pembalikan refund", await q(`
     SELECT COALESCE(c."number", c."id"::text) AS ref,
@@ -352,9 +354,12 @@ async function main() {
       FROM payments p JOIN invoices i ON i."id" = p."invoiceId" JOIN company_settings s ON s."id" = 1
      WHERE p."entryType" = 'REFUND' AND s."accrualStartDate" IS NOT NULL AND p."paymentDate" >= s."accrualStartDate" AND p."paymentDate" >= i."invoiceDate"
        AND NOT EXISTS (SELECT 1 FROM credit_notes c WHERE c."refundPaymentId" = p."id")
+       AND NOT EXISTS (SELECT 1 FROM payments r WHERE r."reversesPaymentId" = p."id" AND r."entryType" = 'REFUND_REVERSAL') -- sudah dibalik: tanpa dampak
        AND ((SELECT COALESCE(SUM(c."amount"), 0) FROM credit_notes c WHERE c."invoiceId" = i."id" AND c."status" = 'ISSUED') - (p."amount" + p."withholdingAmount") > i."totalAmount"
+            OR (SELECT COALESCE(SUM(x."amount" + x."withholdingAmount"), 0) FROM payments x WHERE x."invoiceId" = i."id")
+               + (SELECT COALESCE(SUM(c."amount"), 0) FROM credit_notes c WHERE c."invoiceId" = i."id" AND c."status" = 'ISSUED') - (p."amount" + p."withholdingAmount") > i."totalAmount"
             OR (SELECT COALESCE(SUM(c."vatAmount"), 0) FROM credit_notes c WHERE c."invoiceId" = i."id" AND c."status" = 'ISSUED') - p."vatAmount" > i."taxAmount")`);
-  for (const g of overRefund) warnings.push(`refund ${g.ref} (${g.detail}) tanpa nota kredit: cerminnya melebihi total/pajak invoice setelah nota kredit lain — pengembalian kelebihan bayar (data sebelum WP-05); tinjau bersama akuntan`);
+  for (const g of overRefund) warnings.push(`refund ${g.ref} (${g.detail}) tanpa nota kredit: cerminnya akan membuat dibayar bersih + nota kredit melebihi total/pajak invoice — dibayar ulang setelah refund / kelebihan bayar (data sebelum WP-05); tinjau bersama akuntan`);
   for (const g of overCredit) warnings.push(`invoice ${g.ref}: pembayaran bersih + nota kredit melebihi total (${g.detail}) — data sebelum WP-05 (dibayar ulang setelah refund); tinjau bersama akuntan`);
   const stale = await q<{ n: bigint }>(`SELECT COUNT(*) AS n FROM cash_entries WHERE "status" = 'PENDING' AND "createdAt" < now() - interval '14 days'`);
   if (stale[0] && stale[0].n > 0n) warnings.push(`${stale[0].n} pengeluaran menunggu persetujuan lebih dari 14 hari`);

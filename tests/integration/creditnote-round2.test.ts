@@ -133,8 +133,15 @@ describe("perbaikan review WP-05", () => {
     const other = await ppnInvoice("2027-01-05");
     const q = await pay(other.id, "2027-01-06", 15_540_000);
     await refund(q.id, "2027-01-07", 1_554_000);
+    // invoice 3: refund lalu pelanggan membayar ulang jumlah yang sama → pembayaran bersih akhir = total → refund itu BUKAN pengurangan tagihan
+    const third = await ppnInvoice("2027-01-05");
+    const t1 = await pay(third.id, "2027-01-06", 15_540_000);
+    const tr = await refund(t1.id, "2027-01-07", 1_554_000);
+    await pay(third.id, "2027-01-08", 1_554_000);
     await setAccrualStart("2027-01-01");
-    expect(await backfillRefundCreditNotes(null)).toBe(2); // refund pertama invoice 1 + refund invoice 2; refund kedua invoice 1 dilewati
+    // refund pertama invoice 1 + refund invoice 2; refund kedua invoice 1 dan refund invoice 3 dilewati (dibayar bersih + NK akan > total)
+    expect(await backfillRefundCreditNotes(null)).toBe(2);
+    expect(await prisma.creditNote.count({ where: { refundPaymentId: tr.id } })).toBe(0);
     expect(await backfillRefundCreditNotes(null)).toBe(0);
     expect(await prisma.creditNote.count({ where: { refundPaymentId: r2.id } })).toBe(0);
     expect(Number((await prisma.creditNote.aggregate({ where: { invoiceId: inv.id, status: "ISSUED" }, _sum: { amount: true } }))._sum.amount)).toBe(15_540_000);
