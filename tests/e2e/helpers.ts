@@ -36,6 +36,16 @@ export async function moneyAccounts(page: Page): Promise<{ bank: string; kas: st
  * Tanggal mulai buku akrual di DB uji. E2E berjalan dengan `null` (perilaku buku kas lama, tidak bergantung tanggal hari ini — lihat global-setup);
  * spesifikasi buku akrual menyalakannya sendiri di beforeAll dan mengembalikannya ke `null` di afterAll (workers: 1, berurutan).
  */
+/** Hapus jurnal & templat akrual sisa spec (sebelum S dikosongkan lagi), agar db:reconcile pada DB uji tetap bersih. */
+export async function purgeAccrualJournals() {
+  const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
+  try {
+    await prisma.$executeRawUnsafe(`TRUNCATE accrual_journal_lines, accrual_journals, accrual_templates`);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
 export async function setAccrualStartDate(iso: string | null) {
   const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
   try {

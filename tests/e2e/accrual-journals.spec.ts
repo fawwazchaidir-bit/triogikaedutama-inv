@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { login, setAccrualStartDate } from "./helpers";
+import { login, purgeAccrualJournals, setAccrualStartDate } from "./helpers";
 
 /**
  * BUKU AKRUAL WP-06 — jurnal penyesuaian akrual (build produksi). S = hari ini (WIB) agar tanggal jurnal valid (≥ S, ≤ hari ini).
@@ -13,7 +13,7 @@ const wib = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10
 const nextMonth1 = (d: string) => { const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)); return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`; };
 const coaId = async (page: Page, code: string) => ((await (await page.request.get("/api/finance/coa")).json()).data as { id: string; code: string }[]).find((c) => c.code === code)!.id;
 test.beforeAll(() => setAccrualStartDate(wib()));
-test.afterAll(() => setAccrualStartDate(null));
+test.afterAll(async () => { await purgeAccrualJournals(); await setAccrualStartDate(null); });
 
 test("Finance: templat → belum dicatat → catat dari templat (peringatan materialitas) → pembalik otomatis; balikkan; Buku Jurnal akrual", async ({ page }) => {
   await login(page, "finance");
