@@ -8,11 +8,12 @@ import { approveEntry, createEntry, createTransfer, rejectEntry, reverseEntry, r
 import { createCashAccount, listCashAccounts } from "@/server/services/cash-accounts";
 import { createCoaAccount } from "@/server/services/finance-coa";
 import { createJournal, reverseJournal } from "@/server/services/journals";
-import { getTrialBalance } from "@/server/services/finance-ledger";
+import { getJournalBook, getTrialBalance } from "@/server/services/finance-ledger";
+import { getAccrualVatSummary } from "@/server/services/accrual-ledger";
 import { getTaxOverview, recordTaxPayment, updateTaxProfile } from "@/server/services/finance-tax";
 import { closePeriod, listPeriods, reopenPeriod } from "@/server/services/periods";
 import { autoMatchStatement, createStatement, finalizeStatement, getReconOverview, matchLine, reopenStatement, unmatchLine } from "@/server/services/bank-reconciliation";
-import { runStatement } from "@/server/services/finance-statements";
+import { getAccountLedger, runStatement } from "@/server/services/finance-statements";
 import { getDashboard } from "@/server/services/dashboard";
 import { rescheduleInvoice } from "@/server/services/revenue-plans";
 import { createProduct } from "@/server/services/products";
@@ -83,6 +84,16 @@ const CASES: Case[] = [
   // ── melihat ──
   { name: "lihat Kas & Bank", run: (a) => listCashAccounts(a), allow: ALL },
   { name: "lihat laporan keuangan (laba rugi/neraca/arus kas)", run: async (a) => { await runStatement(a, "income-statement", {}); await runStatement(a, "balance-sheet", {}); return runStatement(a, "cash-flow", {}); }, allow: ALL },
+  {
+    name: "lihat laporan & buku jurnal basis akrual (WP-04)", allow: ALL,
+    run: async (a) => {
+      await prisma.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: new Date("2026-01-01T00:00:00.000Z") } });
+      for (const type of ["income-statement", "balance-sheet", "trial-balance", "profit-bridge", "deferred-revenue", "customer-advances"]) await runStatement(a, type, { basis: "accrual" });
+      await getJournalBook(a, { basis: "accrual" });
+      await getAccountLedger(a, { accountId: fx.bankAcctId, basis: "accrual" });
+      return getAccrualVatSummary(a, { from: "2026-01-01", to: "2026-03-31" });
+    },
+  },
   { name: "lihat neraca saldo", run: (a) => getTrialBalance(a), allow: ALL },
   { name: "lihat periode tutup buku", run: (a) => listPeriods(a), allow: ALL },
   { name: "lihat rekap pajak", run: (a) => getTaxOverview(a), allow: ALL },

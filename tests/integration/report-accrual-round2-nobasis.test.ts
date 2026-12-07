@@ -10,12 +10,11 @@ import { recordPayment, refundPayment, reversePayment } from "@/server/services/
 import { createEntry, createTransfer } from "@/server/services/cash-entries";
 import { createJournal } from "@/server/services/journals";
 import { runStatement, statementQuerySchema, getAccountLedger, ledgerQuerySchema } from "@/server/services/finance-statements";
-import { getJournalBook } from "@/server/services/finance-ledger";
+import { getJournalBook, journalBookQuerySchema } from "@/server/services/finance-ledger";
 import { parseQuery } from "@/server/query";
 import { TABLE_FORMATS } from "@/server/export-response";
 import { toCsv, toXlsx } from "@/server/export";
 import { renderReportPdf } from "@/server/pdf/render";
-import { isoDate } from "@/lib/validation/common";
 
 /**
  * ═══════════ LAPORAN AKRUAL · PUTARAN 2 — API TANPA `basis` = RESPONS LAMA BYTE PER BYTE (docs/RENCANA-AKRUAL.md §2.6, WP-04) ═══════════
@@ -78,7 +77,8 @@ async function books() {
 }
 
 const routeQuery = statementQuerySchema.extend({ format: z.enum(["json", ...TABLE_FORMATS]).default("json") });
-const journalQuery = z.object({ from: isoDate.optional(), to: isoDate.optional(), source: z.enum(["OPENING_CASH", "INVOICE_PAYMENT", "CASH_ENTRY", "TRANSFER", "MANUAL"]).optional(), page: z.coerce.number().int().min(1).optional(), pageSize: z.coerce.number().int().min(1).max(100).optional() });
+/** Skema route Buku Jurnal yang SEKARANG (WP-04 menambah `basis` & sumber akrual; tanpa parameter itu responsnya harus tetap sama). */
+const journalQuery = journalBookQuerySchema;
 const req = (pathAndQuery: string) => new Request(`http://fms.test${pathAndQuery}`);
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const STAMP = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;

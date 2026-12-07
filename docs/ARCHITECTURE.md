@@ -373,7 +373,7 @@ Halaman `/closing`; API `/api/finance/periods{,/checklist,/close,/reopen}`; hak 
 * **PDF** (`ReportPdf.tsx`): satu templat untuk semua laporan dari `ReportTable` yang sama dengan CSV/Excel (angka identik); potret ≤ 4 kolom, lanskap bila lebih lebar; judul kolom, penafian, dan nomor halaman berulang di setiap halaman; simbol di luar WinAnsi diganti/dibuang (`pdfSafe`).
   PDF juga tersedia untuk laporan pajak dan laporan rekonsiliasi bank.
 * Penafian laporan: basis kas, struktur SAK EMKM tetapi **bukan** laporan keuangan resmi lengkap (belum ada Catatan atas Laporan Keuangan) dan bukan SPT.
-  Sejak keputusan #69 laporan **resmi** = buku akrual (§10m); laporan kas menjadi *Laporan Manajemen — Basis Kas (internal)* (judul & penafian diganti di WP-04).
+  Sejak keputusan #69 laporan **resmi** = buku akrual (§10m); laporan kas = *Laporan Manajemen — Basis Kas (internal)*: penanda itu tampil di layar dan ekspor bila basis dipilih (`basis=cash`), sedangkan respons tanpa `basis` tetap persis seperti sebelumnya (kompatibilitas API, WP-04).
 
 ## 10g-2. Riwayat pembayaran invoice vs uang yang dihitung sebagai kas
 
@@ -466,7 +466,8 @@ dengan `tests/fixtures/cash-golden.json` yang dibuat **sebelum** perubahan akrua
 | WP-01 | Akun bagan 1-1310, 1-1500, 2-1300, 2-1310, 2-1400, 4-1900 (`coa-seed.ts` + migrasi `20261206000000_accrual_foundation`, akun sistem, tidak dapat dipilih pada entri kas); kolom `company_settings.accrualStartDate` (diisi 2027-01-01); `ACCRUAL_MATERIALITY = 500_000`; pengetatan pagar buku kas; test emas kas | selesai |
 | WP-02 | Mesin akrual murni R0–R5, R10 (`allocation.ts`, `recognition.ts`, `opening.ts`, `derive.ts`, `invariants.ts`, `types.ts`); input R6–R9 masih larik kosong; tanpa IO/UI/tabel | selesai |
 | WP-03 | Periode pelaksanaan program per baris invoice (`invoice_items.programStart/programEnd/recognition`), bendera produk `revenueRecognition`, tabel append-only `revenue_recognition_plans` (seq 1 saat terbit, ubah jadwal = seq berikutnya), izin `revenue:reschedule`, form + panel "Jadwal pengakuan pendapatan" (migrasi `20261207000000_revenue_recognition_plans`) | selesai |
-| WP-04 … WP-12 | laporan akrual, nota kredit, jurnal penyesuaian, tagihan pemasok, prabayar, saldo awal, tutup buku akrual, dashboard, panduan/UAT | belum |
+| WP-04 | Buku & laporan akrual: `loadAccrualGl`, parameter `basis=cash\|accrual` (laporan, buku kas akun, buku jurnal), pengalih basis di `/statements` (bawaan akrual untuk tanggal ≥ `S`), pemeriksaan silang neraca (kas I-1, piutang I-3), laporan Rekonsiliasi Laba Kas ↔ Akrual (I-7, `bridge.ts`), Pendapatan Diterima di Muka, Uang Muka Pelanggan, saldo 2-1210 buku akrual di `/taxes`, buku jurnal akrual | selesai |
+| WP-05 … WP-12 | nota kredit, jurnal penyesuaian, tagihan pemasok, prabayar, saldo awal, tutup buku akrual, dashboard, panduan/UAT | belum |
 
 **Mesin akrual (WP-02)** — `deriveAccrual(input)` murni (BigInt, tanpa jam/IO) menghasilkan `{lines, cashLines, opening, items, diagnostics}`; baris akrual = `GlLine` + `invoiceItemId` opsional
 (adaptor `asGlLines` untuk `trialBalance`/`glIncome`/`balanceSheet`/`groupJournals`). Ketentuan rinci yang diturunkan dari RENCANA §5:
@@ -498,6 +499,27 @@ Uji: `tests/unit/accrual-round1-recording.test.ts` (hitung tangan setiap R), `ac
 | Duplikasi | Salin invoice & pengganti invoice batal ikut menyalin periode (diperiksa ulang saat diajukan) |
 
 Uji: `tests/integration/accrual-round1-program-period.test.ts` (validasi, alur ajukan→terbit, kegagalan atomik, SQL langsung, ubah jadwal hitung tangan), `role-matrix.test.ts`, `tests/e2e/accrual-program-period.spec.ts`.
+
+**Buku & laporan akrual (WP-04)** — pemuat `src/server/services/accrual-ledger.ts`, susunan baris bersama `statement-rows.ts` (dipakai juga laporan basis kas, keluarannya tidak berubah), rekonsiliasi laba murni `src/lib/accounting/accrual/bridge.ts`:
+
+| Hal | Ketentuan |
+|---|---|
+| Pemuat | `loadAccrualGl(upTo)`: satu snapshot `REPEATABLE READ` — `loadGl(upTo)` (tidak diubah) + `invoiceId` pembayaran + SEMUA invoice yang pernah terbit beserta rencana pengakuannya → `deriveAccrual`. Akun sistem akrual tidak ada → konflik. Baris akrual dapat bertanggal setelah `upTo` (jadwal pengakuan): setiap laporan menyaring per tanggal |
+| Tanggal | `accrualStartDate` kosong → `409` "Buku akrual belum diaktifkan"; tanggal akhir < `S` → `422` **"Buku akrual dimulai 1 Januari 2027."** (tanggal dibentuk dari `S`). Tanggal awal < `S` (laba rugi, buku besar, rekonsiliasi laba) dipotong ke `S` dengan keterangan di deskripsi |
+| Parameter `basis` | Tanpa `basis` = respons lama **byte per byte** (JSON, CSV, Excel, PDF, buku kas akun, buku jurnal — dibuktikan baseline `report-accrual-round2-nobasis` yang direkam sebelum WP-04). `basis=cash` eksplisit = laporan yang sama dengan penafian diawali "Laporan Manajemen — Basis Kas (internal)." (judul kartu tetap "(Basis Kas)"). `basis=accrual`: judul "… (Basis Akrual)", penafian "Laporan Keuangan — Basis Akrual (SAK EMKM). Belum dilengkapi Catatan atas Laporan Keuangan." Arus kas mengabaikan `basis` |
+| Laporan khusus akrual | `profit-bridge`, `deferred-revenue`, `customer-advances` (lewat `GET /api/finance/statements/:type`, selalu basis akrual; `basis=cash` ditolak `422`) |
+| Pembanding | Laba rugi & neraca: kolom pembanding = laporan biasa pada rentang pembanding dari snapshot yang sama. Rentang pembanding seluruhnya sebelum `S` → sel "tidak tersedia" (selisih & % kosong); sebagian sebelum `S` → dipotong ke `S`, label "(sebagian: …)" |
+| Neraca akrual | Ditambah "Pemeriksaan silang buku akrual": kas & bank akrual vs buku kas (per akun, I-1) dan piutang 1-1300 vs sub-buku invoice (I-3) — selisih harus 0 |
+| Rekonsiliasi laba (I-7) | laba akrual − laba kas (keduanya `glIncome`) = Σ mutasi akun neraca akrual − kas (tanpa jurnal saldo awal R0) atas 1-1300, 1-1310, 1-1500, 2-1300, 2-1310, 2-1100, 2-1400, PPN/PPh (2-1210, 1-1400, 1-1410), R3c (3-2100). Akun neraca lain yang berbeda dicantumkan; "Selisih tidak terjelaskan (harus 0)" |
+| Pendapatan diterima di muka | Per baris invoice dengan sisa ≠ 0 per tanggal: nilai DPP, diakui, nota kredit/batal, sisa, periode program terkini, pengakuan berikutnya (tanggal & nilai); pemeriksaan silang Σ sisa = saldo 2-1300 |
+| Uang muka pelanggan | Per invoice bertanggal > tanggal laporan yang sudah menerima pembayaran ≤ tanggal itu; pemeriksaan silang = saldo 2-1310 (I-4) |
+| Buku jurnal & buku kas akun | `journal-book?basis=accrual` (sumber tambahan `ACCRUAL_OPENING`, `INVOICE_ISSUE`, `REVENUE_RECOGNITION`, `CREDIT_NOTE`, `INVOICE_CANCEL`; sumber akrual tanpa `basis=accrual` → `422`). `ledger?basis=accrual` = buku kas akun yang sama (I-1) setelah pemeriksaan tanggal |
+| Pajak | Kartu "Utang PPN — buku akrual (2-1210)" (Ringkasan) dan tabel saldo akhir per masa buku kas vs buku akrual (tab PPN); masa sebelum `S` "tidak tersedia". Rekap PPN dua sisi lama tidak diubah |
+| Hak akses | `finance:view` (Admin, Finance Manager, Staf hanya-baca) — RENCANA §7 |
+
+Uji: `tests/integration/report-accrual-round1.test.ts` (hitung tangan, layar = CSV = Excel = PDF, pembanding, aturan tanggal), `report-accrual-round2-adversarial.test.ts` (data nakal, I-1…I-5 dari pemuat produksi,
+pembanding acak, Staf = Finance, `S` dipindah), `report-accrual-round2-nobasis.test.ts` (tanpa `basis` = respons lama byte per byte), `tests/unit/accrual-bridge.test.ts` (hitung tangan, fuzz 1.000 skenario dengan
+oracle sub-buku, uji mutasi), `role-matrix.test.ts`, `tests/e2e/accrual-reports.spec.ts`.
 
 **Pengetatan pagar buku kas (WP-01)** — service (`journals.ts`, `cash-entries.ts`, aturan murni `src/lib/accounting/accrual/accounts.ts`) **dan** trigger database (`trg_journal_lines_check`,
 `trg_cash_entries_counter_accrual`), hanya untuk INSERT baru:

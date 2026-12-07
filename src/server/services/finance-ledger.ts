@@ -9,6 +9,8 @@ import { assertCan, type Actor } from "../actor";
 import { dateToIso, isoToDate } from "../json";
 import { journalLabel } from "./journals";
 import { loadExcludedReversalIds } from "./reversal-review";
+import { loadAccrualGl } from "./accrual-ledger";
+import type { AccrualSource } from "@/lib/accounting/accrual/types";
 import {
   CODE_OPENING_EQUITY, CODE_REVENUE, CODE_UNALLOCATED, balanceSheet, deriveLines, generalLedger, glIncome, groupJournals, trialBalance,
   type BalanceSheet, type GeneralLedger, type GlAccount, type GlIncome, type GlInput, type GlLine, type JournalView, type TrialBalance,
@@ -90,17 +92,30 @@ export async function getGeneralLedger(actor: Actor, raw: unknown): Promise<Gene
   return generalLedger(lines, account, from, to);
 }
 
-export interface JournalBookItem extends JournalView { number: string; lines: (JournalView["lines"][number] & { code: string; name: string })[]; total: number }
+export interface JournalBookItem extends Omit<JournalView, "source"> { source: AccrualSource; number: string; lines: (JournalView["lines"][number] & { code: string; name: string })[]; total: number }
 export interface JournalBookPage { items: JournalBookItem[]; total: number; page: number; pageSize: number; pageCount: number }
 
-/** Buku Jurnal: seluruh jurnal (otomatis dari kas + manual) menurut tanggal, terbaru dulu. */
+/** Sumber jurnal buku kas (filter Buku Jurnal). */
+export const CASH_JOURNAL_SOURCES = ["OPENING_CASH", "INVOICE_PAYMENT", "CASH_ENTRY", "TRANSFER", "MANUAL"] as const;
+/** Sumber jurnal tambahan buku akrual (WP-04; R6–R9 menyusul di WP-05..WP-08). */
+export const ACCRUAL_JOURNAL_SOURCES = ["ACCRUAL_OPENING", "INVOICE_ISSUE", "REVENUE_RECOGNITION", "CREDIT_NOTE", "INVOICE_CANCEL"] as const;
+/** Parameter Buku Jurnal (dipakai juga route API). Tanpa `basis` = buku kas, persis seperti sebelumnya. */
+export const journalBookQuerySchema = dateParams.extend({
+  source: z.enum([...CASH_JOURNAL_SOURCES, ...ACCRUAL_JOURNAL_SOURCES]).optional(), page: z.coerce.number().int().min(1).optional(), pageSize: z.coerce.number().int().min(1).max(100).optional(),
+  basis: z.enum(["cash", "accrual"]).optional(),
+});
+
+/** Buku Jurnal: seluruh jurnal (otomatis dari kas + manual; `basis=accrual`: jurnal buku akrual) menurut tanggal, terbaru dulu. */
 export async function getJournalBook(actor: Actor, raw: unknown = {}): Promise<JournalBookPage> {
   assertCan(actor, "finance:view");
-  const q = parseInput(dateParams.extend({ source: z.enum(["OPENING_CASH", "INVOICE_PAYMENT", "CASH_ENTRY", "TRANSFER", "MANUAL"]).optional(), page: z.coerce.number().int().min(1).optional(), pageSize: z.coerce.number().int().min(1).max(100).optional() }), raw ?? {});
+  const q = parseInput(journalBookQuerySchema, raw ?? {});
   const { from, to } = range({ from: q.from, to: q.to });
-  const { lines, coa } = await loadGl(to);
+  const accrual = q.basis === "accrual";
+  if (!accrual && q.source && !(CASH_JOURNAL_SOURCES as readonly string[]).includes(q.source)) throw Errors.validation("Sumber jurnal ini hanya ada di buku akrual.", { source: "Pilih basis akrual" });
+  const { lines, coa } = accrual ? await loadAccrualGl(to) : await loadGl(to);
   const names = new Map(coa.map((a) => [a.id, a]));
-  const journals = groupJournals(lines.filter((l) => l.date >= from)).filter((j) => !q.source || j.source === q.source).reverse();
+  // Buku akrual dapat memuat jadwal pengakuan setelah `to` → saring kedua sisi (buku kas hanya dimuat ≤ to).
+  const journals = groupJournals(lines.filter((l) => l.date >= from && (!accrual || l.date <= to))).filter((j) => !q.source || j.source === q.source).reverse();
   const pageSize = q.pageSize ?? 25;
   const page = q.page ?? 1;
   const slice = journals.slice((page - 1) * pageSize, page * pageSize);

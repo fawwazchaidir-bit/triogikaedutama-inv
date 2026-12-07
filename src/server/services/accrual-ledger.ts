@@ -1,0 +1,337 @@
+import "server-only";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { prisma } from "../db";
+import { env } from "../env";
+import { Errors } from "../errors";
+import { assertCan, type Actor } from "../actor";
+import { dateToIso, isoToDate } from "../json";
+import type { ReportTable } from "../export";
+import { loadGl } from "./finance-ledger";
+import { getAccrualStartDate } from "./accrual-settings";
+import { planInclude, toAccrualInvoice } from "./revenue-plans";
+import {
+  balanceRows, comparativeTable, generalLedgerTable, head, incomeRows, line, lines as itemLines, NOT_AVAILABLE, periodText, statementColumns, trialBalanceTable, type Row,
+} from "./statement-rows";
+import {
+  balanceSheet, CODE_OPENING_EQUITY, CODE_REVENUE, CODE_UNALLOCATED, generalLedger, glIncome, naturalBalance, trialBalance,
+  type GlAccount, type GlLine,
+} from "@/lib/accounting/ledger";
+import { CODE_PPH_CREDIT, CODE_VAT_OUT } from "@/lib/accounting/tax";
+import { comparativeRange, type CompareMode } from "@/lib/accounting/compare";
+import { deriveAccrual, type AccrualResult } from "@/lib/accounting/accrual/derive";
+import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_REVENUE_CONTRA } from "@/lib/accounting/accrual/accounts";
+import { CODE_PAYABLE, CODE_RECEIVABLE } from "@/lib/accounting/accrual/opening";
+import { expectedAdvances, expectedReceivable, netBalance } from "@/lib/accounting/accrual/invariants";
+import { profitBridge } from "@/lib/accounting/accrual/bridge";
+import { planTimeline } from "@/lib/accounting/accrual/recognition";
+import { asGlLines, type AccrualInput } from "@/lib/accounting/accrual/types";
+import { formatDateLong, formatDateShort, todayIso } from "@/lib/format";
+
+/**
+ * ═══════════ BUKU & LAPORAN AKRUAL (WP-04) ═══════════
+ * Buku akrual tidak disimpan: `loadAccrualGl` memuat sumber yang SAMA dengan buku kas (loadGl, tanpa diubah) + invoice terbit beserta rencana
+ * pengakuannya, lalu menurunkan baris buku besar lewat mesin murni `deriveAccrual` (WP-02). Laporan dibangun dengan fungsi laporan buku kas yang
+ * sama (trialBalance, glIncome, balanceSheet, generalLedger) dan susunan baris yang sama (statement-rows.ts) → layar = CSV = Excel = PDF.
+ */
+
+type Client = PrismaClient | Prisma.TransactionClient;
+
+export const ACCRUAL_REPORT_TYPES = ["profit-bridge", "deferred-revenue", "customer-advances"] as const;
+export type AccrualReportType = (typeof ACCRUAL_REPORT_TYPES)[number];
+export type AccrualStatementType = "income-statement" | "balance-sheet" | "trial-balance" | "general-ledger" | AccrualReportType;
+
+/** K-2 / RENCANA §8 WP-04 butir 4: penafian laporan basis akrual (layar, CSV, Excel, PDF). */
+export const ACCRUAL_DISCLAIMER = "Laporan Keuangan — Basis Akrual (SAK EMKM). Belum dilengkapi Catatan atas Laporan Keuangan.";
+
+/** Akun sistem yang dibutuhkan buku akrual (selain akun buku kas yang sudah diperiksa loadGl). */
+const ACCRUAL_SYSTEM_CODES = [CODE_RECEIVABLE, CODE_PAYABLE, CODE_DEFERRED_REVENUE, CODE_CUSTOMER_ADVANCE, CODE_REVENUE_CONTRA, CODE_REVENUE, CODE_VAT_OUT, CODE_PPH_CREDIT, CODE_OPENING_EQUITY, CODE_UNALLOCATED];
+
+export interface AccrualInvoiceInfo { number: string; customer: string; invoiceDate: string; total: number; items: Map<string, { lineNo: number; description: string }> }
+
+export interface AccrualGl {
+  startDate: string;
+  upTo: string;
+  coa: GlAccount[];
+  input: AccrualInput;
+  result: AccrualResult;
+  /** Baris buku akrual sebagai GlLine (adaptor `asGlLines`) — BISA bertanggal setelah `upTo` (jadwal pengakuan); fungsi laporan menyaring per tanggal. */
+  lines: GlLine[];
+  invoices: Map<string, AccrualInvoiceInfo>;
+}
+
+/** Tanggal mulai buku akrual, atau galat yang menjelaskan mengapa laporan akrual belum dapat dibuat untuk tanggal `upTo`. */
+export async function requireAccrualStart(upTo: string, db: Client = prisma): Promise<string> {
+  const S = await getAccrualStartDate(db);
+  if (!S) throw Errors.conflict("Buku akrual belum diaktifkan (tanggal mulai buku akrual belum diisi). Gunakan laporan basis kas.");
+  if (upTo < S) throw Errors.validation(`Buku akrual dimulai ${formatDateLong(S)}.`, { to: `Harus ≥ ${formatDateShort(S)}` });
+  return S;
+}
+
+/** Muat sumber buku akrual (≤ `upTo`, invoice terbit tanpa batas tanggal) lalu turunkan seluruh baris buku besar akrual. Satu snapshot (REPEATABLE READ). */
+export async function loadAccrualGl(upTo: string): Promise<AccrualGl> {
+  return prisma.$transaction(async (tx) => {
+    const startDate = await requireAccrualStart(upTo, tx);
+    const { input, coa } = await loadGl(upTo, tx);
+    const missing = ACCRUAL_SYSTEM_CODES.filter((c) => !coa.some((a) => a.code === c));
+    if (missing.length) throw Errors.conflict(`Bagan akun belum siap untuk buku akrual (akun ${missing.join(", ")} tidak ada). Buka Pengaturan → Keuangan lalu terapkan bagan akun usulan.`);
+    const until = isoToDate(upTo);
+    const [payInvoice, rows] = await Promise.all([
+      tx.payment.findMany({ where: { paymentDate: { lte: until } }, select: { id: true, invoiceId: true } }),
+      // SEMUA invoice yang pernah terbit (tanpa batas tanggal): pembayaran ≤ upTo dapat merujuk invoice bertanggal setelahnya (uang muka pelanggan).
+      tx.invoice.findMany({ where: { status: { in: ["ISSUED", "CANCELLED"] } }, orderBy: [{ invoiceDate: "asc" }, { number: "asc" }], include: { items: { orderBy: { lineNo: "asc" }, include: planInclude } } }),
+    ]);
+    const tz = env().APP_TIMEZONE;
+    const invoiceOf = new Map(payInvoice.map((p) => [p.id, p.invoiceId]));
+    const accrualInput: AccrualInput = {
+      ...input, startDate,
+      payments: input.payments.map((p) => ({ ...p, invoiceId: invoiceOf.get(p.id)! })),
+      invoices: rows.map((i) => toAccrualInvoice(i, tz)),
+      creditNotes: [], accrualJournals: [], vendorBills: [], billPayments: [], prepaidSchedules: [], // WP-05..WP-08
+    };
+    const result = deriveAccrual(accrualInput);
+    const invoices = new Map(rows.map((i): [string, AccrualInvoiceInfo] => [i.id, {
+      number: i.number ?? "—", customer: i.customerNameSnapshot, invoiceDate: dateToIso(i.invoiceDate), total: Number(i.totalAmount),
+      items: new Map(i.items.map((it) => [it.id, { lineNo: it.lineNo, description: it.description }])),
+    }]));
+    return { startDate, upTo, coa, input: accrualInput, result, lines: asGlLines(result.lines), invoices };
+  }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 60_000 });
+}
+
+// ───────────────────────────── laporan ─────────────────────────────
+
+const base = (periodLabel: string) => ({ disclaimer: ACCRUAL_DISCLAIMER, periodLabel, generatedAt: new Date().toISOString(), totals: null });
+const ok = (good: boolean, label: string) => (good ? `${label} (harus 0) ✓ cocok` : `${label} (harus 0) — TIDAK COCOK, hubungi Administrator`);
+
+/** Rentang yang tersedia di buku akrual: tanggal awal sebelum S dipotong ke S (tidak ada baris akrual sebelum S). */
+function clamp(from: string, startDate: string): { from: string; clamped: boolean } {
+  return from < startDate ? { from: startDate, clamped: true } : { from, clamped: false };
+}
+const clampNote = (S: string) => ` Buku akrual dimulai ${formatDateLong(S)}; angka sebelum tanggal itu tidak tersedia.`;
+
+function diagnosticsNote(gl: AccrualGl, to: string): string {
+  const open = gl.result.diagnostics.filter((d) => (gl.invoices.get(d.invoiceId)?.invoiceDate ?? "") <= to);
+  if (!open.length) return "";
+  const missing = open.filter((d) => d.code === "PLAN_MISSING").length, invalid = open.length - missing;
+  return ` Perhatian: ${[missing ? `${missing} baris invoice belum berperiode program` : "", invalid ? `${invalid} baris berperiode tidak valid` : ""].filter(Boolean).join(", ")} — sementara diakui penuh pada tanggal invoice.`;
+}
+
+/** Pemeriksaan silang neraca akrual: kas & bank (I-1) dan piutang usaha (I-3). */
+export function accrualCrossChecks(gl: AccrualGl, d: string) {
+  const cashCoa = [...new Set(gl.input.accounts.map((a) => a.coaAccountId))];
+  const perAccount = cashCoa.map((id) => ({ id, accrual: netBalance(gl.result.lines, id, d), cash: netBalance(gl.result.cashLines, id, d) }));
+  const accrualCash = perAccount.reduce((s, a) => s + a.accrual, 0), cashCash = perAccount.reduce((s, a) => s + a.cash, 0);
+  const receivableId = gl.coa.find((a) => a.code === CODE_RECEIVABLE)!.id;
+  const receivable = netBalance(gl.result.lines, receivableId, d), expected = expectedReceivable(gl.input, d);
+  return {
+    cash: { accrual: accrualCash, cash: cashCash, difference: accrualCash - cashCash, ok: perAccount.every((a) => a.accrual === a.cash) },
+    receivable: { ledger: receivable, subledger: expected, difference: receivable - expected, ok: receivable === expected },
+  };
+}
+
+function crossCheckRows(gl: AccrualGl, d: string): Row[] {
+  const c = accrualCrossChecks(gl, d);
+  return [
+    head("Pemeriksaan silang buku akrual"),
+    line("   Saldo kas & bank menurut buku akrual", c.cash.accrual),
+    line("   Saldo kas & bank menurut buku kas", c.cash.cash),
+    line(ok(c.cash.ok, "Selisih kas"), c.cash.difference),
+    line("   Piutang usaha (1-1300) menurut buku besar", c.receivable.ledger),
+    line("   Piutang usaha menurut sub-buku invoice", c.receivable.subledger),
+    line(ok(c.receivable.ok, "Selisih piutang"), c.receivable.difference),
+  ];
+}
+
+async function buildAccrual(type: AccrualStatementType, p: { from: string; to: string; accountId?: string }, gl?: AccrualGl): Promise<ReportTable> {
+  const { to, accountId } = p;
+  const g = gl ?? (await loadAccrualGl(to));
+  const S = g.startDate;
+  const { from, clamped } = clamp(p.from, S);
+  const columns = statementColumns;
+  const asOf = `Per ${formatDateLong(to)}`;
+
+  if (type === "income-statement") {
+    const r = glIncome(g.lines, g.coa, from, to);
+    return {
+      type, title: "Laporan Laba Rugi (Basis Akrual)", columns, rows: incomeRows(r), ...base(periodText(from, to)),
+      description: `Dari buku akrual: pendapatan diakui saat program dilaksanakan, bukan saat uang diterima.${clamped ? clampNote(S) : ""}${diagnosticsNote(g, to)}`,
+    };
+  }
+  if (type === "balance-sheet") {
+    const r = balanceSheet(g.lines, g.coa, to);
+    return {
+      type, title: "Laporan Posisi Keuangan / Neraca (Basis Akrual)", columns, rows: [...balanceRows(r), ...crossCheckRows(g, to)], ...base(asOf),
+      description: `Per ${formatDateLong(to)}.${diagnosticsNote(g, to)}`,
+    };
+  }
+  if (type === "trial-balance") {
+    const t = trialBalanceTable(trialBalance(g.lines, g.coa, to));
+    return { type, title: "Neraca Saldo (Basis Akrual)", description: "Saldo seluruh akun buku akrual; total debit harus sama dengan total kredit.", ...t, ...base(asOf), totals: t.totals };
+  }
+  if (type === "general-ledger") {
+    if (!accountId) throw Errors.validation("Pilih akun untuk buku besar.", { accountId: "Wajib dipilih" });
+    const account = g.coa.find((a) => a.id === accountId);
+    if (!account) throw Errors.notFound("Akun");
+    const t = generalLedgerTable(generalLedger(g.lines, account, from, to));
+    return {
+      type, title: `Buku Besar (Basis Akrual) — ${account.code} ${account.name}`, ...t, ...base(periodText(from, to)), totals: t.totals,
+      description: `Mutasi akun buku akrual dengan saldo berjalan menurut sisi normal akun.${clamped ? clampNote(S) : ""}`,
+    };
+  }
+  if (type === "profit-bridge") {
+    const b = profitBridge({ coa: g.coa, cashLines: g.result.cashLines, accrualLines: g.result.lines, from, to });
+    const rows: Row[] = [
+      head("Laba (rugi) bersih menurut kedua buku"),
+      line("   Laba (rugi) bersih — buku akrual", b.accrualProfit),
+      line("   Laba (rugi) bersih — buku kas", b.cashProfit),
+      line("Selisih laba akrual − laba kas", b.difference),
+      head("Dijelaskan oleh mutasi akun akrual"),
+      ...b.rows.map((r) => line(`   ${r.label} (${r.codes.join(", ")})`, r.amount)),
+      line("Jumlah yang dijelaskan", b.explained),
+      ...(b.otherAccounts.length ? [head("Akun neraca lain yang berbeda antara kedua buku (seharusnya tidak ada)"), ...itemLines(b.otherAccounts)] : []),
+      line(ok(b.unexplained === 0, "Selisih tidak terjelaskan"), b.unexplained),
+    ];
+    return {
+      type, title: "Rekonsiliasi Laba Kas ↔ Akrual", columns, rows, ...base(periodText(from, to)),
+      description: `Laba akrual − laba kas = perubahan piutang, pendapatan diterima di muka, uang muka pelanggan, dan akun akrual lain pada periode yang sama.${clamped ? clampNote(S) : ""}`,
+    };
+  }
+  if (type === "deferred-revenue") return deferredRevenueTable(g, to);
+  return customerAdvancesTable(g, to);
+}
+
+function deferredRevenueTable(g: AccrualGl, d: string): ReportTable {
+  const deferredId = g.coa.find((a) => a.code === CODE_DEFERRED_REVENUE)!.id;
+  const rows: Row[] = [];
+  let total = { dpp: 0, recognized: 0, reduced: 0, remaining: 0 };
+  for (const t of g.result.items) {
+    const inv = g.invoices.get(t.invoiceId)!;
+    if (inv.invoiceDate > d) continue;
+    const done = t.movements.filter((m) => m.date <= d);
+    const sum = (kinds: string[]) => done.filter((m) => kinds.includes(m.kind)).reduce((s, m) => s + m.amount, 0);
+    const recognized = sum(["ISSUE_RECOGNIZED", "RECOGNIZE"]), reduced = sum(["CREDIT_NOTE", "CANCEL"]);
+    const remaining = t.dpp - recognized - reduced;
+    if (remaining === 0) continue;
+    const next = t.movements.find((m) => m.date > d && m.kind === "RECOGNIZE" && m.amount !== 0) ?? null;
+    const plan = planTimeline(g.input.invoices.find((i) => i.id === t.invoiceId)!.items.find((it) => it.id === t.itemId)!.plans, inv.invoiceDate).at(-1)?.plan ?? null;
+    const period = plan?.recognition === "PROGRAM" && plan.programStart && plan.programEnd ? `${formatDateShort(plan.programStart)} – ${formatDateShort(plan.programEnd)}` : plan ? "Diakui saat terbit" : "Belum diisi";
+    rows.push({
+      number: inv.number, customer: inv.customer, invoiceDate: inv.invoiceDate, lineNo: t.lineNo, description: inv.items.get(t.itemId)?.description ?? "", period,
+      dpp: t.dpp, recognized, reduced, remaining, nextDate: next?.date ?? null, nextAmount: next?.amount ?? null,
+    });
+    total = { dpp: total.dpp + t.dpp, recognized: total.recognized + recognized, reduced: total.reduced + reduced, remaining: total.remaining + remaining };
+  }
+  const ledger = 0 - netBalance(g.result.lines, deferredId, d);
+  return {
+    type: "deferred-revenue", title: "Pendapatan Diterima di Muka (Basis Akrual)",
+    description: `Sisa pendapatan program yang belum dilaksanakan per ${formatDateLong(d)}, per baris invoice, beserta jadwal pengakuan berikutnya.${diagnosticsNote(g, d)}`,
+    columns: [
+      { key: "number", label: "No. invoice", type: "text", width: 16 }, { key: "customer", label: "Pelanggan", type: "text", width: 24 },
+      { key: "invoiceDate", label: "Tgl invoice", type: "date", width: 11 }, { key: "lineNo", label: "Baris", type: "number", width: 6 },
+      { key: "description", label: "Uraian", type: "text", width: 24 }, { key: "period", label: "Periode program", type: "text", width: 20 },
+      { key: "dpp", label: "Nilai (DPP)", type: "money", width: 14 }, { key: "recognized", label: "Diakui", type: "money", width: 14 },
+      { key: "reduced", label: "Nota kredit/batal", type: "money", width: 13 }, { key: "remaining", label: "Sisa ditangguhkan", type: "money", width: 14 },
+      { key: "nextDate", label: "Pengakuan berikutnya", type: "date", width: 12 }, { key: "nextAmount", label: "Nilai berikutnya", type: "money", width: 13 },
+    ],
+    rows, ...base(`Per ${formatDateLong(d)}`),
+    totals: { number: "TOTAL", customer: null, invoiceDate: null, lineNo: null, description: null, period: null, dpp: total.dpp, recognized: total.recognized, reduced: total.reduced, remaining: total.remaining, nextDate: null, nextAmount: null },
+    summary: {
+      heading: "Pemeriksaan silang",
+      lines: [
+        { label: "Jumlah sisa ditangguhkan per baris invoice", count: rows.length, amount: total.remaining },
+        { label: "Saldo akun 2-1300 Pendapatan Diterima di Muka (buku akrual)", amount: ledger },
+        { label: ledger === total.remaining ? "Selisih (harus 0) ✓ cocok" : "Selisih (harus 0) — TIDAK COCOK, hubungi Administrator", amount: ledger - total.remaining, emphasis: true },
+      ],
+      note: "Nilai (DPP) = porsi baris setelah diskon tambahan, termasuk bagian transport/administrasi. Pendapatan diakui per segmen kalender program (akhir bulan / akhir program).",
+    },
+  };
+}
+
+function customerAdvancesTable(g: AccrualGl, d: string): ReportTable {
+  const advanceId = g.coa.find((a) => a.code === CODE_CUSTOMER_ADVANCE)!.id;
+  const rows: Row[] = [];
+  let received = 0;
+  for (const inv of g.input.invoices) {
+    if (inv.invoiceDate <= d) continue;
+    const pays = g.input.payments.filter((p) => p.invoiceId === inv.id && p.date <= d);
+    const s = pays.reduce((sum, p) => sum + p.amount + p.withholding, 0);
+    if (pays.length === 0 || s === 0) continue;
+    const info = g.invoices.get(inv.id)!;
+    rows.push({ number: info.number, customer: info.customer, invoiceDate: inv.invoiceDate, total: inv.total, count: pays.length, received: s, balance: inv.total - s });
+    received += s;
+  }
+  const ledger = 0 - netBalance(g.result.lines, advanceId, d);
+  const expected = expectedAdvances(g.input, d);
+  return {
+    type: "customer-advances", title: "Uang Muka Pelanggan (Basis Akrual)",
+    description: `Uang yang sudah diterima per ${formatDateLong(d)} atas invoice yang tanggalnya masih setelah tanggal itu (dicatat sebagai kewajiban 2-1310 sampai invoice terbit).`,
+    columns: [
+      { key: "number", label: "No. invoice", type: "text", width: 18 }, { key: "customer", label: "Pelanggan", type: "text", width: 30 },
+      { key: "invoiceDate", label: "Tgl invoice", type: "date", width: 13 }, { key: "total", label: "Total invoice", type: "money", width: 16 },
+      { key: "count", label: "Jml. pembayaran", type: "number", width: 10 }, { key: "received", label: "Uang muka diterima", type: "money", width: 16 },
+      { key: "balance", label: "Sisa tagihan", type: "money", width: 16 },
+    ],
+    rows, ...base(`Per ${formatDateLong(d)}`),
+    totals: { number: "TOTAL", customer: null, invoiceDate: null, total: null, count: null, received, balance: null },
+    summary: {
+      heading: "Pemeriksaan silang",
+      lines: [
+        { label: "Jumlah uang muka per invoice", count: rows.length, amount: received },
+        { label: "Saldo akun 2-1310 Uang Muka Pelanggan (buku akrual)", amount: ledger },
+        { label: ledger === expected && expected === received ? "Selisih (harus 0) ✓ cocok" : "Selisih (harus 0) — TIDAK COCOK, hubungi Administrator", amount: ledger - received, emphasis: true },
+      ],
+      note: "Uang muka = pembayaran (termasuk PPh dipotong) yang diterima sebelum tanggal invoice. Saat invoice terbit, uang muka otomatis menjadi pelunasan piutang.",
+    },
+  };
+}
+
+/** Laporan basis akrual untuk `runStatement` (pemanggil sudah memeriksa izin & tanggal). `compare` untuk laba rugi dan neraca. */
+export async function runAccrualStatement(type: AccrualStatementType, q: { from: string; to: string; accountId?: string; compare: CompareMode }): Promise<ReportTable> {
+  const gl = await loadAccrualGl(q.to);
+  const cur = await buildAccrual(type, q, gl);
+  if ((type !== "income-statement" && type !== "balance-sheet") || q.compare === "none") return cur;
+  const asof = type === "balance-sheet";
+  const prevRange = comparativeRange(asof ? "asof" : "range", q.from, q.to, q.compare);
+  const label = asof ? `Per ${formatDateLong(prevRange.to)}` : periodText(prevRange.from, prevRange.to);
+  if (prevRange.to < gl.startDate) return comparativeTable(cur, null, `${label} (${NOT_AVAILABLE}: buku akrual dimulai ${formatDateLong(gl.startDate)})`);
+  // Pembanding = laporan biasa untuk rentang pembanding (dari snapshot yang sama: buku hanya dibaca sampai tanggal masing-masing).
+  const prev = await buildAccrual(type, { ...prevRange, accountId: q.accountId }, gl);
+  const partial = !asof && prevRange.from < gl.startDate;
+  return comparativeTable(cur, prev, partial ? `${periodText(gl.startDate, prevRange.to)} (sebagian: buku akrual dimulai ${formatDateLong(gl.startDate)})` : label);
+}
+
+// ───────────────────────────── PPN menurut buku akrual (halaman Pajak) ─────────────────────────────
+
+export interface AccrualVatMonth { month: string; asOf: string; ending: number | null }
+export interface AccrualVatSummary { startDate: string | null; from: string; to: string; months: AccrualVatMonth[]; ending: number | null }
+
+/**
+ * Saldo utang PPN (2-1210) menurut BUKU AKRUAL per akhir bulan dalam rentang (PPN diakui saat faktur/invoice terbit, dikurangi setoran).
+ * Pelengkap rekap PPN dua sisi yang ada (`getVatSummary`, tidak diubah). Bulan sebelum buku akrual dimulai: `ending = null` ("tidak tersedia").
+ */
+export async function getAccrualVatSummary(actor: Actor, q: { from: string; to: string }): Promise<AccrualVatSummary> {
+  assertCan(actor, "finance:view");
+  const S = await getAccrualStartDate();
+  const months: AccrualVatMonth[] = [];
+  for (let m = q.from.slice(0, 7); m <= q.to.slice(0, 7);) {
+    const [y, mm] = m.split("-").map(Number) as [number, number];
+    const end = new Date(Date.UTC(y, mm, 0)).toISOString().slice(0, 10);
+    months.push({ month: m, asOf: end < q.to ? end : q.to, ending: null });
+    m = mm === 12 ? `${y + 1}-01` : `${y}-${String(mm + 1).padStart(2, "0")}`;
+  }
+  if (!S || q.to < S) return { startDate: S, from: q.from, to: q.to, months, ending: null };
+  const gl = await loadAccrualGl(q.to);
+  const vat = gl.coa.find((a) => a.code === CODE_VAT_OUT)!;
+  const bal = (d: string) => naturalBalance(vat.type, Math.max(netBalance(gl.result.lines, vat.id, d), 0), Math.max(-netBalance(gl.result.lines, vat.id, d), 0));
+  for (const m of months) if (m.asOf >= S) m.ending = bal(m.asOf);
+  return { startDate: S, from: q.from, to: q.to, months, ending: bal(q.to) };
+}
+
+/** Saldo 2-1210 buku akrual per hari ini (kartu Ringkasan pajak), atau null bila buku akrual belum berlaku hari ini. */
+export async function getAccrualVatBalanceToday(actor: Actor): Promise<{ startDate: string | null; asOf: string; balance: number | null }> {
+  assertCan(actor, "finance:view");
+  const today = todayIso(env().APP_TIMEZONE);
+  const S = await getAccrualStartDate();
+  if (!S || today < S) return { startDate: S, asOf: today, balance: null };
+  const r = await getAccrualVatSummary(actor, { from: today, to: today });
+  return { startDate: S, asOf: today, balance: r.ending };
+}

@@ -25,7 +25,7 @@ import type { RevenuePlanDto, RevenueScheduleDto } from "@/lib/types";
  *    tertutup terakhir — hanya mengatur SISA yang belum diakui (mesin akrual, recognition.ts). Rencana lama tidak pernah diubah (append-only).
  */
 
-const planInclude = { recognitionPlans: { orderBy: { seq: "asc" }, include: { createdBy: { select: { name: true } } } } } satisfies Prisma.InvoiceItemInclude;
+export const planInclude = { recognitionPlans: { orderBy: { seq: "asc" }, include: { createdBy: { select: { name: true } } } } } satisfies Prisma.InvoiceItemInclude;
 type ItemWithPlans = Prisma.InvoiceItemGetPayload<{ include: typeof planInclude }>;
 type InvoiceWithPlans = Prisma.InvoiceGetPayload<{ include: { items: { include: typeof planInclude } } }>;
 

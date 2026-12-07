@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { z } from "zod";
 import { requirePagePermission } from "@/server/auth/current";
-import { COMPARE_MODES, STATEMENT_DISCLAIMER, getCashFlow, getCashTieOut, getFinanceWarnings, getIncomeStatement, runStatement, type CashTieOut } from "@/server/services/finance-statements";
+import { CASH_BASIS_LABEL, COMPARE_MODES, STATEMENT_DISCLAIMER, getCashFlow, getCashTieOut, getFinanceWarnings, getIncomeStatement, runStatement, type CashTieOut } from "@/server/services/finance-statements";
+import { ACCRUAL_DISCLAIMER } from "@/server/services/accrual-ledger";
+import { getAccrualStartDate } from "@/server/services/accrual-settings";
 import { getBalanceSheet, getGeneralLedger, getGlIncomeStatement, getTrialBalance } from "@/server/services/finance-ledger";
 import { listCoaAccounts } from "@/server/services/finance-coa";
 import { env } from "@/server/env";
@@ -22,9 +24,16 @@ import type { ReportTable } from "@/server/export";
 export const metadata: Metadata = { title: "Laporan Keuangan" };
 export const dynamic = "force-dynamic";
 
-const TYPES = ["income-statement", "cash-flow", "balance-sheet", "trial-balance", "general-ledger"] as const;
-const LABEL: Record<(typeof TYPES)[number], string> = { "income-statement": "Laba Rugi", "cash-flow": "Arus Kas", "balance-sheet": "Neraca", "trial-balance": "Neraca Saldo", "general-ledger": "Buku Besar" };
-const schema = z.object({ type: z.enum(TYPES).default("income-statement"), from: isoDate.optional(), to: isoDate.optional(), accountId: z.string().uuid().optional(), compare: z.enum(COMPARE_MODES).default("none") });
+const CASH_TYPES = ["income-statement", "cash-flow", "balance-sheet", "trial-balance", "general-ledger"] as const;
+/** Laporan khusus buku akrual (WP-04): hanya tampil pada basis akrual. */
+const ACCRUAL_ONLY = ["profit-bridge", "deferred-revenue", "customer-advances"] as const;
+const TYPES = [...CASH_TYPES, ...ACCRUAL_ONLY] as const;
+type ReportType = (typeof TYPES)[number];
+const LABEL: Record<ReportType, string> = {
+  "income-statement": "Laba Rugi", "cash-flow": "Arus Kas", "balance-sheet": "Neraca", "trial-balance": "Neraca Saldo", "general-ledger": "Buku Besar",
+  "profit-bridge": "Rekonsiliasi Laba Kas ↔ Akrual", "deferred-revenue": "Pendapatan Diterima di Muka", "customer-advances": "Uang Muka Pelanggan",
+};
+const schema = z.object({ type: z.enum(TYPES).default("income-statement"), from: isoDate.optional(), to: isoDate.optional(), accountId: z.string().uuid().optional(), compare: z.enum(COMPARE_MODES).default("none"), basis: z.enum(["cash", "accrual"]).optional() });
 const R = (n: number) => formatRupiah(n, "PLAIN");
 
 function Row({ label, value, strong, indent, rule }: { label: string; value?: number; strong?: boolean; indent?: boolean; rule?: boolean }) {
@@ -59,7 +68,7 @@ function CompareTable({ table }: { table: ReportTable }) {
               <tr key={i} className={cn("border-t border-line/50", kind === "total" && "border-ink/30 font-semibold", kind === "note" && "text-xs italic text-muted")}>
                 <td className={cn("py-1.5 pr-3", kind === "line" && "pl-5 text-ink-soft")}>{String(r.item).trim()}</td>
                 <td className="tabular whitespace-nowrap py-1.5 pr-3 text-right">{typeof r.amount === "number" ? N(r.amount) : ""}</td>
-                <td className="tabular whitespace-nowrap py-1.5 pr-3 text-right">{typeof r.prev === "number" ? N(r.prev) : ""}</td>
+                <td className={cn("tabular whitespace-nowrap py-1.5 pr-3 text-right", typeof r.prev === "string" && "text-xs italic text-muted")}>{typeof r.prev === "number" ? N(r.prev) : typeof r.prev === "string" ? r.prev : ""}</td>
                 <td className={cn("tabular whitespace-nowrap py-1.5 pr-3 text-right", typeof r.change === "number" && r.change < 0 && "text-brand-700")}>{typeof r.change === "number" ? N(r.change) : ""}</td>
                 <td className="tabular whitespace-nowrap py-1.5 text-right text-muted">{typeof r.amount === "number" ? pct(r.pct) : ""}</td>
               </tr>
@@ -67,6 +76,59 @@ function CompareTable({ table }: { table: ReportTable }) {
           })}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/** Laporan basis akrual: tabel yang SAMA dengan ekspor CSV/Excel/PDF (`runStatement`), sehingga layar = berkas unduhan. */
+function ReportTableView({ table }: { table: ReportTable }) {
+  const statement = table.rows.some((r) => typeof r.kind === "string");
+  const cellText = (v: string | number | null | undefined, type: string) =>
+    v === null || v === undefined ? "" : typeof v === "number" ? N(v) : type === "date" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? formatDateShort(v) : String(v);
+  if (statement) {
+    return (
+      <div className="overflow-x-auto px-5 py-4">
+        <table className="w-full max-w-3xl text-sm" data-testid="report-table">
+          <tbody>
+            {table.rows.map((r, i) => {
+              const kind = r.kind as string;
+              if (kind === "head") return <tr key={i}><td colSpan={2} className="pt-3 pb-1 font-semibold">{String(r.item)}</td></tr>;
+              const bad = /TIDAK COCOK/.test(String(r.item));
+              return (
+                <tr key={i} className={cn("border-t border-line/50", kind === "total" && "border-ink/30 font-semibold", kind === "note" && "text-xs italic text-muted", bad && "text-brand-700")}>
+                  <td className={cn("py-1.5 pr-3", kind === "line" && "pl-5 text-ink-soft")}>{String(r.item).trim()}</td>
+                  <td className={cn("tabular whitespace-nowrap py-1.5 text-right", typeof r.amount === "number" && r.amount < 0 && "text-brand-700")}>{typeof r.amount === "number" ? N(r.amount) : ""}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  const right = (t: string) => t === "money" || t === "number";
+  return (
+    <div className="overflow-x-auto px-5 py-4">
+      {table.rows.length === 0 ? <p className="py-6 text-center text-sm text-muted">Tidak ada data pada tanggal ini.</p> : (
+        <table className="w-full min-w-[56rem] text-sm" data-testid="report-table">
+          <thead><tr className="text-left text-xs uppercase tracking-wide text-muted">{table.columns.map((c) => <th key={c.key} className={cn("py-1 pr-3", right(c.type) && "text-right")}>{c.label}</th>)}</tr></thead>
+          <tbody>
+            {table.rows.map((r, i) => <tr key={i} className="border-t border-line/60">{table.columns.map((c) => <td key={c.key} className={cn("py-1.5 pr-3", right(c.type) && "tabular whitespace-nowrap text-right")}>{cellText(r[c.key], c.type)}</td>)}</tr>)}
+            {table.totals && <tr className="border-t-2 border-ink/30 font-semibold">{table.columns.map((c, ci) => <td key={c.key} className={cn("py-2 pr-3", right(c.type) && "tabular whitespace-nowrap text-right")}>{ci === 0 && table.totals![c.key] == null ? "TOTAL" : cellText(table.totals![c.key], c.type)}</td>)}</tr>}
+          </tbody>
+        </table>
+      )}
+      {table.summary && (
+        <div className="mt-4 max-w-2xl border-t border-ink/30 pt-3 text-sm" data-testid="report-summary">
+          <p className="mb-1 font-semibold">{table.summary.heading}</p>
+          {table.summary.lines.map((l, i) => (
+            <div key={i} className={cn("flex justify-between gap-4 py-1", l.emphasis && "font-semibold", /TIDAK COCOK/.test(l.label) && "text-brand-700")}>
+              <span>{l.label}{l.count != null ? ` (${l.count} baris)` : ""}</span><span className="tabular">{N(l.amount)}</span>
+            </div>
+          ))}
+          {table.summary.note && <p className="mt-2 text-xs text-muted">{table.summary.note}</p>}
+        </div>
+      )}
     </div>
   );
 }
@@ -87,44 +149,81 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
   const to = f.to ?? today;
   const from = f.from ?? `${to.slice(0, 4)}-01-01`;
   const q = { from, to };
-  const asOfOnly = f.type === "balance-sheet" || f.type === "trial-balance";
+  // K-2: buku akrual (resmi) menjadi bawaan untuk tanggal ≥ tanggal mulai buku akrual; sebelum itu (atau bila belum diaktifkan) basis kas.
+  const accrualStart = await getAccrualStartDate();
+  const basis: "cash" | "accrual" = f.basis ?? (accrualStart && to >= accrualStart ? "accrual" : "cash");
+  const accrual = basis === "accrual";
+  const type: ReportType = !accrual && (ACCRUAL_ONLY as readonly string[]).includes(f.type) ? "income-statement" : f.type;
+  const asOfOnly = type === "balance-sheet" || type === "trial-balance" || type === "deferred-revenue" || type === "customer-advances";
   let error: string | null = null;
-  let cf = null, pl = null, bs = null, tb = null, gl = null, vatNote = 0, whNote = 0, cmp: ReportTable | null = null, tie: CashTieOut | null = null;
-  const comparable = f.type === "income-statement" || f.type === "balance-sheet" || f.type === "cash-flow";
-  const accounts = f.type === "general-ledger" ? await listCoaAccounts(user) : [];
+  let cf = null, pl = null, bs = null, tb = null, gl = null, vatNote = 0, whNote = 0, cmp: ReportTable | null = null, tie: CashTieOut | null = null, acc: ReportTable | null = null;
+  const comparable = type === "income-statement" || type === "balance-sheet" || type === "cash-flow";
+  const accountId = type === "general-ledger" ? f.accountId : undefined;
+  const accounts = type === "general-ledger" ? await listCoaAccounts(user) : [];
+  const showBasis = accrualStart !== null; // pengalih hanya bermakna bila buku akrual diaktifkan
+  const basisParam = showBasis ? basis : undefined; // ekspor & tautan membawa basis yang sedang dilihat
   try {
-    if (f.type === "cash-flow" || f.type === "balance-sheet") tie = await getCashTieOut(user, q);
-    if (comparable && f.compare !== "none") cmp = await runStatement(user, f.type, { ...q, compare: f.compare }); // sama dengan tabel ekspor
-    else if (f.type === "cash-flow") cf = await getCashFlow(user, q);
-    else if (f.type === "income-statement") { pl = await getGlIncomeStatement(user, q); const s1 = await getIncomeStatement(user, q); vatNote = s1.vatCollected; whNote = s1.withheldByCustomers; }
-    else if (f.type === "balance-sheet") bs = await getBalanceSheet(user, { to });
-    else if (f.type === "trial-balance") tb = await getTrialBalance(user, { to });
-    else if (f.accountId) gl = await getGeneralLedger(user, { accountId: f.accountId, ...q });
+    if (accrual && type !== "cash-flow") {
+      if (type !== "general-ledger" || accountId) acc = await runStatement(user, type, { ...q, accountId, compare: comparable ? f.compare : "none", basis: "accrual" });
+    } else {
+      if (type === "cash-flow" || type === "balance-sheet") tie = await getCashTieOut(user, q);
+      if (comparable && f.compare !== "none") cmp = await runStatement(user, type, { ...q, compare: f.compare }); // sama dengan tabel ekspor
+      else if (type === "cash-flow") cf = await getCashFlow(user, q);
+      else if (type === "income-statement") { pl = await getGlIncomeStatement(user, q); const s1 = await getIncomeStatement(user, q); vatNote = s1.vatCollected; whNote = s1.withheldByCustomers; }
+      else if (type === "balance-sheet") bs = await getBalanceSheet(user, { to });
+      else if (type === "trial-balance") tb = await getTrialBalance(user, { to });
+      else if (accountId) gl = await getGeneralLedger(user, { accountId, ...q });
+    }
   } catch (e) { if (e instanceof AppError) error = e.message; else throw e; }
   const warnings = await getFinanceWarnings(user);
-  const tab = (id: (typeof TYPES)[number]) => (
-    <Link key={id} href={`/statements${buildQuery({ type: id, ...q, accountId: f.accountId, compare: f.compare === "none" ? undefined : f.compare })}`} aria-current={f.type === id ? "page" : undefined}
-      className={cn("rounded-md px-3 py-1.5 text-sm font-medium", f.type === id ? "bg-sidebar-active text-white" : "text-ink-soft hover:bg-hover")}>{LABEL[id]}</Link>
+  const link = (o: { type: ReportType; basis?: "cash" | "accrual" }) =>
+    `/statements${buildQuery({ type: o.type, ...q, accountId: f.accountId, compare: f.compare === "none" ? undefined : f.compare, basis: o.basis ?? basisParam })}`;
+  const tab = (id: ReportType) => (
+    <Link key={id} href={link({ type: id })} aria-current={type === id ? "page" : undefined}
+      className={cn("rounded-md px-3 py-1.5 text-sm font-medium", type === id ? "bg-sidebar-active text-white" : "text-ink-soft hover:bg-hover")}>{LABEL[id]}</Link>
   );
+  const tabs: ReportType[] = accrual ? [...CASH_TYPES, ...ACCRUAL_ONLY] : [...CASH_TYPES];
+  const basisLink = (b: "cash" | "accrual", label: string) => (
+    <Link href={link({ type: b === "cash" && (ACCRUAL_ONLY as readonly string[]).includes(type) ? "income-statement" : type, basis: b })} aria-current={basis === b ? "page" : undefined}
+      className={cn("rounded-md px-3 py-1.5 text-sm font-medium", basis === b ? "bg-ink text-white" : "text-ink-soft hover:bg-hover")}>{label}</Link>
+  );
+  const exportable = !error && (type !== "general-ledger" || f.accountId);
   return (
     <div>
-      <PageHeader title="Laporan Keuangan" description="Basis kas dari buku besar: pendapatan diakui saat uang diterima, beban saat dibayar. Hanya entri yang sudah berlaku (disetujui) yang dihitung."
-        actions={!error && (f.type !== "general-ledger" || f.accountId) && <ExportLinks base={`/api/finance/statements/${f.type}`} params={{ ...q, accountId: f.accountId, compare: comparable && f.compare !== "none" ? f.compare : undefined }} />} />
-      <nav aria-label="Jenis laporan" className="mb-4 flex flex-wrap gap-2 border-b border-line pb-3">{TYPES.map(tab)}</nav>
-      <FilterBar action="/statements" resetHref={`/statements?type=${f.type}`}>
-        <input type="hidden" name="type" value={f.type} />
+      <PageHeader title="Laporan Keuangan"
+        description={accrual && type !== "cash-flow"
+          ? "Basis akrual (laporan resmi, SAK EMKM): pendapatan diakui saat program dilaksanakan, bukan saat uang diterima. Diturunkan dari data yang sama dengan buku kas."
+          : "Basis kas dari buku besar: pendapatan diakui saat uang diterima, beban saat dibayar. Hanya entri yang sudah berlaku (disetujui) yang dihitung."}
+        actions={exportable && <ExportLinks base={`/api/finance/statements/${type}`} params={{ ...q, accountId: f.accountId, compare: comparable && f.compare !== "none" ? f.compare : undefined, basis: type === "cash-flow" ? undefined : basisParam }} />} />
+      {showBasis && (
+        <nav aria-label="Basis laporan" className="mb-3 flex flex-wrap items-center gap-2" data-testid="basis-switch">
+          <span className="text-xs font-medium uppercase tracking-wide text-muted">Basis</span>
+          {basisLink("accrual", "Akrual (resmi)")}{basisLink("cash", "Kas (internal)")}
+        </nav>
+      )}
+      {showBasis && (
+        <div className="mb-3" data-testid="basis-banner">
+          <Notice tone={accrual && type !== "cash-flow" ? "info" : "warn"}>
+            {accrual && type !== "cash-flow" ? ACCRUAL_DISCLAIMER : type === "cash-flow" ? "Laporan arus kas selalu disusun dari buku kas (basis tidak berlaku)." : CASH_BASIS_LABEL}
+          </Notice>
+        </div>
+      )}
+      <nav aria-label="Jenis laporan" className="mb-4 flex flex-wrap gap-2 border-b border-line pb-3">{tabs.map(tab)}</nav>
+      <FilterBar action="/statements" resetHref={`/statements${buildQuery({ type, basis: basisParam })}`}>
+        <input type="hidden" name="type" value={type} />
+        {basisParam && <input type="hidden" name="basis" value={basisParam} />}
         {!asOfOnly && <FilterField label="Dari tanggal"><input type="date" name="from" defaultValue={from} className={filterInput} /></FilterField>}
         <FilterField label={asOfOnly ? "Per tanggal" : "Sampai tanggal"}><input type="date" name="to" defaultValue={to} max={today} className={filterInput} /></FilterField>
         {comparable && (
           <FilterField label="Pembanding">
             <select name="compare" defaultValue={f.compare} className={filterInput}>
               <option value="none">Tanpa pembanding</option>
-              <option value="previous">{f.type === "balance-sheet" ? "Akhir periode sebelumnya" : "Periode sebelumnya"}</option>
+              <option value="previous">{type === "balance-sheet" ? "Akhir periode sebelumnya" : "Periode sebelumnya"}</option>
               <option value="year">Tahun lalu</option>
             </select>
           </FilterField>
         )}
-        {f.type === "general-ledger" && (
+        {type === "general-ledger" && (
           <FilterField label="Akun">
             <select name="accountId" defaultValue={f.accountId ?? ""} className={cn(filterInput, "min-w-64")}>
               <option value="">Pilih akun…</option>
@@ -137,6 +236,13 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
       {warnings.unreviewedReversals > 0 && <div className="mb-3"><Notice tone="warn">{warnings.unreviewedReversals} pembalikan atas pembayaran sebelum saldo awal akun belum diklasifikasikan — angka laporan masih menghitungnya sebagai uang keluar. <Link className="underline" href="/cash/reversals">Periksa</Link>.</Notice></div>}
       {warnings.unallocatedPayments > 0 && <div className="mb-3"><Notice tone="warn">{warnings.unallocatedPayments} pembayaran invoice belum dialokasikan ke akun kas/bank — dihitung sebagai pendapatan dan tampil di neraca sebagai <em>Penerimaan Invoice Belum Dialokasikan</em> (1-1450), bukan saldo kas. <Link className="underline" href="/cash/payment-checks?category=NO_ACCOUNT&open=1">Periksa</Link>.</Notice></div>}
       {warnings.pendingExpenses > 0 && <div className="mb-3"><Notice tone="info">{warnings.pendingExpenses} pengeluaran masih menunggu persetujuan dan belum dihitung.</Notice></div>}
+
+      {acc && (
+        <Card>
+          <CardHeader title={acc.title} description={acc.compareLabel ? `${acc.periodLabel} — dibandingkan dengan ${acc.compareLabel}` : `${acc.periodLabel} · ${acc.description}`} />
+          {acc.compareLabel ? <CompareTable table={acc} /> : <ReportTableView table={acc} />}
+        </Card>
+      )}
 
       {cmp && (
         <Card>
@@ -226,7 +332,7 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
         </Card>
       )}
 
-      {f.type === "general-ledger" && !f.accountId && !error && <Notice tone="info">Pilih akun untuk melihat buku besarnya.</Notice>}
+      {type === "general-ledger" && !f.accountId && !error && <Notice tone="info">Pilih akun untuk melihat buku besarnya.</Notice>}
       {gl && (
         <Card>
           <CardHeader title={`Buku Besar — ${gl.account.code} ${gl.account.name}`} description={`${formatDateLong(gl.from)} – ${formatDateLong(gl.to)} · saldo menurut sisi normal akun`} />
@@ -292,7 +398,7 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
           {cf.notInBalances !== 0 && <p className="border-t border-line px-5 py-3 text-xs text-muted">Catatan: {R(cf.notInBalances)} penerimaan invoice dalam periode tidak masuk saldo akun mana pun (belum dialokasikan atau mendahului tanggal saldo awal akun).</p>}
         </Card>
       )}
-      <p className="mt-4 max-w-3xl text-xs text-muted">{STATEMENT_DISCLAIMER}</p>
+      <p className="mt-4 max-w-3xl text-xs text-muted" data-testid="statement-disclaimer">{acc ? acc.disclaimer : showBasis ? `${CASH_BASIS_LABEL} ${STATEMENT_DISCLAIMER}` : STATEMENT_DISCLAIMER}</p>
     </div>
   );
 }
