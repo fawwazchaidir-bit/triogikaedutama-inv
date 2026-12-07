@@ -106,6 +106,7 @@ describe("hitung tangan lewat buku akrual nyata (R9)", () => {
     expect((await err(set(fx.staff, e.id, { coverageStart: "2027-02-01", coverageEnd: "2027-06-30", expectedSeq: 1 })))?.fieldErrors).toHaveProperty("reason");
     await set(fx.staff, e.id, { coverageStart: "2027-02-01", coverageEnd: "2027-06-30", amount: 5_000_000, expectedSeq: 1, reason: "Kontrak hanya 5 bulan" });
     expect((await err(approveEntry(fx.finance, e.id, { prepaidSeq: 1 })))?.extra).toMatchObject({ reason: "PREPAID_CHANGED" });
+    expect((await err(approveEntry(fx.finance, e.id)))?.extra).toMatchObject({ reason: "PREPAID_CHANGED" }); // tanpa seq (klien lama) = tidak melihat jadwal
     await approveEntry(fx.finance, e.id, { prepaidSeq: 2 });
     gl = await loadAccrualGl("2027-06-30");
     // tanggal bayar 1 Feb? entri 10 Jan: manfaat mulai 1 Feb → tanpa catch-up; 1 jt tetap beban pada 10 Jan; Feb ⌊5 jt × 28/150⌋ = 933.333
@@ -156,6 +157,7 @@ describe("validasi, anti-ganda, eksklusif dengan tagihan", () => {
     expect(await fe({ prepaid: { coverageStart: "2027-03-01", coverageEnd: "2027-02-01" } })).toHaveProperty("coverageEnd");
     expect(await fe({ prepaid: { coverageStart: "2027-01-10", coverageEnd: "2027-12-31", amount: 12_000_001 } })).toHaveProperty("prepaidAmount");
     expect(await fe({ prepaid: { coverageStart: "2027-02-30", coverageEnd: "2027-12-31" } })).toHaveProperty("coverageStart");
+    expect(Object.keys(await fe({ prepaid: { coverageStart: "2027-01-10", coverageEnd: "2027-12-31", amount: 0 } }))).toEqual(["prepaidAmount"]); // bukan kolom nominal entri
     expect(await fe({ prepaid: { coverageStart: "2027-01-10", coverageEnd: "2027-12-31", extra: 1 } })).not.toEqual({});
     // tepat 1.096 hari boleh
     expect((await record(fx.finance, { prepaid: { coverageStart: "2027-01-01", coverageEnd: "2029-12-31" } })).prepaid?.coverageEnd).toBe("2029-12-31");

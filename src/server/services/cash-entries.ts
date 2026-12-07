@@ -319,9 +319,9 @@ export async function approveEntry(actor: Actor, id: string, raw: unknown = {}):
     const e = await tx.cashEntry.findUniqueOrThrow({ where: { id }, include: { cashAccount: true, counterAccount: true } });
     if (e.entryType !== "ENTRY" || e.status !== "PENDING") throw Errors.conflict(e.status === "APPROVED" ? "Entri ini sudah disetujui." : e.status === "REJECTED" ? "Entri ini sudah ditolak." : "Entri tidak dapat disetujui.");
     if (e.createdById === actor.userId) throw Errors.forbidden("Anda tidak dapat menyetujui entri yang Anda catat sendiri.");
-    if (prepaidSeq != null) {
+    { // tanpa `prepaidSeq` (klien lama / API langsung) = penyetuju tidak melihat jadwal → hanya lolos bila entri memang tanpa jadwal
       const last = (await tx.prepaidSchedule.aggregate({ where: { cashEntryId: id }, _max: { seq: true } }))._max.seq ?? 0;
-      if (last !== prepaidSeq) {
+      if (last !== (prepaidSeq ?? 0)) {
         throw Errors.conflict("Jadwal prabayar entri ini berubah sejak Anda membukanya. Muat ulang lalu periksa jadwalnya sebelum menyetujui.", { reason: "PREPAID_CHANGED" });
       }
     }

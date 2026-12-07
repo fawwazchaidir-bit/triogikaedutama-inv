@@ -49,6 +49,18 @@ export async function readJson<T>(req: Request, schema: ZodType<T>, maxBytes = M
   return schema.parse(body);
 }
 
+/** Seperti `readJson`, tetapi badan kosong (klien lama tanpa isi) = `{}`. Batas ukuran & tipe tetap berlaku bila ada isi. */
+export async function readOptionalJson<T>(req: Request, schema: ZodType<T>, maxBytes = MAX_BODY_BYTES): Promise<T> {
+  const text = await req.text();
+  if (text.length > maxBytes) throw Errors.badRequest("Isi permintaan terlalu besar.");
+  if (text.trim() === "") return schema.parse({});
+  const type = req.headers.get("content-type") ?? "";
+  if (!type.toLowerCase().includes("application/json")) throw Errors.badRequest("Content-Type harus application/json.");
+  let body: unknown;
+  try { body = JSON.parse(text); } catch { throw Errors.badRequest("JSON tidak valid."); }
+  return schema.parse(body);
+}
+
 /** Ubah galat apa pun menjadi respons JSON yang aman (pesan guard database kita ditulis untuk pengguna; sisanya disamarkan). */
 export function errorResponse(err: unknown): NextResponse {
   if (err instanceof AppError) {

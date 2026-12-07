@@ -1,9 +1,9 @@
 import "server-only";
-import { z } from "zod";
+import { z, type ZodType } from "zod";
 import { prisma, transaction, type Tx } from "../db";
 import { env } from "../env";
 import { Errors } from "../errors";
-import { parseInput } from "../validate";
+import { zodFieldErrors } from "../validate";
 import { actorCan, assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
@@ -26,7 +26,8 @@ import type { CashEntryDto } from "@/lib/finance-types";
  *  • Jadwal pertama: akhir manfaat SETELAH akhir bulan pembayaran dan ≥ S; mulai boleh sebelum tanggal entri (catch-up); maks 1.096 hari;
  *    nominal ≤ nominal entri (sisanya tetap beban pada tanggal entri). Entri < S boleh berjadwal (bagian saldo awal; dapat diubah sampai WP-09 mengunci).
  *  • Perubahan = seq berikutnya dengan alasan (≥ 5 karakter); sampai WP-10 berlaku surut sejak tanggal entri (seq terbaru menggantikan seluruhnya).
- *    "Hentikan jadwal" = seq dengan akhir lebih awal → sisa dibebankan seketika.
+ *    "Hentikan jadwal" = seq dengan akhir lebih awal → sampai WP-10 jadwal baru berlaku sejak tanggal entri, sehingga amortisasi
+ *    bulan-bulan sebelumnya dihitung ulang (bukan dibebankan seketika pada tanggal perubahan).
  *  • Hak akses (§7, `expense:record`): Staf hanya entri miliknya yang masih menunggu; Admin/FM entri mana pun (langsung berlaku, alasan & jejak audit).
  *    Jadwal ikut disetujui bersama entri: mesin hanya membaca jadwal pada entri DISETUJUI. Penyetuju mengirim seq yang dilihatnya (approveEntry).
  *  • Pembalikan entri menghentikan amortisasi; jadwal baru pada entri yang sudah dibalik ditolak. Koreksi mutasi bank atas entri berjadwal ditolak.
@@ -52,6 +53,14 @@ export const setPrepaidSchema = prepaidFieldsSchema.extend({
   expectedSeq: z.number().int().min(0),
 }).strict();
 type PrepaidFields = z.infer<typeof prepaidFieldsSchema>;
+
+/** Galat kolom nominal jadwal memakai kunci `prepaidAmount` (formulir punya kolom `amount` sendiri untuk nominal entri). */
+function parsePrepaid<T>(schema: ZodType<T>, raw: unknown): T {
+  const r = schema.safeParse(raw);
+  if (r.success) return r.data;
+  const fe = Object.fromEntries(Object.entries(zodFieldErrors(r.error)).map(([k, v]) => [k === "amount" ? "prepaidAmount" : k, v]));
+  throw Errors.validation(Object.values(fe)[0] ?? "Data tidak valid.", fe);
+}
 
 /**
  * Perubahan jadwal berlaku sejak: sampai WP-10 = tanggal entri (seq terbaru menggantikan seluruh jadwal; keputusan 7 Des 2026).
@@ -135,7 +144,7 @@ async function insertSchedule(tx: Tx, actor: Actor, e: EntryRow, p: PrepaidField
 export async function createEntryWithPrepaid(actor: Actor, raw: unknown): Promise<CashEntryDto & { replayed?: boolean }> {
   const body = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   if (body.prepaid == null) return createEntry(actor, raw, { requireKey: true });
-  const p = parseInput(prepaidFieldsSchema, body.prepaid);
+  const p = parsePrepaid(prepaidFieldsSchema, body.prepaid);
   const attach: EntryAttachment = {
     hash: ["prepaid", p.coverageStart, p.coverageEnd, p.amount ?? null],
     run: async (tx, created) => {
@@ -214,7 +223,7 @@ export async function getPrepaidSchedule(actor: Actor, entryId: string): Promise
 export async function setPrepaidSchedule(actor: Actor, entryId: string, raw: unknown): Promise<PrepaidScheduleDto> {
   assertCan(actor, "expense:record");
   if (!uuid.safeParse(entryId).success) throw Errors.notFound("Entri kas");
-  const input = parseInput(setPrepaidSchema, raw);
+  const input = parsePrepaid(setPrepaidSchema, raw);
   await transaction(async (tx) => {
     const e = await lockEntryRow(tx, entryId);
     if (!canEditFor(actor, e)) throw Errors.forbidden("Anda hanya dapat mengisi jadwal prabayar pada pengeluaran milik Anda yang masih menunggu persetujuan.");

@@ -86,7 +86,8 @@ export function PrepaidDialog({ entry, onClose }: { entry: CashEntryDto; onClose
       setData(d); router.refresh(); onClose();
     } catch (e) {
       const f = e instanceof ApiClientError ? e.fieldErrors : {};
-      setFe(f); setError(Object.keys(f).length ? null : errorMessage(e));
+      const shown = ["coverageStart", "coverageEnd", "prepaidAmount", "reason"];
+      setFe(f); setError(Object.keys(f).some((k) => shown.includes(k)) ? null : errorMessage(e)); // galat kolom lain → tampilkan sebagai pesan umum
       if (e instanceof ApiClientError && e.details.reason === "PREPAID_CHANGED") setReload((n) => n + 1);
     } finally { setBusy(false); }
   }
@@ -131,7 +132,7 @@ export function PrepaidDialog({ entry, onClose }: { entry: CashEntryDto; onClose
               <h3 className="text-sm font-semibold sm:col-span-3">{seq === 0 ? "Isi jadwal" : "Ubah jadwal (menggantikan jadwal sebelumnya sejak tanggal bayar)"}</h3>
               <TextField label="Awal manfaat" type="date" required value={form.coverageStart} onChange={(e) => setForm({ ...form, coverageStart: e.target.value })} error={fe.coverageStart} />
               <TextField label="Akhir manfaat" type="date" required value={form.coverageEnd} onChange={(e) => setForm({ ...form, coverageEnd: e.target.value })} error={fe.coverageEnd}
-                hint={seq > 0 ? "Hentikan jadwal: isi akhir yang lebih awal — sisanya dibebankan seketika." : undefined} />
+                hint={seq > 0 ? "Hentikan jadwal: isi akhir yang lebih awal. Jadwal baru berlaku sejak tanggal bayar, jadi amortisasi bulan-bulan sebelumnya dihitung ulang." : undefined} />
               <MoneyInput label="Nominal dijadwalkan" value={form.amount} onChange={(v) => setForm({ ...form, amount: v })} error={fe.prepaidAmount} hint={`Kosong = seluruh ${rp(entry.amount)}`} />
               {amount < ACCRUAL_MATERIALITY && <div className="sm:col-span-3"><Notice tone="warn">Nominal di bawah batas materialitas ({rp(ACCRUAL_MATERIALITY)}): biasanya cukup dicatat sebagai beban biasa. Tetap boleh dijadwalkan.</Notice></div>}
               {seq > 0 && <TextAreaField label="Alasan perubahan" required rows={2} className="sm:col-span-3" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} error={fe.reason} hint="Minimal 5 karakter; tercatat di audit log." />}
