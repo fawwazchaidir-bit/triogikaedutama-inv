@@ -377,6 +377,16 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
   - Pada form pengeluaran: bila nominal ≥ `ACCRUAL_MATERIALITY`, tampilkan pertanyaan *"Apakah pembayaran ini untuk manfaat lebih dari 1 bulan?"* dan isian periode manfaat. Staf boleh mengisi; ikut disetujui bersama entri.
 - **Test:** hitung tangan, pembalikan entri, I-6, fuzz.
 - **Bergantung pada:** WP-02.
+- **Keputusan pimpinan (7 Des 2026, saat WP-08 dikerjakan):**
+  1. Entri bertanggal < `S` boleh dijadwalkan; sisa per `S−1` menjadi saldo awal Dr 1-1500 / Cr 3-2100. Jadwal pertama harus berakhir ≥ `S`. Masih dapat diubah sampai WP-09 mengunci saldo awal.
+  2. Akhir manfaat jadwal pertama harus setelah akhir bulan pembayaran; awal manfaat boleh sebelum tanggal bayar (catch-up dibebankan pada tanggal bayar); periode maksimal 1.096 hari.
+  3. Rumus harian §5.1; satu jurnal amortisasi per entri per bulan (Dr beban entri / Cr 1-1500).
+  4. Jadwal baru (alasan ≥ 5 karakter) menggantikan jadwal sejak tanggal entri sampai WP-10 memberlakukan aturan periode tertutup; "hentikan" = akhir manfaat lebih awal. Staf hanya entri miliknya yang menunggu; FM/Admin entri mana pun. Penyetuju mengirim urutan jadwal yang dilihatnya (berbeda → 409).
+  5. Pembalikan entri pada tanggal R: Cr 1-1500 sisa + Cr beban bagian yang sudah dibebankan; segmen yang memuat R tidak dibukukan. Koreksi rekonsiliasi bank atas entri berjadwal ditolak; jadwal baru pada entri yang dibalik ditolak.
+  6. Nominal jadwal ≤ nominal entri. Tautan tagihan pemasok dan jadwal prabayar pada entri yang sama saling eksklusif.
+  7. Pertanyaan di form muncul bila nominal ≥ Rp500.000 dan buku akrual aktif; di bawahnya lewat aksi baris "Jadwal prabayar" dengan peringatan lunak.
+  8. Laporan "Beban Dibayar di Muka", pemeriksaan silang 1-1500 di neraca akrual, lencana "Prabayar", dan pemeriksaan `db:reconcile`.
+- **Status:** selesai (lihat ARCHITECTURE §10m).
 
 ### WP-09 — Saldo awal akrual 1 Januari 2027 · 5 hari  ⭐
 

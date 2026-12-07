@@ -471,7 +471,8 @@ dengan `tests/fixtures/cash-golden.json` yang dibuat **sebelum** perubahan akrua
 | WP-05 | Nota kredit: tabel `credit_notes` + `credit_note_number_sequences` (NK/{YYYY}/{SEQ:4}), alur draft → ajukan → terbit (penyetuju) → batal (jurnal balik bertanggal pembatalan), nota kredit otomatis bersama refund ≥ `S` (dibatalkan bersama pembalikan refund), batas = sisa tagihan setelah nota kredit (juga untuk pembayaran baru), tampilan "Nota kredit"/"Sisa setelah nota kredit"/"Selesai (nota kredit)", PDF, backfill idempoten | selesai |
 | WP-06 | Jurnal penyesuaian akrual: tabel `accrual_journals` + `accrual_journal_lines` + `accrual_templates` (terpisah dari jurnal manual kas), R6 di mesin (pembalik otomatis tanggal 1 bulan berikutnya, OPENING §5.3), halaman `/accruals` (Finance Manager/Admin), templat berulang + daftar "belum dicatat bulan ini", peringatan materialitas lunak | selesai |
 | WP-07 | Tagihan pemasok & utang usaha: tabel `vendors`, `vendor_bills`, `vendor_bill_lines`, `vendor_bill_payments` (migrasi `20261211000000_vendor_bills`), R7/R8 + tagihan pembuka (R0) di mesin, halaman `/bills` (+ `/bills/vendors`), bayar tagihan / tautkan entri yang sudah ada, laporan "Utang Usaha & Umur Utang", pemeriksaan silang I-6 di neraca akrual, lonceng menunggu persetujuan & jatuh tempo | selesai |
-| WP-08 … WP-12 | prabayar, saldo awal, tutup buku akrual, dashboard, panduan/UAT | belum |
+| WP-08 | Beban dibayar di muka: tabel `prepaid_schedules` (migrasi `20261212000000_prepaid_schedules`), R9 + sisa prabayar pembuka (R0) di mesin, pertanyaan "manfaat > 1 bulan?" di form pengeluaran, aksi baris "Jadwal prabayar", laporan "Beban Dibayar di Muka", pemeriksaan silang 1-1500 (I-6) | selesai |
+| WP-09 … WP-12 | saldo awal, tutup buku akrual, dashboard, panduan/UAT | belum |
 
 **Mesin akrual (WP-02)** — `deriveAccrual(input)` murni (BigInt, tanpa jam/IO) menghasilkan `{lines, cashLines, opening, items, diagnostics}`; baris akrual = `GlLine` + `invoiceItemId` opsional
 (adaptor `asGlLines` untuk `trialBalance`/`glIncome`/`balanceSheet`/`groupJournals`). Ketentuan rinci yang diturunkan dari RENCANA §5:
@@ -485,7 +486,7 @@ dengan `tests/fixtures/cash-golden.json` yang dibuat **sebelum** perubahan akrua
 | Tanggal batal efektif | maks(tanggal batal, tanggal invoice) |
 | Pembayaran sebelum saldo awal akun kas (bertanggal ≥ `S`) | dicatat lawan 3-2100 (generalisasi R3c), sama seperti pembalikan salah catat |
 | Invoice ≥ `S` tanpa rencana | diakui saat terbit + diagnostik `PLAN_MISSING` (rencana nyata diisi WP-03) |
-| Saldo awal (R0) | jurnal terpisah per bagian (`opening:transfer/receivable/deferred/advance/payable`), lawan 3-2100; 2-1100 = Σ sisa tagihan pembuka per `S−1` (WP-07) |
+| Saldo awal (R0) | jurnal terpisah per bagian (`opening:transfer/receivable/deferred/advance/payable`), lawan 3-2100; 2-1100 = Σ sisa tagihan pembuka per `S−1` (WP-07); 1-1500 = Σ sisa jadwal prabayar entri < `S` per `S−1` (`opening:prepaid`, WP-08) |
 
 Uji: `tests/unit/accrual-round1-recording.test.ts` (hitung tangan setiap R), `accrual-engine-fuzz.test.ts` (1000 skenario bersemi + model bayangan harian, I-1…I-5),
 `accrual-invariants.test.ts` (setiap I-x terpicu bila hasil dirusak), `tests/integration/accrual-engine-realdata.test.ts` (riwayat nyata, kasus R3c).
@@ -559,6 +560,25 @@ Uji: `tests/unit/accrual-journal-engine.test.ts` (hitung tangan + fuzz 400 skena
 | Belum | Kompensasi 1-1410 ke 2-1210 (masa PPN); PPh 23 dipotong (sementara: catat bruto, setoran pajak terpisah); pembelian aset secara kredit; pembekuan `isOpening` saat `S` berubah (WP-09); kunci buku untuk tagihan (WP-10); push notifikasi (WP-11) |
 
 Uji: `tests/unit/accrual-bills.test.ts` (hitung tangan + fuzz 600 skenario: model bayangan per akun, buku kas identik, I-1…I-6), `tests/integration/vendor-bills.test.ts` (buku nyata, laporan, pembalikan, pembuka, validasi, anti-ganda, cadangan, balapan, Koreksi, lonceng, SQL langsung), `role-matrix.test.ts`, `tests/e2e/vendor-bills.spec.ts`.
+
+**Beban dibayar di muka (WP-08)** — service `src/server/services/prepaid.ts`, fungsi murni `src/lib/accounting/accrual/prepaid.ts` (R9, R0 sisa pembuka, `expectedPrepaid`), I-6 1-1500 di `invariants.ts`, migrasi `20261212000000_prepaid_schedules`, dialog `src/components/prepaid-forms.tsx`. Keputusan pimpinan 7 Des 2026 (WP-08):
+
+| Hal | Ketentuan |
+|---|---|
+| Penyimpanan | `prepaid_schedules` append-only per entri kas (`seq` 1, 2, …; terbaru berlaku): `coverageStart/End` (inklusif, ≤ 1.096 hari), `amount` (≤ nominal entri; kosong = seluruh entri), `effectiveFrom`, `reason` (wajib ≥ 5 karakter untuk `seq > 1`). Tabel kas tidak berubah; `loadGl` tidak membaca tabel ini → buku kas tidak bergerak 1 rupiah |
+| Syarat | Entri kas biasa keluar (`ENTRY`/`OUT`), menunggu atau disetujui, belum dibalik, lawan akun BEBAN; `S` terisi. Jadwal pertama: akhir manfaat > akhir bulan pembayaran dan ≥ `S`; awal manfaat boleh sebelum tanggal bayar (catch-up). Entri < `S` boleh (sisa per `S−1` → saldo awal) — tetap dapat diubah sampai WP-09 mengunci saldo awal (`prepaidOpeningLocked`) |
+| Isian | Form pengeluaran: bila buku akrual aktif dan nominal ≥ Rp500.000 (`ACCRUAL_MATERIALITY`) → pertanyaan wajib "Apakah pembayaran ini untuk manfaat lebih dari 1 bulan?" (Ya → periode + nominal opsional), satu transaksi dengan entri (ID permintaan mencakup jadwal). Di bawah batas: lewat aksi baris "Jadwal prabayar" (peringatan lunak) |
+| Hak | Staf: hanya entri miliknya yang menunggu; FM/Admin: entri mana pun (langsung berlaku, audit `prepaid.create`/`prepaid.change`). Pengubah mengirim `expectedSeq` yang dilihatnya (kirim ulang isi sama = aman; berbeda → `409 PREPAID_CHANGED`); penyetuju mengirim `prepaidSeq` (berbeda → `409 PREPAID_CHANGED`) |
+| Mesin (R9) | Pada tanggal bayar: kaki lawan entri dipecah — bagian jadwal Dr 1-1500, sisa entri tetap beban; bagian manfaat yang sudah lewat (awal manfaat < tanggal bayar) langsung beban (catch-up). Lalu satu jurnal per bulan `PREPAID_AMORTIZATION` Dr beban entri / Cr 1-1500 dengan rumus harian §5.1 (⌊sisa × hari segmen / sisa hari⌋, segmen terakhir mengambil semua). Jadwal baru = ganti rencana sejak tanggal entri (sampai WP-10: `prepaidEffectiveFrom`); bila nominal baru < yang sudah dibebankan → selisih disesuaikan (`~adj`), "hentikan" = akhir manfaat lebih awal. Entri menunggu/ditolak tidak dibukukan |
+| Pembalikan | Pada tanggal pembalikan R: segmen yang memuat R tidak dibukukan; pembalik entri = Cr 1-1500 sisa + Cr beban bagian yang sudah dibebankan. Jadwal baru pada entri yang dibalik ditolak; Koreksi rekonsiliasi bank ditolak (`409 ENTRY_HAS_PREPAID`) |
+| Eksklusif | Satu entri tidak boleh berjadwal prabayar sekaligus tertaut tagihan pemasok (service `ENTRY_HAS_PREPAID` / `ENTRY_LINKED_TO_BILL`, trigger dua arah, mesin, `db:reconcile`); entri berjadwal tidak tampil sebagai entri yang dapat ditautkan |
+| Laporan | `prepaid-expenses` "Beban Dibayar di Muka" (per tanggal; per entri: dijadwalkan, sudah dibebankan, sisa, amortisasi berikutnya; pemeriksaan silang Σ sisa = saldo 1-1500). Neraca akrual menambah baris I-6 1-1500. Lencana "Prabayar" di daftar pengeluaran |
+| Invarian I-6 (1-1500) | saldo 1-1500 = Σ sisa jadwal; tidak ada baris 1-1500 dari sumber lain; per entri GL = jejak mesin; sisa tidak pernah negatif dan 0 setelah manfaat berakhir/entri dibalik |
+| Pagar DB | `prepaid_schedules_insert_check` (S, entri dikunci, jenis/status/akun BEBAN, nominal, tidak tertaut tagihan, `seq` berurutan, aturan jadwal pertama, `effectiveFrom`), CHECK (`seq`, nominal, periode, ≤ 1.095 hari selisih, alasan), `prepaid_schedules_guard` (append-only; hapus hanya ikut entri yang ditarik), `vendor_bill_payments_zz_prepaid_check`, `coa_zz_prepaid_freeze` |
+| Rekonsiliasi | `db:reconcile` (butir 7d): jadwal pada entri bukan pengeluaran ke akun beban; nominal > entri / periode tidak sah / > 1.096 hari; urutan berlubang; aturan berlaku (urutan 1 = tanggal entri, akhir manfaat > akhir bulan entri dan ≥ `S`, perubahan ≥ tanggal entri); entri tertaut tagihan sekaligus berjadwal; jadwal dicatat setelah entrinya dibalik |
+| Belum | Kunci saldo awal prabayar (WP-09); jadwal baru berlaku sejak hari ini bila periode akrual tertutup (WP-10) |
+
+Uji: `tests/unit/accrual-prepaid.test.ts` (hitung tangan + fuzz 600 skenario dengan model bayangan independen), `tests/integration/prepaid.test.ts` (buku nyata, laporan, pembalikan, pembuka, validasi, anti-ganda, hak, eksklusif tagihan, balapan, Koreksi, SQL langsung), `role-matrix.test.ts`, `tests/e2e/prepaid.spec.ts`.
 
 **Buku & laporan akrual (WP-04)** — pemuat `src/server/services/accrual-ledger.ts`, susunan baris bersama `statement-rows.ts` (dipakai juga laporan basis kas, keluarannya tidak berubah), rekonsiliasi laba murni `src/lib/accounting/accrual/bridge.ts`:
 
