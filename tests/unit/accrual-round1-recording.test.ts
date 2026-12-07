@@ -408,9 +408,9 @@ describe("R10 & bentuk keluaran", () => {
     expect(js.map((j) => j.key)).toEqual(["INVOICE_ISSUE:Z", "INVOICE_ISSUE:Z:uang-muka"]);
   });
 
-  it("menolak masukan yang tidak mungkin: R9 belum didukung, nota kredit < S / < tanggal invoice / setelah batal / PPN tidak valid, pembayaran tanpa invoice terbit, akun sistem hilang", () => {
+  it("menolak masukan yang tidak mungkin: jadwal prabayar tanpa entri berlaku, nota kredit < S / < tanggal invoice / setelah batal / PPN tidak valid, pembayaran tanpa invoice terbit, akun sistem hilang", () => {
     const inv = invoice({ id: "V", date: "2027-02-01", cancel: "2027-03-01", lines: [{ net: 1_000 }] });
-    expect(() => deriveAccrual({ ...base(), prepaidSchedules: [{}] as never })).toThrow(/R9/); // R6 didukung sejak WP-06, R7/R8 sejak WP-07
+    expect(() => deriveAccrual({ ...base(), prepaidSchedules: [{ cashEntryId: "??", label: "X", versions: [], reversal: null }] })).toThrow(/tidak berlaku/); // R9 didukung sejak WP-08
     expect(() => deriveAccrual(base({ invoices: [inv], creditNotes: [creditNote("V", "2026-12-31", 10)] }))).toThrow(/sebelum buku akrual/);
     expect(() => deriveAccrual(base({ invoices: [inv], creditNotes: [creditNote("V", "2027-01-31", 10)] }))).toThrow(/sebelum invoicenya/);
     expect(() => deriveAccrual(base({ invoices: [inv], creditNotes: [creditNote("V", "2027-03-02", 10)] }))).toThrow(/setelah invoicenya dibatalkan/);

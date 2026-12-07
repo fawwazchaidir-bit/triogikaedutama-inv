@@ -10,6 +10,7 @@ import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import { createEntryTx, parseEntryInput, reverseEntryTx } from "./cash-entries";
+import { entryHasPrepaid } from "./prepaid";
 import { entryBillLinks } from "./vendor-bills";
 import { getBooksLock } from "./books-lock";
 import { lockBankItems, reversalsOfMatched, reversedKeys } from "./bank-match-guard";
@@ -656,6 +657,10 @@ export async function correctEntryForLine(actor: Actor, lineId: string, raw: unk
     const billLinks = await entryBillLinks(tx, orig.id);
     if (billLinks.length) {
       throw Errors.conflict(`Entri ini tertaut ke tagihan pemasok ${billLinks.map((b) => b.number).join(", ")}: Koreksi kategori tidak tersedia. Balikkan entri lalu bayar ulang dari halaman tagihan.`, { reason: "ENTRY_LINKED_TO_BILL" });
+    }
+    // WP-08 (keputusan 7 Des 2026): entri berjadwal prabayar juga tidak dikoreksi di sini — pengganti bertanggal hari ini tidak membawa jadwalnya.
+    if (await entryHasPrepaid(tx, orig.id)) {
+      throw Errors.conflict("Entri ini memiliki jadwal beban dibayar di muka: Koreksi kategori tidak tersedia. Balikkan entri lalu catat ulang (dengan jadwalnya bila masih diperlukan).", { reason: "ENTRY_HAS_PREPAID" });
     }
     const lock = await getBooksLock(tx);
     if (lock && today <= lock) {

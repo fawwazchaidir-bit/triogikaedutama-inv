@@ -84,6 +84,9 @@ export function errorResponse(err: unknown): NextResponse {
   // Pagar tagihan pemasok (trigger vendor_bills_* / vendor_bill_payments_*, WP-07).
   const bill = /(?:Tagihan pemasok|Tautan pembayaran tagihan|Baris tagihan pemasok|Pemasok)[^\n"]*/.exec(msg)?.[0];
   if (bill) return NextResponse.json({ error: { code: "CONFLICT", message: bill } }, { status: 409 });
+  // Pagar jadwal prabayar (trigger prepaid_schedules_* / coa_zz_prepaid_freeze, WP-08).
+  const prepaid = /(?:Jadwal prabayar|Perubahan jadwal prabayar|Akun \S+ sudah dipakai entri berjadwal prabayar)[^\n"]*/.exec(msg)?.[0];
+  if (prepaid) return NextResponse.json({ error: { code: "CONFLICT", message: prepaid } }, { status: 409 });
   if (/restrict_violation|bersifat append-only|sudah terbit|tidak boleh dihapus|hanya dapat diubah saat invoice/i.test(msg)) {
     const readable = /(Invoice [^\n]*|Rincian invoice[^\n]*|\w+ bersifat append-only[^\n]*)/.exec(msg)?.[1];
     return NextResponse.json(

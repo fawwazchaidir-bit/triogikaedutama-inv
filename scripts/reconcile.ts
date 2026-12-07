@@ -18,6 +18,8 @@
  *     akun lawan entri kas bukan akun kas/bank maupun akun cadangan; PPN per pembayaran ≤ PPN invoice, PPh dipotong ≤ nilai sebelum PPN, pembalikan = cermin (uang, PPh, PPN)
  * 7b. buku akrual (WP-01, keputusan #68–#75): akun khusus akrual (1-1310, 1-1500, 2-1300, 2-1310, 2-1400, 4-1900) ada & aktif; tidak ada jurnal manual kas
  *     (ENTRY) maupun entri kas yang memakainya; tidak ada jurnal manual kas (ENTRY) ke 1-1300/2-1100 bertanggal ≥ company_settings.accrualStartDate
+ * 7d. jadwal prabayar (WP-08): hanya pengeluaran ke akun beban, nominal ≤ entri, periode sah (≤ 1.096 hari), urutan tanpa lubang, aturan berlaku
+ *     (urutan 1 = tanggal entri, akhir manfaat > akhir bulan entri dan ≥ mulai buku akrual), tidak sekaligus tertaut tagihan, tidak dicatat setelah dibalik
  * 7c. nota kredit (WP-05): refund ≥ tanggal mulai buku akrual (dan ≥ tanggal invoice) punya nota kredit (kecuali pengembalian kelebihan bayar yang cerminnya melebihi total/pajak → peringatan); nota kredit refund = cermin refund-nya dan
  *     batal tepat bersama pembalikan refund-nya; Σ nota kredit terbit ≤ total & Σ PPN-nya ≤ pajak invoice; nomor sesuai status, penghitung tidak tertinggal
  *  9. tutup buku bulanan: periode tertutup berurutan dari bulan mulai pembukuan tanpa celah, kunci buku = akhir periode tertutup terakhir,
@@ -307,6 +309,34 @@ async function main() {
       FROM vendor_bill_payments p JOIN vendor_bills b ON b."id" = p."billId" JOIN cash_entries e ON e."id" = p."cashEntryId"
      WHERE b."status" <> 'APPROVED' AND e."status" IN ('PENDING', 'APPROVED') AND NOT EXISTS (SELECT 1 FROM cash_entries r WHERE r."reversesEntryId" = e."id")
      GROUP BY b."id", b."numberSeq", b."status"`));
+
+  // ───────────── Buku akrual: jadwal beban dibayar di muka (WP-08) ─────────────
+  const PB = `'entri ' || e."entryDate" || ' ' || e."id"`;
+  add("jadwal prabayar pada entri yang bukan pengeluaran ke akun beban", await q(`
+    SELECT ${PB} AS ref, e."entryType" || '/' || e."direction" || ' akun ' || c."code" || ' (' || c."type" || ')' AS detail
+      FROM prepaid_schedules p JOIN cash_entries e ON e."id" = p."cashEntryId" JOIN coa_accounts c ON c."id" = e."counterAccountId"
+     WHERE e."entryType" <> 'ENTRY' OR e."direction" <> 'OUT' OR c."type" <> 'BEBAN' GROUP BY e."id", e."entryDate", e."entryType", e."direction", c."code", c."type"`));
+  add("jadwal prabayar: nominal melebihi nominal entri / periode tidak sah / lebih dari 1.096 hari", await q(`
+    SELECT ${PB} AS ref, 'urutan ' || p."seq" || ' nominal=' || p."amount" || ' entri=' || e."amount" || ' manfaat ' || p."coverageStart" || '..' || p."coverageEnd" AS detail
+      FROM prepaid_schedules p JOIN cash_entries e ON e."id" = p."cashEntryId"
+     WHERE p."amount" <= 0 OR p."amount" > e."amount" OR p."coverageStart" > p."coverageEnd" OR p."coverageEnd" - p."coverageStart" > 1095`));
+  add("jadwal prabayar: urutan berlubang", await q(`
+    SELECT p."cashEntryId"::text AS ref, 'jumlah=' || COUNT(*) || ' urutan terbesar=' || MAX(p."seq") AS detail
+      FROM prepaid_schedules p GROUP BY p."cashEntryId" HAVING MAX(p."seq") <> COUNT(*) OR MIN(p."seq") <> 1`));
+  add("jadwal prabayar: berlaku tidak sesuai aturan (urutan 1 ≠ tanggal entri / akhir manfaat ≤ akhir bulan entri / berakhir sebelum mulai buku akrual; perubahan sebelum tanggal entri)", await q(`
+    SELECT ${PB} AS ref, 'urutan ' || p."seq" || ' berlaku ' || p."effectiveFrom" || ' manfaat ' || p."coverageStart" || '..' || p."coverageEnd" || ' mulai buku akrual ' || COALESCE(s."accrualStartDate"::text, 'KOSONG') AS detail
+      FROM prepaid_schedules p JOIN cash_entries e ON e."id" = p."cashEntryId" LEFT JOIN company_settings s ON s."id" = 1
+     WHERE (p."seq" = 1 AND (p."effectiveFrom" <> e."entryDate" OR p."coverageEnd" <= (date_trunc('month', e."entryDate") + interval '1 month - 1 day')::date
+                             OR s."accrualStartDate" IS NULL OR p."coverageEnd" < s."accrualStartDate"))
+        OR (p."seq" > 1 AND (p."effectiveFrom" < e."entryDate" OR p."reason" IS NULL OR length(btrim(p."reason")) < 5))`));
+  add("entri kas tertaut tagihan pemasok sekaligus berjadwal prabayar", await q(`
+    SELECT ${PB} AS ref, 'tautan tagihan=' || (SELECT COUNT(*) FROM vendor_bill_payments v WHERE v."cashEntryId" = e."id") AS detail
+      FROM cash_entries e WHERE EXISTS (SELECT 1 FROM prepaid_schedules p WHERE p."cashEntryId" = e."id")
+       AND EXISTS (SELECT 1 FROM vendor_bill_payments v WHERE v."cashEntryId" = e."id")`));
+  add("jadwal prabayar dicatat setelah entrinya dibalik", await q(`
+    SELECT ${PB} AS ref, 'urutan ' || p."seq" || ' dicatat ' || p."createdAt" || ' dibalik ' || r."createdAt" AS detail
+      FROM prepaid_schedules p JOIN cash_entries e ON e."id" = p."cashEntryId" JOIN cash_entries r ON r."reversesEntryId" = e."id"
+     WHERE p."createdAt" > r."createdAt"`));
 
   // ───────────── Pembalikan atas pembayaran pra-saldo-awal ─────────────
   add("pembalikan salah catat (dilewati buku) tetapi sudah dicocokkan dengan mutasi bank — uang bergerak nyata, bukan salah catat", await q(`

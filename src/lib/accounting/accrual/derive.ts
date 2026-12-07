@@ -13,8 +13,8 @@
  *   R6  jurnal penyesuaian akrual   : sebagaimana disimpan + pembalik otomatis tanggal 1 bulan berikutnya; OPENING = bagian saldo awal (adjustments.ts)
  *   R7  tagihan pemasok disetujui   : Dr beban per baris + Dr 1-1410 PPN / Cr 2-1100 total; batal = cermin (bills.ts). Tagihan pembuka → bagian R0.
  *   R8  entri kas tertaut tagihan   : bagian tertaut Dr 2-1100 menggantikan Dr beban; pembalikan entri = cermin (bills.ts)
- *   R10 baris buku kas lain ≥ S     : IDENTIK dengan deriveLines (tanpa sumber INVOICE_PAYMENT yang diganti R3), kecuali kaki lawan entri tertaut (R8)
- *   R9: WP-08 (masukan masih array kosong).
+ *   R9  entri kas berjadwal prabayar : bagian ditangguhkan Dr 1-1500 menggantikan Dr beban; amortisasi per segmen Dr beban / Cr 1-1500; pembalikan = sisa (prepaid.ts)
+ *   R10 baris buku kas lain ≥ S     : IDENTIK dengan deriveLines (tanpa sumber INVOICE_PAYMENT yang diganti R3), kecuali kaki lawan entri tertaut (R8) / berjadwal (R9)
  *
  * Urutan kejadian dalam SATU hari untuk satu invoice: terbit (R1, R1b) → pembayaran → rencana baru berlaku → nota kredit → pembatalan → pengakuan akhir segmen.
  * Invoice < S tidak dijurnal R1; kejadiannya sebelum S dilipat ke saldo awal (sisa ditangguhkan per akhir S−1), kejadian ≥ S dijurnal biasa.
@@ -23,11 +23,12 @@ import { deriveLines, CODE_OPENING_EQUITY, CODE_REVENUE, CODE_UNALLOCATED, type 
 import { CODE_PPH_CREDIT, CODE_VAT_OUT } from "../tax";
 import { classifyPaymentForBook } from "../payment-cash";
 import { DEFAULT_TIMEZONE, todayIso } from "@/lib/format";
-import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_REVENUE_CONTRA } from "./accounts";
+import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PREPAID_EXPENSE, CODE_REVENUE_CONTRA } from "./accounts";
 import { creditNoteSplit, dppPerLine } from "./allocation";
 import { adjustmentPostings } from "./adjustments";
 import { planBills, replaceLinkedEntryLines } from "./bills";
 import { CODE_VAT_IN } from "./bridge";
+import { planPrepaid, type PrepaidTrack } from "./prepaid";
 import { buildAccrualOpening, CODE_PAYABLE, CODE_RECEIVABLE, type AccrualOpening } from "./opening";
 import { isValidProgram, LineRecognizer, planTimeline, prevDay, type RecognitionPlan } from "./recognition";
 import type {
@@ -42,6 +43,8 @@ export interface AccrualResult {
   opening: AccrualOpening;
   /** Jejak porsi DPP per baris invoice (semua tanggal, termasuk < S) — dasar I-5 dan laporan pendapatan diterima di muka (WP-04). */
   items: ItemTrack[];
+  /** Jejak saldo 1-1500 per entri berjadwal prabayar (semua tanggal, termasuk < S) — dasar I-6 1-1500 dan laporan beban dibayar di muka (WP-08). */
+  prepaid: PrepaidTrack[];
   diagnostics: AccrualDiagnostic[];
 }
 
@@ -61,9 +64,6 @@ function accountId(coa: GlAccount[], code: string): string {
 }
 
 export function deriveAccrual(input: AccrualInput): AccrualResult {
-  if (input.prepaidSchedules.length) {
-    throw new Error("R9 (beban dibayar di muka) belum didukung mesin akrual (WP-08)");
-  }
   const S = input.startDate;
   const { coa } = input;
   const ids = {
@@ -319,15 +319,28 @@ export function deriveAccrual(input: AccrualInput): AccrualResult {
     : null;
   for (const p of bills?.postings ?? []) post(p.date, p.order, "BILL", p.sourceId, p.sourceLabel, p.description, p.legs);
 
+  // ── R9: beban dibayar di muka (akun 1-1500 dicari hanya bila dipakai). Entri tidak boleh sekaligus tertaut tagihan (keputusan 7 Des 2026). ──
+  const prepaidId = lazy(CODE_PREPAID_EXPENSE);
+  const prepaid = input.prepaidSchedules.length
+    ? planPrepaid({ schedules: input.prepaidSchedules, entries: input.entries, startDate: S, isExpense: (id) => coa.find((a) => a.id === id)?.type === "BEBAN", ids: { prepaid: prepaidId } })
+    : null;
+  for (const id of prepaid?.atEntry.keys() ?? []) {
+    if (bills?.linkedByEntry.has(id)) throw new Error(`Entri kas ${id} tertaut tagihan pemasok sekaligus berjadwal prabayar`);
+  }
+  for (const p of prepaid?.postings ?? []) post(p.date, p.order, "PREPAID_AMORTIZATION", p.sourceId, p.sourceLabel, p.description, p.legs);
+
   // ── R0 saldo awal & R10 baris buku kas lain (R8: kaki lawan entri tertaut tagihan → 2-1100) ──
   const { lines: openingLines, opening } = buildAccrualOpening({
     coa, cashLines, startDate: S, invoices: input.invoices, payments: input.payments, effectiveCancel, deferredAtStart, accrualJournals: input.accrualJournals,
     ...(bills ? { payableBills: bills.opening, vatInId } : {}),
+    ...(prepaid ? { prepaid: prepaid.opening, prepaidId } : {}),
   });
   const rest = cashLines.filter((l) => l.date >= S && l.source !== "INVOICE_PAYMENT");
-  lines.push(...(bills && bills.linkedByEntry.size ? replaceLinkedEntryLines(rest, input.entries, bills.linkedByEntry, payableId()) : rest.map((l) => ({ ...l }))));
+  let r10: AccrualLine[] = bills && bills.linkedByEntry.size ? replaceLinkedEntryLines(rest, input.entries, bills.linkedByEntry, payableId()) : rest.map((l) => ({ ...l }));
+  if (prepaid && [...prepaid.atEntry.values()].some((v) => v !== 0)) r10 = replaceLinkedEntryLines(r10, input.entries, prepaid.atEntry, prepaidId());
+  lines.push(...r10);
   const all = [...openingLines, ...lines].sort((a, b) => a.date.localeCompare(b.date) || a.order.localeCompare(b.order));
-  return { lines: all, cashLines, opening, items, diagnostics };
+  return { lines: all, cashLines, opening, items, prepaid: prepaid?.tracks ?? [], diagnostics };
 }
 
 /** Baris buku besar akrual (urut tanggal lalu kunci urut). */

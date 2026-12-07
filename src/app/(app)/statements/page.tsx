@@ -26,12 +26,12 @@ export const dynamic = "force-dynamic";
 
 const CASH_TYPES = ["income-statement", "cash-flow", "balance-sheet", "trial-balance", "general-ledger"] as const;
 /** Laporan khusus buku akrual (WP-04): hanya tampil pada basis akrual. */
-const ACCRUAL_ONLY = ["profit-bridge", "deferred-revenue", "customer-advances", "payables"] as const;
+const ACCRUAL_ONLY = ["profit-bridge", "deferred-revenue", "customer-advances", "payables", "prepaid-expenses"] as const;
 const TYPES = [...CASH_TYPES, ...ACCRUAL_ONLY] as const;
 type ReportType = (typeof TYPES)[number];
 const LABEL: Record<ReportType, string> = {
   "income-statement": "Laba Rugi", "cash-flow": "Arus Kas", "balance-sheet": "Neraca", "trial-balance": "Neraca Saldo", "general-ledger": "Buku Besar",
-  "profit-bridge": "Rekonsiliasi Laba Kas ↔ Akrual", "deferred-revenue": "Pendapatan Diterima di Muka", "customer-advances": "Uang Muka Pelanggan", "payables": "Utang Usaha & Umur Utang",
+  "profit-bridge": "Rekonsiliasi Laba Kas ↔ Akrual", "deferred-revenue": "Pendapatan Diterima di Muka", "customer-advances": "Uang Muka Pelanggan", "payables": "Utang Usaha & Umur Utang", "prepaid-expenses": "Beban Dibayar di Muka",
 };
 const schema = z.object({ type: z.enum(TYPES).default("income-statement"), from: isoDate.optional(), to: isoDate.optional(), accountId: z.string().uuid().optional(), compare: z.enum(COMPARE_MODES).default("none"), basis: z.enum(["cash", "accrual"]).optional() });
 const R = (n: number) => formatRupiah(n, "PLAIN");
@@ -154,7 +154,7 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
   const basis: "cash" | "accrual" = f.basis ?? (accrualStart && to >= accrualStart ? "accrual" : "cash");
   const accrual = basis === "accrual";
   const type: ReportType = !accrual && (ACCRUAL_ONLY as readonly string[]).includes(f.type) ? "income-statement" : f.type;
-  const asOfOnly = type === "balance-sheet" || type === "trial-balance" || type === "deferred-revenue" || type === "customer-advances" || type === "payables";
+  const asOfOnly = type === "balance-sheet" || type === "trial-balance" || type === "deferred-revenue" || type === "customer-advances" || type === "payables" || type === "prepaid-expenses";
   let error: string | null = null;
   let cf = null, pl = null, bs = null, tb = null, gl = null, vatNote = 0, whNote = 0, cmp: ReportTable | null = null, tie: CashTieOut | null = null, acc: ReportTable | null = null;
   const comparable = type === "income-statement" || type === "balance-sheet" || type === "cash-flow";

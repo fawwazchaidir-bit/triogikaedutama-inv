@@ -28,12 +28,12 @@ export const dynamic = "force-dynamic";
 
 const schema = z.object({
   from: isoDate.optional(), to: isoDate.optional(), page: z.coerce.number().int().min(1).optional(),
-  source: z.enum(["OPENING_CASH", "INVOICE_PAYMENT", "CASH_ENTRY", "TRANSFER", "MANUAL", "ACCRUAL_OPENING", "INVOICE_ISSUE", "REVENUE_RECOGNITION", "CREDIT_NOTE", "INVOICE_CANCEL", "ACCRUAL_JOURNAL", "BILL"]).optional(),
+  source: z.enum(["OPENING_CASH", "INVOICE_PAYMENT", "CASH_ENTRY", "TRANSFER", "MANUAL", "ACCRUAL_OPENING", "INVOICE_ISSUE", "REVENUE_RECOGNITION", "CREDIT_NOTE", "INVOICE_CANCEL", "ACCRUAL_JOURNAL", "BILL", "PREPAID_AMORTIZATION"]).optional(),
   basis: z.enum(["cash", "accrual"]).optional(),
 });
 const CASH_SOURCE_LABEL = { OPENING_CASH: "Saldo awal kas", INVOICE_PAYMENT: "Pembayaran invoice", CASH_ENTRY: "Entri kas", TRANSFER: "Transfer", MANUAL: "Jurnal manual" } as const;
 /** Sumber jurnal tambahan buku akrual (WP-04). */
-const ACCRUAL_SOURCE_LABEL = { ACCRUAL_OPENING: "Saldo awal akrual", INVOICE_ISSUE: "Invoice terbit", REVENUE_RECOGNITION: "Pengakuan pendapatan", CREDIT_NOTE: "Nota kredit", INVOICE_CANCEL: "Pembatalan invoice", ACCRUAL_JOURNAL: "Jurnal penyesuaian akrual", BILL: "Tagihan pemasok" } as const;
+const ACCRUAL_SOURCE_LABEL = { ACCRUAL_OPENING: "Saldo awal akrual", INVOICE_ISSUE: "Invoice terbit", REVENUE_RECOGNITION: "Pengakuan pendapatan", CREDIT_NOTE: "Nota kredit", INVOICE_CANCEL: "Pembatalan invoice", ACCRUAL_JOURNAL: "Jurnal penyesuaian akrual", BILL: "Tagihan pemasok", PREPAID_AMORTIZATION: "Amortisasi beban dibayar di muka" } as const;
 const SOURCE_LABEL: Record<string, string> = { ...CASH_SOURCE_LABEL, ...ACCRUAL_SOURCE_LABEL };
 
 export default async function JournalsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

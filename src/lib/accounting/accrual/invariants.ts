@@ -7,10 +7,12 @@
  *   I-3  saldo 1-1300 = Σ invoice terbit ≤ d dan tidak batal ≤ d dari (total − Σ s baris ≤ d − Σ nota kredit ≤ d)
  *   I-4  saldo 2-1310 = Σ s baris ≤ d pada invoice yang tanggalnya > d
  *   I-5  per baris invoice: diakui + sisa ditangguhkan + nota kredit ke 2-1300 + pembatalan = porsi DPP (dibuktikan dari baris BUKU BESAR, bukan hanya jejak mesin)
- *   I-6  saldo 2-1100 = Σ sisa tagihan pemasok disetujui (WP-07; bagian prabayar 1-1500 menyusul WP-08)
+ *   I-6  saldo 2-1100 = Σ sisa tagihan pemasok disetujui (WP-07); saldo 1-1500 = Σ sisa jadwal prabayar (WP-08) — per entri dibuktikan dari baris
+ *        BUKU BESAR (kaki lawan entri & pembaliknya, amortisasi, bagian saldo awal), tidak pernah negatif, nol setelah manfaat berakhir / entri dibalik
  */
 import { balanceSheet, CODE_REVENUE, groupJournals, trialBalance, type GlAccount } from "../ledger";
-import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE } from "./accounts";
+import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PREPAID_EXPENSE } from "./accounts";
+import { expectedPrepaid, prepaidRemainingAt } from "./prepaid";
 import { expectedPayable } from "./bills";
 import { CODE_PAYABLE, CODE_RECEIVABLE } from "./opening";
 import { effectiveCancelDate, type AccrualResult } from "./derive";
@@ -143,11 +145,48 @@ export function checkPayables(input: AccrualInput, result: AccrualResult, dates:
   return out;
 }
 
+/** I-6 (bagian 1-1500, WP-08): saldo 1-1500 = Σ sisa jadwal; per entri saldo buku besar = sisa jejak, ≥ 0, dan 0 setelah manfaat berakhir/dibalik. */
+export function checkPrepaid(input: AccrualInput, result: AccrualResult, dates: readonly string[]): InvariantViolation[] {
+  const out: InvariantViolation[] = [];
+  const prepaid = idOf(input.coa, CODE_PREPAID_EXPENSE);
+  if (!prepaid) return out;
+  const owner = new Map<string, string>(); // entri (asli & pembalik) → entri asli
+  for (const t of result.prepaid) { owner.set(t.entryId, t.entryId); if (t.reversal) owner.set(t.reversal.entryId, t.entryId); }
+  const openingOf = new Map(result.opening.prepaid.rows.map((r) => [r.entryId, r.remaining]));
+  const glOf = (entryId: string, d: string) => {
+    let n = openingOf.get(entryId) ?? 0;
+    for (const l of result.lines) {
+      if (l.accountId !== prepaid || l.date > d || l.source === "ACCRUAL_OPENING") continue;
+      const id = l.source === "CASH_ENTRY" ? owner.get(l.sourceId) : l.source === "PREPAID_AMORTIZATION" ? l.sourceId.slice(0, l.sourceId.indexOf("@")) : undefined;
+      if (id === entryId) n += l.debit - l.credit;
+    }
+    return n;
+  };
+  const attributed = new Set(result.prepaid.map((t) => t.entryId));
+  for (const d of dates) {
+    if (d < input.startDate) continue;
+    const b = netBalance(result.lines, prepaid, d), e = expectedPrepaid(result.prepaid, d);
+    if (b !== e) out.push({ code: "I-6", date: d, message: `beban dibayar di muka 1-1500: buku ${b} ≠ sub-buku jadwal ${e}` });
+    const stray = result.lines.filter((l) => l.accountId === prepaid && l.date <= d && l.source !== "ACCRUAL_OPENING" && l.source !== "MANUAL"
+      && !attributed.has(l.source === "CASH_ENTRY" ? owner.get(l.sourceId) ?? "" : l.sourceId.slice(0, Math.max(0, l.sourceId.indexOf("@")))));
+    if (stray.length) out.push({ code: "I-6", date: d, message: `1-1500: ${stray.length} baris tanpa jadwal prabayar` });
+    for (const t of result.prepaid) {
+      const rem = prepaidRemainingAt(t, d), gl = glOf(t.entryId, d);
+      if (gl !== rem) out.push({ code: "I-6", date: d, message: `1-1500 entri ${t.label}: buku ${gl} ≠ jejak ${rem}` });
+      if (rem < 0) out.push({ code: "I-6", date: d, message: `1-1500 entri ${t.label}: sisa negatif ${rem}` });
+      const done = (t.reversal && t.reversal.date <= d) || d >= [t.current.coverageEnd, ...t.movements.map((m) => m.date)].sort().at(-1)!;
+      if (done && rem !== 0) out.push({ code: "I-6", date: d, message: `1-1500 entri ${t.label}: sisa ${rem} setelah manfaat berakhir/dibalik` });
+    }
+  }
+  return out;
+}
+
 /** Semua invarian I-1…I-6 pada tanggal-tanggal yang diberikan (tanggal < S diabaikan). */
 export function checkAccrualInvariants(input: AccrualInput, result: AccrualResult, dates: readonly string[]): InvariantViolation[] {
   return [
     ...checkCashAccounts(input, result, dates), ...checkBalanced(input, result, dates),
     ...checkSubledgers(input, result, dates), ...checkConservation(input, result, dates), ...checkPayables(input, result, dates),
+    ...checkPrepaid(input, result, dates),
   ];
 }
 

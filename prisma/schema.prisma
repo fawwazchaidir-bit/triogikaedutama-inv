@@ -216,6 +216,7 @@ model User {
   billsRejected        VendorBill[]             @relation("VendorBillRejectedBy")
   billsCancelled       VendorBill[]             @relation("VendorBillCancelledBy")
   billPaymentsCreated  VendorBillPayment[]      @relation("VendorBillPaymentCreatedBy")
+  prepaidSchedulesCreated PrepaidSchedule[]     @relation("PrepaidScheduleCreatedBy")
   auditLogs            AuditLog[]
 
   @@map("users")
@@ -1038,6 +1039,7 @@ model CashEntry {
   reverses       CashEntry?          @relation("CashEntryReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
   reversal       CashEntry?          @relation("CashEntryReversal")
   billPayments   VendorBillPayment[]
+  prepaidSchedules PrepaidSchedule[]
 
   @@index([entryDate])
   @@index([cashAccountId])
@@ -1633,4 +1635,27 @@ model VendorBillPayment {
   @@unique([billId, cashEntryId])
   @@index([cashEntryId])
   @@map("vendor_bill_payments")
+}
+
+/// Jadwal beban dibayar di muka (WP-08, R9) atas entri kas keluar ke akun BEBAN. Append-only: perubahan = `seq` berikutnya (alasan wajib);
+/// berlaku = `seq` terbesar. Dibukukan hanya bila entrinya DISETUJUI (ikut disetujui bersama entri). Pagar di migrasi `20261212000000_prepaid_schedules`.
+model PrepaidSchedule {
+  id            String   @id @default(uuid()) @db.Uuid
+  cashEntryId   String   @db.Uuid
+  seq           Int
+  coverageStart DateTime @db.Date
+  coverageEnd   DateTime @db.Date
+  /// Bagian nominal entri yang ditangguhkan (≤ nominal entri); sisanya tetap beban pada tanggal entri.
+  amount        BigInt
+  /// seq 1 = tanggal entri; perubahan berlaku sejak tanggal entri sampai WP-10 (setelah itu: hari setelah periode akrual tertutup).
+  effectiveFrom DateTime @db.Date
+  reason        String?
+  createdById   String   @db.Uuid
+  createdAt     DateTime @default(now())
+
+  cashEntry CashEntry @relation(fields: [cashEntryId], references: [id], onDelete: Cascade)
+  createdBy User      @relation("PrepaidScheduleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([cashEntryId, seq])
+  @@map("prepaid_schedules")
 }

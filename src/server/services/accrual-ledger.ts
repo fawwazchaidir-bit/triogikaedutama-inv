@@ -12,6 +12,7 @@ import { planInclude, toAccrualInvoice } from "./revenue-plans";
 import { loadAccrualCreditNotes } from "./credit-notes";
 import { loadAccrualJournals } from "./accrual-journals";
 import { loadAccrualVendorBills, type VendorBillInfo } from "./vendor-bills";
+import { loadAccrualPrepaid, type PrepaidInfo } from "./prepaid";
 import {
   balanceRows, comparativeTable, generalLedgerTable, head, incomeRows, line, lines as itemLines, NOT_AVAILABLE, periodText, statementColumns, trialBalanceTable, type Row,
 } from "./statement-rows";
@@ -22,7 +23,8 @@ import {
 import { CODE_PPH_CREDIT, CODE_VAT_OUT } from "@/lib/accounting/tax";
 import { comparativeRange, type CompareMode } from "@/lib/accounting/compare";
 import { deriveAccrual, type AccrualResult } from "@/lib/accounting/accrual/derive";
-import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_REVENUE_CONTRA } from "@/lib/accounting/accrual/accounts";
+import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PREPAID_EXPENSE, CODE_REVENUE_CONTRA } from "@/lib/accounting/accrual/accounts";
+import { expectedPrepaid, prepaidRemainingAt } from "@/lib/accounting/accrual/prepaid";
 import { CODE_PAYABLE, CODE_RECEIVABLE } from "@/lib/accounting/accrual/opening";
 import { expectedAdvances, expectedReceivable, netBalance } from "@/lib/accounting/accrual/invariants";
 import { profitBridge } from "@/lib/accounting/accrual/bridge";
@@ -41,7 +43,7 @@ import { formatDateLong, formatDateShort, todayIso } from "@/lib/format";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
-export const ACCRUAL_REPORT_TYPES = ["profit-bridge", "deferred-revenue", "customer-advances", "payables"] as const;
+export const ACCRUAL_REPORT_TYPES = ["profit-bridge", "deferred-revenue", "customer-advances", "payables", "prepaid-expenses"] as const;
 export type AccrualReportType = (typeof ACCRUAL_REPORT_TYPES)[number];
 export type AccrualStatementType = "income-statement" | "balance-sheet" | "trial-balance" | "general-ledger" | AccrualReportType;
 
@@ -64,6 +66,8 @@ export interface AccrualGl {
   invoices: Map<string, AccrualInvoiceInfo>;
   /** WP-07: info tampilan tagihan pemasok (pemasok, nomor, jatuh tempo). */
   bills: Map<string, VendorBillInfo>;
+  /** WP-08: info tampilan entri berjadwal prabayar (penerima, keterangan, akun beban). */
+  prepaid: Map<string, PrepaidInfo>;
 }
 
 /** Tanggal mulai buku akrual, atau galat yang menjelaskan mengapa laporan akrual belum dapat dibuat untuk tanggal `upTo`. */
@@ -82,13 +86,14 @@ export async function loadAccrualGl(upTo: string): Promise<AccrualGl> {
     const missing = ACCRUAL_SYSTEM_CODES.filter((c) => !coa.some((a) => a.code === c));
     if (missing.length) throw Errors.conflict(`Bagan akun belum siap untuk buku akrual (akun ${missing.join(", ")} tidak ada). Buka Pengaturan → Keuangan lalu terapkan bagan akun usulan.`);
     const until = isoToDate(upTo);
-    const [payInvoice, rows, creditNotes, accrualJournals, bills] = await Promise.all([
+    const [payInvoice, rows, creditNotes, accrualJournals, bills, prepaid] = await Promise.all([
       tx.payment.findMany({ where: { paymentDate: { lte: until } }, select: { id: true, invoiceId: true } }),
       // SEMUA invoice yang pernah terbit (tanpa batas tanggal): pembayaran ≤ upTo dapat merujuk invoice bertanggal setelahnya (uang muka pelanggan).
       tx.invoice.findMany({ where: { status: { in: ["ISSUED", "CANCELLED"] } }, orderBy: [{ invoiceDate: "asc" }, { number: "asc" }], include: { items: { orderBy: { lineNo: "asc" }, include: planInclude } } }),
       loadAccrualCreditNotes(tx, upTo), // WP-05: nota kredit terbit/batal ≤ upTo
       loadAccrualJournals(tx, upTo), // WP-06: jurnal penyesuaian akrual ≤ upTo (pembalik otomatis diturunkan mesin)
       loadAccrualVendorBills(tx, upTo), // WP-07: tagihan pemasok disetujui ≤ upTo + tautan pembayaran pada entri disetujui ≤ upTo
+      loadAccrualPrepaid(tx, upTo), // WP-08: jadwal prabayar pada entri disetujui ≤ upTo (pembalikan ≤ upTo)
     ]);
     const tz = env().APP_TIMEZONE;
     const invoiceOf = new Map(payInvoice.map((p) => [p.id, p.invoiceId]));
@@ -96,7 +101,7 @@ export async function loadAccrualGl(upTo: string): Promise<AccrualGl> {
       ...input, startDate,
       payments: input.payments.map((p) => ({ ...p, invoiceId: invoiceOf.get(p.id)! })),
       invoices: rows.map((i) => toAccrualInvoice(i, tz)),
-      creditNotes, accrualJournals, vendorBills: bills.vendorBills, billPayments: bills.billPayments, prepaidSchedules: [], // WP-08
+      creditNotes, accrualJournals, vendorBills: bills.vendorBills, billPayments: bills.billPayments, prepaidSchedules: prepaid.prepaidSchedules,
     };
     let result: AccrualResult;
     try { result = deriveAccrual(accrualInput); }
@@ -109,7 +114,7 @@ export async function loadAccrualGl(upTo: string): Promise<AccrualGl> {
       number: i.number ?? "—", customer: i.customerNameSnapshot, invoiceDate: dateToIso(i.invoiceDate), total: Number(i.totalAmount),
       items: new Map(i.items.map((it) => [it.id, { lineNo: it.lineNo, description: it.description }])),
     }]));
-    return { startDate, upTo, coa, input: accrualInput, result, lines: asGlLines(result.lines), invoices, bills: bills.info };
+    return { startDate, upTo, coa, input: accrualInput, result, lines: asGlLines(result.lines), invoices, bills: bills.info, prepaid: prepaid.info };
   }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 60_000 });
 }
 
@@ -131,7 +136,7 @@ function diagnosticsNote(gl: AccrualGl, to: string): string {
   return ` Perhatian: ${[missing ? `${missing} baris invoice belum berperiode program` : "", invalid ? `${invalid} baris berperiode tidak valid` : ""].filter(Boolean).join(", ")} — sementara diakui penuh pada tanggal invoice.`;
 }
 
-/** Pemeriksaan silang neraca akrual: kas & bank (I-1), piutang usaha (I-3), dan utang usaha (I-6). */
+/** Pemeriksaan silang neraca akrual: kas & bank (I-1), piutang usaha (I-3), utang usaha dan beban dibayar di muka (I-6). */
 export function accrualCrossChecks(gl: AccrualGl, d: string) {
   const cashCoa = [...new Set(gl.input.accounts.map((a) => a.coaAccountId))];
   const perAccount = cashCoa.map((id) => ({ id, accrual: netBalance(gl.result.lines, id, d), cash: netBalance(gl.result.cashLines, id, d) }));
@@ -141,8 +146,12 @@ export function accrualCrossChecks(gl: AccrualGl, d: string) {
   const payableId = gl.coa.find((a) => a.code === CODE_PAYABLE)!.id;
   const payable = -netBalance(gl.result.lines, payableId, d) || 0;
   const expectedPay = expectedPayable(gl.input.vendorBills, gl.input.billPayments, gl.input.entries, gl.startDate, d);
+  const prepaidId = gl.coa.find((a) => a.code === CODE_PREPAID_EXPENSE)?.id;
+  const prepaid = prepaidId ? netBalance(gl.result.lines, prepaidId, d) : 0;
+  const expectedPre = expectedPrepaid(gl.result.prepaid, d);
   return {
     cash: { accrual: accrualCash, cash: cashCash, difference: accrualCash - cashCash, ok: perAccount.every((a) => a.accrual === a.cash) },
+    prepaid: { ledger: prepaid, subledger: expectedPre, difference: prepaid - expectedPre, ok: prepaid === expectedPre },
     receivable: { ledger: receivable, subledger: expected, difference: receivable - expected, ok: receivable === expected },
     payable: { ledger: payable, subledger: expectedPay, difference: payable - expectedPay, ok: payable === expectedPay },
   };
@@ -161,6 +170,9 @@ function crossCheckRows(gl: AccrualGl, d: string): Row[] {
     line("   Utang usaha (2-1100) menurut buku besar", c.payable.ledger),
     line("   Utang usaha menurut sub-buku tagihan pemasok", c.payable.subledger),
     line(ok(c.payable.ok, "Selisih utang usaha"), c.payable.difference),
+    line("   Beban dibayar di muka (1-1500) menurut buku besar", c.prepaid.ledger),
+    line("   Beban dibayar di muka menurut jadwal prabayar", c.prepaid.subledger),
+    line(ok(c.prepaid.ok, "Selisih beban dibayar di muka"), c.prepaid.difference),
   ];
 }
 
@@ -220,6 +232,7 @@ async function buildAccrual(type: AccrualStatementType, p: { from: string; to: s
   }
   if (type === "deferred-revenue") return deferredRevenueTable(g, to);
   if (type === "payables") return payablesTable(g, to);
+  if (type === "prepaid-expenses") return prepaidTable(g, to);
   return customerAdvancesTable(g, to);
 }
 
@@ -319,6 +332,56 @@ function payablesTable(g: AccrualGl, d: string): ReportTable {
         { label: ledger === remaining && expected === remaining ? "Selisih (harus 0) ✓ cocok" : "Selisih (harus 0) — TIDAK COCOK, hubungi Administrator", amount: ledger - remaining, emphasis: true },
       ],
       note: "Tagihan pemasok tercatat bruto (termasuk PPN masukan). Pembayaran yang entri kasnya masih menunggu persetujuan belum mengurangi utang.",
+    },
+  };
+}
+
+/**
+ * WP-08: Beban Dibayar di Muka per tanggal `d`: entri kas berjadwal (disetujui, ≤ d) yang masih bersisa, beserta amortisasi berikutnya.
+ * Pemeriksaan silang I-6 terhadap saldo 1-1500.
+ */
+function prepaidTable(g: AccrualGl, d: string): ReportTable {
+  const prepaidId = g.coa.find((a) => a.code === CODE_PREPAID_EXPENSE)?.id;
+  const coaById = new Map(g.coa.map((a) => [a.id, a]));
+  const rows: Row[] = [];
+  let scheduled = 0, expensed = 0, remaining = 0;
+  for (const t of g.result.prepaid) {
+    if (t.entryDate > d) continue;
+    const rest = prepaidRemainingAt(t, d);
+    if (rest === 0) continue;
+    const info = g.prepaid.get(t.entryId);
+    const acct = coaById.get(t.counterAccountId);
+    const next = t.movements.find((m) => m.date > d && m.kind === "AMORTIZE" && m.amount !== 0) ?? null;
+    rows.push({
+      entryDate: t.entryDate, payee: info?.payee ?? "", description: info?.description ?? t.label, account: acct ? `${acct.code} ${acct.name}` : "",
+      period: `${formatDateShort(t.current.coverageStart)} – ${formatDateShort(t.current.coverageEnd)}`,
+      scheduled: t.current.amount, expensed: t.current.amount - rest, remaining: rest, nextDate: next?.date ?? null, nextAmount: next ? -next.amount : null,
+    });
+    scheduled += t.current.amount; expensed += t.current.amount - rest; remaining += rest;
+  }
+  rows.sort((a, b) => String(a.entryDate).localeCompare(String(b.entryDate)));
+  const ledger = prepaidId ? netBalance(g.result.lines, prepaidId, d) : 0;
+  const expected = expectedPrepaid(g.result.prepaid, d);
+  return {
+    type: "prepaid-expenses", title: "Beban Dibayar di Muka (Basis Akrual)",
+    description: `Pembayaran untuk manfaat lebih dari satu bulan yang belum dibebankan per ${formatDateLong(d)}, per entri kas, beserta amortisasi berikutnya. Hanya entri yang sudah disetujui.`,
+    columns: [
+      { key: "entryDate", label: "Tgl bayar", type: "date", width: 11 }, { key: "payee", label: "Penerima", type: "text", width: 20 },
+      { key: "description", label: "Keterangan", type: "text", width: 26 }, { key: "account", label: "Akun beban", type: "text", width: 22 },
+      { key: "period", label: "Periode manfaat", type: "text", width: 20 }, { key: "scheduled", label: "Nominal dijadwalkan", type: "money", width: 14 },
+      { key: "expensed", label: "Sudah dibebankan", type: "money", width: 14 }, { key: "remaining", label: "Sisa dibayar di muka", type: "money", width: 14 },
+      { key: "nextDate", label: "Amortisasi berikutnya", type: "date", width: 12 }, { key: "nextAmount", label: "Nilai berikutnya", type: "money", width: 13 },
+    ],
+    rows, ...base(`Per ${formatDateLong(d)}`),
+    totals: { entryDate: "TOTAL", payee: null, description: null, account: null, period: null, scheduled, expensed, remaining, nextDate: null, nextAmount: null },
+    summary: {
+      heading: "Pemeriksaan silang",
+      lines: [
+        { label: "Jumlah sisa dibayar di muka per entri", count: rows.length, amount: remaining },
+        { label: "Saldo akun 1-1500 Beban Dibayar di Muka (buku akrual)", amount: ledger },
+        { label: ledger === remaining && expected === remaining ? "Selisih (harus 0) ✓ cocok" : "Selisih (harus 0) — TIDAK COCOK, hubungi Administrator", amount: ledger - remaining, emphasis: true },
+      ],
+      note: "Amortisasi per segmen kalender (akhir bulan / akhir manfaat), rumus harian. Jadwal pada pengeluaran yang masih menunggu persetujuan belum dibukukan.",
     },
   };
 }

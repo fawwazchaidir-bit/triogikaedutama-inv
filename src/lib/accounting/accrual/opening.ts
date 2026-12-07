@@ -9,12 +9,13 @@
  *     • Uang muka pelanggan : baris pembayaran < S pada invoice bertanggal ≥ S → Cr 2-1310 Σ s; Dr 2-1210 PPN yang SUDAH DIBUKUKAN buku kas atas baris itu; sisanya Dr 3-2100.
  *     • Utang usaha : 2-1100 di-RESET ke Σ sisa tagihan pemasok pembuka per S−1 (WP-07, bills.ts) + Dr 1-1410 PPN pro-rata atas sisa.
  *     • Beban masih harus dibayar pembuka: jurnal penyesuaian akrual OPENING (WP-06) — dibukukan R6 (adjustments.ts); di sini hanya ringkasannya.
- *     • Beban dibayar di muka: WP-08 (belum ada masukan).
+ *     • Beban dibayar di muka: 1-1500 di-RESET ke Σ sisa jadwal prabayar entri < S per S−1 (WP-08, prepaid.ts), lawan 3-2100.
  * Setiap bagian adalah jurnal seimbang tersendiri (sumber ACCRUAL_OPENING) sehingga rinciannya dapat ditampilkan wizard WP-09.
  */
 import { CODE_OPENING_EQUITY, trialBalance, type GlAccount, type GlLine } from "../ledger";
 import { CODE_VAT_OUT } from "../tax";
 import type { OpeningPayableRow } from "./bills";
+import type { OpeningPrepaidRow } from "./prepaid";
 import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE } from "./accounts";
 import { prevDay } from "./recognition";
 import type { AccrualInvoice, AccrualJournal, AccrualLine, AccrualPayment } from "./types";
@@ -38,6 +39,8 @@ export interface AccrualOpening {
   payableBills: { rows: OpeningPayableRow[]; total: number; vat: number };
   /** Beban masih harus dibayar pembuka (jurnal akrual OPENING yang tidak dibalik): Dr 3-2100 / Cr 2-1400 pada S. */
   accruedExpenses: { rows: { journalId: string; label: string; description: string; amount: number }[]; total: number };
+  /** Beban dibayar di muka pembuka (WP-08): sisa per S−1 per entri berjadwal < S → Dr 1-1500 / Cr 3-2100. */
+  prepaid: { rows: OpeningPrepaidRow[]; total: number; cashBookBalance: number; adjustment: number };
   /** Jurnal manual kas < S yang menyentuh 1-1300/2-1100: saldonya DIGANTI saldo sub-buku (wizard WP-09 wajib menampilkannya untuk dikonfirmasi). */
   subledgerJournals: SubledgerJournalRow[];
 }
@@ -58,6 +61,9 @@ export interface OpeningArgs {
   /** Tagihan pemasok pembuka (dihitung `planBills`); `vatInId` dipanggil hanya bila ada PPN. */
   payableBills?: { rows: OpeningPayableRow[]; total: number; vat: number };
   vatInId?: () => string;
+  /** Jadwal prabayar entri < S (dihitung `planPrepaid`); `prepaidId` dipanggil hanya bila ada sisa. */
+  prepaid?: { rows: OpeningPrepaidRow[]; total: number };
+  prepaidId?: () => string;
 }
 
 const code = (coa: GlAccount[], c: string): string => {
@@ -151,6 +157,13 @@ export function buildAccrualOpening(args: OpeningArgs): { lines: AccrualLine[]; 
     { accountId: ids.payable, amount: -payableAdj }, ...(payableBills.vat > 0 ? [{ accountId: args.vatInId!(), amount: payableBills.vat }] : []),
   ]);
 
+  // b5. Beban dibayar di muka: reset 1-1500 ke Σ sisa jadwal prabayar per S−1 (buku kas tidak pernah memakai 1-1500 — ACCRUAL_ONLY_CODES)
+  const prepaidOpen = args.prepaid ?? { rows: [], total: 0 };
+  if (prepaidOpen.total !== 0 && !args.prepaidId) throw new Error("Akun beban dibayar di muka tidak tersedia untuk saldo awal");
+  const prepaidCash = prepaidOpen.total !== 0 ? cashBal(args.prepaidId!()) : 0;
+  const prepaidAdj = prepaidOpen.total - prepaidCash;
+  if (prepaidAdj !== 0) journal("prepaid", "Beban dibayar di muka (sisa jadwal prabayar entri sebelum tanggal mulai buku akrual)", [{ accountId: args.prepaidId!(), amount: prepaidAdj }]);
+
   const subledgerJournals: SubledgerJournalRow[] = cashLines
     .filter((l) => l.source === "MANUAL" && l.date < S && (l.accountId === ids.receivable || l.accountId === ids.payable))
     .map((l) => ({ sourceId: l.sourceId, label: l.sourceLabel, date: l.date, code: byId.get(l.accountId)!.code, debit: l.debit, credit: l.credit }));
@@ -168,6 +181,7 @@ export function buildAccrualOpening(args: OpeningArgs): { lines: AccrualLine[]; 
       advances: { rows: advanceRows, total: advanceTotal, vatBooked: advanceVat },
       payables: { target: payableTarget, cashBookBalance: payableCash, adjustment: payableAdj },
       payableBills,
+      prepaid: { rows: prepaidOpen.rows, total: prepaidOpen.total, cashBookBalance: prepaidCash, adjustment: prepaidAdj },
       accruedExpenses: { rows: accruedRows, total: accruedRows.reduce((s, r) => s + r.amount, 0) },
       subledgerJournals,
     },

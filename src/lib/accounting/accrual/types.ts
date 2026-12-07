@@ -98,6 +98,16 @@ export interface AccrualBillPayment {
   reversal: { entryId: string; date: string } | null;
 }
 
+/**
+ * Jadwal beban dibayar di muka (WP-08, R9) atas entri kas keluar yang DISETUJUI (ada di `entries`); seluruh versi (seq) yang tersimpan.
+ * `effectiveFrom`: seq 1 = tanggal entri; perubahan berlaku sejak tanggal itu (≥ tanggal entri). `reversal`: entri pembalik (bila ada, ≤ tanggal laporan).
+ */
+export interface AccrualPrepaidSchedule {
+  cashEntryId: string; label: string;
+  versions: { seq: number; coverageStart: string; coverageEnd: string; amount: number; effectiveFrom: string }[];
+  reversal: { entryId: string; date: string } | null;
+}
+
 export interface AccrualInput extends GlInput {
   /** S = company_settings.accrualStartDate. */
   startDate: string;
@@ -109,8 +119,8 @@ export interface AccrualInput extends GlInput {
   /** R7/R8: tagihan pemasok & tautan pembayarannya (WP-07). */
   vendorBills: readonly AccrualVendorBill[];
   billPayments: readonly AccrualBillPayment[];
-  /** R9: diisi di WP-08 (prabayar). */
-  prepaidSchedules: readonly [];
+  /** R9: jadwal beban dibayar di muka (WP-08). */
+  prepaidSchedules: readonly AccrualPrepaidSchedule[];
 }
 
 export type AccrualDiagnosticCode = "PLAN_MISSING" | "PLAN_INVALID";

@@ -14,7 +14,8 @@ import { newRequestId } from "@/lib/request-id";
 import { clearPending, loadPending, savePending, type PendingBase } from "@/lib/pending-request";
 import { PendingRequestNotices } from "@/components/pending-request-notices";
 import { formatDateLong } from "@/lib/format";
-import { PROOF_REQUIRED_ABOVE } from "@/lib/accounting/limits";
+import { ACCRUAL_MATERIALITY, PROOF_REQUIRED_ABOVE } from "@/lib/accounting/limits";
+import { blankPrepaid, prepaidEligible, PrepaidDialog, PrepaidQuestion, type PrepaidAnswer } from "@/components/prepaid-forms";
 import { formatRupiah } from "@/lib/finance/money";
 import type { SimilarReceiptDto } from "@/server/services/receipt-dup";
 import type { CashAccountOptionDto, CashEntryDto, CoaAccountDto } from "@/lib/finance-types";
@@ -26,17 +27,18 @@ const today = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 
  * investasi, pendanaan (hanya Finance Manager/Admin). Isi dialog dipasang HANYA saat terbuka agar state selalu bersih.
  */
 /** `incomeOnly` (mode "other"): pencatat hanya boleh penerimaan lain (kategori pendapatan, selalu masuk) — menunggu persetujuan bila bukan penyetuju. */
-export function EntryCreate({ mode, accounts, categories, label, incomeOnly = false }: { mode: "expense" | "other"; accounts: CashAccountOptionDto[]; categories: CoaAccountDto[]; label?: string; incomeOnly?: boolean }) {
+/** `accrualActive` (mode "expense", WP-08): buku akrual aktif → pertanyaan beban dibayar di muka untuk nominal ≥ batas materialitas. */
+export function EntryCreate({ mode, accounts, categories, label, incomeOnly = false, accrualActive = false }: { mode: "expense" | "other"; accounts: CashAccountOptionDto[]; categories: CoaAccountDto[]; label?: string; incomeOnly?: boolean; accrualActive?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button variant="primary" onClick={() => setOpen(true)}><Plus className="size-4" />{label ?? (mode === "expense" ? "Catat pengeluaran" : incomeOnly ? "Catat penerimaan lain" : "Catat penerimaan / non-operasional")}</Button>
-      {open && <EntryDialog mode={mode} incomeOnly={incomeOnly} accounts={accounts} categories={categories} onClose={() => setOpen(false)} />}
+      {open && <EntryDialog mode={mode} incomeOnly={incomeOnly} accounts={accounts} categories={categories} accrualActive={accrualActive} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-interface EntryForm { date: string; cashAccountId: string; counterAccountId: string; direction: "IN" | "OUT"; amount: number | null; payee: string; description: string; reference: string }
+interface EntryForm { date: string; cashAccountId: string; counterAccountId: string; direction: "IN" | "OUT"; amount: number | null; payee: string; description: string; reference: string; prepaid: PrepaidAnswer }
 interface PendingEntry extends PendingBase { form: EntryForm; proofId: string | null; proofName: string | null }
 type EntryRequestStatus = { state: "SAVED"; entry: CashEntryDto } | { state: "CANCELLED"; cancelledAt: string; summary: string };
 interface SimilarEntry {
@@ -45,19 +47,19 @@ interface SimilarEntry {
 }
 const jam = (iso: string) => new Date(iso).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false });
 
-function EntryDialog({ mode, incomeOnly, accounts, categories, onClose }: { mode: "expense" | "other"; incomeOnly: boolean; accounts: CashAccountOptionDto[]; categories: CoaAccountDto[]; onClose: () => void }) {
+function EntryDialog({ mode, incomeOnly, accounts, categories, accrualActive, onClose }: { mode: "expense" | "other"; incomeOnly: boolean; accounts: CashAccountOptionDto[]; categories: CoaAccountDto[]; accrualActive: boolean; onClose: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const storageKey = `fms:pending-entry:${mode}${incomeOnly ? ":income" : ""}`;
   const cats = categories.filter((c) => c.isActive && c.manualEntry && (mode === "expense" ? c.type === "BEBAN" : incomeOnly ? c.type === "PENDAPATAN" : c.type !== "BEBAN"));
   const blank = (): EntryForm => ({
     date: today(), cashAccountId: accounts.find((a) => a.isDefault && a.kind === "BANK")?.id ?? accounts[0]?.id ?? "", counterAccountId: "",
-    direction: "OUT", amount: null, payee: "", description: "", reference: "",
+    direction: "OUT", amount: null, payee: "", description: "", reference: "", prepaid: blankPrepaid(),
   });
   // Pengiriman sebelumnya yang belum terkonfirmasi (koneksi putus / halaman dimuat ulang) → ID permintaan, isian, dan bukti yang sudah terunggah dipulihkan.
   const [restored, setRestored] = useState<PendingEntry | null>(() => loadPending<PendingEntry>(storageKey));
   const [key, setKey] = useState<string>(() => restored?.key ?? newRequestId());
-  const [f, setFRaw] = useState<EntryForm>(() => restored?.form ?? blank());
+  const [f, setFRaw] = useState<EntryForm>(() => (restored ? { ...blank(), ...restored.form, prepaid: restored.form.prepaid ?? blankPrepaid() } : blank())); // isian lama (sebelum WP-08) tanpa kolom prabayar
   const [proof, setProof] = useState<File | null>(null);
   const [proofId, setProofId] = useState<string | null>(restored?.proofId ?? null); // berkas yang sudah terunggah (dipakai ulang saat kirim ulang)
   const [proofName, setProofName] = useState<string | null>(restored?.proofName ?? null);
@@ -78,6 +80,9 @@ function EntryDialog({ mode, incomeOnly, accounts, categories, onClose }: { mode
   const direction = lockedDirection ?? f.direction;
   const proofRequired = direction === "OUT" && (f.amount ?? 0) > PROOF_REQUIRED_ABOVE;
   const noun = mode === "expense" ? "pengeluaran" : "penerimaan";
+  // WP-08: pertanyaan beban dibayar di muka (buku akrual aktif, pengeluaran ≥ batas materialitas). Disembunyikan → tidak dikirim.
+  const askPrepaid = mode === "expense" && accrualActive && (f.amount ?? 0) >= ACCRUAL_MATERIALITY;
+  const prepaidBody = askPrepaid && f.prepaid.answer === "yes" ? { coverageStart: f.prepaid.coverageStart, coverageEnd: f.prepaid.coverageEnd, amount: f.prepaid.amount } : undefined;
 
   async function checkStatus() {
     setRecovery({ state: "checking" });
@@ -105,6 +110,7 @@ function EntryDialog({ mode, incomeOnly, accounts, categories, onClose }: { mode
       setFe({ proofFileId: `Bukti wajib untuk pengeluaran di atas ${formatRupiah(PROOF_REQUIRED_ABOVE, "PLAIN")}` });
       return;
     }
+    if (askPrepaid && f.prepaid.answer === "") { setFe({ prepaid: "Pilih Ya atau Tidak" }); return; }
     setBusy(true);
     try {
       let proofFileId = proofId;
@@ -125,11 +131,11 @@ function EntryDialog({ mode, incomeOnly, accounts, categories, onClose }: { mode
       const e = await api<CashEntryDto>("/api/finance/entries", {
         body: {
           entryDate: f.date, cashAccountId: f.cashAccountId, counterAccountId: f.counterAccountId, direction, amount: f.amount ?? 0, description: f.description, payee: f.payee, reference: f.reference, proofFileId,
-          requestKey: key, confirmDuplicate: confirm, duplicateReason: confirm ? dupReason : undefined,
+          requestKey: key, confirmDuplicate: confirm, duplicateReason: confirm ? dupReason : undefined, ...(prepaidBody ? { prepaid: prepaidBody } : {}),
         },
       });
       clearPending(storageKey);
-      toast.success(e.status === "PENDING" ? `${mode === "expense" ? "Pengeluaran" : "Penerimaan"} diajukan; menunggu persetujuan Finance Manager.` : "Entri kas dicatat.");
+      toast.success((e.status === "PENDING" ? `${mode === "expense" ? "Pengeluaran" : "Penerimaan"} diajukan; menunggu persetujuan Finance Manager.` : "Entri kas dicatat.") + (e.prepaid ? " Jadwal prabayar tersimpan." : ""));
       onClose(); router.refresh();
     } catch (e) {
       if (e instanceof ApiClientError) {
@@ -184,6 +190,7 @@ function EntryDialog({ mode, incomeOnly, accounts, categories, onClose }: { mode
         <TextField label={direction === "IN" ? "Pemberi" : "Penerima"} value={f.payee} onChange={(e) => setF({ ...f, payee: e.target.value })} error={fe.payee} placeholder="Opsional" />
         <TextField label="No. bukti / kuitansi" value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} error={fe.reference} placeholder="Opsional" />
         <TextAreaField label="Keterangan" required rows={2} className="sm:col-span-2" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} error={fe.description} placeholder="mis. Honor asesor uji kompetensi Demi Chef" />
+        {askPrepaid && <PrepaidQuestion value={f.prepaid} onChange={(v) => setF({ ...f, prepaid: v })} entryAmount={f.amount ?? 0} fe={fe} />}
         <div className="sm:col-span-2">
           <label className="block text-sm font-medium text-ink-soft" htmlFor="expense-proof">{proofRequired ? "Bukti transaksi" : "Bukti (opsional)"}{proofRequired && <span className="text-brand-600" aria-hidden> *</span>}</label>
           <input id="expense-proof" type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => { setProof(e.target.files?.[0] ?? null); setDup(null); setDupPay(null); setConfirmDup(false); if (e.target.files?.[0]) { setProofId(null); setProofName(null); setUploadedSig(null); } }} className={`mt-1.5 ${FILE_INPUT}`} />
@@ -225,10 +232,11 @@ function EntryDialog({ mode, incomeOnly, accounts, categories, onClose }: { mode
 }
 
 /** Aksi per entri: setujui, tolak (alasan), batalkan pengajuan sendiri, balikkan (koreksi, alasan). */
-export function EntryActions({ entry, can }: { entry: CashEntryDto; can: { approve: boolean; cancel: boolean; reverse: boolean } }) {
+/** `can.prepaid` (WP-08): boleh membuka "Jadwal prabayar" (buku akrual aktif; Staf hanya entri sendiri yang menunggu, Admin/FM semua). */
+export function EntryActions({ entry, can }: { entry: CashEntryDto; can: { approve: boolean; cancel: boolean; reverse: boolean; prepaid?: boolean } }) {
   const router = useRouter();
   const toast = useToast();
-  const [dlg, setDlg] = useState<null | "approve" | "reject" | "cancel" | "reverse">(null);
+  const [dlg, setDlg] = useState<null | "approve" | "reject" | "cancel" | "reverse" | "prepaid">(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -248,11 +256,13 @@ export function EntryActions({ entry, can }: { entry: CashEntryDto; can: { appro
       {pending && can.approve && <Button size="sm" variant="primary" onClick={() => setDlg("approve")}>Setujui</Button>}
       {pending && can.approve && <Button size="sm" variant="danger" onClick={() => setDlg("reject")}>Tolak</Button>}
       {pending && can.cancel && <Button size="sm" onClick={() => setDlg("cancel")}>Batalkan</Button>}
+      {can.prepaid && prepaidEligible(entry) && <Button size="sm" onClick={() => setDlg("prepaid")}>Jadwal prabayar</Button>}
       {reversible && can.reverse && <Button size="sm" variant="danger" onClick={() => setDlg("reverse")}>Balikkan</Button>}
+      {dlg === "prepaid" && <PrepaidDialog entry={entry} onClose={() => setDlg(null)} />}
 
       <ConfirmDialog open={dlg === "approve"} onClose={close} title="Setujui pengeluaran?" confirmLabel="Ya, setujui" loading={busy}
-        description={`${label} — setelah disetujui masuk saldo dan laporan, dan tidak dapat diubah (koreksi lewat pembalikan).`}
-        onConfirm={() => void run(() => api(`/api/finance/entries/${entry.id}/approve`, { body: {} }).then(() => undefined), "Pengeluaran disetujui.")}>
+        description={`${label} — setelah disetujui masuk saldo dan laporan, dan tidak dapat diubah (koreksi lewat pembalikan).${entry.prepaid ? ` Jadwal prabayar (manfaat ${formatDateLong(entry.prepaid.coverageStart)} – ${formatDateLong(entry.prepaid.coverageEnd)}, ${formatRupiah(entry.prepaid.amount, "PLAIN")}) ikut disetujui.` : ""}`}
+        onConfirm={() => void run(() => api(`/api/finance/entries/${entry.id}/approve`, { body: { prepaidSeq: entry.prepaid?.seq ?? 0 } }).then(() => undefined), "Pengeluaran disetujui.")}>
         {error && <Notice tone="danger">{error}</Notice>}
       </ConfirmDialog>
       <ConfirmDialog open={dlg === "cancel"} onClose={close} title="Batalkan pengajuan?" confirmLabel="Batalkan pengajuan" tone="danger" loading={busy}

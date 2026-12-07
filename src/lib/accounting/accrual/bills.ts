@@ -145,8 +145,9 @@ export function planBills(args: {
 /**
  * R8: ganti kaki akun lawan baris buku kas entri yang ditautkan. Baris kas tidak berubah (I-1); kaki lawan dipecah menjadi
  * (nominal − tertaut) pada akun lawan + tertaut pada 2-1100, sisi yang sama, kunci urut & sumber yang sama (satu jurnal).
+ * Dipakai juga R9 (WP-08) dengan akun 1-1500 (`payableId` = akun pengganti).
  */
-export function replaceLinkedEntryLines(cashLines: readonly GlLine[], entries: readonly GlEntry[], linkedByEntry: ReadonlyMap<string, number>, payableId: string): AccrualLine[] {
+export function replaceLinkedEntryLines(cashLines: readonly (GlLine | AccrualLine)[], entries: readonly GlEntry[], linkedByEntry: ReadonlyMap<string, number>, payableId: string): AccrualLine[] {
   const counter = new Map(entries.map((e) => [e.id, e.counterAccountId]));
   const out: AccrualLine[] = [];
   for (const l of cashLines) {

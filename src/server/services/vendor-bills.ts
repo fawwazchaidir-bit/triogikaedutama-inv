@@ -666,6 +666,9 @@ export async function linkVendorBillPayment(actor: Actor, billId: string, raw: u
     if (e.entryType !== "ENTRY" || e.direction !== "OUT" || !["PENDING", "APPROVED"].includes(e.status) || e.reversal) {
       throw Errors.conflict("Hanya pengeluaran yang menunggu persetujuan atau sudah berlaku (dan belum dibalik) yang dapat ditautkan.");
     }
+    if (await tx.prepaidSchedule.count({ where: { cashEntryId: e.id } })) {
+      throw Errors.conflict("Entri kas ini memiliki jadwal beban dibayar di muka; entri berjadwal tidak dapat ditautkan ke tagihan.", { reason: "ENTRY_HAS_PREPAID" });
+    }
     if (await tx.vendorBillPayment.findFirst({ where: { billId, cashEntryId: e.id }, select: { id: true } })) {
       throw Errors.conflict("Entri kas ini sudah ditautkan ke tagihan ini.", { reason: "ALREADY_LINKED" });
     }
@@ -700,7 +703,7 @@ export async function listLinkableEntries(actor: Actor, billId: string): Promise
       entryType: "ENTRY", direction: "OUT", reversal: { is: null }, counterAccountId: { in: b.lines.map((l) => l.coaAccountId) },
       ...(own ? { status: "PENDING", createdById: actor.userId } : { status: { in: ["PENDING", "APPROVED"] } }),
       ...(b.isOpening ? {} : { entryDate: { gte: b.billDate } }),
-      billPayments: { none: { billId } },
+      billPayments: { none: { billId } }, prepaidSchedules: { none: {} },
     },
     include: { counterAccount: { select: { code: true, name: true } }, cashAccount: { select: { name: true } }, createdBy: { select: { name: true } }, billPayments: { select: { amount: true } } },
     orderBy: [{ entryDate: "desc" }, { createdAt: "desc" }], take: 100,
