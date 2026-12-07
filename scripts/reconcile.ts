@@ -228,6 +228,36 @@ async function main() {
       FROM credit_notes c LEFT JOIN credit_note_number_sequences q ON q."scopeKey" = c."numberScope"
      WHERE c."numberSeq" IS NOT NULL GROUP BY c."numberScope" HAVING COALESCE(MAX(q."nextValue"), 0) <= MAX(c."numberSeq")`));
 
+  // ───────────── Buku akrual: jurnal penyesuaian akrual (WP-06) ─────────────
+  add("jurnal akrual tidak seimbang / kurang dari dua baris", await q(`
+    SELECT 'JA-' || lpad(j."numberSeq"::text, 6, '0') AS ref, 'debit=' || COALESCE(SUM(l."debit"), 0) || ' kredit=' || COALESCE(SUM(l."credit"), 0) || ' baris=' || COUNT(l."id") AS detail
+      FROM accrual_journals j LEFT JOIN accrual_journal_lines l ON l."journalId" = j."id"
+     GROUP BY j."id" HAVING COALESCE(SUM(l."debit"), 0) <> COALESCE(SUM(l."credit"), 0) OR COUNT(l."id") < 2`));
+  add("pembalikan jurnal akrual tidak persis kebalikan jurnal asal", await q(`
+    SELECT 'JA-' || lpad(r."numberSeq"::text, 6, '0') AS ref, 'akun ' || COALESCE(x."accountId"::text, '?') AS detail
+      FROM accrual_journals r
+      JOIN LATERAL (
+        SELECT COALESCE(a."accountId", b."accountId") AS "accountId"
+          FROM (SELECT "accountId", SUM("debit") AS d, SUM("credit") AS c FROM accrual_journal_lines WHERE "journalId" = r."id" GROUP BY 1) a
+          FULL JOIN (SELECT "accountId", SUM("debit") AS d, SUM("credit") AS c FROM accrual_journal_lines WHERE "journalId" = r."reversesId" GROUP BY 1) b ON a."accountId" = b."accountId"
+         WHERE COALESCE(a.d, 0) <> COALESCE(b.c, 0) OR COALESCE(a.c, 0) <> COALESCE(b.d, 0)
+      ) x ON true
+     WHERE r."entryType" = 'REVERSAL'`));
+  add("jurnal akrual memakai akun kas/bank atau akun selain akun penyesuaian", await q(`
+    SELECT 'JA-' || lpad(j."numberSeq"::text, 6, '0') AS ref, c."code" || ' ' || c."name" AS detail
+      FROM accrual_journal_lines l JOIN accrual_journals j ON j."id" = l."journalId" JOIN coa_accounts c ON c."id" = l."accountId"
+     WHERE EXISTS (SELECT 1 FROM cash_accounts k WHERE k."coaAccountId" = c."id")
+        OR NOT ((c."type" IN ('PENDAPATAN', 'BEBAN') AND c."code" <> '4-1900') OR c."code" IN ('1-1310', '2-1400'))`));
+  add("jurnal akrual salah tanggal (sebelum tanggal mulai buku akrual / pembuka bukan pada tanggal mulai)", await q(`
+    SELECT 'JA-' || lpad(j."numberSeq"::text, 6, '0') AS ref, 'tanggal=' || j."journalDate" || ' mulai=' || COALESCE(s."accrualStartDate"::text, 'KOSONG') AS detail
+      FROM accrual_journals j LEFT JOIN company_settings s ON s."id" = 1
+     WHERE s."accrualStartDate" IS NULL OR j."journalDate" < s."accrualStartDate" OR (j."kind" = 'OPENING' AND j."journalDate" <> s."accrualStartDate")`));
+  add("pembalikan manual jurnal akrual setelah pembalik otomatisnya berlaku", await q(`
+    SELECT 'JA-' || lpad(r."numberSeq"::text, 6, '0') AS ref, 'asal=' || o."journalDate" || ' pembalikan=' || r."journalDate" AS detail
+      FROM accrual_journals r JOIN accrual_journals o ON o."id" = r."reversesId"
+     WHERE o."kind" <> 'OPENING' AND (r."journalDate" < o."journalDate"
+        OR (o."autoReverse" AND r."journalDate" >= (date_trunc('month', o."journalDate") + interval '1 month')::date))`));
+
   // ───────────── Pembalikan atas pembayaran pra-saldo-awal ─────────────
   add("pembalikan salah catat (dilewati buku) tetapi sudah dicocokkan dengan mutasi bank — uang bergerak nyata, bukan salah catat", await q(`
     SELECT r."id"::text AS ref, 'pembalik=' || r."amount" || ' tanggal=' || r."paymentDate" AS detail

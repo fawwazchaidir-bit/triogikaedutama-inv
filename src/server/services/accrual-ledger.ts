@@ -10,6 +10,7 @@ import { loadGl } from "./finance-ledger";
 import { getAccrualStartDate } from "./accrual-settings";
 import { planInclude, toAccrualInvoice } from "./revenue-plans";
 import { loadAccrualCreditNotes } from "./credit-notes";
+import { loadAccrualJournals } from "./accrual-journals";
 import {
   balanceRows, comparativeTable, generalLedgerTable, head, incomeRows, line, lines as itemLines, NOT_AVAILABLE, periodText, statementColumns, trialBalanceTable, type Row,
 } from "./statement-rows";
@@ -76,11 +77,12 @@ export async function loadAccrualGl(upTo: string): Promise<AccrualGl> {
     const missing = ACCRUAL_SYSTEM_CODES.filter((c) => !coa.some((a) => a.code === c));
     if (missing.length) throw Errors.conflict(`Bagan akun belum siap untuk buku akrual (akun ${missing.join(", ")} tidak ada). Buka Pengaturan → Keuangan lalu terapkan bagan akun usulan.`);
     const until = isoToDate(upTo);
-    const [payInvoice, rows, creditNotes] = await Promise.all([
+    const [payInvoice, rows, creditNotes, accrualJournals] = await Promise.all([
       tx.payment.findMany({ where: { paymentDate: { lte: until } }, select: { id: true, invoiceId: true } }),
       // SEMUA invoice yang pernah terbit (tanpa batas tanggal): pembayaran ≤ upTo dapat merujuk invoice bertanggal setelahnya (uang muka pelanggan).
       tx.invoice.findMany({ where: { status: { in: ["ISSUED", "CANCELLED"] } }, orderBy: [{ invoiceDate: "asc" }, { number: "asc" }], include: { items: { orderBy: { lineNo: "asc" }, include: planInclude } } }),
       loadAccrualCreditNotes(tx, upTo), // WP-05: nota kredit terbit/batal ≤ upTo
+      loadAccrualJournals(tx, upTo), // WP-06: jurnal penyesuaian akrual ≤ upTo (pembalik otomatis diturunkan mesin)
     ]);
     const tz = env().APP_TIMEZONE;
     const invoiceOf = new Map(payInvoice.map((p) => [p.id, p.invoiceId]));
@@ -88,7 +90,7 @@ export async function loadAccrualGl(upTo: string): Promise<AccrualGl> {
       ...input, startDate,
       payments: input.payments.map((p) => ({ ...p, invoiceId: invoiceOf.get(p.id)! })),
       invoices: rows.map((i) => toAccrualInvoice(i, tz)),
-      creditNotes, accrualJournals: [], vendorBills: [], billPayments: [], prepaidSchedules: [], // WP-06..WP-08
+      creditNotes, accrualJournals, vendorBills: [], billPayments: [], prepaidSchedules: [], // WP-07..WP-08
     };
     let result: AccrualResult;
     try { result = deriveAccrual(accrualInput); }

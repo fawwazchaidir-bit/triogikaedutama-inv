@@ -17,6 +17,7 @@ import { getAccountLedger, runStatement } from "@/server/services/finance-statem
 import { getDashboard } from "@/server/services/dashboard";
 import { rescheduleInvoice } from "@/server/services/revenue-plans";
 import { createProduct } from "@/server/services/products";
+import { createAccrualJournal, createAccrualTemplate, listAccrualJournals, listAccrualTemplates, listPendingAccrualTemplates, reverseAccrualJournal, updateAccrualTemplate } from "@/server/services/accrual-journals";
 import { ROLE_PERMISSIONS, type Permission } from "@/lib/permissions";
 import { AppError } from "@/server/errors";
 
@@ -70,6 +71,18 @@ const CASES: Case[] = [
   // ── buku akrual (WP-03, RENCANA-AKRUAL §7) ──
   { name: "ubah jadwal program invoice terbit", run: async (a) => rescheduleInvoice(a, (await issuedInvoice()).id, { reason: "Uji matriks peran", lines: [{ itemId: RANDOM, programStart: "2027-02-01", programEnd: "2027-02-05" }] }), allow: FIN },
   { name: "tandai produk \"diakui saat terbit\" (bukan program)", run: (a) => createProduct(a, { code: `MTX-${a.role}`, name: "Produk Uji Matriks", descriptionTemplate: "{name}", unit: "Unit", defaultPrice: 1000, taxConfigId: null, revenueRecognition: "AT_ISSUE" }), allow: FIN },
+  // ── jurnal penyesuaian akrual (WP-06, RENCANA-AKRUAL §7: Finance Manager/Administrator; staf tidak melihat) ──
+  {
+    name: "jurnal penyesuaian akrual: catat & balikkan", allow: FIN,
+    run: async (a) => {
+      await prisma.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: new Date("2026-01-01T00:00:00.000Z") } });
+      const j = await createAccrualJournal(a, { kind: "OTHER", journalDate: "2026-03-09", description: `Uji matriks peran ${a.role}`, lines: [{ accountId: c("6-1300"), debit: 10, credit: 0 }, { accountId: c("2-1400"), debit: 0, credit: 10 }] });
+      return reverseAccrualJournal(a, j.id, { reason: "Uji matriks peran" });
+    },
+  },
+  { name: "jurnal penyesuaian akrual: balikkan (tidak ada)", run: (a) => reverseAccrualJournal(a, RANDOM, { reason: "Uji matriks peran" }), allow: FIN },
+  { name: "jurnal penyesuaian akrual: lihat daftar & templat", run: async (a) => { await listAccrualJournals(a, {}); await listPendingAccrualTemplates(a, "2026-03"); return listAccrualTemplates(a); }, allow: FIN },
+  { name: "templat jurnal akrual: buat & ubah", run: async (a) => { const t = await createAccrualTemplate(a, { kind: "ACCRUED_EXPENSE", name: `Gaji ${a.role}`, accountId: c("6-1100"), estimatedAmount: 1_000_000 }); return updateAccrualTemplate(a, t.id, { expectedVersion: 1, active: false }); }, allow: FIN },
   // ── rekonsiliasi bank ──
   { name: "rekonsiliasi: impor/buat rekening koran (draft)", run: (a) => createStatement(a, {}), allow: ALL },
   { name: "rekonsiliasi: cocokkan otomatis / manual / lepas", run: async (a) => { const r = [await err(autoMatchStatement(a, RANDOM)), await err(matchLine(a, RANDOM, { items: [] })), await err(unmatchLine(a, RANDOM))]; const f = r.find((e) => e?.code === "FORBIDDEN"); if (f) throw f; return r; }, allow: ALL },

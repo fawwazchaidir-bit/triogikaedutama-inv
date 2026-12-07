@@ -208,6 +208,8 @@ model User {
   creditNotesReturned  CreditNote[]             @relation("CreditNoteReturnedBy")
   creditNotesIssued    CreditNote[]             @relation("CreditNoteIssuedBy")
   creditNotesCancelled CreditNote[]             @relation("CreditNoteCancelledBy")
+  accrualJournals      AccrualJournal[]         @relation("AccrualJournalCreatedBy")
+  accrualTemplates     AccrualTemplate[]        @relation("AccrualTemplateCreatedBy")
   auditLogs            AuditLog[]
 
   @@map("users")
@@ -948,9 +950,11 @@ model CoaAccount {
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 
-  cashAccounts CashAccount[]
-  entries      CashEntry[]
-  journalLines JournalLine[]
+  cashAccounts        CashAccount[]
+  entries             CashEntry[]
+  journalLines        JournalLine[]
+  accrualJournalLines AccrualJournalLine[]
+  accrualTemplates    AccrualTemplate[]
 
   @@map("coa_accounts")
 }
@@ -1214,6 +1218,99 @@ model JournalLine {
   @@unique([journalId, lineNo])
   @@index([accountId])
   @@map("journal_lines")
+}
+
+// ───────────────────────────── Buku akrual WP-06: jurnal penyesuaian akrual ─────────────────────────────
+
+enum AccrualJournalKind {
+  /// Beban masih harus dibayar (Dr beban / Cr 2-1400); bawaan dibalik otomatis tanggal 1 bulan berikutnya.
+  ACCRUED_EXPENSE
+  /// Pendapatan masih harus diterima (Dr 1-1310 / Cr pendapatan); bawaan dibalik otomatis tanggal 1 bulan berikutnya.
+  ACCRUED_REVENUE
+  /// Beban masih harus dibayar PEMBUKA (§5.3): disimpan Dr beban / Cr 2-1400 bertanggal S; mesin membukukan Dr 3-2100 / Cr 2-1400 pada S
+  /// (bagian saldo awal) dan pembaliknya Dr 2-1400 / Cr beban pada S.
+  OPENING
+  /// Penyesuaian akrual lain (hanya akun penyesuaian: pendapatan/beban, 1-1310, 2-1400).
+  OTHER
+}
+
+enum AccrualTemplateKind {
+  ACCRUED_EXPENSE
+  ACCRUED_REVENUE
+}
+
+/// Jurnal penyesuaian akrual — TERPISAH dari `journal_entries` sehingga buku kas tidak tersentuh. Append-only & seimbang (trigger DB).
+/// Pembalik otomatis (`autoReverse`) TIDAK disimpan: diturunkan mesin (R6) pada tanggal 1 bulan berikutnya. Pembalikan manual (koreksi) disimpan
+/// sebagai REVERSAL (cermin persis, sekali saja).
+model AccrualJournal {
+  id                      String             @id @default(uuid()) @db.Uuid
+  /// Nomor urut tampilan (JA-000123); celah mungkin terjadi bila transaksi dibatalkan.
+  numberSeq               Int                @unique @default(autoincrement())
+  kind                    AccrualJournalKind
+  entryType               LedgerEntryType    @default(ENTRY)
+  reversesId              String?            @unique @db.Uuid
+  journalDate             DateTime           @db.Date
+  autoReverse             Boolean
+  description             String
+  reference               String?
+  /// Wajib untuk REVERSAL.
+  reason                  String?
+  /// Templat berulang asal (opsional).
+  templateId              String?            @db.Uuid
+  createdById             String             @db.Uuid
+  createdAt               DateTime           @default(now())
+  requestKey              String?            @unique @db.Uuid
+  requestHash             String?
+  duplicateOverrideReason String?
+
+  createdBy User                 @relation("AccrualJournalCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reverses  AccrualJournal?      @relation("AccrualJournalReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversal  AccrualJournal?      @relation("AccrualJournalReversal")
+  template  AccrualTemplate?     @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  lines     AccrualJournalLine[]
+
+  @@index([journalDate])
+  @@index([templateId])
+  @@map("accrual_journals")
+}
+
+model AccrualJournalLine {
+  id        String  @id @default(uuid()) @db.Uuid
+  journalId String  @db.Uuid
+  lineNo    Int
+  accountId String  @db.Uuid
+  debit     BigInt  @default(0)
+  credit    BigInt  @default(0)
+  memo      String?
+
+  journal AccrualJournal @relation(fields: [journalId], references: [id], onDelete: Restrict)
+  account CoaAccount     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([journalId, lineNo])
+  @@index([accountId])
+  @@map("accrual_journal_lines")
+}
+
+/// Templat jurnal akrual berulang (gaji, honor instruktur/asesor, sewa, utilitas). Tidak dihapus — dinonaktifkan. Perubahan tercatat di audit log.
+model AccrualTemplate {
+  id              String              @id @default(uuid()) @db.Uuid
+  name            String
+  kind            AccrualTemplateKind
+  /// Akun beban (ACCRUED_EXPENSE) atau pendapatan (ACCRUED_REVENUE).
+  accountId       String              @db.Uuid
+  estimatedAmount BigInt
+  description     String?
+  active          Boolean             @default(true)
+  version         Int                 @default(1)
+  createdById     String              @db.Uuid
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  account   CoaAccount       @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  createdBy User             @relation("AccrualTemplateCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  journals  AccrualJournal[]
+
+  @@map("accrual_templates")
 }
 
 // ───────────────────────────── Audit ─────────────────────────────

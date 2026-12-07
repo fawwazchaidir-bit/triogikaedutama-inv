@@ -447,7 +447,8 @@ foto periode akrual). `deriveLines`/`loadGl` (buku kas), `statements.ts`, `payme
 | R2 | Pengakuan per segmen bulanan | Dr 2-1300 / Cr 4-1100 — proporsional per hari kalender atas **sisa** yang ditangguhkan, bertanggal akhir segmen |
 | R3 | Pembayaran / DP | sisi kas **sama persis** dengan buku kas; Dr kas + Dr 1-1400 PPh / Cr 1-1300 (Cr 2-1310 bila sebelum tanggal invoice); tanpa kaki PPN. Pembalikan/refund = cermin |
 | R4–R5 | Nota kredit (K-5) / pembatalan invoice | Dr 2-1210 + Dr 2-1300 (sisa ditangguhkan) + Dr 4-1900 sisanya / Cr 1-1300 |
-| R6–R9 | Jurnal penyesuaian akrual, tagihan pemasok (Dr beban + 1-1410 / Cr 2-1100), pembayaran tagihan (Dr 2-1100 menggantikan beban), prabayar (Dr 1-1500, diamortisasi) | buku kas tetap seperti sekarang |
+| R6 | Jurnal penyesuaian akrual (WP-06, `adjustments.ts`) | sebagaimana disimpan pada tanggalnya; `autoReverse` → cermin otomatis tanggal 1 bulan berikutnya (tidak disimpan). OPENING (§5.3): Dr 3-2100 / Cr 2-1400 sebagai saldo awal (sumber `ACCRUAL_OPENING`) + pembalik Dr 2-1400 / Cr beban pada `S`. Pembalikan manual = cermin pada tanggalnya dan membatalkan pembalik otomatis |
+| R7–R9 | Tagihan pemasok (Dr beban + 1-1410 / Cr 2-1100), pembayaran tagihan (Dr 2-1100 menggantikan beban), prabayar (Dr 1-1500, diamortisasi) | buku kas tetap seperti sekarang |
 | R10 | Semua baris buku kas lain bertanggal ≥ `S` | identik dengan buku kas |
 
 **Invarian yang dibuktikan tes** (dan dipakai daftar periksa tutup buku / `db:reconcile`): I-1 saldo setiap akun kas/bank di buku akrual = buku kas; I-2 neraca saldo seimbang & Aset = Liabilitas + Ekuitas;
@@ -464,11 +465,12 @@ dengan `tests/fixtures/cash-golden.json` yang dibuat **sebelum** perubahan akrua
 |---|---|---|
 | WP-00 | Dokumentasi keputusan #68–#75, revisi #26/#35, bagian ini, README | selesai |
 | WP-01 | Akun bagan 1-1310, 1-1500, 2-1300, 2-1310, 2-1400, 4-1900 (`coa-seed.ts` + migrasi `20261206000000_accrual_foundation`, akun sistem, tidak dapat dipilih pada entri kas); kolom `company_settings.accrualStartDate` (diisi 2027-01-01); `ACCRUAL_MATERIALITY = 500_000`; pengetatan pagar buku kas; test emas kas | selesai |
-| WP-02 | Mesin akrual murni R0–R5, R10 (`allocation.ts`, `recognition.ts`, `opening.ts`, `derive.ts`, `invariants.ts`, `types.ts`); input R6–R9 masih larik kosong; tanpa IO/UI/tabel | selesai |
+| WP-02 | Mesin akrual murni R0–R5, R10 (`allocation.ts`, `recognition.ts`, `opening.ts`, `derive.ts`, `invariants.ts`, `types.ts`); input R6–R9 masih larik kosong (R6 diisi WP-06); tanpa IO/UI/tabel | selesai |
 | WP-03 | Periode pelaksanaan program per baris invoice (`invoice_items.programStart/programEnd/recognition`), bendera produk `revenueRecognition`, tabel append-only `revenue_recognition_plans` (seq 1 saat terbit, ubah jadwal = seq berikutnya), izin `revenue:reschedule`, form + panel "Jadwal pengakuan pendapatan" (migrasi `20261207000000_revenue_recognition_plans`) | selesai |
 | WP-04 | Buku & laporan akrual: `loadAccrualGl`, parameter `basis=cash\|accrual` (laporan, buku kas akun, buku jurnal), pengalih basis di `/statements` (bawaan akrual untuk tanggal ≥ `S`), pemeriksaan silang neraca (kas I-1, piutang I-3), laporan Rekonsiliasi Laba Kas ↔ Akrual (I-7, `bridge.ts`), Pendapatan Diterima di Muka, Uang Muka Pelanggan, saldo 2-1210 buku akrual di `/taxes`, buku jurnal akrual | selesai |
 | WP-05 | Nota kredit: tabel `credit_notes` + `credit_note_number_sequences` (NK/{YYYY}/{SEQ:4}), alur draft → ajukan → terbit (penyetuju) → batal (jurnal balik bertanggal pembatalan), nota kredit otomatis bersama refund ≥ `S` (dibatalkan bersama pembalikan refund), batas = sisa tagihan setelah nota kredit (juga untuk pembayaran baru), tampilan "Nota kredit"/"Sisa setelah nota kredit"/"Selesai (nota kredit)", PDF, backfill idempoten | selesai |
-| WP-06 … WP-12 | jurnal penyesuaian, tagihan pemasok, prabayar, saldo awal, tutup buku akrual, dashboard, panduan/UAT | belum |
+| WP-06 | Jurnal penyesuaian akrual: tabel `accrual_journals` + `accrual_journal_lines` + `accrual_templates` (terpisah dari jurnal manual kas), R6 di mesin (pembalik otomatis tanggal 1 bulan berikutnya, OPENING §5.3), halaman `/accruals` (Finance Manager/Admin), templat berulang + daftar "belum dicatat bulan ini", peringatan materialitas lunak | selesai |
+| WP-07 … WP-12 | tagihan pemasok, prabayar, saldo awal, tutup buku akrual, dashboard, panduan/UAT | belum |
 
 **Mesin akrual (WP-02)** — `deriveAccrual(input)` murni (BigInt, tanpa jam/IO) menghasilkan `{lines, cashLines, opening, items, diagnostics}`; baris akrual = `GlLine` + `invoiceItemId` opsional
 (adaptor `asGlLines` untuk `trialBalance`/`glIncome`/`balanceSheet`/`groupJournals`). Ketentuan rinci yang diturunkan dari RENCANA §5:
@@ -518,6 +520,25 @@ Uji: `tests/integration/accrual-round1-program-period.test.ts` (validasi, alur a
 | Belum | Notifikasi lonceng/push `creditnote.submitted` (WP-11); tidak ada menu navigasi baru (tautan dari halaman Invoice) |
 
 Uji: `tests/unit/creditnote-engine.test.ts` (hitung tangan pembatalan), `tests/integration/creditnote-round1.test.ts` (alur, batas, refund, SQL langsung, balapan, peran, PDF, I-1…I-5), `tests/integration/creditnote-round2.test.ts` (perbaikan review: pembalikan refund, PPN invoice sangat besar, expectedVersion, backfill data lama, partisi dashboard), `tests/e2e/credit-notes.spec.ts`.
+
+**Jurnal penyesuaian akrual (WP-06)** — service `src/server/services/accrual-journals.ts`, fungsi murni `src/lib/accounting/accrual/adjustments.ts` (R6), migrasi `20261210000000_accrual_journals`, halaman `/accruals` (`journal:record`; tanpa menu navigasi baru — tautan dari halaman Jurnal basis akrual). Keputusan pimpinan 7 Des 2026: (1) OPENING mengikuti §5.3; (2) hanya akun penyesuaian; (3) pembalikan manual atas jurnal yang dibalik otomatis hanya sebelum tanggal 1 bulan berikutnya.
+
+| Hal | Ketentuan |
+|---|---|
+| Penyimpanan | `accrual_journals` (nomor tampilan `JA-000001`, `kind` ACCRUED_EXPENSE \| ACCRUED_REVENUE \| OPENING \| OTHER, `entryType` ENTRY/REVERSAL, `reversesId` unik, `autoReverse`, `templateId?`, `requestKey/Hash`, `duplicateOverrideReason`) + `accrual_journal_lines`. Tabel jurnal kas tidak disentuh; `loadGl` tidak membacanya → buku kas tidak bergerak 1 rupiah |
+| Akun | Hanya akun penyesuaian: pendapatan/beban (kecuali 4-1900), 1-1310, 2-1400. Akun kas/bank selalu ditolak (kunci bersama `coa_cash_mapping`). ACCRUED_EXPENSE wajib Cr 2-1400; ACCRUED_REVENUE wajib Dr 1-1310; OPENING hanya Dr beban / Cr 2-1400 |
+| Tanggal | ≥ `S`; tidak di masa depan; OPENING = `S` dan selalu `autoReverse`; buku terbuka (`booksLockedThrough`, service + trigger `accrual_journals_books_lock`) |
+| Pembalik otomatis | Diturunkan mesin tanggal 1 bulan berikutnya (sumber `ACCRUAL_JOURNAL`, `sourceId` `<id>:balik`); bawaan aktif untuk ACCRUED_* & OPENING, nonaktif untuk OTHER |
+| Pembalikan manual | `expense:void` + `journal:record`, alasan ≥ 5 karakter, sekali saja, cermin persis; bertanggal hari ini (OPENING: `S`); jurnal yang dibalik otomatis hanya sebelum tanggal 1 bulan berikutnya (`409 ALREADY_AUTO_REVERSED`) |
+| Anti-ganda | ID permintaan wajib di API (kirim ulang aman, `REQUEST_KEY_MISMATCH`); jurnal serupa → `DUPLICATE_SUSPECTED` (`TEMPLAT_SUDAH_DICATAT` templat sama bulan sama, `REFERENSI_SAMA`, `ISI_SAMA` ±7 hari, `SALDO_AWAL_AKUN_SAMA` untuk OPENING) |
+| Templat | `accrual_templates` (nama unik tanpa beda huruf besar/spasi, jenis tetap, akun beban/pendapatan sesuai jenis, perkiraan nominal, aktif). Tidak dihapus — dinonaktifkan; perubahan memakai `expectedVersion` dan tercatat di audit. `accrualTemplatesNotRecorded(db, "YYYY-MM")` = templat aktif tanpa jurnal ENTRY aktif bertemplat itu pada bulan tsb (dipakai `/accruals`, kelak daftar periksa tutup buku WP-10) |
+| Materialitas | Total < `ACCRUAL_MATERIALITY` → peringatan lunak "di bawah batas materialitas; boleh dicatat sebagai pengeluaran kas saat dibayar" (form, templat, DTO `belowMateriality`), tidak diblokir |
+| Hak akses | Admin & Finance Manager (`journal:record`). Staf tidak melihat halaman/API; barisnya tetap tampak di Buku Jurnal basis akrual (sumber "Jurnal penyesuaian akrual") |
+| Pagar DB | append-only; `accrual_journals_check` (S aktif, tanggal, OPENING, pembalikan sejenis/sekali/tidak mendahului/sebelum pembalik otomatis); `accrual_journal_lines_check` (akun); `accrual_journal_lines_balanced` & `accrual_journals_has_lines` (DEFERRED: seimbang, ≥ 2 baris, cermin persis, kaki wajib per jenis); `accrual_templates_check`; trigger baru `coa_zz_accrual_journal_freeze` (kode/jenis/seksi akun yang dipakai dibekukan) & `cash_accounts_zz_accrual_journal` (akun yang dipakai tidak dapat dipetakan ke kas/bank) |
+| Saldo awal | `result.opening.accruedExpenses` meringkas OPENING aktif untuk wizard WP-09 |
+| Rekonsiliasi | `db:reconcile`: seimbang/≥ 2 baris, cermin pembalikan, akun terlarang/kas, tanggal vs `S`, pembalikan setelah pembalik otomatis |
+
+Uji: `tests/unit/accrual-journal-engine.test.ts` (hitung tangan + fuzz 400 skenario: model bayangan per akun, buku kas identik, I-1…I-5, selisih laba tak terjelaskan 0), `tests/integration/accrual-journals.test.ts` (buku nyata, validasi, anti-ganda, pembalikan, kunci buku, templat, SQL langsung), `role-matrix.test.ts`, `tests/e2e/accrual-journals.spec.ts`.
 
 **Buku & laporan akrual (WP-04)** — pemuat `src/server/services/accrual-ledger.ts`, susunan baris bersama `statement-rows.ts` (dipakai juga laporan basis kas, keluarannya tidak berubah), rekonsiliasi laba murni `src/lib/accounting/accrual/bridge.ts`:
 

@@ -58,14 +58,35 @@ export interface AccrualCreditNote {
   cancelDate?: string | null; cancelledAt?: string;
 }
 
+export type AccrualJournalKind = "ACCRUED_EXPENSE" | "ACCRUED_REVENUE" | "OPENING" | "OTHER";
+
+/**
+ * Jurnal penyesuaian akrual (WP-06, R6) beserta pembaliknya bila ada. Baris = sebagaimana disimpan (positif).
+ *  • ENTRY non-OPENING: dibukukan pada `date`; bila `autoReverse` dan tidak dibalik manual → cermin otomatis tanggal 1 bulan berikutnya.
+ *  • OPENING (§5.3): pada S dibukukan sebagai bagian saldo awal (kaki beban diganti 3-2100) + pembalik otomatis pada S (Dr 2-1400 / Cr beban).
+ *  • `reversal`: pembalikan manual (koreksi) — cermin baris pada tanggalnya; pembalik otomatis tidak dibukukan.
+ */
+export interface AccrualJournal {
+  id: string;
+  label: string;
+  kind: AccrualJournalKind;
+  date: string;
+  createdAt: string;
+  autoReverse: boolean;
+  description: string;
+  lines: { accountId: string; debit: number; credit: number }[];
+  reversal?: { id: string; label: string; date: string; createdAt: string; reason: string } | null;
+}
+
 export interface AccrualInput extends GlInput {
   /** S = company_settings.accrualStartDate. */
   startDate: string;
   payments: AccrualPayment[];
   invoices: AccrualInvoice[];
   creditNotes: AccrualCreditNote[];
-  /** R6–R9 disiapkan sebagai array kosong; diisi di WP-06 (jurnal penyesuaian), WP-07 (tagihan & tautan bayar), WP-08 (prabayar). */
-  accrualJournals: readonly [];
+  /** R6: jurnal penyesuaian akrual (WP-06). */
+  accrualJournals: readonly AccrualJournal[];
+  /** R7–R9 disiapkan sebagai array kosong; diisi di WP-07 (tagihan & tautan bayar), WP-08 (prabayar). */
   vendorBills: readonly [];
   billPayments: readonly [];
   prepaidSchedules: readonly [];

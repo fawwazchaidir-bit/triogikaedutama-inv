@@ -10,8 +10,9 @@
  *       Baris yang tidak dihitung buku kas (pra-saldo-awal, pembalikan salah catat = R3c) → lawannya 3-2100 (koreksi saldo awal), sisi kas & PPh tetap dilewati.
  *   R4  nota kredit                 : Dr 2-1210 PPN + Dr 2-1300 (≤ sisa ditangguhkan, pro-rata per baris) + Dr 4-1900 sisanya / Cr 1-1300
  *   R5  pembatalan (≥ S)            : Cr 1-1300 saldo piutang invoice / Dr 2-1210 sisa PPN / Dr 2-1300 sisa ditangguhkan / Dr 4-1900 penyeimbang
+ *   R6  jurnal penyesuaian akrual   : sebagaimana disimpan + pembalik otomatis tanggal 1 bulan berikutnya; OPENING = bagian saldo awal (adjustments.ts)
  *   R10 baris buku kas lain ≥ S     : IDENTIK dengan deriveLines (tanpa sumber INVOICE_PAYMENT yang diganti R3)
- *   R6–R9: WP-06..WP-08 (masukan masih array kosong).
+ *   R7–R9: WP-07..WP-08 (masukan masih array kosong).
  *
  * Urutan kejadian dalam SATU hari untuk satu invoice: terbit (R1, R1b) → pembayaran → rencana baru berlaku → nota kredit → pembatalan → pengakuan akhir segmen.
  * Invoice < S tidak dijurnal R1; kejadiannya sebelum S dilipat ke saldo awal (sisa ditangguhkan per akhir S−1), kejadian ≥ S dijurnal biasa.
@@ -22,6 +23,7 @@ import { classifyPaymentForBook } from "../payment-cash";
 import { DEFAULT_TIMEZONE, todayIso } from "@/lib/format";
 import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_REVENUE_CONTRA } from "./accounts";
 import { creditNoteSplit, dppPerLine } from "./allocation";
+import { adjustmentPostings } from "./adjustments";
 import { buildAccrualOpening, CODE_RECEIVABLE, type AccrualOpening } from "./opening";
 import { isValidProgram, LineRecognizer, planTimeline, prevDay, type RecognitionPlan } from "./recognition";
 import type {
@@ -55,8 +57,8 @@ function accountId(coa: GlAccount[], code: string): string {
 }
 
 export function deriveAccrual(input: AccrualInput): AccrualResult {
-  if (input.accrualJournals.length || input.vendorBills.length || input.billPayments.length || input.prepaidSchedules.length) {
-    throw new Error("R6–R9 (jurnal penyesuaian, tagihan pemasok, prabayar) belum didukung mesin akrual (WP-06..WP-08)");
+  if (input.vendorBills.length || input.billPayments.length || input.prepaidSchedules.length) {
+    throw new Error("R7–R9 (tagihan pemasok, prabayar) belum didukung mesin akrual (WP-07..WP-08)");
   }
   const S = input.startDate;
   const { coa } = input;
@@ -301,8 +303,14 @@ export function deriveAccrual(input: AccrualInput): AccrualResult {
     post(p.date, `1-2-${p.createdAt}${p.id}`, "INVOICE_PAYMENT", p.id, p.label, `${what} ${p.label}${note}`, legs);
   }
 
+  // ── R6: jurnal penyesuaian akrual ──
+  const pl = new Set(coa.filter((a) => a.type === "PENDAPATAN" || a.type === "BEBAN").map((a) => a.id));
+  for (const p of adjustmentPostings(input.accrualJournals, S, ids.equity, (id) => pl.has(id))) post(p.date, p.order, p.source, p.sourceId, p.sourceLabel, p.description, p.legs);
+
   // ── R0 saldo awal & R10 baris buku kas lain ──
-  const { lines: openingLines, opening } = buildAccrualOpening({ coa, cashLines, startDate: S, invoices: input.invoices, payments: input.payments, effectiveCancel, deferredAtStart });
+  const { lines: openingLines, opening } = buildAccrualOpening({
+    coa, cashLines, startDate: S, invoices: input.invoices, payments: input.payments, effectiveCancel, deferredAtStart, accrualJournals: input.accrualJournals,
+  });
   for (const l of cashLines) if (l.date >= S && l.source !== "INVOICE_PAYMENT") lines.push({ ...l });
   const all = [...openingLines, ...lines].sort((a, b) => a.date.localeCompare(b.date) || a.order.localeCompare(b.order));
   return { lines: all, cashLines, opening, items, diagnostics };
