@@ -183,13 +183,16 @@ export interface CreditNoteListQuery { status?: string; q?: string; from?: strin
 
 export async function listCreditNotes(actor: Actor, query: CreditNoteListQuery = {}): Promise<Paged<CreditNoteDto>> {
   assertCan(actor, "invoice:view");
-  const pageSize = Math.min(Math.max(query.pageSize ?? 25, 1), 100);
-  const page = Math.max(query.page ?? 1, 1);
+  const int = (v: number | undefined, d: number) => (Number.isInteger(v) ? v! : d);
+  const pageSize = Math.min(Math.max(int(query.pageSize, 25), 1), 100);
+  const page = Math.max(int(query.page, 1), 1);
   const status = ["DRAFT", "SUBMITTED", "ISSUED", "CANCELLED"].includes(query.status ?? "") ? (query.status as CreditNoteDto["status"]) : undefined;
   const q = query.q?.trim();
+  const from = isValidIsoDate(query.from) ? query.from : undefined; // tanggal tidak valid diabaikan (rute sudah menolaknya dengan 422)
+  const to = isValidIsoDate(query.to) ? query.to : undefined;
   const where: Prisma.CreditNoteWhereInput = {
     ...(status ? { status } : {}),
-    ...(query.from || query.to ? { creditNoteDate: { ...(query.from ? { gte: isoToDate(query.from) } : {}), ...(query.to ? { lte: isoToDate(query.to) } : {}) } } : {}),
+    ...(from || to ? { creditNoteDate: { ...(from ? { gte: isoToDate(from) } : {}), ...(to ? { lte: isoToDate(to) } : {}) } } : {}),
     ...(q ? { OR: [
       { number: { contains: q, mode: "insensitive" } },
       { reason: { contains: q, mode: "insensitive" } },
@@ -362,13 +365,20 @@ export async function returnCreditNote(actor: Actor, id: string, raw: unknown): 
  * kunci invoice → baca ulang → validasi ulang (sisa tagihan, tanggal, buku) → hitung ulang PPN → alokasi nomor → terbit → audit.
  * Klik ganda/dua penyetuju: yang kedua menunggu kunci lalu melihat ISSUED dan ditolak (tidak ada nomor ganda).
  */
-export async function issueCreditNote(actor: Actor, id: string): Promise<CreditNoteDto> {
+/** expectedVersion (dikirim UI): versi yang DILIHAT penyetuju — bila draft sudah diubah pembuatnya sejak itu → VERSION_MISMATCH (tidak menerbitkan isi yang belum ditinjau). */
+const issueSchema = z.object({ expectedVersion: z.number().int().min(0).optional() }).strict();
+
+export async function issueCreditNote(actor: Actor, id: string, raw: unknown = {}): Promise<CreditNoteDto> {
   assertCan(actor, "creditnote:approve");
+  const input = parseInput(issueSchema, raw ?? {});
   const today = todayIso(env().APP_TIMEZONE);
   return transaction(async (tx) => {
     const cur = await lockAndLoad(tx, id);
     if (cur.status === "ISSUED") throw Errors.conflict(`Nota kredit ini sudah diterbitkan (${cur.number}).`, { reason: "CREDIT_NOTE_ALREADY_ISSUED" });
     if (cur.status === "CANCELLED") throw Errors.conflict("Nota kredit ini sudah dibatalkan.");
+    if (input.expectedVersion !== undefined && input.expectedVersion !== cur.version) {
+      throw Errors.conflict("Nota kredit ini sudah diubah sejak Anda membukanya. Muat ulang halaman dan periksa kembali nilainya sebelum menerbitkan.", { reason: "VERSION_MISMATCH" });
+    }
     const date = dateToIso(cur.creditNoteDate);
     await assertBooksOpen(tx, date, "nota kredit", "creditNoteDate", "diterbitkan");
     const { vat } = await checkManual(tx, cur.invoiceId, date, Number(cur.amount), cur.id, today);

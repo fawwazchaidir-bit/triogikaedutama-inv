@@ -28,10 +28,10 @@ export function PaymentCreate() {
         <Field label="Nomor invoice atau pelanggan" htmlFor="pick-inv">
           <Combobox<InvoiceListItemDto>
             ariaLabel="Cari invoice" value={text} onValueChange={setText} placeholder="mis. 00435 atau nama pelanggan…"
-            search={async (q) => (await api<Paged<InvoiceListItemDto>>(`/api/invoices?status=ISSUED&q=${encodeURIComponent(q)}&pageSize=20&sort=due&dir=asc`)).items.filter((i) => i.balanceAmount > 0)}
+            search={async (q) => (await api<Paged<InvoiceListItemDto>>(`/api/invoices?status=ISSUED&q=${encodeURIComponent(q)}&pageSize=20&sort=due&dir=asc`)).items.filter((i) => i.balanceAfterCreditNote > 0)}
             itemKey={(i) => i.id} emptyText="Tidak ada invoice dengan sisa tagihan"
-            renderItem={(i) => <div className="flex items-baseline justify-between gap-3"><span><span className="font-mono font-semibold">{i.number}</span> · {i.customerName}</span><span className="tabular text-xs text-muted">sisa {formatRupiah(i.balanceAmount, "PLAIN")}</span></div>}
-            onSelect={(i) => { setInv({ id: i.id, number: i.number, customerName: i.customerName, balanceAmount: i.balanceAmount }); setPick(false); setPay(true); }}
+            renderItem={(i) => <div className="flex items-baseline justify-between gap-3"><span><span className="font-mono font-semibold">{i.number}</span> · {i.customerName}</span><span className="tabular text-xs text-muted">sisa {formatRupiah(i.balanceAfterCreditNote, "PLAIN")}</span></div>}
+            onSelect={(i) => { setInv({ id: i.id, number: i.number, customerName: i.customerName, balanceAmount: i.balanceAfterCreditNote, creditNoted: i.balanceAfterCreditNote !== i.balanceAmount }); setPick(false); setPay(true); }}
           />
         </Field>
       </Dialog>

@@ -184,8 +184,12 @@ export function deriveAccrual(input: AccrualInput): AccrualResult {
       }
       postRecognition(day, "1-3", recognitions, "Pengakuan pendapatan (perubahan jadwal)");
 
-      while (noteIdx < notes.length && notes[noteIdx]!.date === day) {
-        const n = notes[noteIdx++]!;
+      // Nota kredit terbit dan pembatalan nota kredit pada hari yang sama diproses menurut URUTAN WAKTU sebenarnya (waktu terbit vs waktu batal;
+      // nota yang sama: terbit lebih dulu), agar koreksi "batalkan lalu terbitkan ulang" memakai pendapatan ditangguhkan yang dipulihkan pembatalan.
+      // Pembatalan: jurnal balik PERSIS (Dr 1-1300 / Cr 2-1210, Cr 2-1300 per baris, Cr 4-1900). Porsi yang kembali ditangguhkan diakui pada sisa hari
+      // program; bila baris tidak lagi punya jadwal tertunda (program selesai / diakui saat terbit) → diakui pada tanggal batal (di akhir hari).
+      const flushed: { st: (typeof lineState)[number]; amount: number }[] = [];
+      const issueNote = (n: AccrualCreditNote, key: string) => {
         const split = creditNoteSplit(n.amount - n.vat, lineState.map((st) => st.rec.deferred));
         const legs: { accountId: string; amount: number; invoiceItemId?: string }[] = [{ accountId: ids.vat, amount: n.vat }];
         lineState.forEach((st, k) => {
@@ -195,15 +199,10 @@ export function deriveAccrual(input: AccrualInput): AccrualResult {
           legs.push({ accountId: ids.deferred, amount: amt, invoiceItemId: st.item.id });
         });
         legs.push({ accountId: ids.contra, amount: split.toContra }, { accountId: ids.receivable, amount: -n.amount });
-        post(day, `1-4-${n.createdAt}${n.id}`, "CREDIT_NOTE", n.id, n.label, `Nota kredit ${n.label} atas ${inv.label}`, legs);
+        post(day, key, "CREDIT_NOTE", n.id, n.label, `Nota kredit ${n.label} atas ${inv.label}`, legs);
         posted.set(n.id, split);
-      }
-
-      // Nota kredit dibatalkan: jurnal balik PERSIS (Dr 1-1300 / Cr 2-1210, Cr 2-1300 per baris, Cr 4-1900). Porsi yang kembali ditangguhkan diakui
-      // pada sisa hari program; bila baris tidak lagi punya jadwal tertunda (program selesai / diakui saat terbit) → langsung diakui pada tanggal batal.
-      const flushed: { st: (typeof lineState)[number]; amount: number }[] = [];
-      while (cancelIdx < cancels.length && cancels[cancelIdx]!.cancelDate === day) {
-        const n = cancels[cancelIdx++]!;
+      };
+      const cancelNote = (n: AccrualCreditNote, key: string) => {
         const split = posted.get(n.id);
         if (!split) throw new Error(`Nota kredit ${n.label} dibatalkan sebelum terbit`);
         const legs: { accountId: string; amount: number; invoiceItemId?: string }[] = [{ accountId: ids.vat, amount: -n.vat }];
@@ -214,11 +213,27 @@ export function deriveAccrual(input: AccrualInput): AccrualResult {
           legs.push({ accountId: ids.deferred, amount: -amt, invoiceItemId: st.item.id });
         });
         legs.push({ accountId: ids.contra, amount: -split.toContra }, { accountId: ids.receivable, amount: n.amount });
-        post(day, `1-4x-${n.cancelledAt ?? ""}${n.id}`, "CREDIT_NOTE", `${n.id}:batal`, n.label, `Pembatalan nota kredit ${n.label} atas ${inv.label}`, legs);
-        lineState.forEach((st, k) => { if (split.toDeferred[k]! > 0 && st.rec.nextEnd() === null && st.switches.length === 0) flushed.push({ st, amount: 0 }); });
-      }
+        post(day, key, "CREDIT_NOTE", `${n.id}:batal`, n.label, `Pembatalan nota kredit ${n.label} atas ${inv.label}`, legs);
+        lineState.forEach((st, k) => { if (split.toDeferred[k]! > 0) flushed.push({ st, amount: 0 }); });
+      };
+      const dayIssues: AccrualCreditNote[] = [];
+      while (noteIdx < notes.length && notes[noteIdx]!.date === day) dayIssues.push(notes[noteIdx++]!);
+      const dayCancels: AccrualCreditNote[] = [];
+      while (cancelIdx < cancels.length && cancels[cancelIdx]!.cancelDate === day) dayCancels.push(cancels[cancelIdx++]!);
+      const events = [
+        ...dayIssues.map((n, i) => ({ n, cancel: false, ts: n.createdAt, seq: i })),
+        ...dayCancels.map((n, i) => ({ n, cancel: true, ts: n.cancelledAt ?? "", seq: i })),
+      ];
+      const issuedToday = new Set(dayIssues.map((n) => n.id));
+      // waktu batal tidak mungkin mendahului waktu terbit nota yang sama; tanpa waktu batal → setelah semua nota terbit hari itu
+      const at = (e: (typeof events)[number]) => (e.cancel && (!e.ts || (issuedToday.has(e.n.id) && e.ts < e.n.createdAt)) ? "\uffff" : e.ts);
+      events.sort((x, y) => at(x).localeCompare(at(y)) || Number(x.cancel) - Number(y.cancel) || x.seq - y.seq);
+      events.forEach((e, i) => {
+        const key = `1-4-${String(i).padStart(4, "0")}-${e.n.id}`;
+        if (e.cancel) cancelNote(e.n, key); else issueNote(e.n, key);
+      });
       if (flushed.length) {
-        const recs = [...new Set(flushed.map((f) => f.st))].map((st) => {
+        const recs = [...new Set(flushed.map((f) => f.st))].filter((st) => st.rec.nextEnd() === null && st.switches.length === 0).map((st) => {
           const amount = st.rec.flush();
           move(st, day, "RECOGNIZE", amount);
           return { st, amount };

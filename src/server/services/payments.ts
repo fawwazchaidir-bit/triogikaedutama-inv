@@ -349,6 +349,13 @@ async function reverseRefundTx(tx: Tx, actor: Actor, orig: Prisma.PaymentGetPayl
   if (paidAfter > Number(inv.totalAmount)) {
     throw Errors.conflict(`Refund ini tidak dapat dibalikkan: total dibayar akan menjadi ${formatRupiah(paidAfter, "PLAIN")}, melebihi tagihan ${formatRupiah(Number(inv.totalAmount), "PLAIN")}, karena sudah ada pembayaran lain setelah refund. Balikkan pembayaran yang berlebih lebih dulu.`, { reason: "REFUND_REVERSAL_OVERPAID", paidAfter, total: Number(inv.totalAmount) });
   }
+  // Buku akrual (WP-05): nota kredit terbit LAIN (bukan nota kredit refund ini, yang ikut batal) sudah mengurangi tagihan → dibayar + nota kredit ≤ total.
+  const creditedOther = Number((await tx.creditNote.aggregate({
+    where: { invoiceId: orig.invoiceId, status: "ISSUED", OR: [{ refundPaymentId: null }, { refundPaymentId: { not: orig.id } }] }, _sum: { amount: true },
+  }))._sum.amount ?? 0n);
+  if (creditedOther > 0 && paidAfter + creditedOther > Number(inv.totalAmount)) {
+    throw Errors.conflict(`Refund ini tidak dapat dibalikkan: dibayar ${formatRupiah(paidAfter, "PLAIN")} + nota kredit ${formatRupiah(creditedOther, "PLAIN")} akan melebihi tagihan ${formatRupiah(Number(inv.totalAmount), "PLAIN")}. Batalkan nota kredit yang berlebih lebih dulu.`, { reason: "REFUND_REVERSAL_OVER_CREDIT", paidAfter, credited: creditedOther, total: Number(inv.totalAmount) });
+  }
   const p = await tx.payment.create({
     data: {
       invoiceId: orig.invoiceId, entryType: "REFUND_REVERSAL", reversesPaymentId: orig.id, refundsPaymentId: orig.refundsPaymentId, paymentDate: isoToDate(today),

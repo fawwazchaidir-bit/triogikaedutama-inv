@@ -62,7 +62,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
       <PageHeader
         title={inv.number ? `Invoice ${inv.number}` : isSubmitted ? "Invoice menunggu verifikasi" : "Draft invoice"}
         description={inv.customerName}
-        actions={<InvoiceActions variant="bar" inv={{ id: inv.id, number: inv.number, status: inv.status, customerName: inv.customerName, totalAmount: a.total, balanceAmount: a.balance }} can={perm} initialDialog={sp.preview === "1" && perm.pdf ? "preview" : undefined} />}
+        actions={<InvoiceActions variant="bar" inv={{ id: inv.id, number: inv.number, status: inv.status, customerName: inv.customerName, totalAmount: a.total, balanceAmount: a.balance, balanceAfterCreditNote: inv.balanceAfterCreditNote }} can={perm} initialDialog={sp.preview === "1" && perm.pdf ? "preview" : undefined} />}
       />
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <InvoiceStatusBadge status={inv.status} />
@@ -223,8 +223,8 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
               <p className="text-xs italic text-muted">{terbilang(a.total)}</p>
               <div className="border-t border-line pt-2" />
               <Line label={isDraft ? "DP (dicatat saat terbit)" : "Dibayar"} value={R(isDraft ? a.downPayment : a.paid)} />
-              <Line label="Sisa tagihan" value={R(a.balance)} strong={inv.creditNoteAmount === 0} tone={inv.isOverdue ? "red" : undefined} />
-              {inv.creditNoteAmount > 0 && <>
+              <Line label="Sisa tagihan" value={R(a.balance)} strong={!(inv.status === "ISSUED" && inv.creditNoteAmount > 0)} tone={inv.isOverdue ? "red" : undefined} />
+              {inv.status === "ISSUED" && inv.creditNoteAmount > 0 && <>
                 <Line label="Nota kredit" value={`-${R(inv.creditNoteAmount)}`} />
                 <Line label="Sisa setelah nota kredit" value={R(inv.balanceAfterCreditNote)} strong tone={inv.isOverdue ? "red" : undefined} />
               </>}

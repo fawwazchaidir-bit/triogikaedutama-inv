@@ -134,7 +134,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: SP 
                       <Td className="hidden 2xl:table-cell">{i.createdByName}</Td>
                       <Td align="right" className="sticky right-0 bg-surface shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]">
                         <InvoiceActions
-                          inv={{ id: i.id, number: i.number, status: i.status, customerName: i.customerName, totalAmount: i.totalAmount, balanceAmount: i.balanceAmount }}
+                          inv={{ id: i.id, number: i.number, status: i.status, customerName: i.customerName, totalAmount: i.totalAmount, balanceAmount: i.balanceAmount, balanceAfterCreditNote: i.balanceAfterCreditNote }}
                           can={invoiceCan(user.role, user.userId, i)}
                         />
                       </Td>

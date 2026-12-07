@@ -73,7 +73,7 @@ export function CreditNotesCard({ summary, invoiceId, invoiceIssued, userId, can
       if (act.kind === "delete") await api(`/api/credit-notes/${id}`, { method: "DELETE" });
       else if (act.kind === "return" || act.kind === "cancel") await api(`/api/credit-notes/${id}/${act.kind}`, { body: { reason } });
       else {
-        const r = await api<CreditNoteDto>(`/api/credit-notes/${id}/${act.kind}`, { body: {} });
+        const r = await api<CreditNoteDto>(`/api/credit-notes/${id}/${act.kind}`, { body: act.kind === "issue" ? { expectedVersion: act.cn.version } : {} });
         if (act.kind === "issue") toast.success(`Nota kredit ${r.number} diterbitkan.`);
       }
       if (act.kind !== "issue") toast.success({ submit: "Nota kredit diajukan untuk persetujuan.", recall: "Pengajuan ditarik kembali menjadi draft.", delete: "Draft nota kredit dihapus.", return: "Nota kredit dikembalikan ke pembuat.", cancel: "Nota kredit dibatalkan (jurnal balik hari ini)." }[act.kind]);

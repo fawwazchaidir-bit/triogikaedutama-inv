@@ -130,6 +130,37 @@ describe("pembatalan nota kredit (jurnal balik bertanggal pembatalan)", () => {
     expect(journal(r2, "INVOICE_CANCEL", "Y")).toEqual({ "1-1300": -3_330_000, "2-1210": 330_000, "2-1300": 3_000_000 });
   });
 
+  it("hari yang sama: batal lalu terbit ulang (koreksi) diproses menurut waktu sebenarnya — NK baru memakai 2-1300 yang dipulihkan pembatalan", () => {
+    // Program 1 Jun–31 Jul, DPP 3.050.000 tanpa PPN. NK1 10 Jun penuh → seluruhnya dari 2-1300. 15 Jun 02:00Z NK1 dibatalkan (2-1300 pulih 3.050.000),
+    // 15 Jun 03:00Z NK2 penuh terbit → seluruhnya dari 2-1300 lagi (bukan 4-1900). Pendapatan Juni & Juli = 0.
+    const i = invoice({ id: "C", date: "2027-05-20", lines: [{ net: 3_050_000, plans: [program("2027-06-01", "2027-07-31")] }] });
+    const nk1 = { ...creditNote("C", "2027-06-10", 3_050_000, 0, "c1"), cancelDate: "2027-06-15", cancelledAt: "2027-06-15T02:00:00.000Z" };
+    const nk2 = { ...creditNote("C", "2027-06-15", 3_050_000, 0, "c2"), createdAt: "2027-06-15T03:00:00.000Z" };
+    const r = ok(base({ invoices: [i], creditNotes: [nk1, nk2] }), ["2027-06-10", "2027-06-15"]);
+    expect(journal(r, "CREDIT_NOTE", "c2")).toEqual({ "2-1300": 3_050_000, "1-1300": -3_050_000 });
+    expect(revenue(r, "2027-06-01", "2027-06-30")).toBe(0);
+    expect(revenue(r, "2027-07-01", "2027-07-31")).toBe(0);
+    const order = r.lines.filter((l) => l.date === "2027-06-15" && l.source === "CREDIT_NOTE").map((l) => l.sourceId);
+    expect(order.indexOf("c1:batal")).toBeLessThan(order.indexOf("c2")); // buku jurnal: pembatalan tampil sebelum NK pengganti
+
+    // Urutan sebaliknya (NK2 terbit 01:00Z, baru NK1 dibatalkan 02:00Z): NK2 → 4-1900 (2-1300 masih habis); pembatalan memulihkan 2-1300 yang diakui
+    // pada akhir bulan sisa program. Total pendapatan Jun–Jul tetap 0 (−3.050.000 kontra + 3.050.000 diakui).
+    const r2 = ok(base({ invoices: [i], creditNotes: [nk1, { ...nk2, createdAt: "2027-06-15T01:00:00.000Z" }] }), ["2027-06-10", "2027-06-15"]);
+    expect(journal(r2, "CREDIT_NOTE", "c2")).toEqual({ "4-1900": 3_050_000, "1-1300": -3_050_000 });
+    expect(revenue(r2, "2027-06-01", "2027-07-31")).toBe(0);
+  });
+
+  it("hari yang sama setelah program selesai: batal lalu terbit ulang → tidak ada pengakuan bruto (flush di akhir hari = 0)", () => {
+    const i = invoice({ id: "E", date: "2027-03-01", lines: [{ net: 1_000_000, plans: [program("2027-03-01", "2027-03-31")] }] });
+    const nk1 = { ...creditNote("E", "2027-04-05", 400_000, 0, "e1"), cancelDate: "2027-04-10", cancelledAt: "2027-04-10T02:00:00.000Z" };
+    const nk2 = { ...creditNote("E", "2027-04-10", 400_000, 0, "e2"), createdAt: "2027-04-10T03:00:00.000Z" };
+    const r = ok(base({ invoices: [i], creditNotes: [nk1, nk2] }), ["2027-04-05", "2027-04-10"]);
+    // program selesai → NK1 & NK2 seluruhnya 4-1900; pembatalan NK1 mengembalikan 4-1900; tidak ada 2-1300 yang tersisa untuk diakui
+    expect(journal(r, "CREDIT_NOTE", "e2")).toEqual({ "4-1900": 400_000, "1-1300": -400_000 });
+    expect(revenue(r, "2027-04-01", "2027-04-30")).toBe(-400_000); // −400.000 (NK1) + 400.000 (batal) − 400.000 (NK2)
+    expect(r.lines.some((l) => l.source === "REVENUE_RECOGNITION" && l.date.startsWith("2027-04"))).toBe(false);
+  });
+
   it("menolak urutan yang tidak mungkin: batal sebelum terbit, batal setelah invoicenya batal", () => {
     const i = inv("Z", "2027-04-01", ["2027-05-01", "2027-05-31"]);
     expect(() => deriveAccrual(base({ invoices: [i], creditNotes: [cancelled(creditNote("Z", "2027-04-20", 100, 0, "z1"), "2027-04-19")] }))).toThrow(/dibatalkan sebelum tanggal terbitnya/);

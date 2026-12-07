@@ -111,7 +111,12 @@ export async function getDashboard(actor: Actor, raw: unknown = {}): Promise<Das
   const qSql = f.q ? Prisma.sql`AND i."number" ILIKE ${"%" + f.q + "%"}` : Prisma.empty;
 
   const sumTotal = { _sum: { totalAmount: true }, _count: { _all: true } } as const;
-  const notYetDue = { dueDate: { gte: isoToDate(today) } };
+  // Sebaran status = partisi: invoice lewat jatuh tempo yang sisa tagihannya habis oleh nota kredit (bukan "Jatuh tempo") tetap dihitung pada
+  // Belum dibayar / Sebagian menurut status pembayarannya (sama dengan derivedStatus).
+  const settledIds = "id" in notSettled ? (notSettled.id as { notIn: string[] }).notIn : [];
+  const notYetDue: Prisma.InvoiceWhereInput = settledIds.length
+    ? { OR: [{ dueDate: { gte: isoToDate(today) } }, { id: { in: settledIds } }] }
+    : { dueDate: { gte: isoToDate(today) } };
   const [monthAgg, yearAgg, issuedAgg, unpaid, partial, paid, overdueAgg, cancelled, drafts, pending, pc, invTrend, unpaidOnly, partialOnly, paidAgg, cancelledAgg, draftAgg, pendingAgg] = await Promise.all([
     prisma.invoice.aggregate({ where: { ...base, status: "ISSUED", invoiceDate: { gte: monthStart, lte: todayDate } }, _sum: { totalAmount: true } }),
     prisma.invoice.aggregate({ where: { ...base, status: "ISSUED", invoiceDate: { gte: yearStart, lte: todayDate } }, _sum: { totalAmount: true } }),
