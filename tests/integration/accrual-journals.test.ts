@@ -204,6 +204,10 @@ describe("templat berulang", () => {
     expect((await err(post(salary({ templateId: u.id, description: "Pakai templat nonaktif", lines: [L("6-1300", 450_000, 0), L("2-1400", 0, 450_000)] }))))?.fieldErrors).toHaveProperty("templateId");
     expect((await err(listPendingAccrualTemplates(fx.finance, "2027-13")))?.code).toBe("VALIDATION");
     expect(await prisma.auditLog.count({ where: { action: { in: ["accrualtemplate.create", "accrualtemplate.update", "accrualjournal.create", "accrualjournal.reverse"] } } })).toBe(5);
+    // Ubah sebagian tanpa kunci description tidak menghapus keterangan; mengirim string kosong menghapusnya.
+    const d = await createAccrualTemplate(fx.finance, { kind: "ACCRUED_REVENUE", name: "Retainer bulanan", accountId: c("4-2100"), estimatedAmount: 5_000_000, description: "Klien A" });
+    expect(await updateAccrualTemplate(fx.finance, d.id, { expectedVersion: 1, active: false })).toMatchObject({ version: 2, active: false, description: "Klien A" });
+    expect(await updateAccrualTemplate(fx.finance, d.id, { expectedVersion: 2, description: "" })).toMatchObject({ version: 3, description: null });
   });
 });
 

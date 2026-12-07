@@ -89,7 +89,7 @@ export default async function AccrualsPage({ searchParams }: { searchParams: Pro
                   </div>
                   <div className="flex items-center gap-2">
                     {t.active && (isPending ? <Badge tone="amber">Belum dicatat {month}</Badge> : <Badge tone="green">Sudah dicatat {month}</Badge>)}
-                    {t.active && isPending && <AccrualJournalCreate {...form} template={t} label="Catat" size="sm" />}
+                    {t.active && isPending && <AccrualJournalCreate {...form} template={t} month={month} label="Catat" size="sm" />}
                     <AccrualTemplateButton accounts={accounts} template={t} />
                   </div>
                 </li>

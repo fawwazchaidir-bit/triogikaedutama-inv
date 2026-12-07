@@ -29,7 +29,7 @@ const adjustable = (a: CoaAccountDto) => a.code === ACCRUED_EXPENSE || a.code ==
 export interface AccrualFormProps { accounts: CoaAccountDto[]; startDate: string; templates: AccrualTemplateDto[] }
 
 /** Tombol + dialog jurnal penyesuaian akrual; `template` (opsional) mengisi formulir dari templat berulang. */
-export function AccrualJournalCreate(props: AccrualFormProps & { template?: AccrualTemplateDto; label?: string; size?: "sm" }) {
+export function AccrualJournalCreate(props: AccrualFormProps & { template?: AccrualTemplateDto; month?: string; label?: string; size?: "sm" }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -47,13 +47,28 @@ function initialRows(t: AccrualTemplateDto | undefined, accounts: CoaAccountDto[
     : [{ ...blank(), accountId: rev, debit: t.estimatedAmount }, { ...blank(), accountId: t.accountId, credit: t.estimatedAmount }];
 }
 
-function AccrualJournalDialog({ accounts, startDate, templates, template, onClose }: AccrualFormProps & { template?: AccrualTemplateDto; onClose: () => void }) {
+/** Tanggal & nama bulan bawaan: bulan yang dipilih di daftar templat (akhir bulan itu, paling lambat hari ini), atau hari ini. */
+function defaultDateFor(month: string | undefined, startDate: string): { date: string; monthLabel: string } {
+  const t = today();
+  let d = t;
+  if (month) {
+    const y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7));
+    const eom = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    d = eom < t ? eom : t;
+  }
+  if (d < startDate) d = startDate;
+  const ym = month ?? d.slice(0, 7), y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
+  return { date: d, monthLabel: new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("id-ID", { month: "long", year: "numeric", timeZone: "UTC" }) };
+}
+
+function AccrualJournalDialog({ accounts, startDate, templates, template, month, onClose }: AccrualFormProps & { template?: AccrualTemplateDto; month?: string; onClose: () => void }) {
+  const initial = defaultDateFor(month, startDate);
   const router = useRouter();
   const toast = useToast();
   const [kind, setKind] = useState<AccrualJournalKind>(template?.kind ?? "ACCRUED_EXPENSE");
   const [autoReverse, setAutoReverse] = useState<boolean>(AUTO_REVERSE_DEFAULT[template?.kind ?? "ACCRUED_EXPENSE"]);
-  const [date, setDate] = useState(today() < startDate ? startDate : today());
-  const [description, setDescription] = useState(template ? `${template.name} ${new Date().toLocaleDateString("id-ID", { month: "long", year: "numeric" })}` : "");
+  const [date, setDate] = useState(initial.date);
+  const [description, setDescription] = useState(template ? `${template.name} ${initial.monthLabel}` : "");
   const [reference, setReference] = useState("");
   const [templateId, setTemplateId] = useState<string>(template?.id ?? "");
   const [rows, setRows] = useState<Row[]>(() => initialRows(template, accounts));

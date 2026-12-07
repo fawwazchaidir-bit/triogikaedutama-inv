@@ -396,7 +396,10 @@ export async function createAccrualTemplate(actor: Actor, raw: unknown): Promise
 export async function updateAccrualTemplate(actor: Actor, id: string, raw: unknown): Promise<AccrualTemplateDto> {
   assertCan(actor, "journal:record");
   uuid.parse(id);
-  const input = parseInput(accrualTemplateUpdateSchema, raw);
+  const parsed = parseInput(accrualTemplateUpdateSchema, raw);
+  // Ubah sebagian: keterangan yang tidak dikirim tidak boleh terhapus (optionalText mengubah kunci yang hilang menjadi null).
+  const sentDescription = typeof raw === "object" && raw !== null && Object.prototype.hasOwnProperty.call(raw, "description");
+  const input = sentDescription ? parsed : { ...parsed, description: undefined };
   await transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('accrual-template-name'))`;
     const lock = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM accrual_templates WHERE id = ${id}::uuid FOR UPDATE`;
