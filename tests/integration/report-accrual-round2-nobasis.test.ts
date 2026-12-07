@@ -10,7 +10,7 @@ import { recordPayment, refundPayment, reversePayment } from "@/server/services/
 import { createEntry, createTransfer } from "@/server/services/cash-entries";
 import { createJournal } from "@/server/services/journals";
 import { runStatement, statementQuerySchema, getAccountLedger, ledgerQuerySchema } from "@/server/services/finance-statements";
-import { getJournalBook, journalBookQuerySchema } from "@/server/services/finance-ledger";
+import { getJournalBook, journalBookQueryFor } from "@/server/services/finance-ledger";
 import { parseQuery } from "@/server/query";
 import { TABLE_FORMATS } from "@/server/export-response";
 import { toCsv, toXlsx } from "@/server/export";
@@ -78,7 +78,7 @@ async function books() {
 
 const routeQuery = statementQuerySchema.extend({ format: z.enum(["json", ...TABLE_FORMATS]).default("json") });
 /** Skema route Buku Jurnal yang SEKARANG (WP-04 menambah `basis` & sumber akrual; tanpa parameter itu responsnya harus tetap sama). */
-const journalQuery = journalBookQuerySchema;
+const journalQuery = (qs: string) => journalBookQueryFor(new URLSearchParams(qs).get("basis"));
 const req = (pathAndQuery: string) => new Request(`http://fms.test${pathAndQuery}`);
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const STAMP = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
@@ -122,7 +122,7 @@ async function capture(): Promise<Record<string, string>> {
     out[`ledger?${qs.replace(UUID, (u) => (u === fx.bankAcctId ? "<bank>" : "<kas>"))}`] = alias(JSON.stringify({ data: await getAccountLedger(fx.finance, parseQuery(req(`/api/finance/ledger?${qs}`), ledgerQuerySchema)) }));
   }
   for (const qs of ["", "from=2026-02-01&to=2026-03-31&pageSize=100", "source=INVOICE_PAYMENT&page=2&pageSize=3"]) {
-    out[`journal-book?${qs}`] = alias(JSON.stringify({ data: await getJournalBook(fx.finance, parseQuery(req(`/api/finance/journal-book?${qs}`), journalQuery)) }));
+    out[`journal-book?${qs}`] = alias(JSON.stringify({ data: await getJournalBook(fx.finance, parseQuery(req(`/api/finance/journal-book?${qs}`), journalQuery(qs))) }));
   }
   return out;
 }

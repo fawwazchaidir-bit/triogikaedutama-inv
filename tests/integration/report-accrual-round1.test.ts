@@ -5,8 +5,13 @@ import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment } from "@/server/services/payments";
 import { createEntry } from "@/server/services/cash-entries";
 import { getAccountLedger, runStatement, CASH_BASIS_LABEL } from "@/server/services/finance-statements";
-import { getJournalBook } from "@/server/services/finance-ledger";
-import { ACCRUAL_DISCLAIMER, getAccrualVatSummary, loadAccrualGl } from "@/server/services/accrual-ledger";
+import { getJournalBook, journalBookQueryFor } from "@/server/services/finance-ledger";
+import { parseQuery } from "@/server/query";
+import { isoDate } from "@/lib/validation/common";
+import { z } from "zod";
+import { ACCRUAL_DISCLAIMER, getAccrualVatBalanceToday, getAccrualVatSummary, loadAccrualGl } from "@/server/services/accrual-ledger";
+import { todayIso } from "@/lib/format";
+import { env } from "@/server/env";
 import { checkAccrualInvariants } from "@/lib/accounting/accrual/invariants";
 import type { ReportTable } from "@/server/export";
 import { sameEverywhere } from "../helpers/report-formats";
@@ -239,6 +244,10 @@ describe("buku akrual: hitung tangan", () => {
     const q = { accountId: fx.bankAcctId, from: "2027-01-01", to: "2027-02-28" };
     expect(await getAccountLedger(fx.finance, { ...q, basis: "accrual" })).toEqual(await getAccountLedger(fx.finance, q));
     expect(await err(getAccountLedger(fx.finance, { ...q, to: "2026-12-31", from: "2026-12-01", basis: "accrual" }))).toMatchObject({ code: "VALIDATION" });
+    // tanggal awal sebelum S dipotong ke S (+ catatan), saldo awal = saldo pada awal hari S; tanpa basis tidak ada `note`
+    const cut = await getAccountLedger(fx.finance, { ...q, from: "2026-06-01", basis: "accrual" });
+    expect(cut).toEqual({ ...(await getAccountLedger(fx.finance, q)), note: "Buku akrual dimulai 1 Januari 2027; mutasi sebelum tanggal itu tidak tersedia. Saldo awal periode = saldo pada awal hari 1 Januari 2027." });
+    expect("note" in (await getAccountLedger(fx.finance, { ...q, from: "2026-06-01" }))).toBe(false);
 
     await setAccrualStart(null);
     expect(await err(accrual("income-statement", jan))).toMatchObject({ code: "CONFLICT" });
@@ -255,7 +264,14 @@ describe("buku akrual: hitung tangan", () => {
     for (const j of all.items) expect(j.lines.reduce((s, l) => s + l.debit - l.credit, 0)).toBe(0);
     const rec = await getJournalBook(fx.finance, { from: "2027-01-01", to: "2027-03-05", basis: "accrual", source: "REVENUE_RECOGNITION" });
     expect(rec.items.map((j) => [j.date, j.total])).toEqual([["2027-02-28", 10_000_000], ["2027-01-10", 7_000_000]]);
-    expect(await err(getJournalBook(fx.finance, { source: "REVENUE_RECOGNITION" }))).toMatchObject({ code: "VALIDATION" });
+    // tanpa basis: sumber akrual ditolak oleh validasi skema dengan galat yang SAMA seperti skema route lama (sebelum WP-04)
+    const oldRoute = z.object({ from: isoDate.optional(), to: isoDate.optional(), source: z.enum(["OPENING_CASH", "INVOICE_PAYMENT", "CASH_ENTRY", "TRANSFER", "MANUAL"]).optional(), page: z.coerce.number().int().min(1).optional(), pageSize: z.coerce.number().int().min(1).max(100).optional() });
+    const url = (qs: string) => new Request(`http://fms.test/api/finance/journal-book?${qs}`);
+    const viaRoute = (qs: string) => err((async () => parseQuery(url(qs), journalBookQueryFor(new URLSearchParams(qs).get("basis"))))());
+    const before = await err((async () => parseQuery(url("source=REVENUE_RECOGNITION"), oldRoute))());
+    expect(await viaRoute("source=REVENUE_RECOGNITION")).toEqual(before);
+    expect(await viaRoute("source=REVENUE_RECOGNITION&basis=cash")).toEqual(before);
+    expect(await err(getJournalBook(fx.finance, { source: "REVENUE_RECOGNITION" }))).toEqual(before);
     expect(await err(getJournalBook(fx.finance, { to: "2026-12-31", basis: "accrual" }))).toMatchObject({ code: "VALIDATION" });
   });
 
@@ -270,6 +286,17 @@ describe("buku akrual: hitung tangan", () => {
     expect(v.ending).toBe(1_100_000);
     const before = await getAccrualVatSummary(fx.finance, { from: "2026-11-01", to: "2026-12-31" });
     expect(before.months.every((m) => m.ending === null) && before.ending === null).toBe(true);
+    const today = todayIso(env().APP_TIMEZONE);
+    expect(await getAccrualVatBalanceToday(fx.finance)).toEqual({ startDate: "2027-01-01", asOf: today, balance: (await getAccrualVatSummary(fx.finance, { from: today, to: today })).ending });
+
+    // buku akrual tidak dapat disusun (data rusak lewat SQL langsung: pembayaran merujuk invoice yang tidak terbit) → galat mesin menjadi 409 yang dapat
+    // ditampilkan; kartu pajak menampilkan galat, bukan menjatuhkan halaman Pajak
+    await prisma.$transaction([
+      prisma.$executeRawUnsafe("SET LOCAL session_replication_role = replica"),
+      prisma.$executeRawUnsafe(`UPDATE invoices SET status = 'DRAFT', number = NULL WHERE id = (SELECT "invoiceId" FROM payments ORDER BY "paymentDate" DESC LIMIT 1)`),
+    ]);
+    expect(await getAccrualVatBalanceToday(fx.finance)).toMatchObject({ startDate: "2027-01-01", balance: null, error: expect.stringMatching(/^Buku akrual tidak dapat disusun: Pembayaran .* merujuk invoice yang tidak terbit/) });
+    expect(await err(runStatement(fx.finance, "balance-sheet", { to: "2027-01-31", basis: "accrual" }))).toMatchObject({ code: "CONFLICT" });
   });
 });
 

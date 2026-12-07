@@ -52,9 +52,9 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
   const [overview, accrualVat] = await Promise.all([getTaxOverview(user), getAccrualVatBalanceToday(user)]);
   const prof = overview.profile;
   let error: string | null = null;
-  let vat = null, reg = null, corp = null, payments = null, vatAccrual: AccrualVatSummary | null = null;
+  let vat = null, reg = null, corp = null, payments = null, vatAccrual: AccrualVatSummary | null = null, vatAccrualError: string | null = null;
   try {
-    if (f.tab === "ppn") { vat = await getVatSummary(user, { from, to }); vatAccrual = accrualVat.startDate ? await getAccrualVatSummary(user, { from: vat.from, to: vat.to }) : null; }
+    if (f.tab === "ppn") { vat = await getVatSummary(user, { from, to }); if (accrualVat.startDate) { try { vatAccrual = await getAccrualVatSummary(user, { from: vat.from, to: vat.to }); } catch (e) { if (e instanceof AppError) vatAccrualError = e.message; else throw e; } } }
     else if (f.tab === "pph23") reg = await getWithholdingRegister(user, { from, to });
     else if (f.tab === "pph-badan") corp = await getCorporateTax(user, { year, month: f.month ?? (prof.regime === "FINAL" ? Number(today.slice(5, 7)) : undefined) });
     else if (f.tab === "setoran") payments = await listTaxPayments(user);
@@ -82,7 +82,7 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
           {accrualVat.startDate && (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="accrual-vat-stat">
               <Stat label="Utang PPN — buku akrual (2-1210)" value={accrualVat.balance === null ? "Tidak tersedia" : R(accrualVat.balance)}
-                hint={accrualVat.balance === null ? `Buku akrual dimulai ${formatDateLong(accrualVat.startDate)}` : "PPN diakui saat invoice terbit, dikurangi setoran"} />
+                hint={accrualVat.error ? accrualVat.error : accrualVat.balance === null ? `Buku akrual dimulai ${formatDateLong(accrualVat.startDate)}` : "PPN diakui saat invoice terbit, dikurangi setoran"} />
             </div>
           )}
           <Card>
@@ -126,6 +126,7 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
         </Card>
       )}
 
+      {vatAccrualError && <Notice tone="warn">Utang PPN menurut buku akrual tidak dapat ditampilkan: {vatAccrualError}</Notice>}
       {vatAccrual && (
         <Card>
           <CardHeader title="Utang PPN menurut buku akrual (2-1210)" description={`Saldo akhir per masa · PPN diakui saat invoice terbit (bukan saat uang diterima), dikurangi setoran. Pelengkap rekap di atas; buku akrual dimulai ${formatDateLong(vatAccrual.startDate)}.`} />

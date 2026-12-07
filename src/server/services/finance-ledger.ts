@@ -99,19 +99,20 @@ export interface JournalBookPage { items: JournalBookItem[]; total: number; page
 export const CASH_JOURNAL_SOURCES = ["OPENING_CASH", "INVOICE_PAYMENT", "CASH_ENTRY", "TRANSFER", "MANUAL"] as const;
 /** Sumber jurnal tambahan buku akrual (WP-04; R6–R9 menyusul di WP-05..WP-08). */
 export const ACCRUAL_JOURNAL_SOURCES = ["ACCRUAL_OPENING", "INVOICE_ISSUE", "REVENUE_RECOGNITION", "CREDIT_NOTE", "INVOICE_CANCEL"] as const;
-/** Parameter Buku Jurnal (dipakai juga route API). Tanpa `basis` = buku kas, persis seperti sebelumnya. */
-export const journalBookQuerySchema = dateParams.extend({
-  source: z.enum([...CASH_JOURNAL_SOURCES, ...ACCRUAL_JOURNAL_SOURCES]).optional(), page: z.coerce.number().int().min(1).optional(), pageSize: z.coerce.number().int().min(1).max(100).optional(),
-  basis: z.enum(["cash", "accrual"]).optional(),
-});
+const journalBookPaging = { page: z.coerce.number().int().min(1).optional(), pageSize: z.coerce.number().int().min(1).max(100).optional(), basis: z.enum(["cash", "accrual"]).optional() };
+/** Parameter Buku Jurnal buku kas (tanpa `basis` / `basis=cash`): sumber hanya sumber buku kas — galat validasinya sama persis seperti sebelum WP-04. */
+const cashJournalBookQuery = dateParams.extend({ source: z.enum(CASH_JOURNAL_SOURCES).optional(), ...journalBookPaging });
+/** Parameter Buku Jurnal (dipakai juga route API): `basis=accrual` membuka sumber jurnal buku akrual. */
+export const journalBookQuerySchema = dateParams.extend({ source: z.enum([...CASH_JOURNAL_SOURCES, ...ACCRUAL_JOURNAL_SOURCES]).optional(), ...journalBookPaging });
+/** Skema sesuai basis yang diminta (route API & `getJournalBook`). */
+export function journalBookQueryFor(basis: unknown) { return basis === "accrual" ? journalBookQuerySchema : cashJournalBookQuery; }
 
 /** Buku Jurnal: seluruh jurnal (otomatis dari kas + manual; `basis=accrual`: jurnal buku akrual) menurut tanggal, terbaru dulu. */
 export async function getJournalBook(actor: Actor, raw: unknown = {}): Promise<JournalBookPage> {
   assertCan(actor, "finance:view");
-  const q = parseInput(journalBookQuerySchema, raw ?? {});
+  const q = parseInput(journalBookQueryFor((raw as { basis?: unknown } | null)?.basis), raw ?? {});
   const { from, to } = range({ from: q.from, to: q.to });
   const accrual = q.basis === "accrual";
-  if (!accrual && q.source && !(CASH_JOURNAL_SOURCES as readonly string[]).includes(q.source)) throw Errors.validation("Sumber jurnal ini hanya ada di buku akrual.", { source: "Pilih basis akrual" });
   const { lines, coa } = accrual ? await loadAccrualGl(to) : await loadGl(to);
   const names = new Map(coa.map((a) => [a.id, a]));
   // Buku akrual dapat memuat jadwal pengakuan setelah `to` → saring kedua sisi (buku kas hanya dimuat ≤ to).

@@ -91,18 +91,23 @@ export async function getIncomeStatement(actor: Actor, raw: unknown = {}): Promi
 
 export const ledgerQuerySchema = z.object({ accountId: uuid, from: isoDate.optional(), to: isoDate.optional(), basis: z.enum(BASES).optional() });
 
-export interface AccountLedgerDto { account: { id: string; name: string; kind: "KAS" | "BANK"; openingBalance: number; openingDate: string }; from: string; to: string; opening: number; rows: LedgerRow[]; closing: number }
+export interface AccountLedgerDto { account: { id: string; name: string; kind: "KAS" | "BANK"; openingBalance: number; openingDate: string }; from: string; to: string; opening: number; rows: LedgerRow[]; closing: number; note?: string }
 
 /** Buku kas satu akun: seluruh mutasi (pembayaran invoice, entri disetujui, transfer) dengan saldo berjalan. */
 export async function getAccountLedger(actor: Actor, raw: unknown): Promise<AccountLedgerDto> {
   assertCan(actor, "finance:view");
   const q = parseInput(ledgerQuerySchema, raw);
   const today = todayIso(env().APP_TIMEZONE);
-  const from = q.from ?? `${today.slice(0, 4)}-01-01`;
+  let from = q.from ?? `${today.slice(0, 4)}-01-01`;
   const to = q.to ?? today;
   if (from > to) throw Errors.validation("Tanggal awal tidak boleh setelah tanggal akhir.", { from: "Harus ≤ tanggal akhir" });
-  // basis=accrual: saldo setiap akun kas/bank di buku akrual = buku kas (I-1), jadi buku kas akunnya SAMA — hanya rentangnya harus di dalam buku akrual.
-  if (q.basis === "accrual") await requireAccrualStart(to);
+  // basis=accrual: saldo setiap akun kas/bank di buku akrual = buku kas (I-1), jadi buku kas akunnya SAMA — hanya rentangnya harus di dalam buku akrual
+  // (tanggal awal sebelum S dipotong ke S, seperti laporan akrual lain).
+  let note: string | undefined;
+  if (q.basis === "accrual") {
+    const S = await requireAccrualStart(to);
+    if (from < S) { from = S; note = `Buku akrual dimulai ${formatDateLong(S)}; mutasi sebelum tanggal itu tidak tersedia. Saldo awal periode = saldo pada awal hari ${formatDateLong(S)}.`; }
+  }
   const acc = await prisma.cashAccount.findUnique({ where: { id: q.accountId } });
   if (!acc) throw Errors.notFound("Akun kas/bank");
   const excluded = await loadExcludedReversalIds(); // pembalikan salah catat atas pembayaran pra-pembukuan: tidak masuk buku kas akun
@@ -131,7 +136,7 @@ export async function getAccountLedger(actor: Actor, raw: unknown): Promise<Acco
   ];
   const stmtAcc = { id: acc.id, name: acc.name, kind: acc.kind, openingBalance: Number(acc.openingBalance), openingDate: dateToIso(acc.openingDate) };
   const l = buildAccountLedger(stmtAcc, movements, from, to);
-  return { account: stmtAcc, from, to, opening: l.opening, rows: l.rows, closing: l.closing };
+  return { account: stmtAcc, from, to, opening: l.opening, rows: l.rows, closing: l.closing, ...(note ? { note } : {}) };
 }
 
 // ───────────────────────────── Kecocokan arus kas ↔ neraca ─────────────────────────────
@@ -238,7 +243,7 @@ export async function runStatement(actor: Actor, type: string, raw: unknown = {}
   const q = parseInput(statementQuerySchema, raw ?? {});
   if ((ACCRUAL_REPORT_TYPES as readonly string[]).includes(type) || (q.basis === "accrual" && type !== "cash-flow")) {
     if (q.basis === "cash") throw Errors.validation("Laporan ini hanya tersedia pada basis akrual.", { basis: "Pilih basis akrual" });
-    return runAccrualStatement(type as AccrualStatementType, { from, to, accountId: q.accountId, compare: q.compare });
+    return runAccrualStatement(actor, type as AccrualStatementType, { from, to, accountId: q.accountId, compare: q.compare });
   }
   const t = type as StatementType;
   const cur = await buildStatement(actor, t, { from, to, accountId: q.accountId });

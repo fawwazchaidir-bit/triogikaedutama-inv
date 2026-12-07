@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "../db";
 import { env } from "../env";
-import { Errors } from "../errors";
+import { AppError, Errors } from "../errors";
 import { assertCan, type Actor } from "../actor";
 import { dateToIso, isoToDate } from "../json";
 import type { ReportTable } from "../export";
@@ -88,7 +88,13 @@ export async function loadAccrualGl(upTo: string): Promise<AccrualGl> {
       invoices: rows.map((i) => toAccrualInvoice(i, tz)),
       creditNotes: [], accrualJournals: [], vendorBills: [], billPayments: [], prepaidSchedules: [], // WP-05..WP-08
     };
-    const result = deriveAccrual(accrualInput);
+    let result: AccrualResult;
+    try { result = deriveAccrual(accrualInput); }
+    catch (e) {
+      // Data sumber yang tidak dapat dibukukan (mis. invoice tanpa baris): galat yang dapat ditampilkan, bukan 500 yang menjatuhkan halaman.
+      if (e instanceof AppError) throw e;
+      throw Errors.conflict(`Buku akrual tidak dapat disusun: ${e instanceof Error ? e.message : String(e)}. Hubungi Administrator.`);
+    }
     const invoices = new Map(rows.map((i): [string, AccrualInvoiceInfo] => [i.id, {
       number: i.number ?? "—", customer: i.customerNameSnapshot, invoiceDate: dateToIso(i.invoiceDate), total: Number(i.totalAmount),
       items: new Map(i.items.map((it) => [it.id, { lineNo: it.lineNo, description: it.description }])),
@@ -284,8 +290,9 @@ function customerAdvancesTable(g: AccrualGl, d: string): ReportTable {
   };
 }
 
-/** Laporan basis akrual untuk `runStatement` (pemanggil sudah memeriksa izin & tanggal). `compare` untuk laba rugi dan neraca. */
-export async function runAccrualStatement(type: AccrualStatementType, q: { from: string; to: string; accountId?: string; compare: CompareMode }): Promise<ReportTable> {
+/** Laporan basis akrual (dipanggil `runStatement`). `compare` untuk laba rugi dan neraca. */
+export async function runAccrualStatement(actor: Actor, type: AccrualStatementType, q: { from: string; to: string; accountId?: string; compare: CompareMode }): Promise<ReportTable> {
+  assertCan(actor, "finance:view");
   const gl = await loadAccrualGl(q.to);
   const cur = await buildAccrual(type, q, gl);
   if ((type !== "income-statement" && type !== "balance-sheet") || q.compare === "none") return cur;
@@ -327,11 +334,17 @@ export async function getAccrualVatSummary(actor: Actor, q: { from: string; to: 
 }
 
 /** Saldo 2-1210 buku akrual per hari ini (kartu Ringkasan pajak), atau null bila buku akrual belum berlaku hari ini. */
-export async function getAccrualVatBalanceToday(actor: Actor): Promise<{ startDate: string | null; asOf: string; balance: number | null }> {
+export async function getAccrualVatBalanceToday(actor: Actor): Promise<{ startDate: string | null; asOf: string; balance: number | null; error?: string }> {
   assertCan(actor, "finance:view");
   const today = todayIso(env().APP_TIMEZONE);
   const S = await getAccrualStartDate();
   if (!S || today < S) return { startDate: S, asOf: today, balance: null };
-  const r = await getAccrualVatSummary(actor, { from: today, to: today });
-  return { startDate: S, asOf: today, balance: r.ending };
+  try {
+    const r = await getAccrualVatSummary(actor, { from: today, to: today });
+    return { startDate: S, asOf: today, balance: r.ending };
+  } catch (e) {
+    // Kartu pelengkap: buku akrual yang belum dapat disusun tidak boleh menjatuhkan halaman Pajak (rekap basis kas tetap tampil).
+    if (e instanceof AppError) return { startDate: S, asOf: today, balance: null, error: e.message };
+    throw e;
+  }
 }

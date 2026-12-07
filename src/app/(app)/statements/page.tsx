@@ -398,7 +398,7 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
           {cf.notInBalances !== 0 && <p className="border-t border-line px-5 py-3 text-xs text-muted">Catatan: {R(cf.notInBalances)} penerimaan invoice dalam periode tidak masuk saldo akun mana pun (belum dialokasikan atau mendahului tanggal saldo awal akun).</p>}
         </Card>
       )}
-      <p className="mt-4 max-w-3xl text-xs text-muted" data-testid="statement-disclaimer">{acc ? acc.disclaimer : showBasis ? `${CASH_BASIS_LABEL} ${STATEMENT_DISCLAIMER}` : STATEMENT_DISCLAIMER}</p>
+      <p className="mt-4 max-w-3xl text-xs text-muted" data-testid="statement-disclaimer">{acc ? acc.disclaimer : showBasis && type !== "cash-flow" ? `${CASH_BASIS_LABEL} ${STATEMENT_DISCLAIMER}` : STATEMENT_DISCLAIMER}</p>
     </div>
   );
 }
