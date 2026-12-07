@@ -21,6 +21,7 @@ import { createAccrualJournal, createAccrualTemplate, listAccrualJournals, listA
 import {
   approveVendorBill, cancelVendorBill, createVendor, createVendorBill, linkVendorBillPayment, listVendorBills, listVendors, payVendorBill, rejectVendorBill, setVendorActive, withdrawVendorBill,
 } from "@/server/services/vendor-bills";
+import { getPrepaidSchedule, setPrepaidSchedule } from "@/server/services/prepaid";
 import { ROLE_PERMISSIONS, type Permission } from "@/lib/permissions";
 import { AppError } from "@/server/errors";
 
@@ -101,6 +102,10 @@ const CASES: Case[] = [
   { name: "tagihan pemasok: bayar (entri kas + tautan)", run: async (a) => payVendorBill(a, (await approvedBill()).id, { entryDate: "2026-03-09", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1300"), amount: 10_000, description: "Uji matriks peran" }), allow: ALL },
   { name: "tagihan pemasok: tautkan entri kas sendiri yang menunggu", run: async (a) => linkVendorBillPayment(a, (await approvedBill()).id, { cashEntryId: (await entryIn(a, "6-1300", "OUT")).id, amount: 10_000 }), allow: ALL },
   { name: "tagihan pemasok: lihat daftar tagihan & pemasok", run: async (a) => { await listVendors(a, {}); return listVendorBills(a, {}); }, allow: ALL },
+  // ── beban dibayar di muka (WP-08, RENCANA-AKRUAL §7: staf hanya entri sendiri yang menunggu; FM/Admin entri mana pun) ──
+  { name: "jadwal prabayar: isi pada entri sendiri yang menunggu", run: async (a) => { await billStart(); return setPrepaidSchedule(a, (await entryIn(a, "6-1300", "OUT")).id, { coverageStart: "2026-03-09", coverageEnd: "2026-12-31", expectedSeq: 0 }); }, allow: ALL },
+  { name: "jadwal prabayar: isi/ubah pada entri yang sudah disetujui", run: async (a) => { await billStart(); return setPrepaidSchedule(a, (await approvedEntry()).id, { coverageStart: "2026-03-09", coverageEnd: "2026-12-31", expectedSeq: 0 }); }, allow: FIN },
+  { name: "jadwal prabayar: lihat", run: async (a) => { await billStart(); return getPrepaidSchedule(a, (await approvedEntry()).id); }, allow: ALL },
   // ── rekonsiliasi bank ──
   { name: "rekonsiliasi: impor/buat rekening koran (draft)", run: (a) => createStatement(a, {}), allow: ALL },
   { name: "rekonsiliasi: cocokkan otomatis / manual / lepas", run: async (a) => { const r = [await err(autoMatchStatement(a, RANDOM)), await err(matchLine(a, RANDOM, { items: [] })), await err(unmatchLine(a, RANDOM))]; const f = r.find((e) => e?.code === "FORBIDDEN"); if (f) throw f; return r; }, allow: ALL },
@@ -119,7 +124,7 @@ const CASES: Case[] = [
     name: "lihat laporan & buku jurnal basis akrual (WP-04)", allow: ALL,
     run: async (a) => {
       await prisma.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: new Date("2026-01-01T00:00:00.000Z") } });
-      for (const type of ["income-statement", "balance-sheet", "trial-balance", "profit-bridge", "deferred-revenue", "customer-advances", "payables"]) await runStatement(a, type, { basis: "accrual" });
+      for (const type of ["income-statement", "balance-sheet", "trial-balance", "profit-bridge", "deferred-revenue", "customer-advances", "payables", "prepaid-expenses"]) await runStatement(a, type, { basis: "accrual" });
       await getJournalBook(a, { basis: "accrual" });
       await getAccountLedger(a, { accountId: fx.bankAcctId, basis: "accrual" });
       return getAccrualVatSummary(a, { from: "2026-01-01", to: "2026-03-31" });

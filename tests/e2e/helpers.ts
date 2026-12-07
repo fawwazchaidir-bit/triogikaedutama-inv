@@ -56,6 +56,16 @@ export async function purgeVendorBills() {
   }
 }
 
+/** Kosongkan jadwal beban dibayar di muka (WP-08) sebelum S dikembalikan — entri kasnya tetap (entri biasa). */
+export async function purgePrepaidSchedules() {
+  const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
+  try {
+    await prisma.$executeRawUnsafe(`TRUNCATE prepaid_schedules`);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
 export async function setAccrualStartDate(iso: string | null) {
   const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
   try {
