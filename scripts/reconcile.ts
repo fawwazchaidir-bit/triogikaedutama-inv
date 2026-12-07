@@ -18,6 +18,8 @@
  *     akun lawan entri kas bukan akun kas/bank maupun akun cadangan; PPN per pembayaran ≤ PPN invoice, PPh dipotong ≤ nilai sebelum PPN, pembalikan = cermin (uang, PPh, PPN)
  * 7b. buku akrual (WP-01, keputusan #68–#75): akun khusus akrual (1-1310, 1-1500, 2-1300, 2-1310, 2-1400, 4-1900) ada & aktif; tidak ada jurnal manual kas
  *     (ENTRY) maupun entri kas yang memakainya; tidak ada jurnal manual kas (ENTRY) ke 1-1300/2-1100 bertanggal ≥ company_settings.accrualStartDate
+ * 7c. nota kredit (WP-05): refund ≥ tanggal mulai buku akrual (dan ≥ tanggal invoice) punya nota kredit; nota kredit refund = cermin refund-nya dan
+ *     batal tepat bersama pembalikan refund-nya; Σ nota kredit terbit ≤ total & Σ PPN-nya ≤ pajak invoice; nomor sesuai status, penghitung tidak tertinggal
  *  9. tutup buku bulanan: periode tertutup berurutan dari bulan mulai pembukuan tanpa celah, kunci buku = akhir periode tertutup terakhir,
  *     total aset pada foto tiap periode tertutup = hitung ulang SQL murni dari data sumber (mendeteksi perubahan diam-diam pada periode yang sudah ditutup)
  *  PERINGATAN (tidak menggagalkan): akun bersaldo negatif, akun nonaktif bersaldo ≠ 0, pengeluaran menunggu > 14 hari,
@@ -193,6 +195,35 @@ async function main() {
       FROM cash_entries e JOIN coa_accounts c ON c."id" = e."counterAccountId"
      WHERE c."code" IN ('1-1310', '1-1500', '2-1300', '2-1310', '2-1400', '4-1900')`));
 
+  // ───────────── Buku akrual: nota kredit (WP-05) ─────────────
+  add("refund ≥ tanggal mulai buku akrual tanpa nota kredit (jalankan npm run accrual:backfill-credit-notes)", await q(`
+    SELECT p."id"::text AS ref, 'refund ' || p."paymentDate" || ' invoice=' || COALESCE(i."number", i."id"::text) AS detail
+      FROM payments p JOIN invoices i ON i."id" = p."invoiceId" JOIN company_settings s ON s."id" = 1
+     WHERE p."entryType" = 'REFUND' AND s."accrualStartDate" IS NOT NULL AND p."paymentDate" >= s."accrualStartDate" AND p."paymentDate" >= i."invoiceDate"
+       AND NOT EXISTS (SELECT 1 FROM credit_notes c WHERE c."refundPaymentId" = p."id")`));
+  add("nota kredit refund tidak sama dengan refund-nya / status tidak mengikuti pembalikan refund", await q(`
+    SELECT COALESCE(c."number", c."id"::text) AS ref,
+           'nk=' || c."amount" || '/' || c."vatAmount" || ' ' || c."creditNoteDate" || ' ' || c."status" || ' refund=' || -(p."amount" + p."withholdingAmount") || '/' || -p."vatAmount" || ' ' || p."paymentDate"
+           || ' pembalikan=' || COALESCE(r."id"::text, '-') AS detail
+      FROM credit_notes c JOIN payments p ON p."id" = c."refundPaymentId"
+      LEFT JOIN payments r ON r."reversesPaymentId" = p."id" AND r."entryType" = 'REFUND_REVERSAL'
+     WHERE p."entryType" <> 'REFUND' OR c."invoiceId" <> p."invoiceId" OR c."amount" <> -(p."amount" + p."withholdingAmount") OR c."vatAmount" <> -p."vatAmount"
+        OR c."creditNoteDate" <> p."paymentDate" OR c."status" NOT IN ('ISSUED', 'CANCELLED')
+        OR (r."id" IS NULL AND c."status" <> 'ISSUED')
+        OR (r."id" IS NOT NULL AND (c."status" <> 'CANCELLED' OR c."cancelPaymentId" IS DISTINCT FROM r."id" OR c."cancelDate" IS DISTINCT FROM r."paymentDate"))`));
+  add("nota kredit terbit melebihi total/PPN invoice", await q(`
+    SELECT COALESCE(i."number", i."id"::text) AS ref, 'Σ nota kredit=' || SUM(c."amount") || ' total=' || i."totalAmount" || ' Σ PPN=' || SUM(c."vatAmount") || ' pajak=' || i."taxAmount" AS detail
+      FROM credit_notes c JOIN invoices i ON i."id" = c."invoiceId" WHERE c."status" = 'ISSUED'
+     GROUP BY i."id" HAVING SUM(c."amount") > i."totalAmount" OR SUM(c."vatAmount") > i."taxAmount"`));
+  add("nota kredit: nomor tidak sesuai status / penghitung tertinggal", await q(`
+    SELECT COALESCE(c."number", c."id"::text) AS ref, 'status=' || c."status" || ' nomor=' || COALESCE(c."number", '-') AS detail
+      FROM credit_notes c
+     WHERE (c."status" IN ('ISSUED', 'CANCELLED')) <> (c."number" IS NOT NULL)
+    UNION ALL
+    SELECT c."numberScope" AS ref, 'nomor terbesar=' || MAX(c."numberSeq") || ' penghitung berikutnya=' || COALESCE(MAX(q."nextValue"), 0) AS detail
+      FROM credit_notes c LEFT JOIN credit_note_number_sequences q ON q."scopeKey" = c."numberScope"
+     WHERE c."numberSeq" IS NOT NULL GROUP BY c."numberScope" HAVING COALESCE(MAX(q."nextValue"), 0) <= MAX(c."numberSeq")`));
+
   // ───────────── Pembalikan atas pembayaran pra-saldo-awal ─────────────
   add("pembalikan salah catat (dilewati buku) tetapi sudah dicocokkan dengan mutasi bank — uang bergerak nyata, bukan salah catat", await q(`
     SELECT r."id"::text AS ref, 'pembalik=' || r."amount" || ' tanggal=' || r."paymentDate" AS detail
@@ -310,6 +341,11 @@ async function main() {
      WHERE r."entryType" = 'REVERSAL' AND o."cashAccountId" = r."cashAccountId" AND o."paymentDate" < a."openingDate" AND r."paymentDate" >= a."openingDate"
        AND NOT EXISTS (SELECT 1 FROM payment_reversal_reviews v WHERE v."reversalPaymentId" = r."id")`);
   if (unrev[0] && unrev[0].n > 0n) warnings.push(`${unrev[0].n} pembalikan atas pembayaran bertanggal sebelum saldo awal akunnya BELUM diklasifikasikan (salah catat atau uang nyata; sementara tetap dihitung, nilai ${unrev[0].total}) — periksa di Kas & Bank → Pembalikan perlu klasifikasi`);
+  const overCredit = await q<{ ref: string; detail: string }>(`
+    SELECT COALESCE(i."number", i."id"::text) AS ref, 'dibayar=' || i."paidAmount" || ' nota kredit=' || SUM(c."amount") || ' total=' || i."totalAmount" AS detail
+      FROM invoices i JOIN credit_notes c ON c."invoiceId" = i."id" AND c."status" = 'ISSUED'
+     WHERE i."status" = 'ISSUED' GROUP BY i."id" HAVING i."paidAmount" + SUM(c."amount") > i."totalAmount"`);
+  for (const g of overCredit) warnings.push(`invoice ${g.ref}: pembayaran bersih + nota kredit melebihi total (${g.detail}) — data sebelum WP-05 (dibayar ulang setelah refund); tinjau bersama akuntan`);
   const stale = await q<{ n: bigint }>(`SELECT COUNT(*) AS n FROM cash_entries WHERE "status" = 'PENDING' AND "createdAt" < now() - interval '14 days'`);
   if (stale[0] && stale[0].n > 0n) warnings.push(`${stale[0].n} pengeluaran menunggu persetujuan lebih dari 14 hari`);
   if (balances.length) console.log(`Saldo kas/bank (hitung ulang SQL): ${balances.map((b) => `${b.name}=${b.bal}`).join("; ")}`);

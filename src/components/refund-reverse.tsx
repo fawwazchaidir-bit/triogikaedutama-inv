@@ -27,8 +27,8 @@ export function RefundReverseButton({ refundId, amount, withholding, invoiceNumb
   async function submit() {
     setBusy(true); setError(null); setFe({});
     try {
-      await api(`/api/payments/${refundId}/reverse`, { body: { reason } });
-      toast.success("Refund dibatalkan (dibalikkan).");
+      const r = await api<{ creditNoteNumber?: string | null }>(`/api/payments/${refundId}/reverse`, { body: { reason } });
+      toast.success(`Refund dibatalkan (dibalikkan).${r.creditNoteNumber ? ` Nota kredit ${r.creditNoteNumber} ikut dibatalkan.` : ""}`);
       setOpen(false); setReason("");
       router.refresh();
     } catch (e) {

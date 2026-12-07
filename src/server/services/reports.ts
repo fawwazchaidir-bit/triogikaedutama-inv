@@ -77,7 +77,8 @@ export async function runReport(actor: Actor, type: string, raw: unknown = {}): 
     case "invoices": {
       const r = await prisma.$queryRaw<Record<string, unknown>[]>`
         SELECT i."number", i."invoiceDate", i."customerNameSnapshot" AS customer, i."totalAmount", i."paidAmount", i."balanceAmount",
-               i."dueDate", i."status", i."paymentStatus", u."name" AS creator
+               i."dueDate", i."status", i."paymentStatus", u."name" AS creator,
+               (SELECT COALESCE(SUM(c."amount"), 0) FROM credit_notes c WHERE c."invoiceId" = i."id" AND c."status" = 'ISSUED') AS credited
           FROM invoices i JOIN users u ON u."id" = i."createdById"
          WHERE i."status" NOT IN ('DRAFT','SUBMITTED') AND ${range} ${customer}
          ORDER BY i."invoiceDate", i."numberSeq" NULLS LAST`;
@@ -85,12 +86,13 @@ export async function runReport(actor: Actor, type: string, raw: unknown = {}): 
         date("dueDate", "Jatuh Tempo"), text("status", "Status Invoice", 14), text("paymentStatus", "Status Pembayaran", 18), text("creator", "Pembuat", 20)];
       rows = r.map((x) => {
         const cancelled = x.status === "CANCELLED";
-        const overdue = x.status === "ISSUED" && n(x.balanceAmount) > 0 && d(x.dueDate as Date)! < today;
+        const creditSettled = x.status === "ISSUED" && n(x.balanceAmount) > 0 && n(x.balanceAmount) <= n(x.credited); // WP-05: selesai oleh nota kredit
+        const overdue = x.status === "ISSUED" && n(x.balanceAmount) > 0 && !creditSettled && d(x.dueDate as Date)! < today;
         return {
           number: x.number as string, invoiceDate: d(x.invoiceDate as Date), customer: x.customer as string,
           total: n(x.totalAmount), paid: n(x.paidAmount), balance: cancelled ? 0 : n(x.balanceAmount), dueDate: d(x.dueDate as Date),
           status: cancelled ? "Dibatalkan" : "Diterbitkan",
-          paymentStatus: cancelled ? "-" : overdue ? "Jatuh Tempo" : ({ UNPAID: "Belum Dibayar", PARTIALLY_PAID: "Dibayar Sebagian", PAID: "Lunas" } as Record<string, string>)[x.paymentStatus as string] ?? "",
+          paymentStatus: cancelled ? "-" : creditSettled ? "Selesai (Nota Kredit)" : overdue ? "Jatuh Tempo" : ({ UNPAID: "Belum Dibayar", PARTIALLY_PAID: "Dibayar Sebagian", PAID: "Lunas" } as Record<string, string>)[x.paymentStatus as string] ?? "",
           creator: x.creator as string,
         };
       });
@@ -145,22 +147,27 @@ export async function runReport(actor: Actor, type: string, raw: unknown = {}): 
     }
     case "receivables":
     case "overdue": {
-      const onlyOverdue = t === "overdue" ? Prisma.sql`AND i."dueDate" < ${pDate}` : Prisma.empty;
+      // Nota kredit terbit (WP-05) mengurangi tagihan tanpa mengubah dibayar/sisa tagihan: kolom "Nota Kredit" dan "Sisa setelah Nota Kredit".
+      // Invoice yang sisanya habis oleh nota kredit ("Selesai (nota kredit)") dikeluarkan dari laporan jatuh tempo.
+      const onlyOverdue = t === "overdue" ? Prisma.sql`AND i."dueDate" < ${pDate} AND i."balanceAmount" > COALESCE(cn.credited, 0)` : Prisma.empty;
       const r = await prisma.$queryRaw<Record<string, unknown>[]>`
-        SELECT i."number", i."customerNameSnapshot" AS customer, i."invoiceDate", i."dueDate", i."totalAmount", i."paidAmount", i."balanceAmount"
+        SELECT i."number", i."customerNameSnapshot" AS customer, i."invoiceDate", i."dueDate", i."totalAmount", i."paidAmount", i."balanceAmount",
+               COALESCE(cn.credited, 0) AS credited
           FROM invoices i
+          LEFT JOIN (SELECT "invoiceId", SUM("amount") AS credited FROM credit_notes WHERE "status" = 'ISSUED' GROUP BY "invoiceId") cn ON cn."invoiceId" = i."id"
          WHERE i."status" = 'ISSUED' AND i."balanceAmount" > 0 ${onlyOverdue} ${customer}
          ORDER BY i."dueDate", i."numberSeq"`;
-      columns = [text("number", "Nomor", 14), text("customer", "Pelanggan", 32), date("invoiceDate", "Tanggal"), date("dueDate", "Jatuh Tempo"), money("total", "Total Invoice"), money("paid", "Dibayar"), money("balance", "Sisa Tagihan"), num("daysOverdue", "Hari Terlambat"), text("aging", "Umur Piutang", 20)];
+      columns = [text("number", "Nomor", 14), text("customer", "Pelanggan", 32), date("invoiceDate", "Tanggal"), date("dueDate", "Jatuh Tempo"), money("total", "Total Invoice"), money("paid", "Dibayar"), money("balance", "Sisa Tagihan"), money("credited", "Nota Kredit"), money("afterCredit", "Sisa setelah Nota Kredit"), num("daysOverdue", "Hari Terlambat"), text("aging", "Umur Piutang", 20)];
       rows = r.map((x) => {
-        const late = Math.max(0, diffDays(d(x.dueDate as Date)!, today));
+        const afterCredit = n(x.balanceAmount) - n(x.credited);
+        const late = afterCredit > 0 ? Math.max(0, diffDays(d(x.dueDate as Date)!, today)) : 0;
         return {
           number: x.number as string, customer: x.customer as string, invoiceDate: d(x.invoiceDate as Date), dueDate: d(x.dueDate as Date),
-          total: n(x.totalAmount), paid: n(x.paidAmount), balance: n(x.balanceAmount), daysOverdue: late,
-          aging: late === 0 ? "Belum jatuh tempo" : late <= 30 ? "1–30 hari" : late <= 60 ? "31–60 hari" : late <= 90 ? "61–90 hari" : "> 90 hari",
+          total: n(x.totalAmount), paid: n(x.paidAmount), balance: n(x.balanceAmount), credited: n(x.credited), afterCredit, daysOverdue: late,
+          aging: afterCredit <= 0 ? "Selesai (nota kredit)" : late === 0 ? "Belum jatuh tempo" : late <= 30 ? "1–30 hari" : late <= 60 ? "31–60 hari" : late <= 90 ? "61–90 hari" : "> 90 hari",
         };
       });
-      totals = { number: "TOTAL PIUTANG", total: sum(rows, "total"), paid: sum(rows, "paid"), balance: sum(rows, "balance") };
+      totals = { number: "TOTAL PIUTANG", total: sum(rows, "total"), paid: sum(rows, "paid"), balance: sum(rows, "balance"), credited: sum(rows, "credited"), afterCredit: sum(rows, "afterCredit") };
       break;
     }
     case "paid": {

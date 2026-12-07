@@ -18,7 +18,7 @@ const R = (n: number) => formatRupiah(n, "PLAIN");
 const period = (l: { programStart: string | null; programEnd: string | null; recognition: string } | null) =>
   !l ? "—" : l.recognition === "AT_ISSUE" ? "Diakui saat terbit" : `${formatDateShort(l.programStart!)} – ${formatDateShort(l.programEnd!)}`;
 const KIND: Record<RevenueScheduleLineDto["entries"][number]["kind"], string> = {
-  ISSUE_RECOGNIZED: "Diakui saat terbit", RECOGNIZE: "Diakui", CREDIT_NOTE: "Nota kredit", CANCEL: "Pembatalan",
+  ISSUE_RECOGNIZED: "Diakui saat terbit", RECOGNIZE: "Diakui", CREDIT_NOTE: "Nota kredit", CREDIT_NOTE_CANCEL: "Nota kredit dibatalkan (ditangguhkan kembali)", CANCEL: "Pembatalan",
 };
 
 /**

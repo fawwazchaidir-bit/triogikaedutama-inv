@@ -78,6 +78,9 @@ export function errorResponse(err: unknown): NextResponse {
   // Trigger kunci buku menolak transaksi yang kalah balapan dengan penutupan bulan (service sudah memeriksa lebih dulu; ini jaring terakhir).
   const locked = /Buku sudah ditutup sampai \d{4}-\d{2}-\d{2}: [^\n"]*/.exec(msg)?.[0];
   if (locked) return NextResponse.json({ error: { code: "VALIDATION", message: locked } }, { status: 422 });
+  // Pagar nota kredit (trigger credit_notes_check / payments_credit_notes, WP-05): pesannya ditulis untuk pengguna.
+  const creditNote = /Nota kredit[^\n"]*/.exec(msg)?.[0];
+  if (creditNote) return NextResponse.json({ error: { code: "CONFLICT", message: creditNote } }, { status: 409 });
   if (/restrict_violation|bersifat append-only|sudah terbit|tidak boleh dihapus|hanya dapat diubah saat invoice/i.test(msg)) {
     const readable = /(Invoice [^\n]*|Rincian invoice[^\n]*|\w+ bersifat append-only[^\n]*)/.exec(msg)?.[1];
     return NextResponse.json(

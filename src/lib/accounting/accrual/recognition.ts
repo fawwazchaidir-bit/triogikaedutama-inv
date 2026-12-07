@@ -111,6 +111,9 @@ export class LineRecognizer {
     return this.take(amount);
   }
 
+  /** Akui seluruh sisa ditangguhkan SAAT INI (porsi yang kembali dari nota kredit batal, ketika tidak ada lagi segmen tertunda). */
+  flush(): number { return this.take(this.deferred); }
+
   /** Hentikan seluruh segmen tertunda (pembatalan invoice). */
   stop(): void { this.next = null; this.end = null; }
 

@@ -36,8 +36,10 @@ export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
 }
 
 /** `overdue` diturunkan dari jatuh tempo + saldo (tidak disimpan). */
-export function PaymentStatusBadge({ status, overdue, invoiceStatus }: { status: PaymentStatusValue; overdue?: boolean; invoiceStatus?: InvoiceStatus }) {
+export function PaymentStatusBadge({ status, overdue, invoiceStatus, creditSettled }: { status: PaymentStatusValue; overdue?: boolean; invoiceStatus?: InvoiceStatus; creditSettled?: boolean }) {
   if (invoiceStatus && invoiceStatus !== "ISSUED") return <span className="text-muted">—</span>;
+  // Sisa tagihan habis oleh nota kredit (buku akrual WP-05): bukan "lunas" (uang tidak masuk), tetapi tidak lagi ditagih.
+  if (creditSettled && status !== "PAID") return <Badge tone="green">Selesai (nota kredit)</Badge>;
   if (overdue && status !== "PAID") {
     return <Badge tone="red">{status === "PARTIALLY_PAID" ? "Jatuh Tempo · Sebagian" : "Jatuh Tempo"}</Badge>;
   }

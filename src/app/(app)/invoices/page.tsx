@@ -67,6 +67,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: SP 
         title="Invoice"
         description="Cari, pantau pembayaran, dan kelola seluruh invoice."
         actions={<>
+          {can(user.role, "invoice:view") && <Link href="/credit-notes" className="inline-flex h-10 items-center gap-2 rounded-md border border-line bg-surface px-3 text-sm font-medium shadow-sm hover:bg-canvas" data-testid="link-credit-notes">Nota kredit</Link>}
           <a href={exportHref("csv")} className="inline-flex h-10 items-center gap-2 rounded-md border border-line bg-surface px-3 text-sm font-medium shadow-sm hover:bg-canvas"><Download className="size-4" />CSV</a>
           <a href={exportHref("xlsx")} className="inline-flex h-10 items-center gap-2 rounded-md border border-line bg-surface px-3 text-sm font-medium shadow-sm hover:bg-canvas"><Download className="size-4" />Excel</a>
           {canCreate && <Link href="/invoices/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-brand-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-brand-hover"><Plus className="size-4" />Buat invoice</Link>}
@@ -129,7 +130,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: SP 
                       <Td align="right" className={cn(i.isOverdue && "font-semibold text-brand-700")}>{i.status === "ISSUED" ? formatRupiah(i.balanceAmount, "PLAIN") : "—"}</Td>
                       <Td className={cn(i.isOverdue && "font-semibold text-brand-700")}>{formatDateShort(i.dueDate)}</Td>
                       <Td><InvoiceStatusBadge status={i.status} /></Td>
-                      <Td><PaymentStatusBadge status={i.paymentStatus} overdue={i.isOverdue} invoiceStatus={i.status} /></Td>
+                      <Td><PaymentStatusBadge status={i.paymentStatus} overdue={i.isOverdue} invoiceStatus={i.status} creditSettled={i.settledByCreditNote} /></Td>
                       <Td className="hidden 2xl:table-cell">{i.createdByName}</Td>
                       <Td align="right" className="sticky right-0 bg-surface shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]">
                         <InvoiceActions

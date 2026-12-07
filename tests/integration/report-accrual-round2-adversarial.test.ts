@@ -161,7 +161,8 @@ describe("laporan akrual pada data nakal", () => {
     }
     const j = await getJournalBook(fx.staff, { basis: "accrual", from: S, to: "2026-10-31", pageSize: 100 });
     expect(j).toEqual(await getJournalBook(fx.finance, { basis: "accrual", from: S, to: "2026-10-31", pageSize: 100 }));
-    expect(new Set(j.items.map((x) => x.source))).toEqual(new Set(["ACCRUAL_OPENING", "INVOICE_ISSUE", "REVENUE_RECOGNITION", "INVOICE_PAYMENT", "INVOICE_CANCEL", "CASH_ENTRY", "TRANSFER"]));
+    // WP-05: refund 3 Agu 2026 (≥ S) kini membuat nota kredit otomatis → sumber CREDIT_NOTE ikut muncul.
+    expect(new Set(j.items.map((x) => x.source))).toEqual(new Set(["ACCRUAL_OPENING", "INVOICE_ISSUE", "REVENUE_RECOGNITION", "INVOICE_PAYMENT", "CREDIT_NOTE", "INVOICE_CANCEL", "CASH_ENTRY", "TRANSFER"]));
     for (const x of j.items) expect(x.lines.reduce((s, l) => s + l.debit - l.credit, 0)).toBe(0);
   });
 

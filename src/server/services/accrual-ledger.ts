@@ -9,6 +9,7 @@ import type { ReportTable } from "../export";
 import { loadGl } from "./finance-ledger";
 import { getAccrualStartDate } from "./accrual-settings";
 import { planInclude, toAccrualInvoice } from "./revenue-plans";
+import { loadAccrualCreditNotes } from "./credit-notes";
 import {
   balanceRows, comparativeTable, generalLedgerTable, head, incomeRows, line, lines as itemLines, NOT_AVAILABLE, periodText, statementColumns, trialBalanceTable, type Row,
 } from "./statement-rows";
@@ -75,10 +76,11 @@ export async function loadAccrualGl(upTo: string): Promise<AccrualGl> {
     const missing = ACCRUAL_SYSTEM_CODES.filter((c) => !coa.some((a) => a.code === c));
     if (missing.length) throw Errors.conflict(`Bagan akun belum siap untuk buku akrual (akun ${missing.join(", ")} tidak ada). Buka Pengaturan → Keuangan lalu terapkan bagan akun usulan.`);
     const until = isoToDate(upTo);
-    const [payInvoice, rows] = await Promise.all([
+    const [payInvoice, rows, creditNotes] = await Promise.all([
       tx.payment.findMany({ where: { paymentDate: { lte: until } }, select: { id: true, invoiceId: true } }),
       // SEMUA invoice yang pernah terbit (tanpa batas tanggal): pembayaran ≤ upTo dapat merujuk invoice bertanggal setelahnya (uang muka pelanggan).
       tx.invoice.findMany({ where: { status: { in: ["ISSUED", "CANCELLED"] } }, orderBy: [{ invoiceDate: "asc" }, { number: "asc" }], include: { items: { orderBy: { lineNo: "asc" }, include: planInclude } } }),
+      loadAccrualCreditNotes(tx, upTo), // WP-05: nota kredit terbit/batal ≤ upTo
     ]);
     const tz = env().APP_TIMEZONE;
     const invoiceOf = new Map(payInvoice.map((p) => [p.id, p.invoiceId]));
@@ -86,7 +88,7 @@ export async function loadAccrualGl(upTo: string): Promise<AccrualGl> {
       ...input, startDate,
       payments: input.payments.map((p) => ({ ...p, invoiceId: invoiceOf.get(p.id)! })),
       invoices: rows.map((i) => toAccrualInvoice(i, tz)),
-      creditNotes: [], accrualJournals: [], vendorBills: [], billPayments: [], prepaidSchedules: [], // WP-05..WP-08
+      creditNotes, accrualJournals: [], vendorBills: [], billPayments: [], prepaidSchedules: [], // WP-06..WP-08
     };
     let result: AccrualResult;
     try { result = deriveAccrual(accrualInput); }
@@ -214,7 +216,7 @@ function deferredRevenueTable(g: AccrualGl, d: string): ReportTable {
     if (inv.invoiceDate > d) continue;
     const done = t.movements.filter((m) => m.date <= d);
     const sum = (kinds: string[]) => done.filter((m) => kinds.includes(m.kind)).reduce((s, m) => s + m.amount, 0);
-    const recognized = sum(["ISSUE_RECOGNIZED", "RECOGNIZE"]), reduced = sum(["CREDIT_NOTE", "CANCEL"]);
+    const recognized = sum(["ISSUE_RECOGNIZED", "RECOGNIZE"]), reduced = sum(["CREDIT_NOTE", "CANCEL"]) - sum(["CREDIT_NOTE_CANCEL"]);
     const remaining = t.dpp - recognized - reduced;
     if (remaining === 0) continue;
     const next = t.movements.find((m) => m.date > d && m.kind === "RECOGNIZE" && m.amount !== 0) ?? null;

@@ -8,7 +8,7 @@ import { storeFile } from "@/server/services/files";
 /** Seluruh tabel aplikasi (TRUNCATE tidak memicu trigger baris, sehingga aman untuk reset test). */
 const TABLES = [
   "notification_outbox", "notification_preferences", "push_subscriptions", "api_idempotency", "api_nonces", "api_clients", "audit_logs", "request_tombstones", "payments", "cash_entries", "cash_transfers", "cash_accounts", "journal_lines", "journal_entries", "bank_matches", "bank_statement_lines", "bank_statements", "tax_year_inputs", "accounting_periods", "coa_accounts",
-  "invoice_items", "invoices", "invoice_number_sequences", "products", "tax_configurations",
+  "credit_notes", "credit_note_number_sequences", "invoice_items", "invoices", "invoice_number_sequences", "products", "tax_configurations",
   "customers", "bank_accounts", "company_settings", "stored_files", "sessions", "rate_limit_buckets", "users",
 ];
 

@@ -10,6 +10,7 @@ import { parseInput } from "../validate";
 import { writeAudit } from "../audit";
 import { isoToDate } from "../json";
 import type { Actor } from "../actor";
+import { notCreditSettled } from "./credit-notes";
 import { todayIso } from "@/lib/format";
 import { categoriesForRole, categoryById, rolesWithPermission, TEST_CATEGORY, type NotificationCategory } from "@/lib/notification-catalog";
 import { deviceLabel, isAllowedPushEndpoint } from "@/lib/push-endpoint";
@@ -201,7 +202,7 @@ export async function enqueueOverdueDigest(now = new Date()): Promise<number> {
   const e = env();
   const { hour, iso, weekday } = localParts(now, e.APP_TIMEZONE);
   if (hour < e.PUSH_DIGEST_HOUR || weekday === 0 || weekday === 6) return 0;
-  const count = await prisma.invoice.count({ where: { status: "ISSUED", balanceAmount: { gt: 0n }, dueDate: { lt: isoToDate(iso) } } });
+  const count = await prisma.invoice.count({ where: { status: "ISSUED", balanceAmount: { gt: 0n }, dueDate: { lt: isoToDate(iso) }, ...(await notCreditSettled()) } }); // selesai oleh nota kredit (WP-05) tidak dihitung
   if (!count) return 0;
   return queueNotification(prisma, {
     category: "overdue.digest", title: "Invoice jatuh tempo",

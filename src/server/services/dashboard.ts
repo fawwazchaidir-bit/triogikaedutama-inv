@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { env } from "../env";
 import { loadInvoicePaymentCash } from "./payment-cash";
+import { notCreditSettled } from "./credit-notes";
 import { assertCan, type Actor } from "../actor";
 import { isoToDate } from "../json";
 import { parseInput } from "../validate";
@@ -88,8 +89,10 @@ export async function getDashboard(actor: Actor, raw: unknown = {}): Promise<Das
     ...(f.q ? { number: { contains: f.q, mode: "insensitive" } } : {}),
   };
   const inPeriod: Prisma.InvoiceWhereInput = { ...base, invoiceDate: { gte: isoToDate(from), lte: isoToDate(to) } };
+  // Invoice yang sisa tagihannya habis oleh nota kredit (WP-05) tidak dihitung jatuh tempo.
+  const notSettled = await notCreditSettled();
   const pendingFilter = f.paymentStatus === "OVERDUE"
-    ? { balanceAmount: { gt: 0n }, dueDate: { lt: isoToDate(today) } }
+    ? { balanceAmount: { gt: 0n }, dueDate: { lt: isoToDate(today) }, ...notSettled }
     : f.paymentStatus ? { paymentStatus: f.paymentStatus } : {};
   const statusFilter = f.status ? { status: f.status } : {};
   const filtered: Prisma.InvoiceWhereInput = { ...inPeriod, ...statusFilter, ...(f.paymentStatus ? { status: f.status ?? "ISSUED" } : {}), ...pendingFilter };
@@ -116,7 +119,7 @@ export async function getDashboard(actor: Actor, raw: unknown = {}): Promise<Das
     prisma.invoice.count({ where: { ...issuedBase, paymentStatus: "UNPAID" } }),
     prisma.invoice.count({ where: { ...issuedBase, paymentStatus: "PARTIALLY_PAID" } }),
     prisma.invoice.count({ where: { ...issuedBase, paymentStatus: "PAID" } }),
-    prisma.invoice.aggregate({ where: { ...issuedBase, balanceAmount: { gt: 0n }, dueDate: { lt: isoToDate(today) } }, _sum: { balanceAmount: true, totalAmount: true }, _count: { _all: true } }),
+    prisma.invoice.aggregate({ where: { ...issuedBase, balanceAmount: { gt: 0n }, dueDate: { lt: isoToDate(today) }, ...notSettled }, _sum: { balanceAmount: true, totalAmount: true }, _count: { _all: true } }),
     prisma.invoice.count({ where: { ...inPeriod, status: "CANCELLED" } }),
     prisma.invoice.count({ where: { ...inPeriod, status: "DRAFT" } }),
     prisma.invoice.count({ where: { ...inPeriod, status: "SUBMITTED" } }),

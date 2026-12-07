@@ -48,8 +48,15 @@ export interface AccrualInvoice {
   items: AccrualInvoiceItem[];
 }
 
-/** Nota kredit TERBIT (WP-05). `amount` termasuk PPN; `vat` = bagian PPN-nya. */
-export interface AccrualCreditNote { id: string; invoiceId: string; label: string; date: string; createdAt: string; amount: number; vat: number }
+/**
+ * Nota kredit TERBIT (WP-05). `amount` termasuk PPN; `vat` = bagian PPN-nya.
+ * `cancelDate` (opsional): nota kredit yang dibatalkan → jurnal balik persis pada tanggal itu (keputusan 7 Des 2026); nota kredit tetap di buku pada
+ * tanggal terbitnya. `cancelledAt` mengurutkan pembatalan pada tanggal yang sama.
+ */
+export interface AccrualCreditNote {
+  id: string; invoiceId: string; label: string; date: string; createdAt: string; amount: number; vat: number;
+  cancelDate?: string | null; cancelledAt?: string;
+}
 
 export interface AccrualInput extends GlInput {
   /** S = company_settings.accrualStartDate. */
@@ -68,9 +75,15 @@ export type AccrualDiagnosticCode = "PLAN_MISSING" | "PLAN_INVALID";
 /** Hal yang perlu dilengkapi pengguna; mesin tetap menghasilkan buku (baris tanpa rencana sah diakui penuh pada tanggal invoice). */
 export interface AccrualDiagnostic { code: AccrualDiagnosticCode; invoiceId: string; invoiceLabel: string; itemId: string; lineNo: number; message: string }
 
-export type ItemMovementKind = "ISSUE_RECOGNIZED" | "ISSUE_DEFERRED" | "RECOGNIZE" | "CREDIT_NOTE" | "CANCEL";
-/** Mutasi porsi DPP satu baris invoice (positif). ISSUE_DEFERRED menambah sisa ditangguhkan; RECOGNIZE/CREDIT_NOTE/CANCEL menguranginya. */
+export type ItemMovementKind = "ISSUE_RECOGNIZED" | "ISSUE_DEFERRED" | "RECOGNIZE" | "CREDIT_NOTE" | "CREDIT_NOTE_CANCEL" | "CANCEL";
+/**
+ * Mutasi porsi DPP satu baris invoice (positif). ISSUE_DEFERRED dan CREDIT_NOTE_CANCEL (nota kredit dibatalkan) menambah sisa ditangguhkan;
+ * RECOGNIZE/CREDIT_NOTE/CANCEL menguranginya.
+ */
 export interface ItemMovement { date: string; kind: ItemMovementKind; amount: number }
+/** Pengaruh satu mutasi pada sisa ditangguhkan baris (bertanda). */
+export const deferredDelta = (m: ItemMovement): number =>
+  m.kind === "ISSUE_DEFERRED" || m.kind === "CREDIT_NOTE_CANCEL" ? m.amount : m.kind === "ISSUE_RECOGNIZED" ? 0 : -m.amount;
 
 export interface ItemTrack {
   itemId: string;

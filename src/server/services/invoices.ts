@@ -9,6 +9,7 @@ import { actorCan, assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso, isoToDate, toJson } from "../json";
 import { lockInvoice } from "./invoice-lock";
+import { creditNoteColumns, creditSettledInvoiceIds } from "./credit-notes";
 import { findSimilarReceipts, lockReceiptDup, type SimilarReceiptDto } from "./receipt-dup";
 import { requireMoneyAccount } from "./cash-accounts";
 import { applyLedger } from "./payments";
@@ -65,8 +66,10 @@ function canEditDraft(actor: Actor, inv: { createdById: string }): boolean {
   return actor.role !== "STAFF" || inv.createdById === actor.userId;
 }
 
-const isOverdue = (status: string, balance: bigint | number, dueDate: string, today: string) =>
-  status === "ISSUED" && Number(balance) > 0 && dueDate < today;
+/** Jatuh tempo: terbit, masih ada sisa tagihan SETELAH nota kredit (WP-05), dan lewat jatuh tempo. */
+const isOverdue = (status: string, balance: bigint | number, dueDate: string, today: string, credited = 0) =>
+  status === "ISSUED" && Number(balance) > 0 && Number(balance) - credited > 0 && dueDate < today;
+const creditedOf = (r: { creditNotes: { amount: bigint }[] }) => r.creditNotes.reduce((a, c) => a + Number(c.amount), 0);
 
 // ───────────────────────────── Resolusi input → data tersimpan ─────────────────────────────
 
@@ -251,6 +254,7 @@ const detailInclude = {
   replaces: { select: { id: true, number: true } },
   replacedBy: { select: { id: true, number: true, status: true } },
   duplicatedFrom: { select: { id: true, number: true } },
+  creditNotes: { where: { status: "ISSUED" }, select: { amount: true } },
 } satisfies Prisma.InvoiceInclude;
 
 type InvoiceRow = Prisma.InvoiceGetPayload<{ include: typeof detailInclude }>;
@@ -282,9 +286,11 @@ export function toInvoiceDto(r: InvoiceRow, today: string): InvoiceDto {
     total, downPayment: Number(r.downPaymentAmount), paid, balance,
   };
   const dueDate = dateToIso(r.dueDate);
+  const credited = creditedOf(r);
   return {
     id: r.id, number: r.number, status: r.status, paymentStatus: r.paymentStatus,
-    isOverdue: isOverdue(r.status, r.balanceAmount, dueDate, today),
+    isOverdue: isOverdue(r.status, r.balanceAmount, dueDate, today, credited),
+    ...creditNoteColumns(r.status, Number(r.balanceAmount), credited),
     invoiceDate: dateToIso(r.invoiceDate), paymentMethod: r.paymentMethod, paymentTermDays: r.paymentTermDays,
     dueDateBasis: r.dueDateBasis, dueDate, reference: r.reference, remark: r.remark, internalNote: r.internalNote, paymentNote: r.paymentNote,
     downPaymentDetail: Number(r.downPaymentAmount) > 0 ? {
@@ -844,7 +850,11 @@ export interface InvoiceListQuery {
   pageSize?: number;
 }
 
-export function buildInvoiceWhere(actor: Actor, f: InvoiceListQuery, today: string): Prisma.InvoiceWhereInput {
+/**
+ * `creditSettled`: ID invoice yang sisa tagihannya habis oleh nota kredit (lihat `creditSettledInvoiceIds`) — dikeluarkan dari filter OVERDUE (WP-05).
+ * Pemanggil yang memakai filter OVERDUE wajib mengisinya (`listInvoices`/ekspor melakukannya).
+ */
+export function buildInvoiceWhere(actor: Actor, f: InvoiceListQuery, today: string, creditSettled: string[] = []): Prisma.InvoiceWhereInput {
   const and: Prisma.InvoiceWhereInput[] = [visibilityWhere(actor)];
   const q = f.q?.trim();
   if (q) and.push({ OR: [{ number: { contains: q, mode: "insensitive" } }, { customerNameSnapshot: { contains: q, mode: "insensitive" } }, { reference: { contains: q, mode: "insensitive" } }] });
@@ -853,7 +863,7 @@ export function buildInvoiceWhere(actor: Actor, f: InvoiceListQuery, today: stri
   if (f.customerId) and.push({ customerId: f.customerId });
   if (f.createdById) and.push({ createdById: f.createdById });
   if (f.status) and.push({ status: f.status });
-  if (f.paymentStatus === "OVERDUE") and.push({ status: "ISSUED", balanceAmount: { gt: 0 }, dueDate: { lt: isoToDate(today) } });
+  if (f.paymentStatus === "OVERDUE") and.push({ status: "ISSUED", balanceAmount: { gt: 0 }, dueDate: { lt: isoToDate(today) }, ...(creditSettled.length ? { id: { notIn: creditSettled } } : {}) });
   else if (f.paymentStatus) and.push({ status: "ISSUED", paymentStatus: f.paymentStatus });
   return { AND: and };
 }
@@ -868,12 +878,14 @@ function orderBy(f: InvoiceListQuery): Prisma.InvoiceOrderByWithRelationInput[] 
   }
 }
 
-const listInclude = { createdBy: { select: { name: true } } } satisfies Prisma.InvoiceInclude;
+const listInclude = { createdBy: { select: { name: true } }, creditNotes: { where: { status: "ISSUED" }, select: { amount: true } } } satisfies Prisma.InvoiceInclude;
 
 export function toListItem(r: Prisma.InvoiceGetPayload<{ include: typeof listInclude }>, today: string): InvoiceListItemDto {
   const dueDate = dateToIso(r.dueDate);
+  const credited = creditedOf(r);
   return {
-    id: r.id, number: r.number, status: r.status, paymentStatus: r.paymentStatus, isOverdue: isOverdue(r.status, r.balanceAmount, dueDate, today),
+    id: r.id, number: r.number, status: r.status, paymentStatus: r.paymentStatus, isOverdue: isOverdue(r.status, r.balanceAmount, dueDate, today, credited),
+    ...creditNoteColumns(r.status, Number(r.balanceAmount), credited),
     invoiceDate: dateToIso(r.invoiceDate), dueDate, customerId: r.customerId, customerName: r.customerNameSnapshot,
     totalAmount: Number(r.totalAmount), paidAmount: Number(r.paidAmount),
     balanceAmount: r.status === "ISSUED" ? Number(r.balanceAmount) : 0,
@@ -883,7 +895,7 @@ export function toListItem(r: Prisma.InvoiceGetPayload<{ include: typeof listInc
 
 export async function listInvoices(actor: Actor, f: InvoiceListQuery = {}): Promise<Paged<InvoiceListItemDto>> {
   const today = todayIso(env().APP_TIMEZONE);
-  const where = buildInvoiceWhere(actor, f, today);
+  const where = buildInvoiceWhere(actor, f, today, f.paymentStatus === "OVERDUE" ? await creditSettledInvoiceIds() : []);
   const pageSize = Math.min(Math.max(f.pageSize ?? 20, 1), 200);
   const page = Math.max(f.page ?? 1, 1);
   const [total, rows] = await Promise.all([
@@ -896,6 +908,6 @@ export async function listInvoices(actor: Actor, f: InvoiceListQuery = {}): Prom
 /** Untuk ekspor: seluruh hasil filter (maks 20.000 baris), tanpa paginasi. */
 export async function listInvoicesForExport(actor: Actor, f: InvoiceListQuery = {}): Promise<InvoiceListItemDto[]> {
   const today = todayIso(env().APP_TIMEZONE);
-  const rows = await prisma.invoice.findMany({ where: buildInvoiceWhere(actor, f, today), include: listInclude, orderBy: orderBy(f), take: 20_000 });
+  const rows = await prisma.invoice.findMany({ where: buildInvoiceWhere(actor, f, today, f.paymentStatus === "OVERDUE" ? await creditSettledInvoiceIds() : []), include: listInclude, orderBy: orderBy(f), take: 20_000 });
   return rows.map((r) => toListItem(r, today));
 }

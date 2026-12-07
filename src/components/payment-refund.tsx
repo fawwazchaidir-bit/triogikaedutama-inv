@@ -117,7 +117,8 @@ function RefundDialog({ payment, canCancelInvoice, onClose }: { payment: Refunda
         cancelInvoice: showCancel && f.cancel ? { reason: f.cancelReason, createReplacement: f.replacement } : undefined,
       } });
       clearPending(storageKey);
-      toast.success(r.invoiceCancelled ? "Refund dicatat dan invoice dibatalkan." : "Refund dicatat.");
+      const nk = r.creditNoteNumber ? ` Nota kredit ${r.creditNoteNumber} terbit otomatis.` : "";
+      toast.success((r.invoiceCancelled ? "Refund dicatat dan invoice dibatalkan." : "Refund dicatat.") + nk);
       onClose();
       if (r.replacementId) router.push(`/invoices/${r.replacementId}/edit`); else router.refresh();
     } catch (e) {

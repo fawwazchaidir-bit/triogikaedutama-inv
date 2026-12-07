@@ -467,7 +467,8 @@ dengan `tests/fixtures/cash-golden.json` yang dibuat **sebelum** perubahan akrua
 | WP-02 | Mesin akrual murni R0–R5, R10 (`allocation.ts`, `recognition.ts`, `opening.ts`, `derive.ts`, `invariants.ts`, `types.ts`); input R6–R9 masih larik kosong; tanpa IO/UI/tabel | selesai |
 | WP-03 | Periode pelaksanaan program per baris invoice (`invoice_items.programStart/programEnd/recognition`), bendera produk `revenueRecognition`, tabel append-only `revenue_recognition_plans` (seq 1 saat terbit, ubah jadwal = seq berikutnya), izin `revenue:reschedule`, form + panel "Jadwal pengakuan pendapatan" (migrasi `20261207000000_revenue_recognition_plans`) | selesai |
 | WP-04 | Buku & laporan akrual: `loadAccrualGl`, parameter `basis=cash\|accrual` (laporan, buku kas akun, buku jurnal), pengalih basis di `/statements` (bawaan akrual untuk tanggal ≥ `S`), pemeriksaan silang neraca (kas I-1, piutang I-3), laporan Rekonsiliasi Laba Kas ↔ Akrual (I-7, `bridge.ts`), Pendapatan Diterima di Muka, Uang Muka Pelanggan, saldo 2-1210 buku akrual di `/taxes`, buku jurnal akrual | selesai |
-| WP-05 … WP-12 | nota kredit, jurnal penyesuaian, tagihan pemasok, prabayar, saldo awal, tutup buku akrual, dashboard, panduan/UAT | belum |
+| WP-05 | Nota kredit: tabel `credit_notes` + `credit_note_number_sequences` (NK/{YYYY}/{SEQ:4}), alur draft → ajukan → terbit (penyetuju) → batal (jurnal balik bertanggal pembatalan), nota kredit otomatis bersama refund ≥ `S` (dibatalkan bersama pembalikan refund), batas = sisa tagihan setelah nota kredit (juga untuk pembayaran baru), tampilan "Nota kredit"/"Sisa setelah nota kredit"/"Selesai (nota kredit)", PDF, backfill idempoten | selesai |
+| WP-06 … WP-12 | jurnal penyesuaian, tagihan pemasok, prabayar, saldo awal, tutup buku akrual, dashboard, panduan/UAT | belum |
 
 **Mesin akrual (WP-02)** — `deriveAccrual(input)` murni (BigInt, tanpa jam/IO) menghasilkan `{lines, cashLines, opening, items, diagnostics}`; baris akrual = `GlLine` + `invoiceItemId` opsional
 (adaptor `asGlLines` untuk `trialBalance`/`glIncome`/`balanceSheet`/`groupJournals`). Ketentuan rinci yang diturunkan dari RENCANA §5:
@@ -499,6 +500,22 @@ Uji: `tests/unit/accrual-round1-recording.test.ts` (hitung tangan setiap R), `ac
 | Duplikasi | Salin invoice & pengganti invoice batal ikut menyalin periode (diperiksa ulang saat diajukan) |
 
 Uji: `tests/integration/accrual-round1-program-period.test.ts` (validasi, alur ajukan→terbit, kegagalan atomik, SQL langsung, ubah jadwal hitung tangan), `role-matrix.test.ts`, `tests/e2e/accrual-program-period.spec.ts`.
+
+**Nota kredit (WP-05)** — service `src/server/services/credit-notes.ts`, fungsi murni `src/lib/accounting/credit-note.ts`, migrasi `20261208000000_credit_notes`. Keputusan pimpinan 7 Des 2026: (1) batal = jurnal balik bertanggal pembatalan, aslinya tetap; porsi yang kembali ditangguhkan diakui pada sisa hari program, atau langsung bila program sudah selesai; (2) refund bertanggal sebelum tanggal invoice (pengembalian uang muka) tidak membuat nota kredit; (3) nota kredit manual ≤ sisa tagihan setelah nota kredit; (4) backfill sebagai fungsi idempoten.
+
+| Hal | Ketentuan |
+|---|---|
+| Alur manual | `creditnote:submit` (Admin/FM/Staf) buat/ubah/hapus draft & ajukan/tarik (staf hanya miliknya); `creditnote:approve` (Admin/FM) kembalikan (alasan), terbitkan dari DRAFT/SUBMITTED, batalkan. Terbit: kunci invoice → validasi ulang → PPN dihitung ulang → nomor dialokasikan dalam transaksi yang sama |
+| Nilai & PPN | `amount` termasuk PPN, ≤ total − pembayaran bersih − nota kredit terbit lain. PPN kumulatif proporsional = pola `vatForPayment` dengan pembayaran bersih + nota kredit terbit dianggap "terlunasi" (rumus sama di trigger) |
+| Tanggal | ≥ `S`, ≥ tanggal invoice, tidak di masa depan, buku terbuka; hanya invoice terbit |
+| Refund | Refund ≥ `S` dan ≥ tanggal invoice → nota kredit TERBIT dalam transaksi refund (`amount = −(uang + PPh)`, `vat = −PPN`, tanggal & alasan refund). Pembalikan refund membatalkannya (`cancelPaymentId`, `cancelDate` = tanggal pembalikan). Constraint trigger `payments_credit_notes` (DEFERRED) menolak COMMIT yang melanggar. Angka kas refund tidak berubah |
+| Tagihan | paid/balance/paymentStatus invoice TIDAK berubah. DTO invoice: `creditNoteAmount`, `balanceAfterCreditNote`, `settledByCreditNote`. Pembayaran baru ≤ sisa setelah nota kredit (service + trigger). Invoice selesai oleh nota kredit keluar dari daftar/ringkasan jatuh tempo (filter OVERDUE, dashboard, lonceng, digest push, laporan jatuh tempo); laporan piutang menambah kolom "Nota Kredit" dan "Sisa setelah Nota Kredit" |
+| Pagar DB | `credit_notes_check`: insert hanya DRAFT (atau ISSUED dari refund); transisi DRAFT↔SUBMITTED→ISSUED→CANCELLED; isi beku setelah diajukan; Σ nota kredit ≤ total & Σ PPN ≤ pajak; manual ≤ sisa & PPN persis; refund = cermin; batal refund hanya bersama pembalikannya. `credit_notes_delete_guard`: hanya draft dapat dihapus |
+| Backfill | `backfill_refund_credit_notes()` (dipanggil migrasi, `npm run accrual:backfill-credit-notes`, WAJIB oleh wizard saldo awal WP-09); `db:reconcile` memeriksa refund ≥ `S` tanpa nota kredit, cermin refund, Σ ≤ total/pajak, nomor & penghitung |
+| PDF | `CreditNotePdf.tsx` memakai kop/identitas/cap/tanda tangan invoice (companySnapshot); draft → watermark DRAFT tanpa nomor/cap/tanda tangan; batal → DIBATALKAN |
+| Belum | Notifikasi lonceng/push `creditnote.submitted` (WP-11); tidak ada menu navigasi baru (tautan dari halaman Invoice) |
+
+Uji: `tests/unit/creditnote-engine.test.ts` (hitung tangan pembatalan), `tests/integration/creditnote-round1.test.ts` (alur, batas, refund, SQL langsung, balapan, peran, PDF, I-1…I-5).
 
 **Buku & laporan akrual (WP-04)** — pemuat `src/server/services/accrual-ledger.ts`, susunan baris bersama `statement-rows.ts` (dipakai juga laporan basis kas, keluarannya tidak berubah), rekonsiliasi laba murni `src/lib/accounting/accrual/bridge.ts`:
 

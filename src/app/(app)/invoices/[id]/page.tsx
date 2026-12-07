@@ -16,13 +16,16 @@ import { can } from "@/lib/permissions";
 import { invoiceCan } from "@/lib/invoice-can";
 import { formatRupiah } from "@/lib/finance/money";
 import { terbilang } from "@/lib/finance/terbilang";
-import { formatDateLong, formatDateShort, formatDateTime } from "@/lib/format";
+import { formatDateLong, formatDateShort, formatDateTime, todayIso } from "@/lib/format";
 import { uuid } from "@/lib/validation/common";
 import { AppError } from "@/server/errors";
 import { cn } from "@/lib/cn";
 import { ProofLinks } from "@/components/proof-links";
 import { RevenueSchedulePanel } from "@/components/revenue-schedule";
 import { getRevenueSchedule } from "@/server/services/revenue-plans";
+import { getInvoiceCreditSummary } from "@/server/services/credit-notes";
+import { CreditNotesCard } from "@/components/credit-notes-card";
+import { env } from "@/server/env";
 
 export const metadata: Metadata = { title: "Detail Invoice" };
 export const dynamic = "force-dynamic";
@@ -44,6 +47,8 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
   const payments = can(user.role, "payment:view") && (inv.status === "ISSUED" || inv.status === "CANCELLED") ? await listPaymentsForInvoice(user, inv.id) : null;
   const history = can(user.role, "invoice:history") ? await getInvoiceHistory(user, inv.id) : null;
   const schedule = can(user.role, "finance:view") && (inv.status === "ISSUED" || inv.status === "CANCELLED") ? await getRevenueSchedule(user, inv.id) : null;
+  // Nota kredit (WP-05): kartu tampil untuk invoice terbit/batal bagi yang dapat melihat keuangan invoice.
+  const credit = can(user.role, "invoice:view") && (inv.status === "ISSUED" || inv.status === "CANCELLED") ? await getInvoiceCreditSummary(user, inv.id) : null;
   const hasPeriod = inv.lines.some((l) => l.programStart || l.recognition === "AT_ISSUE");
   const R = (n: number) => formatRupiah(n, "PLAIN");
   const a = inv.amounts;
@@ -61,7 +66,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
       />
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <InvoiceStatusBadge status={inv.status} />
-        <PaymentStatusBadge status={inv.paymentStatus} overdue={inv.isOverdue} invoiceStatus={inv.status} />
+        <PaymentStatusBadge status={inv.paymentStatus} overdue={inv.isOverdue} invoiceStatus={inv.status} creditSettled={inv.settledByCreditNote} />
         {inv.replacesInvoice && <Badge tone="blue">Pengganti <Link className="underline" href={`/invoices/${inv.replacesInvoice.id}`}>{inv.replacesInvoice.number}</Link></Badge>}
         {inv.duplicatedFrom && <Badge>Disalin dari <Link className="underline" href={`/invoices/${inv.duplicatedFrom.id}`}>{inv.duplicatedFrom.number ?? "draft"}</Link></Badge>}
         {inv.replacedBy.map((r) => <Badge key={r.id} tone="amber">Diganti oleh <Link className="underline" href={`/invoices/${r.id}`}>{r.number ?? "draft"}</Link></Badge>)}
@@ -77,7 +82,8 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
       {isSubmitted && (
         <div className="mb-5"><Notice tone="warn"><strong>Menunggu verifikasi Finance Manager</strong> — diajukan {formatDateTime(inv.submittedAt)} oleh {inv.submittedByName}. Isi dikunci selama diperiksa; dokumen tetap berwatermark DRAFT (tanpa nomor, tanda tangan, dan cap) sampai disetujui.</Notice></div>
       )}
-      {inv.isOverdue && <div className="mb-5"><Notice tone="danger">Invoice ini melewati jatuh tempo ({formatDateLong(inv.dueDate)}). Sisa tagihan {R(a.balance)}.</Notice></div>}
+      {inv.isOverdue && <div className="mb-5"><Notice tone="danger">Invoice ini melewati jatuh tempo ({formatDateLong(inv.dueDate)}). Sisa tagihan {R(inv.creditNoteAmount > 0 ? inv.balanceAfterCreditNote : a.balance)}{inv.creditNoteAmount > 0 ? " (setelah nota kredit)" : ""}.</Notice></div>}
+      {inv.settledByCreditNote && <div className="mb-5"><Notice tone="success"><strong>Selesai (nota kredit)</strong> — sisa tagihan {R(a.balance)} sudah tertutup nota kredit; invoice tidak lagi ditagih dan tidak masuk daftar jatuh tempo.</Notice></div>}
 
       <div className="grid gap-5 xl:grid-cols-[1fr_22rem]">
         <div className="min-w-0 space-y-5">
@@ -141,6 +147,11 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
           )}
 
           {schedule && <RevenueSchedulePanel schedule={schedule} invoiceId={inv.id} canReschedule={can(user.role, "revenue:reschedule") && inv.status === "ISSUED"} />}
+
+          {credit && (credit.items.length > 0 || (inv.status === "ISSUED" && can(user.role, "creditnote:submit"))) && (
+            <CreditNotesCard summary={credit} invoiceId={inv.id} invoiceIssued={inv.status === "ISSUED"} userId={user.userId} today={todayIso(env().APP_TIMEZONE)}
+              canSubmit={can(user.role, "creditnote:submit")} canApprove={can(user.role, "creditnote:approve")} canPdf={can(user.role, "invoice:pdf")} />
+          )}
 
           {payments && (
             <Card>
@@ -212,7 +223,11 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
               <p className="text-xs italic text-muted">{terbilang(a.total)}</p>
               <div className="border-t border-line pt-2" />
               <Line label={isDraft ? "DP (dicatat saat terbit)" : "Dibayar"} value={R(isDraft ? a.downPayment : a.paid)} />
-              <Line label="Sisa tagihan" value={R(a.balance)} strong tone={inv.isOverdue ? "red" : undefined} />
+              <Line label="Sisa tagihan" value={R(a.balance)} strong={inv.creditNoteAmount === 0} tone={inv.isOverdue ? "red" : undefined} />
+              {inv.creditNoteAmount > 0 && <>
+                <Line label="Nota kredit" value={`-${R(inv.creditNoteAmount)}`} />
+                <Line label="Sisa setelah nota kredit" value={R(inv.balanceAfterCreditNote)} strong tone={inv.isOverdue ? "red" : undefined} />
+              </>}
             </dl>
           </Card>
         </aside>

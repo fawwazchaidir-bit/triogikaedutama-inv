@@ -17,6 +17,7 @@ import type { RecognitionPlan } from "@/lib/accounting/accrual/recognition";
 import { formatDateShort, todayIso } from "@/lib/format";
 import { rescheduleSchema } from "@/lib/validation/invoice";
 import type { RevenuePlanDto, RevenueScheduleDto } from "@/lib/types";
+import { loadAccrualCreditNotes } from "./credit-notes";
 
 /**
  * Rencana pengakuan pendapatan per baris invoice (buku akrual, docs/RENCANA-AKRUAL.md WP-03).
@@ -66,7 +67,8 @@ export async function getRevenueSchedule(actor: Actor, invoiceId: string): Promi
   if (!start || (inv.status !== "ISSUED" && inv.status !== "CANCELLED")) return null;
   const tz = env().APP_TIMEZONE;
   const asOf = todayIso(tz);
-  const sched = invoiceSchedule(toAccrualInvoice(inv, tz), start, asOf);
+  const creditNotes = (await loadAccrualCreditNotes(prisma, asOf)).filter((c) => c.invoiceId === inv.id); // WP-05
+  const sched = invoiceSchedule(toAccrualInvoice(inv, tz), start, asOf, creditNotes);
   const byItem = new Map(sched.lines.map((l) => [l.itemId, l]));
   const warnings: string[] = [];
   const invoiceDate = dateToIso(inv.invoiceDate);
@@ -86,7 +88,7 @@ export async function getRevenueSchedule(actor: Actor, invoiceId: string): Promi
       return {
         itemId: it.id, lineNo: it.lineNo, description: it.description, dpp: s?.dpp ?? 0, recognized: s?.recognized ?? 0, deferred: s?.deferred ?? 0, reduced: s?.reduced ?? 0,
         current: plans[plans.length - 1] ?? null, plans,
-        entries: (s?.entries ?? []).map((e) => ({ date: e.date, kind: e.kind as "ISSUE_RECOGNIZED" | "RECOGNIZE" | "CREDIT_NOTE" | "CANCEL", amount: e.amount, done: e.done })),
+        entries: (s?.entries ?? []).map((e) => ({ date: e.date, kind: e.kind as "ISSUE_RECOGNIZED" | "RECOGNIZE" | "CREDIT_NOTE" | "CREDIT_NOTE_CANCEL" | "CANCEL", amount: e.amount, done: e.done })),
       };
     }),
   };

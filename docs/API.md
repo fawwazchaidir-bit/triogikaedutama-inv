@@ -32,6 +32,11 @@ REST JSON di bawah `/api`. Dipakai oleh UI aplikasi; dapat dipakai pihak lain **
 | `GET /api/invoices/:id/pdf[?download=1]` | `invoice:pdf` / `invoice:preview_draft` | PDF **A4 landscape** dari data tersimpan. Draft/menunggu verifikasi → watermark DRAFT tanpa nomor/cap/tanda tangan; unduhan tercatat di audit |
 | `GET /api/invoices/:id/history` | `invoice:history` | Riwayat audit invoice |
 | `GET /api/invoices/export?format=csv\|xlsx&…filter` | lihat | Ekspor sesuai filter daftar |
+| `GET/POST /api/credit-notes` · `GET/PUT/DELETE /api/credit-notes/:id` | `invoice:view` · `creditnote:submit` | Daftar (`?status=&q=&from=&to=&page=`) · buat draft nota kredit `{ invoiceId, creditNoteDate, amount, reason, requestKey? }` (≤ sisa tagihan setelah nota kredit) · detail · ubah draft (`expectedVersion`) · hapus draft. Staf hanya draft miliknya |
+| `POST /api/credit-notes/:id/submit` · `/recall` | `creditnote:submit` | Ajukan / tarik kembali |
+| `POST /api/credit-notes/:id/return` · `/issue` · `/cancel` | `creditnote:approve` | Kembalikan `{ reason }` · terbitkan (nomor NK/{YYYY}/{SEQ:4}, PPN dihitung ulang) · batalkan `{ reason }` (jurnal balik bertanggal hari ini; nota kredit dari refund hanya batal lewat pembalikan refund) |
+| `GET /api/credit-notes/:id/pdf[?download=1]` | `invoice:pdf` / `invoice:preview_draft` | PDF nota kredit (draft berwatermark) |
+| `GET /api/invoices/:id/credit-notes` | `invoice:view` | Ringkasan nota kredit invoice: `creditNoteAmount`, `balanceAfterCreditNote`, `room`, daftar |
 | `GET/POST /api/payments` · `GET /api/payments/request/:key` · `POST /api/payments/:id/reverse` · `POST /api/payments/:id/refund` · `POST /api/payments/proof` | `payment:view` · `payment:record` · `payment:reverse` (pembalikan & refund) | Ledger (`GET ?type=PAYMENT\|REVERSAL\|REFUND`); catat (**`cashAccountId` wajib** — rekening yang benar-benar menerima uang; tanggal < saldo awal akun ditolak, tanggal = saldo awal perlu `confirmOpeningDate: true`; **`requestKey` UUID wajib**, lihat "Pembayaran anti-ganda" dan "Akun kas/bank wajib"); cek pembayaran **atau refund** milik sendiri menurut ID permintaan (`data: null` bila belum ada); pembalikan (`{reason}`); **refund** (lihat "Refund pembayaran"); unggah bukti (multipart; berkas identik dari pengguna yang sama dipakai ulang) |
 | `GET/POST /api/customers` · `GET/PUT/PATCH /api/customers/:id` · `GET /api/customers/search?q=` | `customer:*` | Master pelanggan (`PATCH {isActive}` = arsip/aktifkan); `409 needsConfirmation` untuk kemiripan |
 | `GET/POST /api/products` · `PUT /api/products/:id` · `GET /api/products/search?q=` | `product:*` | Master produk |
@@ -245,6 +250,8 @@ Uang yang **dikembalikan kepada pelanggan** atas satu pembayaran. Satu baris led
 | `cashAccountId` | Akun kas/bank yang membayar — **wajib bila `amount` > 0** (tidak harus sama dengan akun pembayaran asal); refund PPh saja (`amount` 0) tidak memakai akun. Tanggal refund < saldo awal akun ditolak; = saldo awal perlu `confirmOpeningDate: true` |
 | `requestKey` (UUID wajib), `confirmDuplicate?`, `duplicateReason?` | Anti-ganda, pola sama dengan pembayaran |
 | `cancelInvoice?` `{ reason, createReplacement? }` | Batalkan invoice dalam **transaksi yang sama**. Hanya bila setelah refund pembayaran aktif invoice = Rp0; jika tidak → `409 REFUND_INVOICE_NOT_CLEARED` dan **seluruh** transaksi dibatalkan (tidak ada refund tersisa). Respons memuat `invoiceCancelled`, `replacementId` |
+
+**Nota kredit (WP-05):** refund bertanggal ≥ tanggal mulai buku akrual dan ≥ tanggal invoice otomatis membuat nota kredit TERBIT dalam transaksi yang sama; respons memuat `creditNoteNumber`. Pembalikan refund (`POST /api/payments/:id/reverse` atas baris REFUND) membatalkannya; respons memuat `creditNoteNumber`. Pembayaran baru dibatasi sisa tagihan **setelah nota kredit** (`409 SETTLED_BY_CREDIT_NOTE` bila sudah habis).
 
 | Perilaku | Respons |
 |---|---|

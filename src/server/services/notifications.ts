@@ -4,6 +4,7 @@ import { env } from "../env";
 import { actorCan, type Actor } from "../actor";
 import { isoToDate } from "../json";
 import { countUnreviewedReversals } from "./reversal-review";
+import { notCreditSettled } from "./credit-notes";
 import { todayIso } from "@/lib/format";
 import { formatRupiah } from "@/lib/finance/money";
 import type { NotificationItem } from "@/lib/notifications";
@@ -31,7 +32,7 @@ export async function getNotifications(actor: Actor): Promise<NotificationItem[]
   }
   if (actorCan(actor, "invoice:view") && actorCan(actor, "payment:view")) {
     add(async () => {
-      const a = await prisma.invoice.aggregate({ where: { status: "ISSUED", balanceAmount: { gt: 0n }, dueDate: { lt: today } }, _count: { _all: true }, _sum: { balanceAmount: true } });
+      const a = await prisma.invoice.aggregate({ where: { status: "ISSUED", balanceAmount: { gt: 0n }, dueDate: { lt: today }, ...(await notCreditSettled()) }, _count: { _all: true }, _sum: { balanceAmount: true } });
       return a._count._all ? { id: "invoice-overdue", label: "invoice jatuh tempo belum lunas", count: a._count._all, detail: formatRupiah(Number(a._sum.balanceAmount ?? 0n), "PLAIN"), href: "/invoices?paymentStatus=OVERDUE", tone: "red" } : null;
     });
   }

@@ -25,6 +25,15 @@ enum Role {
   STAFF
 }
 
+/// Status nota kredit (buku akrual WP-05). DRAFT → SUBMITTED (diajukan) → ISSUED (terbit, bernomor) → CANCELLED (hanya dari ISSUED, tanpa refund aktif).
+/// Isi beku sejak SUBMITTED; ISSUED tidak dapat dihapus (trigger `credit_notes_guard`).
+enum CreditNoteStatus {
+  DRAFT
+  SUBMITTED
+  ISSUED
+  CANCELLED
+}
+
 enum InvoiceStatus {
   DRAFT
   /// Diajukan staff, menunggu verifikasi Finance Manager. Isi dikunci; PDF berwatermark DRAFT dan tanpa nomor/cap/tanda tangan.
@@ -164,37 +173,42 @@ model User {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  sessions            Session[]
-  recoveryCodes       TwoFactorRecoveryCode[]
-  loginChallenges     LoginChallenge[]
-  customers           Customer[]               @relation("CustomerCreatedBy")
-  pushSubscriptions   PushSubscription[]
-  notificationPrefs   NotificationPreference[]
-  notificationOutbox  NotificationOutbox[]
-  invoicesCreated     Invoice[]                @relation("InvoiceCreatedBy")
-  invoicesIssued      Invoice[]                @relation("InvoiceIssuedBy")
-  invoicesCancel      Invoice[]                @relation("InvoiceCancelledBy")
-  invoicesSubmitted   Invoice[]                @relation("InvoiceSubmittedBy")
-  invoicesRejected    Invoice[]                @relation("InvoiceRejectedBy")
-  payments            Payment[]
-  reversalReviews     PaymentReversalReview[]  @relation("ReversalReviewDecider")
-  paymentChecksMade   PaymentAccountCheck[]    @relation("PaymentCheckDecider")
-  testDataReviewsMade PaymentTestDataReview[]  @relation("TestDataReviewDecider")
-  files               StoredFile[]
-  entriesCreated      CashEntry[]              @relation("CashEntryCreatedBy")
-  entriesApproved     CashEntry[]              @relation("CashEntryApprovedBy")
-  entriesRejected     CashEntry[]              @relation("CashEntryRejectedBy")
-  transfersCreated    CashTransfer[]           @relation("CashTransferCreatedBy")
-  taxYearInputs       TaxYearInput[]
-  statementsCreated   BankStatement[]          @relation("BankStatementCreatedBy")
-  statementsFinalized BankStatement[]          @relation("BankStatementFinalizedBy")
-  statementsArchived  BankStatement[]          @relation("BankStatementArchivedBy")
-  bankMatchesMade     BankMatch[]
-  periodsClosed       AccountingPeriod[]       @relation("PeriodClosedBy")
-  periodsReopened     AccountingPeriod[]       @relation("PeriodReopenedBy")
-  journalsCreated     JournalEntry[]           @relation("JournalCreatedBy")
-  revenuePlans        RevenueRecognitionPlan[] @relation("RevenuePlanCreatedBy")
-  auditLogs           AuditLog[]
+  sessions             Session[]
+  recoveryCodes        TwoFactorRecoveryCode[]
+  loginChallenges      LoginChallenge[]
+  customers            Customer[]               @relation("CustomerCreatedBy")
+  pushSubscriptions    PushSubscription[]
+  notificationPrefs    NotificationPreference[]
+  notificationOutbox   NotificationOutbox[]
+  invoicesCreated      Invoice[]                @relation("InvoiceCreatedBy")
+  invoicesIssued       Invoice[]                @relation("InvoiceIssuedBy")
+  invoicesCancel       Invoice[]                @relation("InvoiceCancelledBy")
+  invoicesSubmitted    Invoice[]                @relation("InvoiceSubmittedBy")
+  invoicesRejected     Invoice[]                @relation("InvoiceRejectedBy")
+  payments             Payment[]
+  reversalReviews      PaymentReversalReview[]  @relation("ReversalReviewDecider")
+  paymentChecksMade    PaymentAccountCheck[]    @relation("PaymentCheckDecider")
+  testDataReviewsMade  PaymentTestDataReview[]  @relation("TestDataReviewDecider")
+  files                StoredFile[]
+  entriesCreated       CashEntry[]              @relation("CashEntryCreatedBy")
+  entriesApproved      CashEntry[]              @relation("CashEntryApprovedBy")
+  entriesRejected      CashEntry[]              @relation("CashEntryRejectedBy")
+  transfersCreated     CashTransfer[]           @relation("CashTransferCreatedBy")
+  taxYearInputs        TaxYearInput[]
+  statementsCreated    BankStatement[]          @relation("BankStatementCreatedBy")
+  statementsFinalized  BankStatement[]          @relation("BankStatementFinalizedBy")
+  statementsArchived   BankStatement[]          @relation("BankStatementArchivedBy")
+  bankMatchesMade      BankMatch[]
+  periodsClosed        AccountingPeriod[]       @relation("PeriodClosedBy")
+  periodsReopened      AccountingPeriod[]       @relation("PeriodReopenedBy")
+  journalsCreated      JournalEntry[]           @relation("JournalCreatedBy")
+  revenuePlans         RevenueRecognitionPlan[] @relation("RevenuePlanCreatedBy")
+  creditNotesCreated   CreditNote[]             @relation("CreditNoteCreatedBy")
+  creditNotesSubmitted CreditNote[]             @relation("CreditNoteSubmittedBy")
+  creditNotesReturned  CreditNote[]             @relation("CreditNoteReturnedBy")
+  creditNotesIssued    CreditNote[]             @relation("CreditNoteIssuedBy")
+  creditNotesCancelled CreditNote[]             @relation("CreditNoteCancelledBy")
+  auditLogs            AuditLog[]
 
   @@map("users")
 }
@@ -691,8 +705,9 @@ model Invoice {
   duplicatedFrom Invoice?     @relation("InvoiceDuplicate", fields: [duplicatedFromId], references: [id], onDelete: Restrict)
   duplicates     Invoice[]    @relation("InvoiceDuplicate")
 
-  items    InvoiceItem[]
-  payments Payment[]
+  items       InvoiceItem[]
+  payments    Payment[]
+  creditNotes CreditNote[]
 
   @@index([status, invoiceDate])
   @@index([customerId])
@@ -768,6 +783,81 @@ model RevenueRecognitionPlan {
   @@map("revenue_recognition_plans")
 }
 
+// ───────────────────────────── Nota kredit (buku akrual WP-05) ─────────────────────────────
+
+/// Nota kredit atas invoice terbit (docs/RENCANA-AKRUAL.md WP-05, K-5). Data akrual-saja: invoice, pembayaran, dan buku kas TIDAK berubah.
+///  • Tanpa refund: diajukan (`creditnote:submit`), disetujui & diterbitkan / dikembalikan / dibatalkan (`creditnote:approve`).
+///    Nilai ≤ sisa tagihan setelah nota kredit (sisa tagihan − nota kredit terbit lain).
+///  • Refund bertanggal ≥ tanggal mulai buku akrual DAN ≥ tanggal invoice: dibuat TERBIT otomatis dalam transaksi refund
+///    (`amount = −(amount + withholding)`, `vat = −vat` baris refund); pembalikan refund membatalkannya otomatis.
+///  • PPN: kumulatif proporsional seperti PPN pembayaran (pembayaran bersih + nota kredit dianggap "terlunasi").
+/// Pagar akhir: trigger `credit_notes_guard`, `credit_notes_check`, dan `payments_credit_notes` (diperiksa saat COMMIT).
+model CreditNote {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// NULL sampai terbit. Format bawaan NK/{YYYY}/{SEQ:4}, dialokasikan dalam transaksi penerbitan; tidak pernah dipakai ulang.
+  number      String? @unique
+  numberScope String?
+  numberSeq   Int?
+
+  invoiceId      String           @db.Uuid
+  creditNoteDate DateTime         @db.Date
+  /// Nilai nota kredit TERMASUK PPN (positif).
+  amount         BigInt
+  /// Bagian PPN dari `amount` (≥ 0). Dihitung ulang saat terbit (kumulatif).
+  vatAmount      BigInt
+  reason         String
+  status         CreditNoteStatus @default(DRAFT)
+
+  /// REFUND yang membuat nota kredit ini (otomatis). NULL = nota kredit tanpa refund.
+  refundPaymentId String? @unique @db.Uuid
+  /// REFUND_REVERSAL yang membatalkannya (otomatis).
+  cancelPaymentId String? @unique @db.Uuid
+
+  createdById   String    @db.Uuid
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  /// Kunci optimistis untuk penyuntingan draft.
+  version       Int       @default(1)
+  submittedAt   DateTime?
+  submittedById String?   @db.Uuid
+  returnedAt    DateTime?
+  returnedById  String?   @db.Uuid
+  returnReason  String?
+  issuedAt      DateTime?
+  issuedById    String?   @db.Uuid
+  cancelledAt   DateTime?
+  cancelledById String?   @db.Uuid
+  cancelReason  String?
+  /// Tanggal jurnal balik di buku akrual (tanggal kalender Asia/Jakarta saat dibatalkan; = tanggal pembalikan refund bila dibatalkan otomatis).
+  cancelDate    DateTime? @db.Date
+
+  requestKey  String? @unique @db.Uuid
+  requestHash String?
+
+  invoice       Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  refund        Payment? @relation("CreditNoteRefund", fields: [refundPaymentId], references: [id], onDelete: Restrict)
+  cancelPayment Payment? @relation("CreditNoteCancelPayment", fields: [cancelPaymentId], references: [id], onDelete: Restrict)
+  createdBy     User     @relation("CreditNoteCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  submittedBy   User?    @relation("CreditNoteSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  returnedBy    User?    @relation("CreditNoteReturnedBy", fields: [returnedById], references: [id], onDelete: Restrict)
+  issuedBy      User?    @relation("CreditNoteIssuedBy", fields: [issuedById], references: [id], onDelete: Restrict)
+  cancelledBy   User?    @relation("CreditNoteCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId])
+  @@index([status, creditNoteDate])
+  @@map("credit_notes")
+}
+
+/// Penghitung nomor nota kredit per lingkup (tahun nota kredit). Pola sama dengan `invoice_number_sequences`.
+model CreditNoteNumberSequence {
+  scopeKey  String   @id
+  nextValue Int
+  updatedAt DateTime @updatedAt
+
+  @@map("credit_note_number_sequences")
+}
+
 // ───────────────────────────── Pembayaran (ledger append-only) ─────────────────────────────
 
 /// Sifat sebuah PEMBALIKAN pembayaran yang pembayaran ASLINYA bertanggal sebelum saldo awal akunnya (sehingga buku tidak pernah menghitung yang asli).
@@ -830,6 +920,10 @@ model Payment {
   /// Penandaan "data uji — sudah diperiksa" pada pembayaran ini (lihat PaymentTestDataReview).
   testDataReviews           PaymentTestDataReview[] @relation("TestDataReviewPayment")
   testDataReviewsAsReversal PaymentTestDataReview[] @relation("TestDataReviewReversal")
+  /// Nota kredit yang dibuat otomatis oleh REFUND ini (buku akrual WP-05).
+  creditNote                CreditNote?             @relation("CreditNoteRefund")
+  /// Nota kredit yang dibatalkan otomatis oleh REFUND_REVERSAL ini.
+  creditNoteCancelled       CreditNote?             @relation("CreditNoteCancelPayment")
 
   @@index([invoiceId])
   @@index([refundsPaymentId])

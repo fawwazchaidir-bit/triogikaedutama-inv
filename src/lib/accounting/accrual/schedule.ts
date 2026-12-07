@@ -9,7 +9,7 @@ import { CODE_PPH_CREDIT, CODE_VAT_OUT } from "../tax";
 import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_REVENUE_CONTRA } from "./accounts";
 import { deriveAccrual } from "./derive";
 import { CODE_PAYABLE, CODE_RECEIVABLE } from "./opening";
-import type { AccrualDiagnostic, AccrualInvoice, ItemMovementKind } from "./types";
+import type { AccrualCreditNote, AccrualDiagnostic, AccrualInvoice, ItemMovementKind } from "./types";
 
 const ACCOUNTS: [string, CoaType][] = [
   [CODE_RECEIVABLE, "ASET"], [CODE_PPH_CREDIT, "ASET"], [CODE_UNALLOCATED, "ASET"],
@@ -47,16 +47,16 @@ export interface InvoiceSchedule {
   totals: { dpp: number; recognized: number; deferred: number; reduced: number };
 }
 
-export function invoiceSchedule(inv: AccrualInvoice, startDate: string, asOf: string): InvoiceSchedule {
+export function invoiceSchedule(inv: AccrualInvoice, startDate: string, asOf: string, creditNotes: AccrualCreditNote[] = []): InvoiceSchedule {
   const r = deriveAccrual({
     coa: COA, accounts: [], payments: [], entries: [], transfers: [], manual: [],
-    startDate, invoices: [inv], creditNotes: [], accrualJournals: [], vendorBills: [], billPayments: [], prepaidSchedules: [],
+    startDate, invoices: [inv], creditNotes: creditNotes.filter((n) => n.invoiceId === inv.id), accrualJournals: [], vendorBills: [], billPayments: [], prepaidSchedules: [],
   });
   const lines = r.items.map((t): LineSchedule => {
     const entries = t.movements.filter((m) => m.kind !== "ISSUE_DEFERRED").map((m) => ({ ...m, done: m.date <= asOf }));
     const sum = (kinds: ItemMovementKind[]) => entries.filter((e) => e.done && kinds.includes(e.kind)).reduce((s, e) => s + e.amount, 0);
     const recognized = sum(["ISSUE_RECOGNIZED", "RECOGNIZE"]);
-    const reduced = sum(["CREDIT_NOTE", "CANCEL"]);
+    const reduced = sum(["CREDIT_NOTE", "CANCEL"]) - sum(["CREDIT_NOTE_CANCEL"]);
     return { itemId: t.itemId, lineNo: t.lineNo, dpp: t.dpp, recognized, reduced, deferred: t.dpp - recognized - reduced, entries };
   });
   const total = (k: "dpp" | "recognized" | "deferred" | "reduced") => lines.reduce((s, l) => s + l[k], 0);

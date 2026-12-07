@@ -27,6 +27,7 @@ import { isValidProgram, LineRecognizer, planTimeline, prevDay, type Recognition
 import type {
   AccrualCreditNote, AccrualDiagnostic, AccrualInput, AccrualInvoice, AccrualLine, AccrualPayment, AccrualSource, ItemMovementKind, ItemTrack,
 } from "./types";
+import { deferredDelta } from "./types";
 
 export interface AccrualResult {
   lines: AccrualLine[];
@@ -81,6 +82,10 @@ export function deriveAccrual(input: AccrualInput): AccrualResult {
     if (!(n.vat >= 0 && n.amount >= n.vat)) throw new Error(`Nota kredit ${n.label}: nilai/PPN tidak valid`);
     const c = effectiveCancelDate(inv);
     if (c !== null && n.date > c) throw new Error(`Nota kredit ${n.label} bertanggal setelah invoicenya dibatalkan`);
+    if (n.cancelDate != null) {
+      if (n.cancelDate < n.date) throw new Error(`Nota kredit ${n.label} dibatalkan sebelum tanggal terbitnya`);
+      if (c !== null && n.cancelDate > c) throw new Error(`Nota kredit ${n.label} dibatalkan setelah invoicenya dibatalkan`);
+    }
     (notesOf.get(n.invoiceId) ?? notesOf.set(n.invoiceId, []).get(n.invoiceId)!).push(n);
   }
 
@@ -150,6 +155,11 @@ export function deriveAccrual(input: AccrualInput): AccrualResult {
 
     // ── kejadian setelah terbit, menurut tanggal ──
     let noteIdx = 0;
+    // Pembatalan nota kredit (jurnal balik persis bertanggal pembatalan), urut tanggal batal lalu waktu batal.
+    const cancels = notes.filter((n) => n.cancelDate != null)
+      .sort((a, b) => a.cancelDate!.localeCompare(b.cancelDate!) || (a.cancelledAt ?? "").localeCompare(b.cancelledAt ?? "") || a.id.localeCompare(b.id));
+    let cancelIdx = 0;
+    const posted = new Map<string, { toDeferred: number[]; toContra: number }>();
     for (;;) {
       const candidates: string[] = [];
       for (const st of lineState) {
@@ -158,6 +168,7 @@ export function deriveAccrual(input: AccrualInput): AccrualResult {
         if (e) candidates.push(e);
       }
       if (noteIdx < notes.length) candidates.push(notes[noteIdx]!.date);
+      if (cancelIdx < cancels.length) candidates.push(cancels[cancelIdx]!.cancelDate!);
       if (cancel !== null) candidates.push(cancel);
       if (candidates.length === 0) break;
       const day = candidates.reduce((a, b) => (b < a ? b : a));
@@ -185,11 +196,39 @@ export function deriveAccrual(input: AccrualInput): AccrualResult {
         });
         legs.push({ accountId: ids.contra, amount: split.toContra }, { accountId: ids.receivable, amount: -n.amount });
         post(day, `1-4-${n.createdAt}${n.id}`, "CREDIT_NOTE", n.id, n.label, `Nota kredit ${n.label} atas ${inv.label}`, legs);
+        posted.set(n.id, split);
+      }
+
+      // Nota kredit dibatalkan: jurnal balik PERSIS (Dr 1-1300 / Cr 2-1210, Cr 2-1300 per baris, Cr 4-1900). Porsi yang kembali ditangguhkan diakui
+      // pada sisa hari program; bila baris tidak lagi punya jadwal tertunda (program selesai / diakui saat terbit) → langsung diakui pada tanggal batal.
+      const flushed: { st: (typeof lineState)[number]; amount: number }[] = [];
+      while (cancelIdx < cancels.length && cancels[cancelIdx]!.cancelDate === day) {
+        const n = cancels[cancelIdx++]!;
+        const split = posted.get(n.id);
+        if (!split) throw new Error(`Nota kredit ${n.label} dibatalkan sebelum terbit`);
+        const legs: { accountId: string; amount: number; invoiceItemId?: string }[] = [{ accountId: ids.vat, amount: -n.vat }];
+        lineState.forEach((st, k) => {
+          const amt = split.toDeferred[k]!;
+          st.rec.deferred += amt;
+          move(st, day, "CREDIT_NOTE_CANCEL", amt);
+          legs.push({ accountId: ids.deferred, amount: -amt, invoiceItemId: st.item.id });
+        });
+        legs.push({ accountId: ids.contra, amount: -split.toContra }, { accountId: ids.receivable, amount: n.amount });
+        post(day, `1-4x-${n.cancelledAt ?? ""}${n.id}`, "CREDIT_NOTE", `${n.id}:batal`, n.label, `Pembatalan nota kredit ${n.label} atas ${inv.label}`, legs);
+        lineState.forEach((st, k) => { if (split.toDeferred[k]! > 0 && st.rec.nextEnd() === null && st.switches.length === 0) flushed.push({ st, amount: 0 }); });
+      }
+      if (flushed.length) {
+        const recs = [...new Set(flushed.map((f) => f.st))].map((st) => {
+          const amount = st.rec.flush();
+          move(st, day, "RECOGNIZE", amount);
+          return { st, amount };
+        });
+        postRecognition(day, "1-4y", recs, "Pengakuan pendapatan (nota kredit dibatalkan)");
       }
 
       if (cancel === day) {
         const settled = payments.filter((p) => p.date <= day).reduce((s, p) => s + settledOf(p), 0);
-        const noted = notes.slice(0, noteIdx);
+        const noted = notes.slice(0, noteIdx).filter((n) => n.cancelDate == null || n.cancelDate > day);
         const receivable = inv.total - settled - noted.reduce((s, n) => s + n.amount, 0);
         const vatRemaining = inv.tax - noted.reduce((s, n) => s + n.vat, 0);
         const legs: { accountId: string; amount: number; invoiceItemId?: string }[] = [{ accountId: ids.receivable, amount: -receivable }, { accountId: ids.vat, amount: vatRemaining }];
@@ -206,6 +245,7 @@ export function deriveAccrual(input: AccrualInput): AccrualResult {
         legs.push({ accountId: ids.contra, amount: receivable - vatRemaining - deferredTotal });
         post(day, `1-5-${inv.id}`, "INVOICE_CANCEL", inv.id, inv.label, `Pembatalan ${inv.label}`, legs);
         if (noteIdx < notes.length) throw new Error(`Nota kredit ${notes[noteIdx]!.label} bertanggal setelah invoicenya dibatalkan`);
+        if (cancelIdx < cancels.length) throw new Error(`Nota kredit ${cancels[cancelIdx]!.label} dibatalkan setelah invoicenya dibatalkan`);
         break;
       }
 
@@ -222,7 +262,7 @@ export function deriveAccrual(input: AccrualInput): AccrualResult {
 
     if (inv.invoiceDate < S) {
       for (const st of lineState) {
-        const amount = st.track.movements.filter((m) => m.date < S).reduce((s, m) => s + (m.kind === "ISSUE_DEFERRED" ? m.amount : m.kind === "ISSUE_RECOGNIZED" ? 0 : -m.amount), 0);
+        const amount = st.track.movements.filter((m) => m.date < S).reduce((s, m) => s + deferredDelta(m), 0);
         deferredAtStart.push({ invoiceId: inv.id, itemId: st.item.id, amount });
       }
     }

@@ -63,6 +63,8 @@ export const PERMISSIONS = [
   "bank:reconcile",        // impor rekening koran, mencocokkan/melepas (draft), membuat entri dari mutasi, menghapus draft
   "bank:finalize",         // memfinalisasi / membuka kembali rekonsiliasi bank (otoritas Finance Manager)
   "revenue:reschedule",    // buku akrual: ubah jadwal program invoice terbit, inventarisasi periode program, dan bendera produk "diakui saat terbit" (Administrator, Finance Manager)
+  "creditnote:submit",     // buku akrual WP-05: buat/ubah/ajukan nota kredit tanpa refund (Administrator, Finance Manager, Staf — draft milik sendiri)
+  "creditnote:approve",    // buku akrual WP-05: setujui & terbitkan, kembalikan, dan batalkan nota kredit (Administrator, Finance Manager)
   "integration:manage",    // kredensial integrasi mesin-ke-mesin (website, Portal): buat, rotasi, cabut — hanya Administrator
 ] as const;
 
@@ -83,6 +85,7 @@ export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     "settings:view",
     "finance:view", "cash:record", "cash:receipt", "cash:transfer", "expense:record", "expense:approve", "expense:void", "journal:record", "books:lock", "bank:reconcile", "bank:finalize",
     "revenue:reschedule",
+    "creditnote:submit", "creditnote:approve",
   ]),
   // Staf Administrasi Keuangan = Finance Manager TANPA otoritas koreksi/persetujuan — approval (setujui/terbitkan/kembalikan),
   // pembatalan invoice terbit, pembalikan, finalisasi rekonsiliasi, jurnal manual, dan tutup buku tetap di tangan Finance Manager — serta TANPA
@@ -99,6 +102,7 @@ export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     "settings:view",
     "expense:record", "expense:view_own",
     "finance:view", "cash:receipt", "cash:transfer", "bank:reconcile",
+    "creditnote:submit",
   ]),
 };
 
