@@ -465,7 +465,8 @@ dengan `tests/fixtures/cash-golden.json` yang dibuat **sebelum** perubahan akrua
 | WP-00 | Dokumentasi keputusan #68–#75, revisi #26/#35, bagian ini, README | selesai |
 | WP-01 | Akun bagan 1-1310, 1-1500, 2-1300, 2-1310, 2-1400, 4-1900 (`coa-seed.ts` + migrasi `20261206000000_accrual_foundation`, akun sistem, tidak dapat dipilih pada entri kas); kolom `company_settings.accrualStartDate` (diisi 2027-01-01); `ACCRUAL_MATERIALITY = 500_000`; pengetatan pagar buku kas; test emas kas | selesai |
 | WP-02 | Mesin akrual murni R0–R5, R10 (`allocation.ts`, `recognition.ts`, `opening.ts`, `derive.ts`, `invariants.ts`, `types.ts`); input R6–R9 masih larik kosong; tanpa IO/UI/tabel | selesai |
-| WP-03 … WP-12 | periode program pada invoice, laporan akrual, nota kredit, jurnal penyesuaian, tagihan pemasok, prabayar, saldo awal, tutup buku akrual, dashboard, panduan/UAT | belum |
+| WP-03 | Periode pelaksanaan program per baris invoice (`invoice_items.programStart/programEnd/recognition`), bendera produk `revenueRecognition`, tabel append-only `revenue_recognition_plans` (seq 1 saat terbit, ubah jadwal = seq berikutnya), izin `revenue:reschedule`, form + panel "Jadwal pengakuan pendapatan" (migrasi `20261207000000_revenue_recognition_plans`) | selesai |
+| WP-04 … WP-12 | laporan akrual, nota kredit, jurnal penyesuaian, tagihan pemasok, prabayar, saldo awal, tutup buku akrual, dashboard, panduan/UAT | belum |
 
 **Mesin akrual (WP-02)** — `deriveAccrual(input)` murni (BigInt, tanpa jam/IO) menghasilkan `{lines, cashLines, opening, items, diagnostics}`; baris akrual = `GlLine` + `invoiceItemId` opsional
 (adaptor `asGlLines` untuk `trialBalance`/`glIncome`/`balanceSheet`/`groupJournals`). Ketentuan rinci yang diturunkan dari RENCANA §5:
@@ -483,6 +484,20 @@ dengan `tests/fixtures/cash-golden.json` yang dibuat **sebelum** perubahan akrua
 
 Uji: `tests/unit/accrual-round1-recording.test.ts` (hitung tangan setiap R), `accrual-engine-fuzz.test.ts` (1000 skenario bersemi + model bayangan harian, I-1…I-5),
 `accrual-invariants.test.ts` (setiap I-x terpicu bila hasil dirusak), `tests/integration/accrual-engine-realdata.test.ts` (riwayat nyata, kasus R3c).
+
+**Periode program pada invoice (WP-03)** — aturan murni `src/lib/accounting/accrual/program-period.ts` (dipakai service dan form), service `invoices.ts` + `revenue-plans.ts`:
+
+| Hal | Ketentuan |
+|---|---|
+| Isian draft | Per baris "Periode pelaksanaan" (mulai–selesai, inklusif) + tombol "Terapkan ke semua baris". Keduanya diisi atau keduanya kosong, mulai ≤ selesai, ≤ 366 hari; mulai boleh sebelum tanggal invoice. Hanya dapat diubah selagi DRAFT (trigger lama `invoice_items_guard`) |
+| Wajib | Saat diajukan/diterbitkan, invoice bertanggal ≥ `accrualStartDate`: setiap baris PROGRAM wajib berperiode (galat per kolom `lines.N.programStart`, pola field yang ada). Invoice < `accrualStartDate` opsional (yang diisi tetap menjadi rencana). `accrualStartDate` kosong = perilaku lama |
+| Tanpa periode | Hanya produk bertanda `AT_ISSUE` ("bukan program — diakui saat terbit"); cara pengakuan baris ditetapkan server dari bendera produk (produk AT_ISSUE yang diberi periode → PROGRAM). Bendera dicabut setelah diajukan → persetujuan ditolak (konflik, kembalikan ke staf). Mengubah bendera = Administrator/Finance Manager (`revenue:reschedule`; staf tetap dapat mengubah data produk lain) |
+| Penerbitan | `issueInvoice` membuat `revenue_recognition_plans` seq 1 (effectiveFrom = tanggal invoice) dalam transaksi penerbitan yang sama, SEBELUM itu periode diperiksa (nomor tidak hangus). Trigger tertunda `invoices_recognition_plans` menolak COMMIT transisi ke ISSUED tanpa rencana yang sama dengan isian draft / tanpa periode wajib |
+| Ubah jadwal | `POST /api/invoices/:id/schedule` (Administrator/Finance Manager, alasan ≥ 5 karakter, satu alasan untuk beberapa baris): seq berikutnya, `effectiveFrom` = hari setelah periode akrual tertutup terakhir — sebelum WP-10 (belum ada periode akrual tertutup) = `accrualStartDate`; hanya mengatur sisa yang belum diakui; audit `invoice.reschedule`. Baris tanpa rencana (invoice 2026 tanpa periode) → inventarisasi WP-09; baris AT_ISSUE tidak dapat dijadwalkan ulang. Trigger menolak seq berlubang, UPDATE/DELETE, effectiveFrom < `accrualStartDate`; penolakan `effectiveFrom ≤ accrualLockedThrough` ditambahkan di WP-10 |
+| Tampilan | Detail invoice: kolom "Periode pelaksanaan" (penyetuju melihatnya saat verifikasi) dan panel "Jadwal pengakuan pendapatan" (segmen, sudah diakui, sisa, riwayat jadwal) — angka dari mesin akrual yang sama (`accrual/schedule.ts`). **PDF invoice tidak berubah** |
+| Duplikasi | Salin invoice & pengganti invoice batal ikut menyalin periode (diperiksa ulang saat diajukan) |
+
+Uji: `tests/integration/accrual-round1-program-period.test.ts` (validasi, alur ajukan→terbit, kegagalan atomik, SQL langsung, ubah jadwal hitung tangan), `role-matrix.test.ts`, `tests/e2e/accrual-program-period.spec.ts`.
 
 **Pengetatan pagar buku kas (WP-01)** — service (`journals.ts`, `cash-entries.ts`, aturan murni `src/lib/accounting/accrual/accounts.ts`) **dan** trigger database (`trg_journal_lines_check`,
 `trg_cash_entries_counter_accrual`), hanya untuk INSERT baru:

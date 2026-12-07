@@ -173,6 +173,7 @@ describe("matriks hak akses (least privilege)", () => {
     const f = ROLE_PERMISSIONS.FINANCE, st = ROLE_PERMISSIONS.STAFF;
     expect([...f].filter((p) => !st.has(p)).sort()).toEqual([
       "bank:finalize", "books:lock", "cash:record", "dashboard:view", "expense:approve", "expense:void", "invoice:approve", "invoice:cancel", "journal:record", "payment:reverse",
+      "revenue:reschedule", // buku akrual WP-03 (docs/RENCANA-AKRUAL.md §7): ubah jadwal program & bendera produk "diakui saat terbit"
     ]);
     expect([...st].filter((p) => !f.has(p)).sort()).toEqual(["expense:view_own", "invoice:submit"]);
   });

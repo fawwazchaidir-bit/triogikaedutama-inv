@@ -14,6 +14,8 @@ import { closePeriod, listPeriods, reopenPeriod } from "@/server/services/period
 import { autoMatchStatement, createStatement, finalizeStatement, getReconOverview, matchLine, reopenStatement, unmatchLine } from "@/server/services/bank-reconciliation";
 import { runStatement } from "@/server/services/finance-statements";
 import { getDashboard } from "@/server/services/dashboard";
+import { rescheduleInvoice } from "@/server/services/revenue-plans";
+import { createProduct } from "@/server/services/products";
 import { ROLE_PERMISSIONS, type Permission } from "@/lib/permissions";
 import { AppError } from "@/server/errors";
 
@@ -64,6 +66,9 @@ const CASES: Case[] = [
   { name: "balikkan pembayaran invoice", run: async (a) => { const inv = await issuedInvoice(); const p = await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: inv.id, paymentDate: "2026-03-05", amount: 1_000_000, method: "Transfer" }); return reversePayment(a, p.id, { reason: "Uji matriks peran" }); }, allow: FIN },
   { name: "terbitkan invoice (approval)", run: async (a) => { const d = await createDraft(fx.staff2, demiChefInput(fx)); await submitInvoice(fx.staff2, d.id); return issueInvoice(a, d.id); }, allow: FIN },
   { name: "batalkan invoice terbit", run: async (a) => cancelInvoice(a, (await issuedInvoice()).id, { reason: "Uji matriks peran" }), allow: FIN },
+  // ── buku akrual (WP-03, RENCANA-AKRUAL §7) ──
+  { name: "ubah jadwal program invoice terbit", run: async (a) => rescheduleInvoice(a, (await issuedInvoice()).id, { reason: "Uji matriks peran", lines: [{ itemId: RANDOM, programStart: "2027-02-01", programEnd: "2027-02-05" }] }), allow: FIN },
+  { name: "tandai produk \"diakui saat terbit\" (bukan program)", run: (a) => createProduct(a, { code: `MTX-${a.role}`, name: "Produk Uji Matriks", descriptionTemplate: "{name}", unit: "Unit", defaultPrice: 1000, taxConfigId: null, revenueRecognition: "AT_ISSUE" }), allow: FIN },
   // ── rekonsiliasi bank ──
   { name: "rekonsiliasi: impor/buat rekening koran (draft)", run: (a) => createStatement(a, {}), allow: ALL },
   { name: "rekonsiliasi: cocokkan otomatis / manual / lepas", run: async (a) => { const r = [await err(autoMatchStatement(a, RANDOM)), await err(matchLine(a, RANDOM, { items: [] })), await err(unmatchLine(a, RANDOM))]; const f = r.find((e) => e?.code === "FORBIDDEN"); if (f) throw f; return r; }, allow: ALL },

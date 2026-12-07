@@ -126,6 +126,14 @@ enum CashEntryStatus {
   REJECTED
 }
 
+/// Cara pengakuan pendapatan baris invoice di BUKU AKRUAL (K-3, docs/RENCANA-AKRUAL.md WP-03).
+///  • PROGRAM  = diakui proporsional per hari kalender selama periode pelaksanaan program.
+///  • AT_ISSUE = diakui penuh pada tanggal invoice (hanya produk yang ditandai bukan program, mis. penjualan modul/buku).
+enum RevenueRecognition {
+  PROGRAM
+  AT_ISSUE
+}
+
 enum PaymentEntryType {
   PAYMENT
   REVERSAL
@@ -185,6 +193,7 @@ model User {
   periodsClosed       AccountingPeriod[]       @relation("PeriodClosedBy")
   periodsReopened     AccountingPeriod[]       @relation("PeriodReopenedBy")
   journalsCreated     JournalEntry[]           @relation("JournalCreatedBy")
+  revenuePlans        RevenueRecognitionPlan[] @relation("RevenuePlanCreatedBy")
   auditLogs           AuditLog[]
 
   @@map("users")
@@ -273,21 +282,23 @@ model TaxConfiguration {
 }
 
 model Product {
-  id                  String    @id @default(uuid()) @db.Uuid
-  code                String    @unique
+  id                  String             @id @default(uuid()) @db.Uuid
+  code                String             @unique
   name                String
   category            String?
   fieldOfTraining     String?
   schemeName          String?
   /// Template deskripsi, mis. "{name}\nBidang {field}\n(Skema {scheme})".
   descriptionTemplate String
-  unit                String    @default("Pax")
-  defaultPrice        BigInt    @default(0)
-  taxConfigId         String?   @db.Uuid
-  isActive            Boolean   @default(true)
+  unit                String             @default("Pax")
+  defaultPrice        BigInt             @default(0)
+  taxConfigId         String?            @db.Uuid
+  /// Pengakuan pendapatan bawaan baris invoice produk ini (WP-03). AT_ISSUE = boleh ditagih tanpa periode program; hanya Administrator/Finance Manager yang dapat mengubahnya.
+  revenueRecognition  RevenueRecognition @default(PROGRAM)
+  isActive            Boolean            @default(true)
   archivedAt          DateTime?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
 
   taxConfig TaxConfiguration? @relation(fields: [taxConfigId], references: [id], onDelete: Restrict)
   items     InvoiceItem[]
@@ -344,7 +355,7 @@ model CompanySettings {
   booksLockedThrough DateTime? @db.Date
   /// Tanggal mulai buku akrual (laporan resmi, SAK EMKM; keputusan #68). Kosong = buku akrual belum aktif. Mulai tanggal ini akun 1-1300/2-1100
   /// tidak boleh dijurnal manual di buku kas (dikelola sub-buku). Diisi 2027-01-01 oleh migrasi; dikunci setelah saldo awal akrual dikunci (WP-09).
-  accrualStartDate DateTime? @db.Date
+  accrualStartDate   DateTime? @db.Date
 
   // ── Profil pajak (tarif TIDAK diasumsikan sistem; diisi pengguna sesuai arahan konsultan pajak) ──
   /// Pengusaha Kena Pajak (informasi pada laporan PPN).
@@ -718,13 +729,43 @@ model InvoiceItem {
   /// Snapshot konfigurasi pajak baris: {code, name, rateBps, dppNumerator, dppDenominator, method}
   taxSnapshot Json?
 
-  invoice   Invoice           @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
-  product   Product?          @relation(fields: [productId], references: [id], onDelete: Restrict)
-  taxConfig TaxConfiguration? @relation(fields: [taxConfigId], references: [id], onDelete: Restrict)
+  /// Periode pelaksanaan program (WP-03, inklusif). Isian draft; saat terbit disalin ke `revenue_recognition_plans` seq 1. Wajib untuk baris PROGRAM
+  /// pada invoice bertanggal ≥ accrualStartDate (diperiksa saat diajukan/diterbitkan). Hanya dapat diubah selagi invoice DRAFT (trigger invoice_items_guard).
+  programStart DateTime?          @db.Date
+  programEnd   DateTime?          @db.Date
+  /// AT_ISSUE hanya untuk produk bertanda AT_ISSUE yang ditagih tanpa periode (ditetapkan server, bukan isian pengguna).
+  recognition  RevenueRecognition @default(PROGRAM)
+
+  invoice          Invoice                  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  product          Product?                 @relation(fields: [productId], references: [id], onDelete: Restrict)
+  taxConfig        TaxConfiguration?        @relation(fields: [taxConfigId], references: [id], onDelete: Restrict)
+  recognitionPlans RevenueRecognitionPlan[]
 
   @@unique([invoiceId, lineNo])
   @@index([productId])
   @@map("invoice_items")
+}
+
+/// Rencana pengakuan pendapatan per baris invoice TERBIT (WP-03) — APPEND-ONLY (trigger menolak UPDATE/DELETE); berlaku = seq terbesar yang sudah efektif.
+/// seq 1 dibuat dalam transaksi penerbitan dari kolom draft; seq berikutnya = ubah jadwal (`revenue:reschedule`, alasan wajib), hanya mengatur sisa yang
+/// belum diakui sejak `effectiveFrom` (hari setelah periode akrual tertutup terakhir; sebelum ada periode akrual tertutup = accrualStartDate).
+model RevenueRecognitionPlan {
+  id            String             @id @default(uuid()) @db.Uuid
+  invoiceItemId String             @db.Uuid
+  seq           Int
+  programStart  DateTime?          @db.Date
+  programEnd    DateTime?          @db.Date
+  recognition   RevenueRecognition
+  effectiveFrom DateTime           @db.Date
+  reason        String?
+  createdById   String             @db.Uuid
+  createdAt     DateTime           @default(now())
+
+  invoiceItem InvoiceItem @relation(fields: [invoiceItemId], references: [id], onDelete: Restrict)
+  createdBy   User        @relation("RevenuePlanCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([invoiceItemId, seq])
+  @@map("revenue_recognition_plans")
 }
 
 // ───────────────────────────── Pembayaran (ledger append-only) ─────────────────────────────

@@ -21,6 +21,8 @@ import { uuid } from "@/lib/validation/common";
 import { AppError } from "@/server/errors";
 import { cn } from "@/lib/cn";
 import { ProofLinks } from "@/components/proof-links";
+import { RevenueSchedulePanel } from "@/components/revenue-schedule";
+import { getRevenueSchedule } from "@/server/services/revenue-plans";
 
 export const metadata: Metadata = { title: "Detail Invoice" };
 export const dynamic = "force-dynamic";
@@ -29,7 +31,7 @@ const ACTION_LABELS: Record<string, string> = {
   "invoice.create_draft": "Draft dibuat", "invoice.update_draft": "Draft diubah", "invoice.delete_draft": "Draft dihapus",
   "invoice.submit": "Diajukan untuk verifikasi", "invoice.recall": "Pengajuan ditarik kembali", "invoice.reject": "Dikembalikan ke staff",
   "invoice.issue": "Disetujui & diterbitkan", "invoice.cancel": "Dibatalkan", "invoice.duplicate": "Disalin dari invoice lain",
-  "payment.record": "Pembayaran dicatat", "payment.reverse": "Pembayaran dibalikkan", "payment.refund": "Refund pembayaran", "payment.refund_reverse": "Refund dibalikkan", "invoice.pdf_download": "PDF diunduh",
+  "invoice.reschedule": "Jadwal program diubah", "payment.record": "Pembayaran dicatat", "payment.reverse": "Pembayaran dibalikkan", "payment.refund": "Refund pembayaran", "payment.refund_reverse": "Refund dibalikkan", "invoice.pdf_download": "PDF diunduh",
 };
 
 export default async function InvoiceDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ preview?: string }> }) {
@@ -41,6 +43,8 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
   const perm = invoiceCan(user.role, user.userId, inv);
   const payments = can(user.role, "payment:view") && (inv.status === "ISSUED" || inv.status === "CANCELLED") ? await listPaymentsForInvoice(user, inv.id) : null;
   const history = can(user.role, "invoice:history") ? await getInvoiceHistory(user, inv.id) : null;
+  const schedule = can(user.role, "finance:view") && (inv.status === "ISSUED" || inv.status === "CANCELLED") ? await getRevenueSchedule(user, inv.id) : null;
+  const hasPeriod = inv.lines.some((l) => l.programStart || l.recognition === "AT_ISSUE");
   const R = (n: number) => formatRupiah(n, "PLAIN");
   const a = inv.amounts;
   const isDraftOrSubmitted = inv.status === "DRAFT" || inv.status === "SUBMITTED";
@@ -102,7 +106,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
             <CardHeader title="Rincian transaksi" />
             <TableWrap>
               <Table>
-                <thead><tr><Th>No.</Th><Th>Deskripsi</Th><Th>Qty</Th><Th align="right">Harga satuan</Th><Th align="right">Diskon</Th><Th>Pajak</Th><Th align="right">Jumlah bersih</Th></tr></thead>
+                <thead><tr><Th>No.</Th><Th>Deskripsi</Th><Th>Qty</Th><Th align="right">Harga satuan</Th><Th align="right">Diskon</Th><Th>Pajak</Th>{(isDraftOrSubmitted || hasPeriod) && <Th>Periode pelaksanaan</Th>}<Th align="right">Jumlah bersih</Th></tr></thead>
                 <tbody>
                   {inv.lines.map((l) => (
                     <tr key={l.id}>
@@ -112,6 +116,11 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
                       <Td align="right">{R(l.unitPrice)}</Td>
                       <Td align="right">{l.discountAmount ? `-${R(l.discountAmount)}` : "—"}</Td>
                       <Td>{l.taxName ?? "—"}</Td>
+                      {(isDraftOrSubmitted || hasPeriod) && (
+                        <Td className="whitespace-nowrap">
+                          <span data-testid={`line-period-${l.lineNo}`}>{l.programStart && l.programEnd ? `${formatDateShort(l.programStart)} – ${formatDateShort(l.programEnd)}` : l.recognition === "AT_ISSUE" ? "Diakui saat terbit" : <span className="text-muted">belum diisi</span>}</span>
+                        </Td>
+                      )}
                       <Td align="right" className="font-medium">{R(l.netAmount)}</Td>
                     </tr>
                   ))}
@@ -130,6 +139,8 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
               </div>
             </Notice>
           )}
+
+          {schedule && <RevenueSchedulePanel schedule={schedule} invoiceId={inv.id} canReschedule={can(user.role, "revenue:reschedule") && inv.status === "ISSUED"} />}
 
           {payments && (
             <Card>

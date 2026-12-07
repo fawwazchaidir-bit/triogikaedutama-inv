@@ -97,8 +97,12 @@ export interface ProductDto {
   unit: string;
   defaultPrice: number;
   taxConfigId: string | null;
+  /** Buku akrual (WP-03): AT_ISSUE = boleh ditagih tanpa periode program, diakui penuh saat invoice terbit. */
+  revenueRecognition: RevenueRecognitionValue;
   isActive: boolean;
 }
+
+export type RevenueRecognitionValue = "PROGRAM" | "AT_ISSUE";
 
 export interface Paged<T> {
   items: T[];
@@ -132,6 +136,10 @@ export interface InvoiceLineDto {
   taxCode: string | null;
   taxName: string | null;
   taxRateBps: number | null;
+  /** Periode pelaksanaan program (isian draft; untuk invoice terbit = rencana pertama). */
+  programStart: string | null;
+  programEnd: string | null;
+  recognition: RevenueRecognitionValue;
 }
 
 export interface InvoiceAmountsDto {
@@ -274,4 +282,41 @@ export interface PaymentDto {
   /** PAYMENT: uang yang sudah di-refund (positif) dan PPh dipotong yang sudah dibatalkan lewat refund; sisa yang dapat di-refund = amount − refundedAmount. */
   refundedAmount: number;
   refundedWithholding: number;
+}
+
+// ───────────────────────────── Jadwal pengakuan pendapatan (buku akrual, WP-03) ─────────────────────────────
+
+export interface RevenuePlanDto {
+  seq: number;
+  recognition: RevenueRecognitionValue;
+  programStart: string | null;
+  programEnd: string | null;
+  effectiveFrom: string;
+  reason: string | null;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface RevenueScheduleLineDto {
+  itemId: string;
+  lineNo: number;
+  description: string;
+  dpp: number;
+  recognized: number;
+  deferred: number;
+  reduced: number;
+  /** Rencana yang berlaku saat ini (seq terbesar), null bila belum ada rencana. */
+  current: RevenuePlanDto | null;
+  plans: RevenuePlanDto[];
+  entries: { date: string; kind: "ISSUE_RECOGNIZED" | "RECOGNIZE" | "CREDIT_NOTE" | "CANCEL"; amount: number; done: boolean }[];
+}
+
+export interface RevenueScheduleDto {
+  accrualStartDate: string;
+  asOf: string;
+  /** Ubah jadwal berlaku sejak tanggal ini (hari setelah periode akrual tertutup terakhir; sebelum ada = mulai buku akrual). */
+  rescheduleFrom: string;
+  lines: RevenueScheduleLineDto[];
+  totals: { dpp: number; recognized: number; deferred: number; reduced: number };
+  warnings: string[];
 }

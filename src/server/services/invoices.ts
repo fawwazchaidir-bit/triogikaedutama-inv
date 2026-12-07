@@ -26,6 +26,8 @@ import { cancelSchema, invoiceInputSchema, issueSchema, rejectSchema, type Invoi
 import { resolveRemark } from "@/lib/finance/remark";
 import { flattenDescription } from "@/lib/finance/description-template";
 import { renderProductDescription } from "./products";
+import { getAccrualStartDate } from "./accrual-settings";
+import { lineRecognition, programPeriodErrors, programPeriodMissing } from "@/lib/accounting/accrual/program-period";
 import type {
   InvoiceAmountsDto, InvoiceDto, InvoiceLineDto, InvoiceListItemDto, InvoiceTaxGroupDto, Paged,
 } from "@/lib/types";
@@ -178,11 +180,26 @@ async function resolveInput(tx: Tx, actor: Actor, input: InvoiceInput, existing:
     dpReceivedDate: null, dpCashAccountId: null, dpMethod: null, dpReference: null, dpProofFileId: null, dpWithholdingAmount: 0n, dpWithholdingRef: null, dpOpeningConfirmed: false,
   };
 
+  // Periode pelaksanaan program (buku akrual, WP-03): isian yang ada harus masuk akal (keduanya/tidak sama sekali, mulai ≤ selesai, ≤ 366 hari);
+  // kelengkapannya baru diwajibkan saat diajukan/diterbitkan (assertProgramPeriods) — draft boleh belum lengkap.
+  const periodErrors: Record<string, string> = {};
+  input.lines.forEach((l, i) => {
+    for (const [k, msg] of Object.entries(programPeriodErrors(l))) periodErrors[`lines.${i}.${k}`] = msg;
+  });
+  const firstPeriodError = Object.entries(periodErrors)[0];
+  if (firstPeriodError) {
+    throw Errors.validation(`Baris ${Number(firstPeriodError[0].split(".")[1]) + 1}: ${firstPeriodError[1]}.`, periodErrors);
+  }
+
   const lineRows = input.lines.map((l, i): Prisma.InvoiceItemCreateWithoutInvoiceInput => {
     const cl = calc.lines[i]!;
     const product = l.productId ? products.get(l.productId) : undefined;
     const rule = rules[i];
     return {
+      programStart: l.programStart ? isoToDate(l.programStart) : null,
+      programEnd: l.programEnd ? isoToDate(l.programEnd) : null,
+      // Ditetapkan server dari bendera produk SAAT INI: tanpa periode hanya untuk produk bertanda AT_ISSUE.
+      recognition: lineRecognition(product?.revenueRecognition ?? null, l),
       lineNo: i + 1,
       ...(product ? { product: { connect: { id: product.id } } } : {}),
       productCode: product?.code ?? null,
@@ -245,6 +262,7 @@ function toLineDto(it: InvoiceRow["items"][number]): InvoiceLineDto {
     quantity: it.quantity.toString(), unit: it.unit, unitPrice: Number(it.unitPrice), discountAmount: Number(it.discountAmount),
     grossAmount: Number(it.grossAmount), netAmount: Number(it.netAmount), taxConfigId: it.taxConfigId,
     taxCode: snap?.code ?? null, taxName: snap?.name ?? null, taxRateBps: snap?.rateBps ?? null,
+    programStart: it.programStart ? dateToIso(it.programStart) : null, programEnd: it.programEnd ? dateToIso(it.programEnd) : null, recognition: it.recognition,
   };
 }
 
@@ -327,7 +345,10 @@ const auditView = (header: Record<string, unknown>, input: InvoiceInput) => ({
   paymentTermDays: input.paymentTermDays, dueDateBasis: input.dueDateBasis, reference: input.reference,
   totalAmount: Number(header.totalAmount), extraDiscount: input.extraDiscount, transport: input.transport,
   admin: input.admin, downPayment: input.downPayment,
-  lines: input.lines.map((l) => ({ productId: l.productId, description: l.description, quantity: l.quantity, unit: l.unit, unitPrice: l.unitPrice, discount: l.discount, taxConfigId: l.taxConfigId })),
+  lines: input.lines.map((l) => ({
+    productId: l.productId, description: l.description, quantity: l.quantity, unit: l.unit, unitPrice: l.unitPrice, discount: l.discount, taxConfigId: l.taxConfigId,
+    programStart: l.programStart, programEnd: l.programEnd,
+  })),
 });
 
 export async function updateDraft(actor: Actor, id: string, raw: unknown): Promise<InvoiceDto> {
@@ -472,6 +493,48 @@ async function assertDpDetails(tx: Tx, inv: StoredInvoice, today: string): Promi
 /** Item penerimaan yang mirip dengan DP (entri kas masuk atau pembayaran invoice lain) — pencari bersama di `receipt-dup.ts` (semua pintu uang masuk memakainya). */
 export type SimilarDpItemDto = SimilarReceiptDto;
 
+// ───────────────────────────── Periode pelaksanaan program (buku akrual, WP-03) ─────────────────────────────
+
+/**
+ * Kelengkapan periode program saat DIAJUKAN/DITERBITKAN: untuk invoice bertanggal ≥ accrualStartDate setiap baris PROGRAM wajib berperiode (K-3);
+ * baris tanpa periode (AT_ISSUE) hanya sah bila produknya MASIH bertanda AT_ISSUE. Pagar akhirnya trigger `invoices_recognition_plans` saat COMMIT.
+ * `frozen` = isi sudah dikunci (SUBMITTED): kekurangan berarti invoice harus dikembalikan ke staf (konflik), bukan galat isian.
+ */
+async function assertProgramPeriods(tx: Tx, inv: StoredInvoice, forWhat: string, frozen = false): Promise<void> {
+  const start = await getAccrualStartDate(tx);
+  const invoiceDate = dateToIso(inv.invoiceDate);
+  const atIssueProducts = inv.items.filter((it) => it.recognition === "AT_ISSUE").map((it) => it.productId).filter((v): v is string => !!v);
+  const flags = new Map((await tx.product.findMany({ where: { id: { in: atIssueProducts } }, select: { id: true, revenueRecognition: true } })).map((p) => [p.id, p.revenueRecognition]));
+  const fe: Record<string, string> = {};
+  for (const [i, it] of inv.items.entries()) {
+    const period = { programStart: it.programStart ? dateToIso(it.programStart) : null, programEnd: it.programEnd ? dateToIso(it.programEnd) : null };
+    const missing = programPeriodMissing({ ...period, recognition: it.recognition }, invoiceDate, start);
+    if (missing) fe[`lines.${i}.programStart`] = missing;
+    if (it.recognition === "AT_ISSUE" && (!it.productId || flags.get(it.productId) !== "AT_ISSUE")) {
+      fe[`lines.${i}.programStart`] = "Produk ini tidak lagi bertanda \"diakui saat terbit\": isi periode pelaksanaan program";
+    }
+  }
+  const keys = Object.keys(fe);
+  if (keys.length === 0) return;
+  const rows = keys.map((k) => Number(k.split(".")[1]) + 1).join(", ");
+  if (frozen) {
+    throw Errors.conflict(`Periode pelaksanaan program baris ${rows} belum lengkap/berlaku untuk invoice bertanggal mulai ${start}. Kembalikan ke staf untuk dilengkapi sebelum ${forWhat}.`);
+  }
+  throw Errors.validation(`Periode pelaksanaan program wajib diisi sebelum invoice ${forWhat} (baris ${rows}).`, fe);
+}
+
+/** Rencana pengakuan seq 1 dari isian draft — dalam transaksi penerbitan (dipanggil SETELAH status ISSUED; trigger memeriksanya saat COMMIT). */
+async function createInitialPlans(tx: Tx, actor: Actor, inv: StoredInvoice): Promise<number> {
+  const rows = inv.items
+    .filter((it) => it.recognition === "AT_ISSUE" || it.programStart)
+    .map((it) => ({
+      invoiceItemId: it.id, seq: 1, recognition: it.recognition, programStart: it.programStart, programEnd: it.programEnd,
+      effectiveFrom: inv.invoiceDate, reason: null, createdById: actor.userId,
+    }));
+  for (const data of rows) await tx.revenueRecognitionPlan.create({ data }); // satu per satu: trigger memeriksa urutan seq per baris
+  return rows.length;
+}
+
 export async function submitInvoice(actor: Actor, id: string): Promise<InvoiceDto> {
   assertCan(actor, "invoice:submit");
   await transaction(async (tx) => {
@@ -483,6 +546,7 @@ export async function submitInvoice(actor: Actor, id: string): Promise<InvoiceDt
     if (!inv.customer.isActive) throw Errors.conflict("Pelanggan sudah diarsipkan; aktifkan kembali atau ganti pelanggan.");
 
     const { calc, rules } = await evaluateStored(tx, inv, "diajukan");
+    await assertProgramPeriods(tx, inv, "diajukan");
     if (calc.downPaymentAmount > 0) await assertDpDetails(tx, inv, todayIso(env().APP_TIMEZONE)); // rincian DP diterima harus lengkap sebelum Finance memeriksanya
     await freezeLines(tx, inv, calc, rules);
     await tx.invoice.update({
@@ -577,6 +641,7 @@ export async function issueInvoice(actor: Actor, id: string, raw: unknown = {}):
     if (!inv.customer.isActive) throw Errors.conflict("Pelanggan sudah diarsipkan; aktifkan kembali atau ganti pelanggan.");
 
     const { calc, rules } = await evaluateStored(tx, inv, "diterbitkan");
+    await assertProgramPeriods(tx, inv, "diterbitkan", wasStatus === "SUBMITTED");
     // DP diterima: rincian (tanggal, akun, metode) divalidasi SEBELUM nomor dialokasikan; seluruh penerbitan + pembukuan DP satu transaksi (berhasil bersama / batal bersama).
     const dpInfo = calc.downPaymentAmount > 0 ? await assertDpDetails(tx, inv, todayIso(env().APP_TIMEZONE)) : null;
     if (expectedTotalAmount !== undefined && expectedTotalAmount !== calc.totalAmount) {
@@ -629,6 +694,7 @@ export async function issueInvoice(actor: Actor, id: string, raw: unknown = {}):
         version: { increment: 1 },
       },
     });
+    const plans = await createInitialPlans(tx, actor, inv);
 
     // DP yang DITERIMA dicatat SEKALI sebagai baris ledger dari rincian di draft (tanggal uang diterima, akun penerima, metode, referensi, bukti, PPh) —
     // bukan lagi tanggal invoice + akun default. Penerimaan lain yang mirip pada akun itu → ditahan sampai Finance memastikan bukan duplikat (dengan alasan).
@@ -662,7 +728,7 @@ export async function issueInvoice(actor: Actor, id: string, raw: unknown = {}):
       before: { status: wasStatus, number: null, submittedById: inv.submittedById },
       after: {
         status: "ISSUED", number, totalAmount: calc.totalAmount, taxAmount: calc.taxAmount, downPayment: calc.downPaymentAmount,
-        dueDate, customerName: inv.customer.name, scope: scopeKey, seq, approvedBy: actor.email,
+        dueDate, customerName: inv.customer.name, scope: scopeKey, seq, approvedBy: actor.email, recognitionPlans: plans,
       },
     });
     await queueNotification(tx, {
@@ -737,6 +803,7 @@ async function duplicateTx(tx: Tx, actor: Actor, src: DupSource, opts: { replace
           lineNo: i.lineNo, productId: i.productId, productCode: i.productCode, programText: i.programText, description: i.description, quantity: i.quantity,
           unit: i.unit, unitPrice: i.unitPrice, grossAmount: i.grossAmount, discountAmount: i.discountAmount, netAmount: i.netAmount,
           taxConfigId: i.taxConfigId, taxSnapshot: i.taxSnapshot ?? Prisma.DbNull,
+          programStart: i.programStart, programEnd: i.programEnd, recognition: i.recognition, // periode ikut disalin; periksa kembali sebelum diajukan
         })),
       },
     },
