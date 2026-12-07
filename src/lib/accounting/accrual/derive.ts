@@ -1,0 +1,257 @@
+/**
+ * BUKU AKRUAL — penurunan seluruh baris buku besar akrual (fungsi MURNI). Lihat docs/RENCANA-AKRUAL.md §3 dan §5.2.
+ *
+ * Buku akrual tidak disimpan: diturunkan dari data yang SAMA dengan buku kas, mulai S = accrualStartDate:
+ *   R0  saldo awal akrual pada S (opening.ts)
+ *   R1  invoice terbit (≥ S)       : Dr 1-1300 total / Cr 2-1210 pajak / per baris Cr 4-1100 catch-up + Cr 2-1300 sisanya
+ *   R1b uang diterima < tgl invoice : Dr 2-1310 / Cr 1-1300 (pada tanggal invoice, setelah R1)
+ *   R2  pengakuan per segmen        : Dr 2-1300 / Cr 4-1100 (akhir segmen; recognition.ts)
+ *   R3  pembayaran & pembaliknya    : sisi kas SAMA PERSIS dengan buku kas (classifyPaymentForBook) / Cr 1-1300 (Cr 2-1310 bila sebelum tanggal invoice); tanpa kaki PPN.
+ *       Baris yang tidak dihitung buku kas (pra-saldo-awal, pembalikan salah catat = R3c) → lawannya 3-2100 (koreksi saldo awal), sisi kas & PPh tetap dilewati.
+ *   R4  nota kredit                 : Dr 2-1210 PPN + Dr 2-1300 (≤ sisa ditangguhkan, pro-rata per baris) + Dr 4-1900 sisanya / Cr 1-1300
+ *   R5  pembatalan (≥ S)            : Cr 1-1300 saldo piutang invoice / Dr 2-1210 sisa PPN / Dr 2-1300 sisa ditangguhkan / Dr 4-1900 penyeimbang
+ *   R10 baris buku kas lain ≥ S     : IDENTIK dengan deriveLines (tanpa sumber INVOICE_PAYMENT yang diganti R3)
+ *   R6–R9: WP-06..WP-08 (masukan masih array kosong).
+ *
+ * Urutan kejadian dalam SATU hari untuk satu invoice: terbit (R1, R1b) → pembayaran → rencana baru berlaku → nota kredit → pembatalan → pengakuan akhir segmen.
+ * Invoice < S tidak dijurnal R1; kejadiannya sebelum S dilipat ke saldo awal (sisa ditangguhkan per akhir S−1), kejadian ≥ S dijurnal biasa.
+ */
+import { deriveLines, CODE_OPENING_EQUITY, CODE_REVENUE, CODE_UNALLOCATED, type GlAccount, type GlLine } from "../ledger";
+import { CODE_PPH_CREDIT, CODE_VAT_OUT } from "../tax";
+import { classifyPaymentForBook } from "../payment-cash";
+import { DEFAULT_TIMEZONE, todayIso } from "@/lib/format";
+import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_REVENUE_CONTRA } from "./accounts";
+import { creditNoteSplit, dppPerLine } from "./allocation";
+import { buildAccrualOpening, CODE_RECEIVABLE, type AccrualOpening } from "./opening";
+import { isValidProgram, LineRecognizer, planTimeline, prevDay, type RecognitionPlan } from "./recognition";
+import type {
+  AccrualCreditNote, AccrualDiagnostic, AccrualInput, AccrualInvoice, AccrualLine, AccrualPayment, AccrualSource, ItemMovementKind, ItemTrack,
+} from "./types";
+
+export interface AccrualResult {
+  lines: AccrualLine[];
+  /** Buku kas lengkap yang dipakai R0/R10 (untuk pemeriksaan I-1). */
+  cashLines: GlLine[];
+  opening: AccrualOpening;
+  /** Jejak porsi DPP per baris invoice (semua tanggal, termasuk < S) — dasar I-5 dan laporan pendapatan diterima di muka (WP-04). */
+  items: ItemTrack[];
+  diagnostics: AccrualDiagnostic[];
+}
+
+/** `invoices.cancelledAt` (timestamp) → tanggal batal menurut zona waktu bisnis (Asia/Jakarta). */
+export const cancelDateOf = (cancelledAt: Date, timeZone: string = DEFAULT_TIMEZONE): string => todayIso(timeZone, cancelledAt);
+
+/** Tanggal batal efektif: invoice tidak dapat batal sebelum tanggalnya sendiri (invoice bertanggal maju yang dibatalkan lebih awal → batal pada tanggal invoice). */
+export const effectiveCancelDate = (inv: Pick<AccrualInvoice, "invoiceDate" | "cancelDate">): string | null =>
+  inv.cancelDate === null ? null : inv.cancelDate < inv.invoiceDate ? inv.invoiceDate : inv.cancelDate;
+
+const settledOf = (p: AccrualPayment) => p.amount + p.withholding;
+
+function accountId(coa: GlAccount[], code: string): string {
+  const a = coa.find((x) => x.code === code);
+  if (!a) throw new Error(`Akun sistem ${code} tidak ditemukan di bagan akun`);
+  return a.id;
+}
+
+export function deriveAccrual(input: AccrualInput): AccrualResult {
+  if (input.accrualJournals.length || input.vendorBills.length || input.billPayments.length || input.prepaidSchedules.length) {
+    throw new Error("R6–R9 (jurnal penyesuaian, tagihan pemasok, prabayar) belum didukung mesin akrual (WP-06..WP-08)");
+  }
+  const S = input.startDate;
+  const { coa } = input;
+  const ids = {
+    receivable: accountId(coa, CODE_RECEIVABLE), deferred: accountId(coa, CODE_DEFERRED_REVENUE), advance: accountId(coa, CODE_CUSTOMER_ADVANCE),
+    contra: accountId(coa, CODE_REVENUE_CONTRA), revenue: accountId(coa, CODE_REVENUE), vat: accountId(coa, CODE_VAT_OUT), pph: accountId(coa, CODE_PPH_CREDIT),
+    equity: accountId(coa, CODE_OPENING_EQUITY), unallocated: accountId(coa, CODE_UNALLOCATED),
+  };
+  const cashLines = deriveLines(input);
+
+  const invoices = new Map(input.invoices.map((i) => [i.id, i]));
+  const paymentsOf = new Map<string, AccrualPayment[]>();
+  for (const p of input.payments) {
+    if (!invoices.has(p.invoiceId)) throw new Error(`Pembayaran ${p.id} merujuk invoice yang tidak terbit (${p.invoiceId})`);
+    (paymentsOf.get(p.invoiceId) ?? paymentsOf.set(p.invoiceId, []).get(p.invoiceId)!).push(p);
+  }
+  const notesOf = new Map<string, AccrualCreditNote[]>();
+  for (const n of input.creditNotes) {
+    const inv = invoices.get(n.invoiceId);
+    if (!inv) throw new Error(`Nota kredit ${n.label} merujuk invoice yang tidak terbit`);
+    if (n.date < S) throw new Error(`Nota kredit ${n.label} bertanggal sebelum buku akrual dimulai (${S})`);
+    if (n.date < inv.invoiceDate) throw new Error(`Nota kredit ${n.label} bertanggal sebelum invoicenya`);
+    if (!(n.vat >= 0 && n.amount >= n.vat)) throw new Error(`Nota kredit ${n.label}: nilai/PPN tidak valid`);
+    const c = effectiveCancelDate(inv);
+    if (c !== null && n.date > c) throw new Error(`Nota kredit ${n.label} bertanggal setelah invoicenya dibatalkan`);
+    (notesOf.get(n.invoiceId) ?? notesOf.set(n.invoiceId, []).get(n.invoiceId)!).push(n);
+  }
+
+  const lines: AccrualLine[] = [];
+  const items: ItemTrack[] = [];
+  const diagnostics: AccrualDiagnostic[] = [];
+  const effectiveCancel = new Map<string, string | null>();
+  const deferredAtStart: { invoiceId: string; itemId: string; amount: number }[] = [];
+
+  /** Satu jurnal (hanya bila bertanggal ≥ S): kaki bertanda (+ debit / − kredit). */
+  const post = (date: string, order: string, source: AccrualSource, sourceId: string, sourceLabel: string, description: string,
+    legs: { accountId: string; amount: number; invoiceItemId?: string }[]) => {
+    if (date < S) return;
+    if (legs.reduce((s, l) => s + l.amount, 0) !== 0) throw new Error(`Jurnal akrual tidak seimbang (${source} ${sourceLabel})`);
+    for (const l of [...legs.filter((x) => x.amount > 0), ...legs.filter((x) => x.amount < 0)]) { // sisi debit lebih dulu (seperti buku kas)
+      lines.push({
+        date, order, source, sourceId, sourceLabel, description, accountId: l.accountId,
+        debit: l.amount > 0 ? l.amount : 0, credit: l.amount < 0 ? -l.amount : 0, ...(l.invoiceItemId ? { invoiceItemId: l.invoiceItemId } : {}),
+      });
+    }
+  };
+
+  for (const inv of input.invoices) {
+    const cancel = effectiveCancelDate(inv);
+    effectiveCancel.set(inv.id, cancel);
+    if (inv.invoiceDate < S && cancel !== null && cancel < S) continue; // batal sebelum buku akrual dimulai: tidak berpengaruh
+    if (inv.items.length === 0) throw new Error(`Invoice ${inv.label} tidak memiliki baris`);
+    const dpp = dppPerLine(inv);
+    const payments = paymentsOf.get(inv.id) ?? [];
+    const notes = [...(notesOf.get(inv.id) ?? [])].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    const cut = prevDay(S);
+
+    const lineState = inv.items.map((it, k) => {
+      const timeline = planTimeline(it.plans, inv.invoiceDate);
+      if (inv.invoiceDate >= S) {
+        const diag = (code: AccrualDiagnostic["code"], message: string) =>
+          diagnostics.push({ code, invoiceId: inv.id, invoiceLabel: inv.label, itemId: it.id, lineNo: it.lineNo, message });
+        if (timeline.length === 0) diag("PLAN_MISSING", `Baris ${it.lineNo}: periode pelaksanaan program belum diisi — sementara diakui penuh pada tanggal invoice.`);
+        else if (timeline.some((t) => t.plan.recognition === "PROGRAM" && !isValidProgram(t.plan))) diag("PLAN_INVALID", `Baris ${it.lineNo}: periode pelaksanaan program tidak valid — diakui penuh saat rencana itu berlaku.`);
+      }
+      const track: ItemTrack = { itemId: it.id, invoiceId: inv.id, lineNo: it.lineNo, dpp: dpp[k]!, movements: [] };
+      items.push(track);
+      return { item: it, rec: new LineRecognizer(dpp[k]!, cut), track, switches: timeline.slice(1), first: timeline[0]?.plan ?? null };
+    });
+    const move = (st: (typeof lineState)[number], date: string, kind: ItemMovementKind, amount: number) => { if (amount !== 0) st.track.movements.push({ date, kind, amount }); };
+
+    const postRecognition = (day: string, phase: string, recs: { st: (typeof lineState)[number]; amount: number }[], text: string) => {
+      const legs = recs.flatMap(({ st, amount }) => [
+        { accountId: ids.deferred, amount, invoiceItemId: st.item.id }, { accountId: ids.revenue, amount: -amount, invoiceItemId: st.item.id },
+      ]);
+      if (legs.some((l) => l.amount !== 0)) post(day, `${phase}-${inv.id}`, "REVENUE_RECOGNITION", `${inv.id}@${day}`, inv.label, `${text} ${inv.label}`, legs);
+    };
+
+    // ── R1 + R1b pada tanggal invoice ──
+    const D = inv.invoiceDate;
+    const issueLegs: { accountId: string; amount: number; invoiceItemId?: string }[] = [{ accountId: ids.receivable, amount: inv.total }, { accountId: ids.vat, amount: -inv.tax }];
+    for (const st of lineState) {
+      const recognized = st.rec.start(st.first, D, true);
+      move(st, D, "ISSUE_RECOGNIZED", recognized);
+      move(st, D, "ISSUE_DEFERRED", st.track.dpp - recognized);
+      issueLegs.push({ accountId: ids.revenue, amount: -recognized, invoiceItemId: st.item.id }, { accountId: ids.deferred, amount: -(st.track.dpp - recognized), invoiceItemId: st.item.id });
+    }
+    post(D, `1-0-${inv.id}`, "INVOICE_ISSUE", inv.id, inv.label, `Invoice terbit ${inv.label}`, issueLegs);
+    const advance = payments.filter((p) => p.date < D).reduce((s, p) => s + settledOf(p), 0);
+    post(D, `1-1-${inv.id}`, "INVOICE_ISSUE", `${inv.id}:uang-muka`, inv.label, `Uang muka pelanggan menjadi pelunasan ${inv.label}`,
+      [{ accountId: ids.advance, amount: advance }, { accountId: ids.receivable, amount: -advance }]);
+
+    // ── kejadian setelah terbit, menurut tanggal ──
+    let noteIdx = 0;
+    for (;;) {
+      const candidates: string[] = [];
+      for (const st of lineState) {
+        if (st.switches.length) candidates.push(st.switches[0]!.from);
+        const e = st.rec.nextEnd();
+        if (e) candidates.push(e);
+      }
+      if (noteIdx < notes.length) candidates.push(notes[noteIdx]!.date);
+      if (cancel !== null) candidates.push(cancel);
+      if (candidates.length === 0) break;
+      const day = candidates.reduce((a, b) => (b < a ? b : a));
+      const recognitions: { st: (typeof lineState)[number]; amount: number }[] = [];
+
+      for (const st of lineState) {
+        while (st.switches.length && st.switches[0]!.from === day) {
+          const plan: RecognitionPlan = st.switches.shift()!.plan;
+          const amount = st.rec.start(plan, day, false);
+          move(st, day, "RECOGNIZE", amount);
+          recognitions.push({ st, amount });
+        }
+      }
+      postRecognition(day, "1-3", recognitions, "Pengakuan pendapatan (perubahan jadwal)");
+
+      while (noteIdx < notes.length && notes[noteIdx]!.date === day) {
+        const n = notes[noteIdx++]!;
+        const split = creditNoteSplit(n.amount - n.vat, lineState.map((st) => st.rec.deferred));
+        const legs: { accountId: string; amount: number; invoiceItemId?: string }[] = [{ accountId: ids.vat, amount: n.vat }];
+        lineState.forEach((st, k) => {
+          const amt = split.toDeferred[k]!;
+          st.rec.deferred -= amt;
+          move(st, day, "CREDIT_NOTE", amt);
+          legs.push({ accountId: ids.deferred, amount: amt, invoiceItemId: st.item.id });
+        });
+        legs.push({ accountId: ids.contra, amount: split.toContra }, { accountId: ids.receivable, amount: -n.amount });
+        post(day, `1-4-${n.createdAt}${n.id}`, "CREDIT_NOTE", n.id, n.label, `Nota kredit ${n.label} atas ${inv.label}`, legs);
+      }
+
+      if (cancel === day) {
+        const settled = payments.filter((p) => p.date <= day).reduce((s, p) => s + settledOf(p), 0);
+        const noted = notes.slice(0, noteIdx);
+        const receivable = inv.total - settled - noted.reduce((s, n) => s + n.amount, 0);
+        const vatRemaining = inv.tax - noted.reduce((s, n) => s + n.vat, 0);
+        const legs: { accountId: string; amount: number; invoiceItemId?: string }[] = [{ accountId: ids.receivable, amount: -receivable }, { accountId: ids.vat, amount: vatRemaining }];
+        let deferredTotal = 0;
+        for (const st of lineState) {
+          const amt = st.rec.deferred;
+          st.rec.deferred = 0;
+          st.rec.stop();
+          st.switches = [];
+          deferredTotal += amt;
+          move(st, day, "CANCEL", amt);
+          legs.push({ accountId: ids.deferred, amount: amt, invoiceItemId: st.item.id });
+        }
+        legs.push({ accountId: ids.contra, amount: receivable - vatRemaining - deferredTotal });
+        post(day, `1-5-${inv.id}`, "INVOICE_CANCEL", inv.id, inv.label, `Pembatalan ${inv.label}`, legs);
+        if (noteIdx < notes.length) throw new Error(`Nota kredit ${notes[noteIdx]!.label} bertanggal setelah invoicenya dibatalkan`);
+        break;
+      }
+
+      const segment: { st: (typeof lineState)[number]; amount: number }[] = [];
+      for (const st of lineState) {
+        if (st.rec.nextEnd() === day) {
+          const amount = st.rec.recognize(day);
+          move(st, day, "RECOGNIZE", amount);
+          segment.push({ st, amount });
+        }
+      }
+      postRecognition(day, "1-6", segment, "Pengakuan pendapatan");
+    }
+
+    if (inv.invoiceDate < S) {
+      for (const st of lineState) {
+        const amount = st.track.movements.filter((m) => m.date < S).reduce((s, m) => s + (m.kind === "ISSUE_DEFERRED" ? m.amount : m.kind === "ISSUE_RECOGNIZED" ? 0 : -m.amount), 0);
+        deferredAtStart.push({ invoiceId: inv.id, itemId: st.item.id, amount });
+      }
+    }
+
+  }
+
+  // ── R3: pembayaran ≥ S ──
+  const openings = new Map(input.accounts.map((a) => [a.id, a.openingDate]));
+  const cashCoa = new Map(input.accounts.map((a) => [a.id, a.coaAccountId]));
+  for (const p of input.payments) {
+    if (p.date < S) continue;
+    const inv = invoices.get(p.invoiceId)!;
+    const status = classifyPaymentForBook({ date: p.date, accountId: p.accountId, ...(p.excluded ? { excluded: true } : {}) }, openings);
+    const s = settledOf(p);
+    const target = p.date < inv.invoiceDate ? ids.advance : ids.receivable;
+    const legs = status === "COUNTED" || status === "NO_ACCOUNT"
+      ? [{ accountId: status === "COUNTED" ? cashCoa.get(p.accountId!)! : ids.unallocated, amount: p.amount }, { accountId: ids.pph, amount: p.withholding }, { accountId: target, amount: -s }]
+      : [{ accountId: ids.equity, amount: s }, { accountId: target, amount: -s }]; // pra-saldo-awal / pembalikan salah catat (R3c): koreksi saldo awal
+    const what = p.kind === "REFUND" ? "Refund pembayaran" : p.kind === "REFUND_REVERSAL" ? "Pembalikan refund" : s < 0 ? "Pembalikan pembayaran" : "Pembayaran";
+    const note = status === "BEFORE_OPENING" ? " (sebelum saldo awal akun — koreksi saldo awal)" : status === "SKIPPED_REVERSAL" ? " (pembalikan salah catat — koreksi saldo awal)" : "";
+    post(p.date, `1-2-${p.createdAt}${p.id}`, "INVOICE_PAYMENT", p.id, p.label, `${what} ${p.label}${note}`, legs);
+  }
+
+  // ── R0 saldo awal & R10 baris buku kas lain ──
+  const { lines: openingLines, opening } = buildAccrualOpening({ coa, cashLines, startDate: S, invoices: input.invoices, payments: input.payments, effectiveCancel, deferredAtStart });
+  for (const l of cashLines) if (l.date >= S && l.source !== "INVOICE_PAYMENT") lines.push({ ...l });
+  const all = [...openingLines, ...lines].sort((a, b) => a.date.localeCompare(b.date) || a.order.localeCompare(b.order));
+  return { lines: all, cashLines, opening, items, diagnostics };
+}
+
+/** Baris buku besar akrual (urut tanggal lalu kunci urut). */
+export const deriveAccrualLines = (input: AccrualInput): AccrualLine[] => deriveAccrual(input).lines;

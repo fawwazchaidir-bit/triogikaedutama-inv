@@ -464,7 +464,25 @@ dengan `tests/fixtures/cash-golden.json` yang dibuat **sebelum** perubahan akrua
 |---|---|---|
 | WP-00 | Dokumentasi keputusan #68–#75, revisi #26/#35, bagian ini, README | selesai |
 | WP-01 | Akun bagan 1-1310, 1-1500, 2-1300, 2-1310, 2-1400, 4-1900 (`coa-seed.ts` + migrasi `20261206000000_accrual_foundation`, akun sistem, tidak dapat dipilih pada entri kas); kolom `company_settings.accrualStartDate` (diisi 2027-01-01); `ACCRUAL_MATERIALITY = 500_000`; pengetatan pagar buku kas; test emas kas | selesai |
-| WP-02 … WP-12 | mesin akrual, periode program pada invoice, laporan akrual, nota kredit, jurnal penyesuaian, tagihan pemasok, prabayar, saldo awal, tutup buku akrual, dashboard, panduan/UAT | belum |
+| WP-02 | Mesin akrual murni R0–R5, R10 (`allocation.ts`, `recognition.ts`, `opening.ts`, `derive.ts`, `invariants.ts`, `types.ts`); input R6–R9 masih larik kosong; tanpa IO/UI/tabel | selesai |
+| WP-03 … WP-12 | periode program pada invoice, laporan akrual, nota kredit, jurnal penyesuaian, tagihan pemasok, prabayar, saldo awal, tutup buku akrual, dashboard, panduan/UAT | belum |
+
+**Mesin akrual (WP-02)** — `deriveAccrual(input)` murni (BigInt, tanpa jam/IO) menghasilkan `{lines, cashLines, opening, items, diagnostics}`; baris akrual = `GlLine` + `invoiceItemId` opsional
+(adaptor `asGlLines` untuk `trialBalance`/`glIncome`/`balanceSheet`/`groupJournals`). Ketentuan rinci yang diturunkan dari RENCANA §5:
+
+| Hal | Ketentuan mesin |
+|---|---|
+| DPP per baris | D = total − PPN; diskon tambahan dibagi pro-rata atas netto baris, lalu D dialokasikan sisa-terbesar atas bobot (netto − porsi diskon) → Σ DPP baris = D persis |
+| Segmen pengakuan (R2) | segmen = sisa hari program dipotong akhir bulan (dan `S−1`); nominal = ⌊sisa × hari segmen / sisa hari⌋, segmen terakhir mengambil semua sisa |
+| Ganti rencana | rencana berlaku sejak `effectiveFrom`; sisa yang ditangguhkan disebar ulang atas hari program ≥ tanggal berlaku (catch-up bila program sudah lewat) |
+| Urutan satu hari | pindah rencana → nota kredit → batal → pengakuan segmen |
+| Tanggal batal efektif | maks(tanggal batal, tanggal invoice) |
+| Pembayaran sebelum saldo awal akun kas (bertanggal ≥ `S`) | dicatat lawan 3-2100 (generalisasi R3c), sama seperti pembalikan salah catat |
+| Invoice ≥ `S` tanpa rencana | diakui saat terbit + diagnostik `PLAN_MISSING` (rencana nyata diisi WP-03) |
+| Saldo awal (R0) | jurnal terpisah per bagian (`opening:transfer/receivable/deferred/advance/payable`), lawan 3-2100; 2-1100 di-reset ke 0 sampai WP-07 |
+
+Uji: `tests/unit/accrual-round1-recording.test.ts` (hitung tangan setiap R), `accrual-engine-fuzz.test.ts` (1000 skenario bersemi + model bayangan harian, I-1…I-5),
+`accrual-invariants.test.ts` (setiap I-x terpicu bila hasil dirusak), `tests/integration/accrual-engine-realdata.test.ts` (riwayat nyata, kasus R3c).
 
 **Pengetatan pagar buku kas (WP-01)** — service (`journals.ts`, `cash-entries.ts`, aturan murni `src/lib/accounting/accrual/accounts.ts`) **dan** trigger database (`trg_journal_lines_check`,
 `trg_cash_entries_counter_accrual`), hanya untuk INSERT baru:

@@ -1,0 +1,137 @@
+/**
+ * BUKU AKRUAL — pemeriksa invarian I-1…I-5 (fungsi MURNI). Lihat docs/RENCANA-AKRUAL.md §6.
+ * Dipakai test (hitung tangan & fuzz) dan kelak daftar periksa tutup buku (WP-10) serta `db:reconcile`.
+ *
+ *   I-1  pada setiap tanggal ≥ S, saldo SETIAP akun kas/bank di buku akrual = buku kas
+ *   I-2  setiap jurnal seimbang; neraca saldo seimbang; Aset = Liabilitas + Ekuitas
+ *   I-3  saldo 1-1300 = Σ invoice terbit ≤ d dan tidak batal ≤ d dari (total − Σ s baris ≤ d − Σ nota kredit ≤ d)
+ *   I-4  saldo 2-1310 = Σ s baris ≤ d pada invoice yang tanggalnya > d
+ *   I-5  per baris invoice: diakui + sisa ditangguhkan + nota kredit ke 2-1300 + pembatalan = porsi DPP (dibuktikan dari baris BUKU BESAR, bukan hanya jejak mesin)
+ */
+import { balanceSheet, CODE_REVENUE, groupJournals, trialBalance, type GlAccount } from "../ledger";
+import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE } from "./accounts";
+import { CODE_RECEIVABLE } from "./opening";
+import { effectiveCancelDate, type AccrualResult } from "./derive";
+import { asGlLines, type AccrualInput, type AccrualLine } from "./types";
+
+export type InvariantCode = "I-1" | "I-2" | "I-3" | "I-4" | "I-5";
+export interface InvariantViolation { code: InvariantCode; date: string; message: string }
+
+/** Saldo debit − kredit akun sampai dengan `d`. */
+export function netBalance(lines: readonly { date: string; accountId: string; debit: number; credit: number }[], accountId: string, d: string): number {
+  let n = 0;
+  for (const l of lines) if (l.accountId === accountId && l.date <= d) n += l.debit - l.credit;
+  return n;
+}
+
+const idOf = (coa: GlAccount[], code: string) => coa.find((a) => a.code === code)?.id ?? "";
+
+/** I-1: akun bagan yang dipetakan ke kas/bank — saldo akrual vs kas per tanggal. */
+export function checkCashAccounts(input: AccrualInput, result: AccrualResult, dates: readonly string[]): InvariantViolation[] {
+  const out: InvariantViolation[] = [];
+  const cashCoa = [...new Set(input.accounts.map((a) => a.coaAccountId))];
+  for (const d of dates) {
+    if (d < input.startDate) continue;
+    for (const id of cashCoa) {
+      const acc = netBalance(result.lines, id, d), cash = netBalance(result.cashLines, id, d);
+      if (acc !== cash) out.push({ code: "I-1", date: d, message: `akun kas/bank ${input.coa.find((a) => a.id === id)?.code}: akrual ${acc} ≠ kas ${cash}` });
+    }
+  }
+  return out;
+}
+
+/** I-2: jurnal seimbang, neraca saldo seimbang, neraca seimbang. */
+export function checkBalanced(input: AccrualInput, result: AccrualResult, dates: readonly string[]): InvariantViolation[] {
+  const out: InvariantViolation[] = [];
+  const gl = asGlLines(result.lines);
+  for (const j of groupJournals(gl)) {
+    const dr = j.lines.reduce((s, l) => s + l.debit, 0), cr = j.lines.reduce((s, l) => s + l.credit, 0);
+    if (dr !== cr) out.push({ code: "I-2", date: j.date, message: `jurnal ${j.key} tidak seimbang (${dr} ≠ ${cr})` });
+  }
+  for (const d of dates) {
+    if (d < input.startDate) continue;
+    const tb = trialBalance(gl, input.coa, d);
+    if (!tb.balanced) out.push({ code: "I-2", date: d, message: `neraca saldo tidak seimbang (${tb.totalDebit} ≠ ${tb.totalCredit})` });
+    const bs = balanceSheet(gl, input.coa, d);
+    if (!bs.balanced) out.push({ code: "I-2", date: d, message: `neraca tidak seimbang (selisih ${bs.difference})` });
+  }
+  return out;
+}
+
+/** Saldo piutang yang SEHARUSNYA menurut sub-buku invoice (I-3). */
+export function expectedReceivable(input: AccrualInput, d: string): number {
+  let total = 0;
+  for (const inv of input.invoices) {
+    if (inv.invoiceDate > d) continue;
+    const c = effectiveCancelDate(inv);
+    if (c !== null && c <= d) continue;
+    const settled = input.payments.filter((p) => p.invoiceId === inv.id && p.date <= d).reduce((s, p) => s + p.amount + p.withholding, 0);
+    const noted = input.creditNotes.filter((n) => n.invoiceId === inv.id && n.date <= d).reduce((s, n) => s + n.amount, 0);
+    total += inv.total - settled - noted;
+  }
+  return total;
+}
+
+/** Saldo uang muka pelanggan yang SEHARUSNYA (I-4). */
+export function expectedAdvances(input: AccrualInput, d: string): number {
+  const later = new Set(input.invoices.filter((i) => i.invoiceDate > d).map((i) => i.id));
+  return input.payments.filter((p) => later.has(p.invoiceId) && p.date <= d).reduce((s, p) => s + p.amount + p.withholding, 0);
+}
+
+export function checkSubledgers(input: AccrualInput, result: AccrualResult, dates: readonly string[]): InvariantViolation[] {
+  const out: InvariantViolation[] = [];
+  const receivable = idOf(input.coa, CODE_RECEIVABLE), advance = idOf(input.coa, CODE_CUSTOMER_ADVANCE);
+  for (const d of dates) {
+    if (d < input.startDate) continue;
+    const r = netBalance(result.lines, receivable, d), er = expectedReceivable(input, d);
+    if (r !== er) out.push({ code: "I-3", date: d, message: `piutang 1-1300: buku ${r} ≠ sub-buku invoice ${er}` });
+    const a = -netBalance(result.lines, advance, d), ea = expectedAdvances(input, d);
+    if (a !== ea) out.push({ code: "I-4", date: d, message: `uang muka 2-1310: buku ${a} ≠ sub-buku ${ea}` });
+  }
+  return out;
+}
+
+/**
+ * I-5 dari BUKU BESAR: per baris invoice, porsi DPP = diakui (4-1100 ≥ S + yang diakui sebelum S) + saldo 2-1300 + nota kredit ke 2-1300 + pembatalan.
+ * Juga: saldo 2-1300 per baris = sisa ditangguhkan jejak mesin, tidak pernah negatif; Σ saldo 2-1300 seluruh baris = saldo akun 2-1300.
+ */
+export function checkConservation(input: AccrualInput, result: AccrualResult, dates: readonly string[]): InvariantViolation[] {
+  const out: InvariantViolation[] = [];
+  const S = input.startDate;
+  const deferred = idOf(input.coa, CODE_DEFERRED_REVENUE), revenue = idOf(input.coa, CODE_REVENUE);
+  const byItem = new Map<string, AccrualLine[]>();
+  for (const l of result.lines) if (l.invoiceItemId) (byItem.get(l.invoiceItemId) ?? byItem.set(l.invoiceItemId, []).get(l.invoiceItemId)!).push(l);
+  const invoiceDate = new Map(input.invoices.map((i) => [i.id, i.invoiceDate]));
+  for (const d of dates) {
+    if (d < S) continue;
+    let sumDeferred = 0;
+    for (const t of result.items) {
+      const issued = invoiceDate.get(t.invoiceId)!;
+      if (issued > d) continue;
+      const ls = (byItem.get(t.itemId) ?? []).filter((l) => l.date <= d);
+      const deferredGl = ls.filter((l) => l.accountId === deferred).reduce((s, l) => s + l.credit - l.debit, 0);
+      const recognizedGl = ls.filter((l) => l.accountId === revenue).reduce((s, l) => s + l.credit - l.debit, 0);
+      const outflow = (source: string) => ls.filter((l) => l.accountId === deferred && l.source === source).reduce((s, l) => s + l.debit, 0);
+      const recognizedBefore = t.movements.filter((m) => m.date < S && (m.kind === "ISSUE_RECOGNIZED" || m.kind === "RECOGNIZE")).reduce((s, m) => s + m.amount, 0);
+      const sum = recognizedBefore + recognizedGl + deferredGl + outflow("CREDIT_NOTE") + outflow("INVOICE_CANCEL");
+      const where = `baris ${t.lineNo} invoice ${t.invoiceId}`;
+      if (sum !== t.dpp) out.push({ code: "I-5", date: d, message: `${where}: diakui+ditangguhkan+nota kredit+batal = ${sum} ≠ porsi DPP ${t.dpp}` });
+      const track = t.movements.filter((m) => m.date <= d).reduce((s, m) => s + (m.kind === "ISSUE_DEFERRED" ? m.amount : m.kind === "ISSUE_RECOGNIZED" ? 0 : -m.amount), 0);
+      if (track !== deferredGl) out.push({ code: "I-5", date: d, message: `${where}: saldo 2-1300 buku ${deferredGl} ≠ sisa ditangguhkan ${track}` });
+      if (deferredGl < 0) out.push({ code: "I-5", date: d, message: `${where}: sisa ditangguhkan negatif (${deferredGl})` });
+      sumDeferred += deferredGl;
+    }
+    const acct = -netBalance(result.lines, deferred, d);
+    if (acct !== sumDeferred) out.push({ code: "I-5", date: d, message: `saldo 2-1300 ${acct} ≠ Σ per baris ${sumDeferred}` });
+  }
+  return out;
+}
+
+/** Semua invarian I-1…I-5 pada tanggal-tanggal yang diberikan (tanggal < S diabaikan). */
+export function checkAccrualInvariants(input: AccrualInput, result: AccrualResult, dates: readonly string[]): InvariantViolation[] {
+  return [
+    ...checkCashAccounts(input, result, dates), ...checkBalanced(input, result, dates),
+    ...checkSubledgers(input, result, dates), ...checkConservation(input, result, dates),
+  ];
+}
+

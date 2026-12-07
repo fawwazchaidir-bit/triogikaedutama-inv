@@ -1,0 +1,86 @@
+/**
+ * BUKU AKRUAL — tipe masukan & keluaran mesin (MURNI). Tipe buku kas (`ledger.ts`) TIDAK diubah; buku akrual memakai superset sumbernya
+ * dan adaptor `asGlLines` agar fungsi laporan yang ada (trialBalance, glIncome, balanceSheet, generalLedger, groupJournals) dipakai ulang tanpa perubahan.
+ */
+import type { GlInput, GlLine, GlPayment, GlSource } from "../ledger";
+import type { RecognitionPlan } from "./recognition";
+
+export type AccrualSource =
+  | GlSource
+  | "ACCRUAL_OPENING"
+  | "INVOICE_ISSUE"
+  | "REVENUE_RECOGNITION"
+  | "CREDIT_NOTE"
+  | "INVOICE_CANCEL"
+  | "BILL"
+  | "PREPAID_AMORTIZATION"
+  | "ACCRUAL_JOURNAL";
+
+export interface AccrualLine extends Omit<GlLine, "source"> {
+  source: AccrualSource;
+  /** Baris invoice yang diwakili (hanya baris 2-1300 / 4-1100 per baris invoice) — dipakai pemeriksa kekekalan I-5 dan laporan pendapatan ditangguhkan. */
+  invoiceItemId?: string;
+}
+
+/** Pembayaran invoice (baris riwayat) beserta invoicenya. Tanda & makna kolom sama dengan buku kas (`GlPayment`). */
+export interface AccrualPayment extends GlPayment { invoiceId: string }
+
+export interface AccrualInvoiceItem {
+  id: string;
+  lineNo: number;
+  /** Nilai bersih baris (setelah diskon baris, sebelum diskon tambahan). */
+  netAmount: number;
+  /** Seluruh versi rencana pengakuan (append-only, `seq`). Kosong = belum ada rencana. */
+  plans: RecognitionPlan[];
+}
+
+/** Invoice yang PERNAH TERBIT (status ISSUED, atau CANCELLED setelah terbit). Draft/diajukan tidak dimasukkan. */
+export interface AccrualInvoice {
+  id: string;
+  label: string;
+  invoiceDate: string;
+  /** Tanggal batal menurut Asia/Jakarta (lihat `cancelDateOf`), null bila tidak batal. */
+  cancelDate: string | null;
+  total: number;
+  /** Pajak yang DITAMBAHKAN ke total (invoice.taxAmount; PPN eksklusif). */
+  tax: number;
+  extraDiscount: number;
+  items: AccrualInvoiceItem[];
+}
+
+/** Nota kredit TERBIT (WP-05). `amount` termasuk PPN; `vat` = bagian PPN-nya. */
+export interface AccrualCreditNote { id: string; invoiceId: string; label: string; date: string; createdAt: string; amount: number; vat: number }
+
+export interface AccrualInput extends GlInput {
+  /** S = company_settings.accrualStartDate. */
+  startDate: string;
+  payments: AccrualPayment[];
+  invoices: AccrualInvoice[];
+  creditNotes: AccrualCreditNote[];
+  /** R6–R9 disiapkan sebagai array kosong; diisi di WP-06 (jurnal penyesuaian), WP-07 (tagihan & tautan bayar), WP-08 (prabayar). */
+  accrualJournals: readonly [];
+  vendorBills: readonly [];
+  billPayments: readonly [];
+  prepaidSchedules: readonly [];
+}
+
+export type AccrualDiagnosticCode = "PLAN_MISSING" | "PLAN_INVALID";
+/** Hal yang perlu dilengkapi pengguna; mesin tetap menghasilkan buku (baris tanpa rencana sah diakui penuh pada tanggal invoice). */
+export interface AccrualDiagnostic { code: AccrualDiagnosticCode; invoiceId: string; invoiceLabel: string; itemId: string; lineNo: number; message: string }
+
+export type ItemMovementKind = "ISSUE_RECOGNIZED" | "ISSUE_DEFERRED" | "RECOGNIZE" | "CREDIT_NOTE" | "CANCEL";
+/** Mutasi porsi DPP satu baris invoice (positif). ISSUE_DEFERRED menambah sisa ditangguhkan; RECOGNIZE/CREDIT_NOTE/CANCEL menguranginya. */
+export interface ItemMovement { date: string; kind: ItemMovementKind; amount: number }
+
+export interface ItemTrack {
+  itemId: string;
+  invoiceId: string;
+  lineNo: number;
+  /** Porsi DPP baris (d_i). */
+  dpp: number;
+  movements: ItemMovement[];
+}
+
+export const asGlLines = (lines: readonly AccrualLine[]): GlLine[] =>
+  // Aman: fungsi laporan hanya membaca tanggal/akun/debit/kredit; `source` diteruskan apa adanya untuk tampilan (superset GlSource).
+  lines as unknown as GlLine[];
