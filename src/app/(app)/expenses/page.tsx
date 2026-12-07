@@ -54,7 +54,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   return (
     <div>
       <PageHeader title="Pengeluaran" description={isFinance ? "Pengeluaran dan entri kas manual. Staff mengajukan, Finance Manager menyetujui; yang sudah berlaku tidak dapat diubah (koreksi lewat pembalikan)." : "Pengeluaran yang Anda catat. Setelah disetujui Finance Manager, pengeluaran masuk saldo dan laporan."}
-        actions={canRecord ? <EntryCreate mode="expense" accounts={accounts} categories={coa} /> : undefined} />
+        actions={canRecord || can(user.role, "bill:record") ? <div className="flex flex-wrap items-center gap-2">{can(user.role, "bill:record") && <Link href="/bills" className="inline-flex h-10 items-center rounded-md border border-line px-3 text-sm font-medium hover:bg-canvas">Tagihan pemasok</Link>}{canRecord && <EntryCreate mode="expense" accounts={accounts} categories={coa} />}</div> : undefined} />
       {canApprove && pending > 0 && (
         <div className="mb-4"><Notice tone="warn"><strong>{pending} pengeluaran menunggu persetujuan.</strong> <Link className="underline" href="/expenses?status=PENDING">Tinjau sekarang</Link></Notice></div>
       )}

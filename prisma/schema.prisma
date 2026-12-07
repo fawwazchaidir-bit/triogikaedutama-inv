@@ -210,6 +210,12 @@ model User {
   creditNotesCancelled CreditNote[]             @relation("CreditNoteCancelledBy")
   accrualJournals      AccrualJournal[]         @relation("AccrualJournalCreatedBy")
   accrualTemplates     AccrualTemplate[]        @relation("AccrualTemplateCreatedBy")
+  vendorsCreated       Vendor[]                 @relation("VendorCreatedBy")
+  billsCreated         VendorBill[]             @relation("VendorBillCreatedBy")
+  billsApproved        VendorBill[]             @relation("VendorBillApprovedBy")
+  billsRejected        VendorBill[]             @relation("VendorBillRejectedBy")
+  billsCancelled       VendorBill[]             @relation("VendorBillCancelledBy")
+  billPaymentsCreated  VendorBillPayment[]      @relation("VendorBillPaymentCreatedBy")
   auditLogs            AuditLog[]
 
   @@map("users")
@@ -571,10 +577,11 @@ model StoredFile {
   uploadedById String   @db.Uuid
   createdAt    DateTime @default(now())
 
-  uploadedBy  User        @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  uploadedBy  User         @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
   payments    Payment[]
-  dpInvoices  Invoice[]   @relation("InvoiceDpProof")
+  dpInvoices  Invoice[]    @relation("InvoiceDpProof")
   cashEntries CashEntry[]
+  vendorBills VendorBill[]
 
   @@index([kind])
   @@map("stored_files")
@@ -955,6 +962,7 @@ model CoaAccount {
   journalLines        JournalLine[]
   accrualJournalLines AccrualJournalLine[]
   accrualTemplates    AccrualTemplate[]
+  vendorBillLines     VendorBillLine[]
 
   @@map("coa_accounts")
 }
@@ -1021,14 +1029,15 @@ model CashEntry {
   /// Penanda pasangan KOREKSI (pembalik + pengganti dari aksi Koreksi rekonsiliasi): tidak dihitung sebagai uang masuk/keluar pada rincian arus kas.
   correctionId            String?         @db.Uuid
 
-  cashAccount    CashAccount @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
-  counterAccount CoaAccount  @relation(fields: [counterAccountId], references: [id], onDelete: Restrict)
-  proofFile      StoredFile? @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
-  createdBy      User        @relation("CashEntryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  approvedBy     User?       @relation("CashEntryApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
-  rejectedBy     User?       @relation("CashEntryRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
-  reverses       CashEntry?  @relation("CashEntryReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
-  reversal       CashEntry?  @relation("CashEntryReversal")
+  cashAccount    CashAccount         @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
+  counterAccount CoaAccount          @relation(fields: [counterAccountId], references: [id], onDelete: Restrict)
+  proofFile      StoredFile?         @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
+  createdBy      User                @relation("CashEntryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy     User?               @relation("CashEntryApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy     User?               @relation("CashEntryRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+  reverses       CashEntry?          @relation("CashEntryReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
+  reversal       CashEntry?          @relation("CashEntryReversal")
+  billPayments   VendorBillPayment[]
 
   @@index([entryDate])
   @@index([cashAccountId])
@@ -1499,4 +1508,129 @@ model NotificationOutbox {
   @@unique([userId, dedupeKey])
   @@index([sentAt, availableAt])
   @@map("notification_outbox")
+}
+
+// ─────────────────────────── WP-07: tagihan pemasok & utang usaha ───────────────────────────
+
+enum VendorBillStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+/// Pemasok. Pencegahan duplikasi seperti pelanggan: nama ternormalisasi unik; NPWP (angka saja) / email sama → konfirmasi.
+model Vendor {
+  id             String    @id @default(uuid()) @db.Uuid
+  name           String
+  normalizedName String    @unique
+  npwp           String?
+  /// NPWP hanya angka (pencocokan duplikat tanpa titik/strip).
+  npwpKey        String?
+  contactName    String?
+  phone          String?
+  email          String?
+  address        String?
+  internalNote   String?
+  isActive       Boolean   @default(true)
+  archivedAt     DateTime?
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  createdBy User         @relation("VendorCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  bills     VendorBill[]
+
+  @@index([name])
+  @@index([npwpKey])
+  @@map("vendors")
+}
+
+/// Tagihan pemasok (R7). Staf → PENDING (menunggu persetujuan, maker ≠ checker); Admin/Finance Manager → langsung APPROVED.
+/// Isi dibekukan; hanya status yang berubah: PENDING→APPROVED|REJECTED|CANCELLED (ditarik pembuat), APPROVED→CANCELLED (hanya bila tak ada pembayaran tertaut).
+model VendorBill {
+  id                      String           @id @default(uuid()) @db.Uuid
+  /// Nomor urut tampilan (TP-000123).
+  numberSeq               Int              @unique @default(autoincrement())
+  vendorId                String           @db.Uuid
+  /// Nomor tagihan dari pemasok.
+  billNumber              String
+  /// Nomor tagihan ternormalisasi (huruf kecil, tanpa spasi) — unik per pemasok di antara tagihan PENDING/APPROVED.
+  billNumberKey           String
+  billDate                DateTime         @db.Date
+  dueDate                 DateTime         @db.Date
+  description             String
+  status                  VendorBillStatus
+  /// billDate < tanggal mulai buku akrual (bagian saldo awal R0).
+  isOpening               Boolean
+  proofFileId             String?          @db.Uuid
+  total                   BigInt
+  vatAmount               BigInt           @default(0)
+  createdById             String           @db.Uuid
+  createdAt               DateTime         @default(now())
+  approvedById            String?          @db.Uuid
+  approvedAt              DateTime?
+  rejectedById            String?          @db.Uuid
+  rejectedAt              DateTime?
+  rejectionReason         String?
+  cancelledById           String?          @db.Uuid
+  cancelledAt             DateTime?
+  /// Tanggal batal (Asia/Jakarta, ≥ billDate) — cermin R7 pada tanggal ini.
+  cancelDate              DateTime?        @db.Date
+  cancelReason            String?
+  requestKey              String?          @unique @db.Uuid
+  requestHash             String?
+  duplicateOverrideReason String?
+
+  vendor      Vendor              @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  proofFile   StoredFile?         @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
+  createdBy   User                @relation("VendorBillCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy  User?               @relation("VendorBillApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy  User?               @relation("VendorBillRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+  cancelledBy User?               @relation("VendorBillCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+  lines       VendorBillLine[]
+  payments    VendorBillPayment[]
+
+  @@index([vendorId])
+  @@index([status])
+  @@index([billDate])
+  @@index([dueDate])
+  @@map("vendor_bills")
+}
+
+model VendorBillLine {
+  id           String  @id @default(uuid()) @db.Uuid
+  billId       String  @db.Uuid
+  lineNo       Int
+  /// Akun BEBAN (keputusan 7 Des 2026).
+  coaAccountId String  @db.Uuid
+  amount       BigInt
+  description  String?
+
+  bill    VendorBill @relation(fields: [billId], references: [id], onDelete: Restrict)
+  account CoaAccount @relation(fields: [coaAccountId], references: [id], onDelete: Restrict)
+
+  @@unique([billId, lineNo])
+  @@index([coaAccountId])
+  @@map("vendor_bill_lines")
+}
+
+/// Tautan pembayaran tagihan (R8; append-only). Berlaku bila entri kasnya disetujui dan belum dibalik; entri menunggu persetujuan hanya mencadangkan sisa.
+/// Entri menunggu yang ditarik pembuatnya (dihapus) ikut menghapus tautannya (CASCADE) — satu-satunya penghapusan yang diizinkan trigger.
+model VendorBillPayment {
+  id          String   @id @default(uuid()) @db.Uuid
+  billId      String   @db.Uuid
+  cashEntryId String   @db.Uuid
+  amount      BigInt
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  bill      VendorBill @relation(fields: [billId], references: [id], onDelete: Restrict)
+  cashEntry CashEntry  @relation(fields: [cashEntryId], references: [id], onDelete: Cascade)
+  createdBy User       @relation("VendorBillPaymentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  /// Satu tautan per pasangan tagihan–entri (kirim ganda tidak menautkan dua kali).
+  @@unique([billId, cashEntryId])
+  @@index([cashEntryId])
+  @@map("vendor_bill_payments")
 }

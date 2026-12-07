@@ -46,6 +46,16 @@ export async function purgeAccrualJournals() {
   }
 }
 
+/** Kosongkan tagihan pemasok (WP-07) sebelum S dikembalikan — entri kas pembayarannya tetap (entri biasa). */
+export async function purgeVendorBills() {
+  const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
+  try {
+    await prisma.$executeRawUnsafe(`TRUNCATE vendor_bill_payments, vendor_bill_lines, vendor_bills, vendors`);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
 export async function setAccrualStartDate(iso: string | null) {
   const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
   try {

@@ -7,13 +7,14 @@
  *                  1-1300 di-RESET ke Σ piutang (selisih terhadap saldo 1-1300 buku kas = jurnal manual kas lama), Cr 2-1210 Σ PPN belum dibayar.
  *     • Pendapatan diterima di muka : Dr 3-2100 / Cr 2-1300 porsi DPP baris invoice < S untuk hari ≥ S (dari rencana pengakuan / inventarisasi).
  *     • Uang muka pelanggan : baris pembayaran < S pada invoice bertanggal ≥ S → Cr 2-1310 Σ s; Dr 2-1210 PPN yang SUDAH DIBUKUKAN buku kas atas baris itu; sisanya Dr 3-2100.
- *     • Utang usaha : 2-1100 di-RESET ke Σ sisa tagihan pemasok pembuka (WP-07; sampai tabelnya ada = 0).
+ *     • Utang usaha : 2-1100 di-RESET ke Σ sisa tagihan pemasok pembuka per S−1 (WP-07, bills.ts) + Dr 1-1410 PPN pro-rata atas sisa.
  *     • Beban masih harus dibayar pembuka: jurnal penyesuaian akrual OPENING (WP-06) — dibukukan R6 (adjustments.ts); di sini hanya ringkasannya.
  *     • Beban dibayar di muka: WP-08 (belum ada masukan).
  * Setiap bagian adalah jurnal seimbang tersendiri (sumber ACCRUAL_OPENING) sehingga rinciannya dapat ditampilkan wizard WP-09.
  */
 import { CODE_OPENING_EQUITY, trialBalance, type GlAccount, type GlLine } from "../ledger";
 import { CODE_VAT_OUT } from "../tax";
+import type { OpeningPayableRow } from "./bills";
 import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE } from "./accounts";
 import { prevDay } from "./recognition";
 import type { AccrualInvoice, AccrualJournal, AccrualLine, AccrualPayment } from "./types";
@@ -33,6 +34,8 @@ export interface AccrualOpening {
   deferred: { rows: OpeningDeferredRow[]; total: number };
   advances: { rows: OpeningAdvanceRow[]; total: number; vatBooked: number };
   payables: { target: number; cashBookBalance: number; adjustment: number };
+  /** Tagihan pemasok pembuka (WP-07): sisa per S−1 per tagihan dan bagian PPN masukannya (Dr 1-1410). */
+  payableBills: { rows: OpeningPayableRow[]; total: number; vat: number };
   /** Beban masih harus dibayar pembuka (jurnal akrual OPENING yang tidak dibalik): Dr 3-2100 / Cr 2-1400 pada S. */
   accruedExpenses: { rows: { journalId: string; label: string; description: string; amount: number }[]; total: number };
   /** Jurnal manual kas < S yang menyentuh 1-1300/2-1100: saldonya DIGANTI saldo sub-buku (wizard WP-09 wajib menampilkannya untuk dikonfirmasi). */
@@ -52,6 +55,9 @@ export interface OpeningArgs {
   deferredAtStart: OpeningDeferredRow[];
   /** Jurnal penyesuaian akrual (hanya jenis OPENING yang tidak dibalik diringkas). */
   accrualJournals?: readonly AccrualJournal[];
+  /** Tagihan pemasok pembuka (dihitung `planBills`); `vatInId` dipanggil hanya bila ada PPN. */
+  payableBills?: { rows: OpeningPayableRow[]; total: number; vat: number };
+  vatInId?: () => string;
 }
 
 const code = (coa: GlAccount[], c: string): string => {
@@ -135,11 +141,15 @@ export function buildAccrualOpening(args: OpeningArgs): { lines: AccrualLine[]; 
     { accountId: ids.advance, amount: -advanceTotal }, { accountId: ids.vat, amount: advanceVat },
   ]);
 
-  // b4. Utang usaha: reset ke Σ sisa tagihan pemasok pembuka (WP-07; belum ada → 0)
-  const payableTarget = 0;
+  // b4. Utang usaha: reset ke Σ sisa tagihan pemasok pembuka per S−1 (+ Dr 1-1410 PPN pro-rata atas sisa)
+  const payableBills = args.payableBills ?? { rows: [], total: 0, vat: 0 };
+  const payableTarget = payableBills.total;
   const payableCash = -cashBal(ids.payable); // saldo normal kredit
   const payableAdj = payableTarget - payableCash;
-  journal("payable", "Utang usaha (reset ke sisa tagihan pemasok pembuka)", [{ accountId: ids.payable, amount: -payableAdj }]);
+  if (payableBills.vat > 0 && !args.vatInId) throw new Error("Akun PPN masukan tidak tersedia untuk saldo awal utang usaha");
+  journal("payable", "Utang usaha (reset ke sisa tagihan pemasok pembuka)", [
+    { accountId: ids.payable, amount: -payableAdj }, ...(payableBills.vat > 0 ? [{ accountId: args.vatInId!(), amount: payableBills.vat }] : []),
+  ]);
 
   const subledgerJournals: SubledgerJournalRow[] = cashLines
     .filter((l) => l.source === "MANUAL" && l.date < S && (l.accountId === ids.receivable || l.accountId === ids.payable))
@@ -157,6 +167,7 @@ export function buildAccrualOpening(args: OpeningArgs): { lines: AccrualLine[]; 
       deferred: { rows: deferredRows, total: deferredTotal },
       advances: { rows: advanceRows, total: advanceTotal, vatBooked: advanceVat },
       payables: { target: payableTarget, cashBookBalance: payableCash, adjustment: payableAdj },
+      payableBills,
       accruedExpenses: { rows: accruedRows, total: accruedRows.reduce((s, r) => s + r.amount, 0) },
       subledgerJournals,
     },

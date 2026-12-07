@@ -81,6 +81,9 @@ export function errorResponse(err: unknown): NextResponse {
   // Pagar nota kredit (trigger credit_notes_check / payments_credit_notes, WP-05): pesannya ditulis untuk pengguna.
   const creditNote = /Nota kredit[^\n"]*/.exec(msg)?.[0];
   if (creditNote) return NextResponse.json({ error: { code: "CONFLICT", message: creditNote } }, { status: 409 });
+  // Pagar tagihan pemasok (trigger vendor_bills_* / vendor_bill_payments_*, WP-07).
+  const bill = /(?:Tagihan pemasok|Tautan pembayaran tagihan|Baris tagihan pemasok|Pemasok)[^\n"]*/.exec(msg)?.[0];
+  if (bill) return NextResponse.json({ error: { code: "CONFLICT", message: bill } }, { status: 409 });
   if (/restrict_violation|bersifat append-only|sudah terbit|tidak boleh dihapus|hanya dapat diubah saat invoice/i.test(msg)) {
     const readable = /(Invoice [^\n]*|Rincian invoice[^\n]*|\w+ bersifat append-only[^\n]*)/.exec(msg)?.[1];
     return NextResponse.json(

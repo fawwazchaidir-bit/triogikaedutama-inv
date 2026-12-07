@@ -11,8 +11,10 @@
  *   R4  nota kredit                 : Dr 2-1210 PPN + Dr 2-1300 (≤ sisa ditangguhkan, pro-rata per baris) + Dr 4-1900 sisanya / Cr 1-1300
  *   R5  pembatalan (≥ S)            : Cr 1-1300 saldo piutang invoice / Dr 2-1210 sisa PPN / Dr 2-1300 sisa ditangguhkan / Dr 4-1900 penyeimbang
  *   R6  jurnal penyesuaian akrual   : sebagaimana disimpan + pembalik otomatis tanggal 1 bulan berikutnya; OPENING = bagian saldo awal (adjustments.ts)
- *   R10 baris buku kas lain ≥ S     : IDENTIK dengan deriveLines (tanpa sumber INVOICE_PAYMENT yang diganti R3)
- *   R7–R9: WP-07..WP-08 (masukan masih array kosong).
+ *   R7  tagihan pemasok disetujui   : Dr beban per baris + Dr 1-1410 PPN / Cr 2-1100 total; batal = cermin (bills.ts). Tagihan pembuka → bagian R0.
+ *   R8  entri kas tertaut tagihan   : bagian tertaut Dr 2-1100 menggantikan Dr beban; pembalikan entri = cermin (bills.ts)
+ *   R10 baris buku kas lain ≥ S     : IDENTIK dengan deriveLines (tanpa sumber INVOICE_PAYMENT yang diganti R3), kecuali kaki lawan entri tertaut (R8)
+ *   R9: WP-08 (masukan masih array kosong).
  *
  * Urutan kejadian dalam SATU hari untuk satu invoice: terbit (R1, R1b) → pembayaran → rencana baru berlaku → nota kredit → pembatalan → pengakuan akhir segmen.
  * Invoice < S tidak dijurnal R1; kejadiannya sebelum S dilipat ke saldo awal (sisa ditangguhkan per akhir S−1), kejadian ≥ S dijurnal biasa.
@@ -24,7 +26,9 @@ import { DEFAULT_TIMEZONE, todayIso } from "@/lib/format";
 import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_REVENUE_CONTRA } from "./accounts";
 import { creditNoteSplit, dppPerLine } from "./allocation";
 import { adjustmentPostings } from "./adjustments";
-import { buildAccrualOpening, CODE_RECEIVABLE, type AccrualOpening } from "./opening";
+import { planBills, replaceLinkedEntryLines } from "./bills";
+import { CODE_VAT_IN } from "./bridge";
+import { buildAccrualOpening, CODE_PAYABLE, CODE_RECEIVABLE, type AccrualOpening } from "./opening";
 import { isValidProgram, LineRecognizer, planTimeline, prevDay, type RecognitionPlan } from "./recognition";
 import type {
   AccrualCreditNote, AccrualDiagnostic, AccrualInput, AccrualInvoice, AccrualLine, AccrualPayment, AccrualSource, ItemMovementKind, ItemTrack,
@@ -57,8 +61,8 @@ function accountId(coa: GlAccount[], code: string): string {
 }
 
 export function deriveAccrual(input: AccrualInput): AccrualResult {
-  if (input.vendorBills.length || input.billPayments.length || input.prepaidSchedules.length) {
-    throw new Error("R7–R9 (tagihan pemasok, prabayar) belum didukung mesin akrual (WP-07..WP-08)");
+  if (input.prepaidSchedules.length) {
+    throw new Error("R9 (beban dibayar di muka) belum didukung mesin akrual (WP-08)");
   }
   const S = input.startDate;
   const { coa } = input;
@@ -307,11 +311,21 @@ export function deriveAccrual(input: AccrualInput): AccrualResult {
   const pl = new Set(coa.filter((a) => a.type === "PENDAPATAN" || a.type === "BEBAN").map((a) => a.id));
   for (const p of adjustmentPostings(input.accrualJournals, S, ids.equity, (id) => pl.has(id))) post(p.date, p.order, p.source, p.sourceId, p.sourceLabel, p.description, p.legs);
 
-  // ── R0 saldo awal & R10 baris buku kas lain ──
+  // ── R7: tagihan pemasok (akun 2-1100 & 1-1410 dicari hanya bila dipakai) ──
+  const lazy = (code: string) => { let id: string | null = null; return () => (id ??= accountId(coa, code)); };
+  const payableId = lazy(CODE_PAYABLE), vatInId = lazy(CODE_VAT_IN);
+  const bills = input.vendorBills.length || input.billPayments.length
+    ? planBills({ bills: input.vendorBills, payments: input.billPayments, entries: input.entries, startDate: S, ids: { payable: payableId(), equity: ids.equity, vatIn: vatInId } })
+    : null;
+  for (const p of bills?.postings ?? []) post(p.date, p.order, "BILL", p.sourceId, p.sourceLabel, p.description, p.legs);
+
+  // ── R0 saldo awal & R10 baris buku kas lain (R8: kaki lawan entri tertaut tagihan → 2-1100) ──
   const { lines: openingLines, opening } = buildAccrualOpening({
     coa, cashLines, startDate: S, invoices: input.invoices, payments: input.payments, effectiveCancel, deferredAtStart, accrualJournals: input.accrualJournals,
+    ...(bills ? { payableBills: bills.opening, vatInId } : {}),
   });
-  for (const l of cashLines) if (l.date >= S && l.source !== "INVOICE_PAYMENT") lines.push({ ...l });
+  const rest = cashLines.filter((l) => l.date >= S && l.source !== "INVOICE_PAYMENT");
+  lines.push(...(bills && bills.linkedByEntry.size ? replaceLinkedEntryLines(rest, input.entries, bills.linkedByEntry, payableId()) : rest.map((l) => ({ ...l }))));
   const all = [...openingLines, ...lines].sort((a, b) => a.date.localeCompare(b.date) || a.order.localeCompare(b.order));
   return { lines: all, cashLines, opening, items, diagnostics };
 }

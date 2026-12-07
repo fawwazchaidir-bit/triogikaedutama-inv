@@ -115,7 +115,7 @@ const entryHash = (i: EntryInput) =>
  *  • tanggal + kategori sama dan penerima/pemberi sama (atau keduanya kosong), kecuali kedua nomor bukti terisi dan berbeda (dua nota berbeda).
  * Entri yang ditolak atau sudah dibalik TIDAK dihitung. Semua kandidat dibaca (kolom ringkas, tanpa batas jumlah); rincian dimuat untuk yang cocok saja.
  */
-async function findSimilarEntry(tx: Tx, i: EntryInput): Promise<SimilarEntryDto | null> {
+export async function findSimilarEntry(tx: Tx, i: EntryInput): Promise<SimilarEntryDto | null> {
   const rows = await tx.cashEntry.findMany({
     where: { entryType: "ENTRY", status: { in: ["PENDING", "APPROVED"] }, cashAccountId: i.cashAccountId, direction: i.direction, amount: BigInt(i.amount), reversal: { is: null } },
     select: { id: true, entryDate: true, counterAccountId: true, payee: true, reference: true }, orderBy: { createdAt: "desc" },

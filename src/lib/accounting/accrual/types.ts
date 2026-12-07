@@ -78,6 +78,26 @@ export interface AccrualJournal {
   reversal?: { id: string; label: string; date: string; createdAt: string; reason: string } | null;
 }
 
+/**
+ * Tagihan pemasok yang PERNAH DISETUJUI (WP-07, R7): status APPROVED, atau CANCELLED setelah disetujui. Tagihan menunggu/ditolak/ditarik tidak dimasukkan.
+ * Baris hanya akun beban (keputusan 7 Des 2026); `total` = Σ baris + `vat`. `isOpening` ⇔ `billDate` < S (bagian saldo awal R0).
+ * `cancelDate`: tanggal batal (Asia/Jakarta, ≥ billDate) → cermin pada tanggal itu; `cancelledAt` mengurutkan pembatalan.
+ */
+export interface AccrualVendorBill {
+  id: string; label: string; billDate: string; createdAt: string; isOpening: boolean; total: number; vat: number;
+  lines: { accountId: string; amount: number }[];
+  cancelDate: string | null; cancelledAt?: string;
+}
+
+/**
+ * Tautan pembayaran tagihan (WP-07, R8) yang entri kasnya DISETUJUI (ada di `entries`). `reversal`: entri pembalik atas entri itu (bila ada) —
+ * sejak tanggalnya tautan tidak berlaku lagi (tagihan terbuka kembali).
+ */
+export interface AccrualBillPayment {
+  id: string; billId: string; cashEntryId: string; amount: number;
+  reversal: { entryId: string; date: string } | null;
+}
+
 export interface AccrualInput extends GlInput {
   /** S = company_settings.accrualStartDate. */
   startDate: string;
@@ -86,9 +106,10 @@ export interface AccrualInput extends GlInput {
   creditNotes: AccrualCreditNote[];
   /** R6: jurnal penyesuaian akrual (WP-06). */
   accrualJournals: readonly AccrualJournal[];
-  /** R7–R9 disiapkan sebagai array kosong; diisi di WP-07 (tagihan & tautan bayar), WP-08 (prabayar). */
-  vendorBills: readonly [];
-  billPayments: readonly [];
+  /** R7/R8: tagihan pemasok & tautan pembayarannya (WP-07). */
+  vendorBills: readonly AccrualVendorBill[];
+  billPayments: readonly AccrualBillPayment[];
+  /** R9: diisi di WP-08 (prabayar). */
   prepaidSchedules: readonly [];
 }
 

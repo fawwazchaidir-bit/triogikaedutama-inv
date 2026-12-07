@@ -7,14 +7,16 @@
  *   I-3  saldo 1-1300 = Σ invoice terbit ≤ d dan tidak batal ≤ d dari (total − Σ s baris ≤ d − Σ nota kredit ≤ d)
  *   I-4  saldo 2-1310 = Σ s baris ≤ d pada invoice yang tanggalnya > d
  *   I-5  per baris invoice: diakui + sisa ditangguhkan + nota kredit ke 2-1300 + pembatalan = porsi DPP (dibuktikan dari baris BUKU BESAR, bukan hanya jejak mesin)
+ *   I-6  saldo 2-1100 = Σ sisa tagihan pemasok disetujui (WP-07; bagian prabayar 1-1500 menyusul WP-08)
  */
 import { balanceSheet, CODE_REVENUE, groupJournals, trialBalance, type GlAccount } from "../ledger";
 import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE } from "./accounts";
-import { CODE_RECEIVABLE } from "./opening";
+import { expectedPayable } from "./bills";
+import { CODE_PAYABLE, CODE_RECEIVABLE } from "./opening";
 import { effectiveCancelDate, type AccrualResult } from "./derive";
 import { asGlLines, deferredDelta, type AccrualInput, type AccrualLine } from "./types";
 
-export type InvariantCode = "I-1" | "I-2" | "I-3" | "I-4" | "I-5";
+export type InvariantCode = "I-1" | "I-2" | "I-3" | "I-4" | "I-5" | "I-6";
 export interface InvariantViolation { code: InvariantCode; date: string; message: string }
 
 /** Saldo debit − kredit akun sampai dengan `d`. */
@@ -128,11 +130,24 @@ export function checkConservation(input: AccrualInput, result: AccrualResult, da
   return out;
 }
 
-/** Semua invarian I-1…I-5 pada tanggal-tanggal yang diberikan (tanggal < S diabaikan). */
+/** I-6: saldo 2-1100 = Σ sisa tagihan pemasok disetujui (sisa = total − tautan berlaku). Tanpa tagihan → 0 (saldo awal me-reset 2-1100). */
+export function checkPayables(input: AccrualInput, result: AccrualResult, dates: readonly string[]): InvariantViolation[] {
+  const out: InvariantViolation[] = [];
+  const payable = idOf(input.coa, CODE_PAYABLE);
+  if (!payable) return out;
+  for (const d of dates) {
+    if (d < input.startDate) continue;
+    const b = -netBalance(result.lines, payable, d), e = expectedPayable(input.vendorBills, input.billPayments, input.entries, input.startDate, d);
+    if (b !== e) out.push({ code: "I-6", date: d, message: `utang usaha 2-1100: buku ${b} ≠ sub-buku tagihan ${e}` });
+  }
+  return out;
+}
+
+/** Semua invarian I-1…I-6 pada tanggal-tanggal yang diberikan (tanggal < S diabaikan). */
 export function checkAccrualInvariants(input: AccrualInput, result: AccrualResult, dates: readonly string[]): InvariantViolation[] {
   return [
     ...checkCashAccounts(input, result, dates), ...checkBalanced(input, result, dates),
-    ...checkSubledgers(input, result, dates), ...checkConservation(input, result, dates),
+    ...checkSubledgers(input, result, dates), ...checkConservation(input, result, dates), ...checkPayables(input, result, dates),
   ];
 }
 

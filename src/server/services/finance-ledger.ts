@@ -97,8 +97,8 @@ export interface JournalBookPage { items: JournalBookItem[]; total: number; page
 
 /** Sumber jurnal buku kas (filter Buku Jurnal). */
 export const CASH_JOURNAL_SOURCES = ["OPENING_CASH", "INVOICE_PAYMENT", "CASH_ENTRY", "TRANSFER", "MANUAL"] as const;
-/** Sumber jurnal tambahan buku akrual (WP-04..WP-06; R7–R9 menyusul di WP-07..WP-08). */
-export const ACCRUAL_JOURNAL_SOURCES = ["ACCRUAL_OPENING", "INVOICE_ISSUE", "REVENUE_RECOGNITION", "CREDIT_NOTE", "INVOICE_CANCEL", "ACCRUAL_JOURNAL"] as const;
+/** Sumber jurnal tambahan buku akrual (WP-04..WP-07; R9 menyusul di WP-08). */
+export const ACCRUAL_JOURNAL_SOURCES = ["ACCRUAL_OPENING", "INVOICE_ISSUE", "REVENUE_RECOGNITION", "CREDIT_NOTE", "INVOICE_CANCEL", "ACCRUAL_JOURNAL", "BILL"] as const;
 const journalBookPaging = { page: z.coerce.number().int().min(1).optional(), pageSize: z.coerce.number().int().min(1).max(100).optional(), basis: z.enum(["cash", "accrual"]).optional() };
 /** Parameter Buku Jurnal buku kas (tanpa `basis` / `basis=cash`): sumber hanya sumber buku kas — galat validasinya sama persis seperti sebelum WP-04. */
 const cashJournalBookQuery = dateParams.extend({ source: z.enum(CASH_JOURNAL_SOURCES).optional(), ...journalBookPaging });

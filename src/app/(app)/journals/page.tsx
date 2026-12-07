@@ -28,12 +28,12 @@ export const dynamic = "force-dynamic";
 
 const schema = z.object({
   from: isoDate.optional(), to: isoDate.optional(), page: z.coerce.number().int().min(1).optional(),
-  source: z.enum(["OPENING_CASH", "INVOICE_PAYMENT", "CASH_ENTRY", "TRANSFER", "MANUAL", "ACCRUAL_OPENING", "INVOICE_ISSUE", "REVENUE_RECOGNITION", "CREDIT_NOTE", "INVOICE_CANCEL", "ACCRUAL_JOURNAL"]).optional(),
+  source: z.enum(["OPENING_CASH", "INVOICE_PAYMENT", "CASH_ENTRY", "TRANSFER", "MANUAL", "ACCRUAL_OPENING", "INVOICE_ISSUE", "REVENUE_RECOGNITION", "CREDIT_NOTE", "INVOICE_CANCEL", "ACCRUAL_JOURNAL", "BILL"]).optional(),
   basis: z.enum(["cash", "accrual"]).optional(),
 });
 const CASH_SOURCE_LABEL = { OPENING_CASH: "Saldo awal kas", INVOICE_PAYMENT: "Pembayaran invoice", CASH_ENTRY: "Entri kas", TRANSFER: "Transfer", MANUAL: "Jurnal manual" } as const;
 /** Sumber jurnal tambahan buku akrual (WP-04). */
-const ACCRUAL_SOURCE_LABEL = { ACCRUAL_OPENING: "Saldo awal akrual", INVOICE_ISSUE: "Invoice terbit", REVENUE_RECOGNITION: "Pengakuan pendapatan", CREDIT_NOTE: "Nota kredit", INVOICE_CANCEL: "Pembatalan invoice", ACCRUAL_JOURNAL: "Jurnal penyesuaian akrual" } as const;
+const ACCRUAL_SOURCE_LABEL = { ACCRUAL_OPENING: "Saldo awal akrual", INVOICE_ISSUE: "Invoice terbit", REVENUE_RECOGNITION: "Pengakuan pendapatan", CREDIT_NOTE: "Nota kredit", INVOICE_CANCEL: "Pembatalan invoice", ACCRUAL_JOURNAL: "Jurnal penyesuaian akrual", BILL: "Tagihan pemasok" } as const;
 const SOURCE_LABEL: Record<string, string> = { ...CASH_SOURCE_LABEL, ...ACCRUAL_SOURCE_LABEL };
 
 export default async function JournalsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -75,7 +75,7 @@ export default async function JournalsPage({ searchParams }: { searchParams: Pro
           {basisLink("cash", "Kas (internal)")}{basisLink("accrual", "Akrual (resmi)")}
         </nav>
       )}
-      {accrual && <div className="mb-4"><Notice tone="info">Jurnal buku akrual diturunkan otomatis (saldo awal akrual, invoice terbit, pengakuan pendapatan, pembayaran, dan seluruh jurnal kas lain). Tidak dapat diubah langsung — perubahan dilakukan pada sumbernya.{canRecord ? <> Jurnal penyesuaian akrual (beban/pendapatan masih harus dibayar/diterima) dicatat di <Link className="underline" href="/accruals">Jurnal Penyesuaian Akrual</Link>.</> : null}</Notice></div>}
+      {accrual && <div className="mb-4"><Notice tone="info">Jurnal buku akrual diturunkan otomatis (saldo awal akrual, invoice terbit, pengakuan pendapatan, pembayaran, dan seluruh jurnal kas lain). Tidak dapat diubah langsung — perubahan dilakukan pada sumbernya.{canRecord ? <> Jurnal penyesuaian akrual (beban/pendapatan masih harus dibayar/diterima) dicatat di <Link className="underline" href="/accruals">Jurnal Penyesuaian Akrual</Link>.</> : null} Tagihan pemasok (utang usaha) dicatat di <Link className="underline" href="/bills">Tagihan Pemasok</Link>.</Notice></div>}
       {bookError && <div className="mb-4"><Notice tone="danger">{bookError}</Notice></div>}
       <FilterBar action="/journals" resetHref={accrual ? "/journals?basis=accrual" : "/journals"}>
         {accrual && <input type="hidden" name="basis" value="accrual" />}

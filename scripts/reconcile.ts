@@ -258,6 +258,56 @@ async function main() {
      WHERE o."kind" <> 'OPENING' AND (r."journalDate" < o."journalDate"
         OR (o."autoReverse" AND r."journalDate" >= (date_trunc('month', o."journalDate") + interval '1 month')::date))`));
 
+  // ───────────── Buku akrual: tagihan pemasok & tautan pembayaran (WP-07) ─────────────
+  const TP = `'TP-' || lpad(b."numberSeq"::text, 6, '0')`;
+  add("tagihan pemasok: Σ baris + PPN ≠ total / tanpa baris", await q(`
+    SELECT ${TP} AS ref, 'baris=' || COALESCE(SUM(l."amount"), 0) || ' ppn=' || b."vatAmount" || ' total=' || b."total" || ' jumlah baris=' || COUNT(l."id") AS detail
+      FROM vendor_bills b LEFT JOIN vendor_bill_lines l ON l."billId" = b."id"
+     GROUP BY b."id" HAVING COUNT(l."id") = 0 OR COALESCE(SUM(l."amount"), 0) + b."vatAmount" <> b."total"`));
+  add("tagihan pemasok: baris memakai akun selain beban / akun kas-bank", await q(`
+    SELECT ${TP} AS ref, c."code" || ' ' || c."name" AS detail
+      FROM vendor_bill_lines l JOIN vendor_bills b ON b."id" = l."billId" JOIN coa_accounts c ON c."id" = l."coaAccountId"
+     WHERE c."type" <> 'BEBAN' OR EXISTS (SELECT 1 FROM cash_accounts k WHERE k."coaAccountId" = c."id")`));
+  add("tagihan pemasok: tanda pembuka tidak sesuai tanggal mulai buku akrual", await q(`
+    SELECT ${TP} AS ref, 'tanggal=' || b."billDate" || ' pembuka=' || b."isOpening" || ' mulai=' || COALESCE(s."accrualStartDate"::text, 'KOSONG') AS detail
+      FROM vendor_bills b LEFT JOIN company_settings s ON s."id" = 1
+     WHERE s."accrualStartDate" IS NULL OR b."isOpening" <> (b."billDate" < s."accrualStartDate")`));
+  add("tagihan pemasok: disetujui oleh pencatatnya sendiri padahal sempat menunggu persetujuan (maker = checker)", await q(`
+    SELECT ${TP} AS ref, 'disetujui lewat jalur persetujuan oleh pencatatnya sendiri' AS detail
+      FROM vendor_bills b WHERE b."approvedById" = b."createdById"
+       AND EXISTS (SELECT 1 FROM audit_logs a WHERE a."entityType" = 'VendorBill' AND a."entityId" = b."id"::text AND a."action" = 'vendorbill.approve')`));
+  add("tagihan pemasok di atas Rp1.000.000 tanpa bukti", await q(`
+    SELECT ${TP} AS ref, 'total=' || b."total" AS detail FROM vendor_bills b WHERE b."total" > 1000000 AND b."proofFileId" IS NULL`));
+  add("tautan pembayaran tagihan tidak sah (entri bukan pengeluaran / akun lawan bukan akun baris / tanggal sebelum tagihan / tagihan belum disetujui)", await q(`
+    SELECT ${TP} AS ref, 'entri ' || e."id" || ' ' || e."entryType" || '/' || e."direction" || ' ' || e."entryDate" || ' tautan=' || p."amount" AS detail
+      FROM vendor_bill_payments p JOIN vendor_bills b ON b."id" = p."billId" JOIN cash_entries e ON e."id" = p."cashEntryId"
+     WHERE e."entryType" <> 'ENTRY' OR e."direction" <> 'OUT' OR b."approvedById" IS NULL
+        OR NOT EXISTS (SELECT 1 FROM vendor_bill_lines l WHERE l."billId" = b."id" AND l."coaAccountId" = e."counterAccountId")
+        OR (NOT b."isOpening" AND e."entryDate" < b."billDate")`));
+  add("tautan pembayaran melebihi nominal entri kas", await q(`
+    SELECT p."cashEntryId"::text AS ref, 'tertaut=' || SUM(p."amount") || ' nominal=' || e."amount" AS detail
+      FROM vendor_bill_payments p JOIN cash_entries e ON e."id" = p."cashEntryId" GROUP BY p."cashEntryId", e."amount" HAVING SUM(p."amount") > e."amount"`));
+  add("tagihan pemasok: pembayaran hidup (entri menunggu/disetujui, belum dibalik) melebihi total", await q(`
+    SELECT ${TP} AS ref, 'dibayar=' || SUM(p."amount") || ' total=' || b."total" AS detail
+      FROM vendor_bill_payments p JOIN vendor_bills b ON b."id" = p."billId" JOIN cash_entries e ON e."id" = p."cashEntryId"
+     WHERE e."status" IN ('PENDING', 'APPROVED') AND NOT EXISTS (SELECT 1 FROM cash_entries r WHERE r."reversesEntryId" = e."id")
+     GROUP BY b."id", b."numberSeq", b."total" HAVING SUM(p."amount") > b."total"`));
+  // Σ tautan BERLAKU pada setiap tanggal entri tertaut (termasuk tautan yang entrinya dibalik kemudian, selama [tanggal entri, tanggal pembalikan))
+  // tidak boleh melebihi total — bila melebihi, mesin akrual menolak membangun buku (entri bertanggal mundur ke rentang tautan yang sudah dibalik).
+  add("tagihan pemasok: Σ pembayaran tertaut yang berlaku pada suatu tanggal melebihi total", await q(`
+    WITH l AS (
+      SELECT p."billId", p."amount", e."entryDate" AS d, (SELECT MIN(r."entryDate") FROM cash_entries r WHERE r."reversesEntryId" = e."id") AS rd
+        FROM vendor_bill_payments p JOIN cash_entries e ON e."id" = p."cashEntryId" WHERE e."status" IN ('PENDING', 'APPROVED'))
+    SELECT ${TP} AS ref, 'tanggal=' || t.d || ' berlaku=' || SUM(l."amount") || ' total=' || b."total" AS detail
+      FROM (SELECT DISTINCT "billId", d FROM l) t JOIN l ON l."billId" = t."billId" AND l.d <= t.d AND (l.rd IS NULL OR l.rd > t.d)
+      JOIN vendor_bills b ON b."id" = t."billId"
+     GROUP BY b."id", b."numberSeq", b."total", t.d HAVING SUM(l."amount") > b."total"`));
+  add("tagihan pemasok dibatalkan/ditolak/menunggu tetapi masih punya pembayaran hidup", await q(`
+    SELECT ${TP} AS ref, b."status" || ' dibayar=' || SUM(p."amount") AS detail
+      FROM vendor_bill_payments p JOIN vendor_bills b ON b."id" = p."billId" JOIN cash_entries e ON e."id" = p."cashEntryId"
+     WHERE b."status" <> 'APPROVED' AND e."status" IN ('PENDING', 'APPROVED') AND NOT EXISTS (SELECT 1 FROM cash_entries r WHERE r."reversesEntryId" = e."id")
+     GROUP BY b."id", b."numberSeq", b."status"`));
+
   // ───────────── Pembalikan atas pembayaran pra-saldo-awal ─────────────
   add("pembalikan salah catat (dilewati buku) tetapi sudah dicocokkan dengan mutasi bank — uang bergerak nyata, bukan salah catat", await q(`
     SELECT r."id"::text AS ref, 'pembalik=' || r."amount" || ' tanggal=' || r."paymentDate" AS detail

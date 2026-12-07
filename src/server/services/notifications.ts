@@ -5,6 +5,7 @@ import { actorCan, type Actor } from "../actor";
 import { isoToDate } from "../json";
 import { countUnreviewedReversals } from "./reversal-review";
 import { notCreditSettled } from "./credit-notes";
+import { countOverdueVendorBills, countPendingVendorBills } from "./vendor-bills";
 import { todayIso } from "@/lib/format";
 import { formatRupiah } from "@/lib/finance/money";
 import type { NotificationItem } from "@/lib/notifications";
@@ -34,6 +35,19 @@ export async function getNotifications(actor: Actor): Promise<NotificationItem[]
     add(async () => {
       const a = await prisma.invoice.aggregate({ where: { status: "ISSUED", balanceAmount: { gt: 0n }, dueDate: { lt: today }, ...(await notCreditSettled()) }, _count: { _all: true }, _sum: { balanceAmount: true } });
       return a._count._all ? { id: "invoice-overdue", label: "invoice jatuh tempo belum lunas", count: a._count._all, detail: formatRupiah(Number(a._sum.balanceAmount ?? 0n), "PLAIN"), href: "/invoices?paymentStatus=OVERDUE", tone: "red" } : null;
+    });
+  }
+  // WP-07: tagihan pemasok menunggu persetujuan (milik sendiri tidak dihitung: maker ≠ checker) dan tagihan jatuh tempo belum lunas.
+  if (actorCan(actor, "bill:approve")) {
+    add(async () => {
+      const n = await countPendingVendorBills(prisma, actor.userId);
+      return n ? { id: "bill-pending", label: "tagihan pemasok menunggu persetujuan", count: n, href: "/bills?status=PENDING", tone: "amber" } : null;
+    });
+  }
+  if (actorCan(actor, "finance:view")) {
+    add(async () => {
+      const o = await countOverdueVendorBills(prisma, todayIso(env().APP_TIMEZONE));
+      return o.count ? { id: "bill-overdue", label: "tagihan pemasok jatuh tempo belum dibayar", count: o.count, detail: formatRupiah(o.outstanding, "PLAIN"), href: "/bills?view=OVERDUE", tone: "red" } : null;
     });
   }
   if (actorCan(actor, "finance:view")) {
