@@ -30,6 +30,7 @@ import { isValidIsoDate } from "@/lib/finance/due-date";
 import { formatRupiah } from "@/lib/finance/money";
 import { refKey } from "@/lib/finance/reference";
 import { formatDateLong, todayIso } from "@/lib/format";
+import { getAccrualLockedThrough, lockedAccrualThrough } from "./accrual-period-lock";
 import { isoDate, normalizeName, uuid } from "@/lib/validation/common";
 
 /**
@@ -344,7 +345,7 @@ export async function lockAccrualOpening(actor: Actor, raw: unknown): Promise<Ac
 
 export const reopenOpeningSchema = z.object({ reason: z.string().trim().min(5, "Alasan minimal 5 karakter").max(1000) }).strict();
 
-/** Buka kembali kunci saldo awal (RENCANA WP-09: hanya bila belum ada periode akrual yang ditutup — tutup buku akrual baru ada di WP-10). */
+/** Buka kembali kunci saldo awal (RENCANA WP-09/WP-10: hanya bila belum ada periode akrual yang ditutup/dibekukan). */
 export async function reopenAccrualOpening(actor: Actor, raw: unknown): Promise<AccrualOpeningWizardDto> {
   assertCan(actor, "accrual:open");
   const input = parseInput(reopenOpeningSchema, raw);
@@ -353,6 +354,10 @@ export async function reopenAccrualOpening(actor: Actor, raw: unknown): Promise<
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('accrual_opening'))`;
     const r = await tx.accrualOpening.findFirst({ where: { reopenedAt: null } });
     if (!r) throw Errors.conflict("Saldo awal akrual belum dikunci.");
+    const frozen = await getAccrualLockedThrough(tx); // WP-10 (pagar akhirnya trigger `accrual_openings_zz_period_snapshots`)
+    if (frozen) {
+      throw Errors.conflict(`Saldo awal akrual tidak dapat dibuka kembali: buku akrual sudah ditutup sampai ${formatDateLong(frozen)}. Buka kembali periode-periodenya dulu (mulai dari yang terakhir) di halaman Tutup Buku.`, { reason: "ACCRUAL_PERIODS_CLOSED" });
+    }
     await tx.accrualOpening.update({ where: { id: r.id }, data: { reopenedAt: new Date(), reopenedById: actor.userId, reopenReason: input.reason } });
     await writeAudit(tx, actor, {
       action: "accrual.opening.reopen", entityType: "AccrualOpening", entityId: r.id, reason: input.reason,
@@ -410,6 +415,7 @@ async function writeInventoryTx(tx: Tx, actor: Actor, input: InventoryInput): Pr
   for (const [i, l] of input.lines.entries()) if (!invoiceOf.has(l.itemId)) throw Errors.validation("Baris invoice tidak ditemukan.", { [`lines.${i}.itemId`]: "Baris tidak ditemukan" });
   for (const id of [...new Set(items.map((i) => i.invoiceId))].sort()) await lockInvoice(tx, id);
   const locked = await accrualOpeningLocked(tx);
+  const frozenThrough = await lockedAccrualThrough(tx); // WP-10: kunci bersama 'books_lock' lalu baca kunci buku akrual
   const res: InventoryResult = { created: 0, corrected: 0, unchanged: 0 };
   const audits = new Map<string, { number: string; changes: unknown[] }>();
   for (const [i, l] of input.lines.entries()) {
@@ -423,6 +429,10 @@ async function writeInventoryTx(tx: Tx, actor: Actor, input: InventoryInput): Pr
     const last = it.recognitionPlans[it.recognitionPlans.length - 1];
     if (pre && locked) throw Errors.conflict(`${label}: saldo awal akrual sudah dikunci — periode program invoice sebelum ${formatDateLong(S)} tidak dapat diubah lagi (buka kunci saldo awal dulu, atau ubah jadwal yang berlaku mulai ${formatDateLong(S)} dari halaman invoice).`);
     if (last && !pre) throw Errors.conflict(`${label} sudah memiliki periode program; ubah lewat "Ubah jadwal" di halaman invoice.`);
+    if (!pre && frozenThrough && invoiceDate <= frozenThrough) {
+      const message = `Buku akrual sudah ditutup sampai ${formatDateLong(frozenThrough)}: periode program ${label} (invoice bertanggal ${formatDateLong(invoiceDate)}) tidak dapat dicatat. Buka kembali periodenya di halaman Tutup Buku (Finance Manager/Admin).`;
+      throw Errors.validation(message, { [`lines.${i}.programStart`]: message });
+    }
     if (last && last.recognition === "PROGRAM" && last.programStart && dateToIso(last.programStart) === l.programStart && last.programEnd && dateToIso(last.programEnd) === l.programEnd) { res.unchanged++; continue; }
     const reason = (l.reason || input.reason || "").trim();
     if (last && reason.length < 5) throw Errors.validation(`${label}: alasan koreksi periode program wajib diisi (minimal 5 karakter).`, { [`lines.${i}.reason`]: "Wajib diisi, minimal 5 karakter", reason: "Wajib diisi, minimal 5 karakter" });
@@ -504,6 +514,7 @@ async function planPrograms(tx: Tx, actor: Actor, rows: CsvRow[], input: ImportI
   const invoices = await tx.invoice.findMany({ where: { number: { in: numbers } }, include: { items: { include: { recognitionPlans: { orderBy: { seq: "asc" } } } } } });
   const byNumber = new Map(invoices.map((i) => [i.number!, i]));
   const tz = env().APP_TIMEZONE;
+  const frozenThrough = await getAccrualLockedThrough(tx);
   const seen = new Set<string>();
   const lines: InventoryInput["lines"] = [];
   const out: ImportRowDto[] = rows.map(({ rowNo, cells: c }) => {
@@ -524,6 +535,7 @@ async function planPrograms(tx: Tx, actor: Actor, rows: CsvRow[], input: ImportI
     const last = it.recognitionPlans[it.recognitionPlans.length - 1];
     if (pre && locked) return fail("Saldo awal akrual sudah dikunci");
     if (last && !pre) return fail("Sudah berperiode; ubah lewat \"Ubah jadwal\" di halaman invoice");
+    if (!last && !pre && frozenThrough && invoiceDate <= frozenThrough) return fail(`Buku akrual sudah ditutup sampai ${frozenThrough}`);
     const same = last && last.recognition === "PROGRAM" && last.programStart && dateToIso(last.programStart) === c.tanggal_mulai && last.programEnd && dateToIso(last.programEnd) === c.tanggal_selesai;
     if (same) return { ...base, ok: true, message: "Sama dengan periode tercatat (dilewati)", action: "SAMA" };
     const reason = (c.catatan || input.reason || "").trim();

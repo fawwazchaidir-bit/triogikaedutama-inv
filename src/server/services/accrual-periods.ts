@@ -256,7 +256,7 @@ export async function freezeAccrualPeriod(actor: Actor, raw: unknown): Promise<{
 
 // ───────────────────────────── verifikasi (halaman Tutup Buku, db:reconcile) ─────────────────────────────
 
-export interface AccrualSnapshotVerification { key: string; year: number; month: number; ok: boolean }
+export interface AccrualSnapshotVerification { key: string; year: number; month: number; ok: boolean; stored: boolean; recomputed: boolean }
 
 /** Hitung ulang semua foto akrual AKTIF (satu muat buku akrual sampai bulan terakhir). null = belum ada foto. */
 export async function verifyAccrualSnapshots(): Promise<AccrualSnapshotVerification[] | null> {
@@ -264,5 +264,10 @@ export async function verifyAccrualSnapshots(): Promise<AccrualSnapshotVerificat
   if (!rows.length) return null;
   const last = rows[rows.length - 1]!;
   const gl = await prisma.$transaction((tx) => loadAccrualGlTx(tx, periodEnd(last.year, last.month)), { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 90_000 });
-  return rows.map((r) => ({ key: periodKey(r.year, r.month), year: r.year, month: r.month, ok: recomputeAccrualHash(gl, r.year, r.month) === r.snapshotHash }));
+  return rows.map((r) => {
+    const snap = r.snapshot as unknown as AccrualPeriodSnapshot;
+    const stored = Array.isArray(snap?.trialBalance) && hashTb(periodEnd(r.year, r.month), snap.trialBalance) === r.snapshotHash; // isi foto ↔ hash-nya
+    const recomputed = recomputeAccrualHash(gl, r.year, r.month) === r.snapshotHash; // buku akrual sekarang ↔ hash
+    return { key: periodKey(r.year, r.month), year: r.year, month: r.month, ok: stored && recomputed, stored, recomputed };
+  });
 }

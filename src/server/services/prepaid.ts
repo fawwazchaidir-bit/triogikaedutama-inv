@@ -8,6 +8,7 @@ import { actorCan, assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import { getAccrualStartDate } from "./accrual-settings";
+import { accrualOpenFrom, assertAccrualPeriodOpen } from "./accrual-period-lock";
 import { createEntry, getEntryDtoById, type EntryAttachment } from "./cash-entries";
 import { planPrepaid, prepaidRemainingAt, type PrepaidTrack } from "@/lib/accounting/accrual/prepaid";
 import { monthEnd } from "@/lib/accounting/accrual/recognition";
@@ -67,8 +68,8 @@ function parsePrepaid<T>(schema: ZodType<T>, raw: unknown): T {
  * Perubahan jadwal berlaku sejak: sampai WP-10 = tanggal entri (seq terbaru menggantikan seluruh jadwal; keputusan 7 Des 2026).
  * WP-10: max(tanggal entri, accrualLockedThrough + 1) — dan nominal baru ≥ bagian yang sudah diamortisasi sebelum tanggal itu.
  */
-export async function prepaidEffectiveFrom(_db: Db, entryDate: string): Promise<string> {
-  return entryDate;
+export async function prepaidEffectiveFrom(db: Db, entryDate: string): Promise<string> {
+  return accrualOpenFrom(db, entryDate); // kunci bersama 'books_lock' (di transaksi) → tidak lolos di sela pembekuan
 }
 /** Saldo awal akrual (R0) sudah dikunci wizard WP-09? Selama terbuka, jadwal entri < S boleh diisi/diubah. */
 export async function prepaidOpeningLocked(db: Db): Promise<boolean> {
@@ -118,12 +119,32 @@ async function requireStart(db: Db): Promise<string> {
   return S;
 }
 
+/**
+ * WP-10: perubahan berlaku sejak hari setelah periode akrual beku terakhir; nominal baru tidak boleh lebih kecil daripada bagian yang SUDAH
+ * diamortisasi/dibebankan sebelum tanggal itu (angka bulan beku tidak berubah). Disimulasikan dengan mesin yang sama (`planPrepaid`).
+ */
+async function checkChangeAmount(tx: Tx, e: EntryRow, S: string, next: AccrualPrepaidSchedule["versions"][number]) {
+  const rows = await tx.prepaidSchedule.findMany({ where: { cashEntryId: e.id }, orderBy: { seq: "asc" } });
+  const versions = [...rows.map((v) => ({ seq: v.seq, coverageStart: dateToIso(v.coverageStart), coverageEnd: dateToIso(v.coverageEnd), amount: Number(v.amount), effectiveFrom: dateToIso(v.effectiveFrom) })), next];
+  const entry: GlEntry = { id: e.id, date: e.entryDate, createdAt: "", direction: "OUT", amount: e.amount, accountId: "", counterAccountId: "", description: e.description, entryType: "ENTRY" };
+  try {
+    planPrepaid({ schedules: [{ cashEntryId: e.id, label: e.description, versions, reversal: null }], entries: [entry], startDate: S, isExpense: () => true, ids: { prepaid: () => "1-1500" } });
+  } catch (err) {
+    if (!(err instanceof Error) || !err.message.includes("lebih kecil daripada bagian yang sudah diamortisasi")) throw err;
+    const msg = `Nominal baru lebih kecil daripada bagian yang sudah dibebankan sebelum ${formatDateLong(next.effectiveFrom)} (periode akrual sampai tanggal itu sudah dibekukan). Naikkan nominalnya, atau buka kembali periodenya di halaman Tutup Buku.`;
+    throw Errors.validation(msg, { prepaidAmount: msg });
+  }
+}
+
 async function insertSchedule(tx: Tx, actor: Actor, e: EntryRow, p: PrepaidFields, seq: number, reason: string | null) {
   const S = await requireStart(tx);
   if (e.entryDate < S && await prepaidOpeningLocked(tx)) throw Errors.conflict("Saldo awal akrual sudah dikunci: jadwal prabayar entri sebelum tanggal mulai buku akrual tidak dapat diubah lagi.");
   const amount = p.amount ?? e.amount;
   checkFields(S, e, { coverageStart: p.coverageStart, coverageEnd: p.coverageEnd, amount }, seq);
+  // WP-10: jadwal pertama berlaku sejak tanggal entri → entri di periode akrual yang sudah dibekukan tidak dapat diberi jadwal baru.
+  if (seq === 1 && e.entryDate >= S) await assertAccrualPeriodOpen(tx, e.entryDate, "jadwal prabayar untuk entri", "coverageStart");
   const effectiveFrom = seq === 1 ? e.entryDate : await prepaidEffectiveFrom(tx, e.entryDate);
+  if (seq > 1) await checkChangeAmount(tx, e, S, { seq, coverageStart: p.coverageStart, coverageEnd: p.coverageEnd, amount, effectiveFrom });
   await tx.prepaidSchedule.create({
     data: {
       cashEntryId: e.id, seq, coverageStart: isoToDate(p.coverageStart), coverageEnd: isoToDate(p.coverageEnd), amount: BigInt(amount),

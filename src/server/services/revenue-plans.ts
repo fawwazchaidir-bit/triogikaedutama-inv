@@ -9,6 +9,7 @@ import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import { lockInvoice } from "./invoice-lock";
 import { getAccrualStartDate } from "./accrual-settings";
+import { accrualOpenFrom, getAccrualLockedThrough, nextDay } from "./accrual-period-lock";
 import { cancelDateOf } from "@/lib/accounting/accrual/derive";
 import { programPeriodErrors } from "@/lib/accounting/accrual/program-period";
 import { invoiceSchedule } from "@/lib/accounting/accrual/schedule";
@@ -53,7 +54,13 @@ export function toAccrualInvoice(i: InvoiceWithPlans, timeZone: string): Accrual
  * seluruh buku akrual masih terbuka → berlaku sejak mulai buku akrual. Tutup buku kas saja tidak mengunci buku akrual (WP-10: aktivasi per bulan).
  */
 export async function rescheduleEffectiveFrom(db: Prisma.TransactionClient | typeof prisma = prisma): Promise<string | null> {
-  return getAccrualStartDate(db); // WP-10: max(S, accrualLockedThrough + 1)
+  const S = await getAccrualStartDate(db);
+  if (!S) return null;
+  if (db === prisma) { // tampilan: tanpa kunci
+    const lock = await getAccrualLockedThrough(db);
+    return lock && nextDay(lock) > S ? nextDay(lock) : S;
+  }
+  return accrualOpenFrom(db, S); // di transaksi: kunci bersama 'books_lock' agar tidak lolos di sela pembekuan
 }
 
 /** Panel "Jadwal pengakuan pendapatan" (detail invoice terbit/batal). null bila buku akrual belum aktif atau invoice belum terbit. */

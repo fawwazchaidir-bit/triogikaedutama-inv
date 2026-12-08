@@ -458,6 +458,40 @@ async function main() {
     if (v?.ok) console.log(`Saldo awal akrual terkunci: ${v.message}.`);
   }
 
+  // ───── 11. Foto buku akrual per bulan (WP-10) ─────
+  add("buku akrual: foto aktif tanpa periode kas tertutup", await q(`
+    SELECT s."year" || '-' || lpad(s."month"::text, 2, '0') AS ref, 'periode kas=' || COALESCE(ap."status"::text, 'TIDAK ADA') AS detail
+      FROM accounting_period_accrual_snapshots s
+      LEFT JOIN accounting_periods ap ON ap."year" = s."year" AND ap."month" = s."month"
+     WHERE s."supersededAt" IS NULL AND ap."status" IS DISTINCT FROM 'CLOSED'`));
+  add("buku akrual: foto aktif tidak berurutan dari bulan mulai buku akrual / sebelum bulan mulai", await q(`
+    WITH f AS (
+      SELECT s."year", s."month", make_date(s."year", s."month", 1) AS m,
+             row_number() OVER (ORDER BY s."year", s."month") AS n
+        FROM accounting_period_accrual_snapshots s WHERE s."supersededAt" IS NULL)
+    SELECT f."year" || '-' || lpad(f."month"::text, 2, '0') AS ref,
+           'mulai=' || COALESCE(cs."accrualStartDate"::text, 'KOSONG') || ' urutan=' || f.n AS detail
+      FROM f JOIN company_settings cs ON cs."id" = 1
+     WHERE cs."accrualStartDate" IS NULL
+        OR f.m <> (date_trunc('month', cs."accrualStartDate") + (f.n - 1) * interval '1 month')::date`));
+  add("buku akrual: foto aktif tanpa kunci saldo awal akrual yang berlaku", await q(`
+    SELECT s."year" || '-' || lpad(s."month"::text, 2, '0') AS ref, 'kunci foto=' || s."openingId" || ' kunci aktif=' || COALESCE(o."id"::text, 'TIDAK ADA') AS detail
+      FROM accounting_period_accrual_snapshots s
+      LEFT JOIN accrual_openings o ON o."reopenedAt" IS NULL
+     WHERE s."supersededAt" IS NULL AND (o."id" IS NULL OR o."id" <> s."openingId")`));
+  // Bulan kas tertutup tanpa foto akrual SAH (keputusan 8 Des 2026: kas boleh ditutup dulu, buku akrual dibekukan menyusul) — tidak diperiksa di sini;
+  // halaman Tutup Buku menampilkannya "Belum dibekukan". Trigger `accounting_periods_zz_accrual_required` mewajibkan foto saat MENUTUP setelah kunci.
+  {
+    // Hitung ulang penuh dengan mesin aplikasi: isi foto ↔ hash, dan buku akrual sekarang ↔ hash.
+    const { verifyAccrualSnapshots } = await import("../src/server/services/accrual-periods");
+    const v = await verifyAccrualSnapshots();
+    for (const r of v ?? []) {
+      if (!r.stored) problems.push({ check: "buku akrual: isi foto tidak cocok dengan hash-nya", ref: r.key, detail: "neraca saldo tersimpan ≠ snapshotHash" });
+      if (!r.recomputed) problems.push({ check: "buku akrual: foto ≠ hitung ulang mesin akrual (angka periode beku berubah)", ref: r.key, detail: "hash neraca saldo akrual berubah" });
+    }
+    if (v?.length) console.log(`Buku akrual dibekukan: ${v.length} bulan (${v.filter((r) => r.ok).length} foto cocok).`);
+  }
+
   // Saldo per akun dihitung ulang di SQL murni (independen dari kode aplikasi).
   const balances = await q<{ name: string; isActive: boolean; bal: bigint }>(`
     SELECT a."name", a."isActive", a."openingBalance"

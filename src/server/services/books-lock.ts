@@ -17,6 +17,7 @@ type Client = PrismaClient | Prisma.TransactionClient;
  *  • pengeluaran menunggu yang bertanggal ≤ X tidak dapat disetujui (tolak lalu catat ulang dengan tanggal baru);
  *  • akun kas/bank bertanggal saldo awal ≤ X tidak dapat dibuat atau diubah saldo awalnya;
  *  • koreksi tetap mungkin: pembalikan dicatat bertanggal HARI INI (periode terbuka) sehingga laporan lama tidak berubah.
+ * Buku akrual punya kunci sendiri (`accrual-period-lock.ts`, WP-10) yang selalu ≤ tanggal kunci ini: bulan akrual hanya dibekukan bila buku kasnya ditutup.
  */
 export interface BooksLockDto { lockedThrough: string | null }
 

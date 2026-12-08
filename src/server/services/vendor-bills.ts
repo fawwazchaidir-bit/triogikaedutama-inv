@@ -23,6 +23,7 @@ import {
 } from "@/lib/validation/common";
 import type { CashEntryDto } from "@/lib/finance-types";
 import { assertAccrualOpeningOpen } from "./accrual-opening-lock";
+import { assertAccrualPeriodOpen } from "./accrual-period-lock";
 import type { Paged } from "@/lib/types";
 
 /**
@@ -417,6 +418,7 @@ export async function createVendorBillTx(tx: Tx, actor: Actor, input: BillInput,
   const approvedDirectly = actorCan(actor, "bill:approve");
   const isOpening = input.billDate < S;
   if (isOpening) await assertAccrualOpeningOpen(tx, "tagihan pemasok pembuka");
+  else await assertAccrualPeriodOpen(tx, input.billDate, "tagihan pemasok", "billDate"); // WP-10: periode akrual beku
   let b;
   try {
     b = await tx.vendorBill.create({
@@ -465,6 +467,7 @@ export async function approveVendorBill(actor: Actor, id: string): Promise<Vendo
     const b = await tx.vendorBill.findUniqueOrThrow({ where: { id }, include: { vendor: { select: { name: true } } } });
     if (b.status !== "PENDING") throw Errors.conflict(b.status === "APPROVED" ? "Tagihan ini sudah disetujui." : "Hanya tagihan yang menunggu persetujuan yang dapat disetujui.");
     if (b.createdById === actor.userId) throw Errors.forbidden("Anda tidak dapat menyetujui tagihan yang Anda catat sendiri.");
+    if (!b.isOpening) await assertAccrualPeriodOpen(tx, dateToIso(b.billDate), "persetujuan tagihan pemasok", "billDate"); // WP-10: tolak lalu catat ulang bertanggal baru
     await tx.vendorBill.update({ where: { id }, data: { status: "APPROVED", approvedById: actor.userId, approvedAt: new Date() } });
     await writeAudit(tx, actor, {
       action: "vendorbill.approve", entityType: "VendorBill", entityId: id, summary: `Tagihan pemasok ${vendorBillLabel(b.numberSeq)} ${b.vendor.name} ${rp(Number(b.total))} disetujui`,
@@ -527,6 +530,7 @@ export async function cancelVendorBill(actor: Actor, id: string, raw: unknown): 
     const live = await reservedOf(tx, id);
     if (live > 0) throw Errors.conflict(`Tagihan ini sudah (atau sedang) dibayar ${rp(live)}. Balikkan/tolak dulu entri kas pembayarannya, lalu batalkan tagihan.`, { reason: "BILL_HAS_PAYMENTS" });
     const date = [today(), dateToIso(b.billDate)].sort().at(-1)!;
+    await assertAccrualPeriodOpen(tx, date, "pembatalan tagihan pemasok", "reason"); // WP-10
     await tx.vendorBill.update({ where: { id }, data: { status: "CANCELLED", cancelledById: actor.userId, cancelledAt: new Date(), cancelDate: isoToDate(date), cancelReason: reason } });
     await writeAudit(tx, actor, {
       action: "vendorbill.cancel", entityType: "VendorBill", entityId: id, summary: `Tagihan pemasok ${vendorBillLabel(b.numberSeq)} ${b.vendor.name} ${rp(Number(b.total))} dibatalkan`,
@@ -680,6 +684,7 @@ export async function linkVendorBillPayment(actor: Actor, billId: string, raw: u
       throw Errors.validation(`Nominal melebihi bagian entri kas yang belum ditautkan (${rp(Number(e.amount) - onEntry)}).`, { amount: `Maksimal ${rp(Number(e.amount) - onEntry)}` });
     }
     const entryDate = dateToIso(e.entryDate);
+    await assertAccrualPeriodOpen(tx, entryDate, "tautan pembayaran tagihan untuk entri kas", "cashEntryId"); // WP-10: angka bulan beku tidak berubah
     checkLinkFits(b, { counterAccountId: e.counterAccountId, entryDate, amount: input.amount, proofFileId: e.proofFileId }, await linkCapacity(tx, billId, Number(b.total), entryDate));
     await tx.vendorBillPayment.create({ data: { billId, cashEntryId: e.id, amount: BigInt(input.amount), createdById: actor.userId } });
     await writeAudit(tx, actor, {
