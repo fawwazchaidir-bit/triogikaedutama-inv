@@ -29,4 +29,13 @@ export interface PeriodDto {
   verified: boolean | null;
   snapshot: { totalDebit: number; assets: number; liabilities: number; equity: number; revenue: number; profitBeforeTax: number } | null;
   canClose: boolean; canReopen: boolean;
+  /**
+   * Buku akrual bulan ini (WP-10); null bila buku akrual belum aktif atau bulan sebelum bulan mulai buku akrual.
+   * `frozen`: ada foto akrual aktif; `verified`: foto cocok dengan hitung ulang (null bila tidak diperiksa); `canFreeze`: aksi "Bekukan buku akrual bulan …" tersedia.
+   */
+  accrual: {
+    frozen: boolean; source: "CLOSE" | "FREEZE" | null; frozenAt: string | null; frozenByName: string | null; note: string | null;
+    acknowledged: { id: string; label: string; detail: string }[];
+    verified: boolean | null; snapshot: { assets: number; revenue: number; profitBeforeTax: number } | null; canFreeze: boolean;
+  } | null;
 }

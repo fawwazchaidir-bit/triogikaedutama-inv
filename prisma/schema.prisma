@@ -173,53 +173,55 @@ model User {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  sessions                Session[]
-  recoveryCodes           TwoFactorRecoveryCode[]
-  loginChallenges         LoginChallenge[]
-  customers               Customer[]               @relation("CustomerCreatedBy")
-  pushSubscriptions       PushSubscription[]
-  notificationPrefs       NotificationPreference[]
-  notificationOutbox      NotificationOutbox[]
-  invoicesCreated         Invoice[]                @relation("InvoiceCreatedBy")
-  invoicesIssued          Invoice[]                @relation("InvoiceIssuedBy")
-  invoicesCancel          Invoice[]                @relation("InvoiceCancelledBy")
-  invoicesSubmitted       Invoice[]                @relation("InvoiceSubmittedBy")
-  invoicesRejected        Invoice[]                @relation("InvoiceRejectedBy")
-  payments                Payment[]
-  reversalReviews         PaymentReversalReview[]  @relation("ReversalReviewDecider")
-  paymentChecksMade       PaymentAccountCheck[]    @relation("PaymentCheckDecider")
-  testDataReviewsMade     PaymentTestDataReview[]  @relation("TestDataReviewDecider")
-  files                   StoredFile[]
-  entriesCreated          CashEntry[]              @relation("CashEntryCreatedBy")
-  entriesApproved         CashEntry[]              @relation("CashEntryApprovedBy")
-  entriesRejected         CashEntry[]              @relation("CashEntryRejectedBy")
-  transfersCreated        CashTransfer[]           @relation("CashTransferCreatedBy")
-  taxYearInputs           TaxYearInput[]
-  statementsCreated       BankStatement[]          @relation("BankStatementCreatedBy")
-  statementsFinalized     BankStatement[]          @relation("BankStatementFinalizedBy")
-  statementsArchived      BankStatement[]          @relation("BankStatementArchivedBy")
-  bankMatchesMade         BankMatch[]
-  periodsClosed           AccountingPeriod[]       @relation("PeriodClosedBy")
-  periodsReopened         AccountingPeriod[]       @relation("PeriodReopenedBy")
-  journalsCreated         JournalEntry[]           @relation("JournalCreatedBy")
-  revenuePlans            RevenueRecognitionPlan[] @relation("RevenuePlanCreatedBy")
-  creditNotesCreated      CreditNote[]             @relation("CreditNoteCreatedBy")
-  creditNotesSubmitted    CreditNote[]             @relation("CreditNoteSubmittedBy")
-  creditNotesReturned     CreditNote[]             @relation("CreditNoteReturnedBy")
-  creditNotesIssued       CreditNote[]             @relation("CreditNoteIssuedBy")
-  creditNotesCancelled    CreditNote[]             @relation("CreditNoteCancelledBy")
-  accrualJournals         AccrualJournal[]         @relation("AccrualJournalCreatedBy")
-  accrualTemplates        AccrualTemplate[]        @relation("AccrualTemplateCreatedBy")
-  vendorsCreated          Vendor[]                 @relation("VendorCreatedBy")
-  billsCreated            VendorBill[]             @relation("VendorBillCreatedBy")
-  billsApproved           VendorBill[]             @relation("VendorBillApprovedBy")
-  billsRejected           VendorBill[]             @relation("VendorBillRejectedBy")
-  billsCancelled          VendorBill[]             @relation("VendorBillCancelledBy")
-  billPaymentsCreated     VendorBillPayment[]      @relation("VendorBillPaymentCreatedBy")
-  prepaidSchedulesCreated PrepaidSchedule[]        @relation("PrepaidScheduleCreatedBy")
-  accrualOpeningsLocked   AccrualOpening[]         @relation("AccrualOpeningLockedBy")
-  accrualOpeningsReopened AccrualOpening[]         @relation("AccrualOpeningReopenedBy")
-  auditLogs               AuditLog[]
+  sessions                         Session[]
+  recoveryCodes                    TwoFactorRecoveryCode[]
+  loginChallenges                  LoginChallenge[]
+  customers                        Customer[]                        @relation("CustomerCreatedBy")
+  pushSubscriptions                PushSubscription[]
+  notificationPrefs                NotificationPreference[]
+  notificationOutbox               NotificationOutbox[]
+  invoicesCreated                  Invoice[]                         @relation("InvoiceCreatedBy")
+  invoicesIssued                   Invoice[]                         @relation("InvoiceIssuedBy")
+  invoicesCancel                   Invoice[]                         @relation("InvoiceCancelledBy")
+  invoicesSubmitted                Invoice[]                         @relation("InvoiceSubmittedBy")
+  invoicesRejected                 Invoice[]                         @relation("InvoiceRejectedBy")
+  payments                         Payment[]
+  reversalReviews                  PaymentReversalReview[]           @relation("ReversalReviewDecider")
+  paymentChecksMade                PaymentAccountCheck[]             @relation("PaymentCheckDecider")
+  testDataReviewsMade              PaymentTestDataReview[]           @relation("TestDataReviewDecider")
+  files                            StoredFile[]
+  entriesCreated                   CashEntry[]                       @relation("CashEntryCreatedBy")
+  entriesApproved                  CashEntry[]                       @relation("CashEntryApprovedBy")
+  entriesRejected                  CashEntry[]                       @relation("CashEntryRejectedBy")
+  transfersCreated                 CashTransfer[]                    @relation("CashTransferCreatedBy")
+  taxYearInputs                    TaxYearInput[]
+  statementsCreated                BankStatement[]                   @relation("BankStatementCreatedBy")
+  statementsFinalized              BankStatement[]                   @relation("BankStatementFinalizedBy")
+  statementsArchived               BankStatement[]                   @relation("BankStatementArchivedBy")
+  bankMatchesMade                  BankMatch[]
+  periodsClosed                    AccountingPeriod[]                @relation("PeriodClosedBy")
+  periodsReopened                  AccountingPeriod[]                @relation("PeriodReopenedBy")
+  journalsCreated                  JournalEntry[]                    @relation("JournalCreatedBy")
+  revenuePlans                     RevenueRecognitionPlan[]          @relation("RevenuePlanCreatedBy")
+  creditNotesCreated               CreditNote[]                      @relation("CreditNoteCreatedBy")
+  creditNotesSubmitted             CreditNote[]                      @relation("CreditNoteSubmittedBy")
+  creditNotesReturned              CreditNote[]                      @relation("CreditNoteReturnedBy")
+  creditNotesIssued                CreditNote[]                      @relation("CreditNoteIssuedBy")
+  creditNotesCancelled             CreditNote[]                      @relation("CreditNoteCancelledBy")
+  accrualJournals                  AccrualJournal[]                  @relation("AccrualJournalCreatedBy")
+  accrualTemplates                 AccrualTemplate[]                 @relation("AccrualTemplateCreatedBy")
+  vendorsCreated                   Vendor[]                          @relation("VendorCreatedBy")
+  billsCreated                     VendorBill[]                      @relation("VendorBillCreatedBy")
+  billsApproved                    VendorBill[]                      @relation("VendorBillApprovedBy")
+  billsRejected                    VendorBill[]                      @relation("VendorBillRejectedBy")
+  billsCancelled                   VendorBill[]                      @relation("VendorBillCancelledBy")
+  billPaymentsCreated              VendorBillPayment[]               @relation("VendorBillPaymentCreatedBy")
+  prepaidSchedulesCreated          PrepaidSchedule[]                 @relation("PrepaidScheduleCreatedBy")
+  accrualOpeningsLocked            AccrualOpening[]                  @relation("AccrualOpeningLockedBy")
+  accrualOpeningsReopened          AccrualOpening[]                  @relation("AccrualOpeningReopenedBy")
+  accrualPeriodSnapshotsCreated    AccountingPeriodAccrualSnapshot[] @relation("AccrualSnapshotCreatedBy")
+  accrualPeriodSnapshotsSuperseded AccountingPeriodAccrualSnapshot[] @relation("AccrualSnapshotSupersededBy")
+  auditLogs                        AuditLog[]
 
   @@map("users")
 }
@@ -1682,5 +1684,35 @@ model AccrualOpening {
   lockedBy   User  @relation("AccrualOpeningLockedBy", fields: [lockedById], references: [id], onDelete: Restrict)
   reopenedBy User? @relation("AccrualOpeningReopenedBy", fields: [reopenedById], references: [id], onDelete: Restrict)
 
+  periodSnapshots AccountingPeriodAccrualSnapshot[]
+
   @@map("accrual_openings")
+}
+
+/// Foto buku akrual per bulan (WP-10, append-only). Aktif = supersededAt kosong; `accrual_locked_through()` = akhir bulan foto aktif terakhir.
+/// Dibuat oleh tutup buku (`CLOSE`, satu transaksi dengan foto kas) atau aksi aktivasi "Bekukan buku akrual bulan …" (`FREEZE`, alasan wajib).
+/// Buka kembali periode kas menandai foto bulan itu superseded (trigger). Tabel `accounting_periods` tidak diubah.
+model AccountingPeriodAccrualSnapshot {
+  id             String    @id @default(uuid()) @db.Uuid
+  year           Int
+  month          Int
+  /// CLOSE | FREEZE
+  source         String
+  openingId      String    @db.Uuid
+  snapshot       Json
+  snapshotHash   String
+  /// Peringatan akrual yang diakui: [{ id, label, detail }].
+  acknowledged   Json
+  note           String
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+  supersededAt   DateTime?
+  supersededById String?   @db.Uuid
+
+  opening      AccrualOpening @relation(fields: [openingId], references: [id], onDelete: Restrict)
+  createdBy    User           @relation("AccrualSnapshotCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  supersededBy User?          @relation("AccrualSnapshotSupersededBy", fields: [supersededById], references: [id], onDelete: Restrict)
+
+  @@index([year, month])
+  @@map("accounting_period_accrual_snapshots")
 }

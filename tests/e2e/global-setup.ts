@@ -15,7 +15,7 @@ export default async function globalSetup() {
   const prisma = new PrismaClient({ datasources: { db: { url } } });
   try {
     await prisma.$executeRawUnsafe(
-      `TRUNCATE TABLE notification_outbox, notification_preferences, push_subscriptions, api_idempotency, api_nonces, api_clients, audit_logs, request_tombstones, payments, cash_entries, cash_transfers, bank_matches, bank_statement_lines, bank_statements, tax_year_inputs, accounting_periods, cash_accounts, coa_accounts, accrual_openings, prepaid_schedules, vendor_bill_payments, vendor_bill_lines, vendor_bills, vendors, accrual_journal_lines, accrual_journals, accrual_templates, credit_notes, credit_note_number_sequences, invoice_items, invoices, invoice_number_sequences, products, tax_configurations,
+      `TRUNCATE TABLE notification_outbox, notification_preferences, push_subscriptions, api_idempotency, api_nonces, api_clients, audit_logs, request_tombstones, payments, cash_entries, cash_transfers, bank_matches, bank_statement_lines, bank_statements, tax_year_inputs, accounting_periods, cash_accounts, coa_accounts, accounting_period_accrual_snapshots, accrual_openings, prepaid_schedules, vendor_bill_payments, vendor_bill_lines, vendor_bills, vendors, accrual_journal_lines, accrual_journals, accrual_templates, credit_notes, credit_note_number_sequences, invoice_items, invoices, invoice_number_sequences, products, tax_configurations,
        customers, bank_accounts, company_settings, stored_files, sessions, rate_limit_buckets, users RESTART IDENTITY CASCADE`,
     );
   } finally {

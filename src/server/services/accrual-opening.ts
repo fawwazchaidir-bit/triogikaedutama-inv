@@ -17,7 +17,7 @@ import { backfillRefundCreditNotes } from "./credit-notes";
 import { createAccrualJournalTx } from "./accrual-journals";
 import { checkVendorDuplicates, createVendorBillTx, vendorSchema } from "./vendor-bills";
 import { createPrepaidScheduleTx } from "./prepaid";
-import { hashTb } from "./periods";
+import { hashTb } from "./period-hash";
 import { balanceSheet, trialBalance, CODE_OPENING_EQUITY, type GlAccount, type GlLine } from "@/lib/accounting/ledger";
 import { parseCsv, CSV_MAX_CHARS, CSV_MAX_ROWS } from "@/lib/accounting/bank-csv";
 import { programPeriodErrors } from "@/lib/accounting/accrual/program-period";
