@@ -173,8 +173,10 @@ describe("pembalikan", () => {
     // Penutupan lewat halaman Tutup Buku butuh jam database (bulan harus sudah berakhir) — tanggal tutup diisi langsung seperti test kunci buku lain.
     await withoutTriggers(["company_settings"], () => prisma.companySettings.update({ where: { id: 1 }, data: { booksLockedThrough: new Date("2027-01-31T00:00:00Z") } }));
     expect((await err(post(salary({ journalDate: "2027-01-20", description: "Telat" }))))?.fieldErrors).toHaveProperty("journalDate");
-    expect((await err(post({ requestKey: randomUUID(), kind: "OPENING", description: "Pembuka telat", lines: [L("6-1100", 1_000, 0), L("2-1400", 0, 1_000)] })))?.code).toBe("VALIDATION");
-    expect((await err(reverseAccrualJournal(fx.finance, opening.id, { reason: "Periode sudah tutup" })))?.code).toBe("VALIDATION");
+    // Jurnal pembuka bagian saldo awal akrual (keputusan 8 Des 2026): tetap boleh dicatat/dibalik setelah Januari kas ditutup, sampai saldo awal dikunci (WP-09).
+    const late = await post({ requestKey: randomUUID(), kind: "OPENING", description: "Pembuka telat", lines: [L("6-1100", 1_000, 0), L("2-1400", 0, 1_000)] });
+    expect(late.journalDate).toBe("2027-01-01");
+    expect((await reverseAccrualJournal(fx.finance, opening.id, { reason: "Periode sudah tutup" })).journalDate).toBe("2027-01-01");
     expect((await reverseAccrualJournal(fx.finance, jan.id, { reason: "Koreksi di Februari" })).journalDate).toBe("2027-02-10");
     const user = fx.finance.userId;
     expect(await txErr([

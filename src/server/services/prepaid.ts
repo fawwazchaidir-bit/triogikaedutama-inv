@@ -18,6 +18,7 @@ import { formatRupiah } from "@/lib/finance/money";
 import { formatDateLong, todayIso } from "@/lib/format";
 import { isoDate, optionalText, rupiah, uuid } from "@/lib/validation/common";
 import type { CashEntryDto } from "@/lib/finance-types";
+import { accrualOpeningLocked } from "./accrual-opening-lock";
 
 /**
  * ═══════════ BEBAN DIBAYAR DI MUKA (WP-08, R9, bagian 1-1500 R0) ═══════════
@@ -69,9 +70,9 @@ function parsePrepaid<T>(schema: ZodType<T>, raw: unknown): T {
 export async function prepaidEffectiveFrom(_db: Db, entryDate: string): Promise<string> {
   return entryDate;
 }
-/** Saldo awal akrual (R0) sudah dikunci wizard WP-09? Sampai WP-09 selalu terbuka: jadwal entri < S boleh diisi/diubah. */
-export async function prepaidOpeningLocked(_db: Db): Promise<boolean> {
-  return false;
+/** Saldo awal akrual (R0) sudah dikunci wizard WP-09? Selama terbuka, jadwal entri < S boleh diisi/diubah. */
+export async function prepaidOpeningLocked(db: Db): Promise<boolean> {
+  return accrualOpeningLocked(db);
 }
 
 /** Aturan isian (cermin trigger `prepaid_schedules_insert_check`) — pesan per kolom formulir. */

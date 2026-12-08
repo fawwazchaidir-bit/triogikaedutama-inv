@@ -9,6 +9,7 @@ import { parseInput } from "../validate";
 import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { assertBooksOpen } from "./books-lock";
+import { assertAccrualOpeningOpen } from "./accrual-opening-lock";
 import { getAccrualStartDate } from "./accrual-settings";
 import { dateToIso, isoToDate } from "../json";
 import { ACCRUAL_MATERIALITY, CASH_AMOUNT_MAX } from "@/lib/accounting/limits";
@@ -208,7 +209,9 @@ async function createAccrualJournalTx(tx: Tx, actor: Actor, input: Input, extra:
   }
   if (new Set(input.lines.map((l) => l.accountId)).size < 2) throw Errors.validation("Jurnal harus melibatkan minimal dua akun berbeda.", { lines: "Minimal dua akun berbeda" });
 
-  await assertBooksOpen(tx, date, "jurnal akrual", "journalDate");
+  // Jurnal pembuka bagian dari saldo awal akrual (keputusan 8 Des 2026): tetap boleh setelah Januari kas ditutup, beku setelah saldo awal dikunci.
+  if (input.kind === "OPENING") await assertAccrualOpeningOpen(tx, "jurnal akrual pembuka");
+  else await assertBooksOpen(tx, date, "jurnal akrual", "journalDate");
 
   const accounts = await tx.coaAccount.findMany({ where: { id: { in: input.lines.map((l) => l.accountId) } } });
   const byId = new Map(accounts.map((a) => [a.id, a]));
@@ -293,7 +296,8 @@ export async function reverseAccrualJournal(actor: Actor, id: string, raw: unkno
       throw Errors.conflict(`Jurnal ${accrualJournalLabel(o.numberSeq)} sudah dibalik otomatis pada ${formatDateLong(autoReverseDate(origDate))}: pembalikan manual tidak diperlukan. Bila nominalnya salah, catat jurnal koreksi.`, { reason: "ALREADY_AUTO_REVERSED" });
     }
     if (date < origDate) throw Errors.conflict("Jurnal bertanggal setelah hari ini tidak dapat dibalikkan hari ini.");
-    await assertBooksOpen(tx, date, "pembalikan jurnal akrual", "reason", "dicatat");
+    if (o.kind === "OPENING") await assertAccrualOpeningOpen(tx, "jurnal akrual pembuka");
+    else await assertBooksOpen(tx, date, "pembalikan jurnal akrual", "reason", "dicatat");
     const r = await tx.accrualJournal.create({
       data: {
         kind: o.kind, entryType: "REVERSAL", reversesId: o.id, journalDate: isoToDate(date), autoReverse: false,

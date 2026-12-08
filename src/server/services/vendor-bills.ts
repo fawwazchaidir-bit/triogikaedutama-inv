@@ -22,6 +22,7 @@ import {
   isoDate, normalizeName, optionalEmail, optionalNpwp, optionalPhone, optionalText, requiredText, rupiah, uuid,
 } from "@/lib/validation/common";
 import type { CashEntryDto } from "@/lib/finance-types";
+import { assertAccrualOpeningOpen } from "./accrual-opening-lock";
 import type { Paged } from "@/lib/types";
 
 /**
@@ -414,6 +415,7 @@ async function createVendorBillTx(tx: Tx, actor: Actor, input: BillInput, extra:
 
   const approvedDirectly = actorCan(actor, "bill:approve");
   const isOpening = input.billDate < S;
+  if (isOpening) await assertAccrualOpeningOpen(tx, "tagihan pemasok pembuka");
   let b;
   try {
     b = await tx.vendorBill.create({

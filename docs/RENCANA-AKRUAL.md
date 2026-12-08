@@ -409,6 +409,15 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
 - **Buka kembali:** hanya bila belum ada periode akrual yang ditutup; alasan wajib; audit.
 - **Test:** hitung tangan dengan data mirip produksi (salin skenario `case-01151-full-history`), adversarial (kunci tanpa Desember tertutup, ubah data pra-S setelah kunci), I-1/I-2/I-7.
 - **Bergantung pada:** WP-02, WP-03, WP-04. Bagian 5–7 ditambahkan bila WP-06/07/08 sudah selesai; wizard tetap bisa dikunci tanpa bagian itu bila Finance Manager menyatakan "tidak ada".
+- **Keputusan pimpinan (8 Des 2026, saat WP-09 dikerjakan):**
+  1. Membuka kembali periode kas bulan `S−1` (Desember 2026) **ditolak** selama saldo awal akrual terkunci; buka kunci saldo awal akrual dulu (alasan + audit).
+  2. Syarat kunci **ketat** (semua WAJIB): Desember 2026 tertutup **dan** neraca saldo kas per `S−1` sama persis dengan foto tutup buku Desember (hash); tidak ada tagihan pemasok pembuka atau entri kas < `S` berjadwal prabayar yang masih menunggu; pemeriksaan silang neraca akrual per `S` cocok (kas, piutang, utang usaha, prabayar); setiap jurnal manual kas < `S` yang menyentuh 1-1300/2-1100 dikonfirmasi satu per satu.
+  3. Jurnal akrual `OPENING` (beban masih harus dibayar pembuka) tetap dapat dicatat/dibalik walau periode kas Januari 2027 sudah ditutup, **sampai** saldo awal akrual dikunci (buku kas tidak tersentuh). Setelah kunci: beku.
+  4. Wizard dapat dibuka sebagai **pratinjau** sejak sekarang (Desember 2026), termasuk impor CSV; tombol kunci baru aktif setelah syarat terpenuhi.
+  5. Baris invoice 2026 tanpa periode = program selesai di 2026. Tidak wajib diputuskan per baris: wizard menampilkan daftar periksa, Finance Manager menyatakan inventarisasi lengkap saat mengunci.
+  6. Sebelum kunci, periode program invoice bertanggal < `S` **boleh dikoreksi mundur** sejak tanggal invoice (mengubah pendapatan diterima di muka per `S`). Setelah kunci, perubahan hanya berlaku ≥ `S`.
+  7. Invoice bertanggal < `S` yang dibatalkan pada/setelah `S` tetap boleh diinventarisasi sebelum kunci.
+  8. Impor G0-3: `nominal` = sisa belum dibayar per 31 Des 2026 (tanpa PPN); baris dengan pemasok + nomor tagihan sama digabung; pemasok baru dibuat setelah dikonfirmasi di pratinjau; bukti = satu daftar G0-3 bertanda tangan (PDF/gambar) yang diunggah FM untuk semua tagihan hasil impor itu.
 
 ### WP-10 — Tutup buku akrual · 4 hari
 

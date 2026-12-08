@@ -99,6 +99,9 @@ export function errorResponse(err: unknown): NextResponse {
   // Pagar jadwal prabayar (trigger prepaid_schedules_* / coa_zz_prepaid_freeze, WP-08).
   const prepaid = /(?:Jadwal prabayar|Perubahan jadwal prabayar|Akun \S+ sudah dipakai entri berjadwal prabayar)[^\n"]*/.exec(msg)?.[0];
   if (prepaid) return NextResponse.json({ error: { code: "CONFLICT", message: prepaid } }, { status: 409 });
+  // Pagar saldo awal akrual (trigger accrual_opening_* / *_zz_accrual_opening, WP-09).
+  const opening = /(?:Saldo awal akrual|Foto saldo awal akrual|Kunci saldo awal akrual|Tanggal saldo awal akrual|Periode kas sampai \S+ belum ditutup: saldo awal|Masih ada (?:tagihan pemasok pembuka|pengeluaran sebelum))[^\n"]*/.exec(msg)?.[0];
+  if (opening) return NextResponse.json({ error: { code: "CONFLICT", message: opening } }, { status: 409 });
   if (/restrict_violation|bersifat append-only|sudah terbit|tidak boleh dihapus|hanya dapat diubah saat invoice/i.test(msg)) {
     const readable = /(Invoice [^\n]*|Rincian invoice[^\n]*|\w+ bersifat append-only[^\n]*)/.exec(msg)?.[1];
     return NextResponse.json(

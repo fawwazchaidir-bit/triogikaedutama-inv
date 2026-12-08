@@ -172,6 +172,7 @@ describe("matriks hak akses (least privilege)", () => {
   it("beda Staf Administrasi Keuangan dengan Finance Manager: hanya approval/koreksi/finalisasi/jurnal/tutup buku/entri kas non-penerimaan/dashboard; staf menambah pengajuan invoice & melihat pengeluaran sendiri", () => {
     const f = ROLE_PERMISSIONS.FINANCE, st = ROLE_PERMISSIONS.STAFF;
     expect([...f].filter((p) => !st.has(p)).sort()).toEqual([
+      "accrual:open", // buku akrual WP-09: wizard & kunci saldo awal akrual
       "bank:finalize",
       "bill:approve", // buku akrual WP-07 (docs/RENCANA-AKRUAL.md §7): setujui/tolak/batalkan tagihan pemasok (maker ≠ checker)
       "books:lock", "cash:record",
