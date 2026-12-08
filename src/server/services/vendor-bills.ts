@@ -63,7 +63,7 @@ export interface VendorDto {
   internalNote: string | null; isActive: boolean; createdAt: string;
 }
 type VendorRow = Vendor;
-const toVendorDto = (v: VendorRow): VendorDto => ({
+export const toVendorDto = (v: VendorRow): VendorDto => ({
   id: v.id, name: v.name, npwp: v.npwp, contactName: v.contactName, phone: v.phone, email: v.email, address: v.address,
   internalNote: v.internalNote, isActive: v.isActive, createdAt: v.createdAt.toISOString(),
 });
@@ -87,7 +87,7 @@ const npwpKeyOf = (npwp: string | null) => { const k = (npwp ?? "").replace(/\D/
  *  1. nama ternormalisasi sama → DITOLAK keras (juga unique index `normalizedName`);
  *  2. NPWP (angka saja) atau email sama → ditolak kecuali `confirmDistinct`.
  */
-async function checkVendorDuplicates(tx: Tx, v: { name: string; npwp: string | null; email: string | null; confirmDistinct?: boolean }, excludeId?: string) {
+export async function checkVendorDuplicates(tx: Tx, v: { name: string; npwp: string | null; email: string | null; confirmDistinct?: boolean }, excludeId?: string) {
   const normalizedName = normalizeName(v.name);
   if (!normalizedName) throw Errors.validation("Nama pemasok harus mengandung huruf atau angka.", { name: "Nama tidak valid" });
   const npwpKey = npwpKeyOf(v.npwp);
@@ -233,7 +233,7 @@ export const billInputSchema = z.object({
   confirmDuplicate: z.boolean().optional(),
   duplicateReason: z.string().trim().max(300).optional(),
 }).strict();
-type BillInput = z.infer<typeof billInputSchema>;
+export type BillInput = z.infer<typeof billInputSchema>;
 
 const billHash = (i: BillInput) => createHash("sha256").update(JSON.stringify([
   i.vendorId, refKey(i.billNumber), i.billDate, i.dueDate ?? null, norm(i.description), i.vatAmount, i.proofFileId ?? null,
@@ -348,7 +348,8 @@ export async function createVendorBill(actor: Actor, raw: unknown, opts: { requi
   return { ...(await getBillDto(res.id)), ...(res.replayed ? { replayed: true } : {}) };
 }
 
-async function createVendorBillTx(tx: Tx, actor: Actor, input: BillInput, extra: { requestKey?: string; requestHash?: string; dedupe?: boolean } = {}): Promise<string> {
+/** Dipakai juga oleh impor G0-3 wizard saldo awal akrual (WP-09) di dalam transaksi impornya. */
+export async function createVendorBillTx(tx: Tx, actor: Actor, input: BillInput, extra: { requestKey?: string; requestHash?: string; dedupe?: boolean } = {}): Promise<string> {
   assertCan(actor, "bill:record");
   const S = await requireStart(tx);
   const now = today();

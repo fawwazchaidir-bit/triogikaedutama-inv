@@ -37,7 +37,7 @@ interface Snapshot {
   month: { revenue: number; profitBeforeTax: number };
 }
 const R = (n: number) => formatRupiah(n, "PLAIN");
-const hashTb = (asOf: string, rows: { code: string; net: number }[]) =>
+export const hashTb = (asOf: string, rows: { code: string; net: number }[]) =>
   createHash("sha256").update(JSON.stringify({ asOf, rows: [...rows].sort((a, b) => a.code.localeCompare(b.code)).map((r) => [r.code, r.net]) })).digest("hex");
 
 async function bookkeepingStartMonth(db: Client): Promise<{ year: number; month: number } | null> {

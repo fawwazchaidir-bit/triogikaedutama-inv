@@ -244,6 +244,19 @@ export async function setPrepaidSchedule(actor: Actor, entryId: string, raw: unk
   return getPrepaidSchedule(actor, entryId);
 }
 
+/**
+ * Jadwal pertama (seq 1) pada entri yang sudah ada, di dalam transaksi pemanggil — impor G0-5 wizard saldo awal akrual (WP-09).
+ * Aturan sama dengan `setPrepaidSchedule` untuk Admin/FM; entri yang sudah berjadwal ditolak (ubah lewat halaman entri).
+ */
+export async function createPrepaidScheduleTx(tx: Tx, actor: Actor, entryId: string, p: { coverageStart: string; coverageEnd: string; amount?: number }): Promise<void> {
+  assertCan(actor, "expense:record");
+  const e = await lockEntryRow(tx, entryId);
+  if (!canEditFor(actor, e)) throw Errors.forbidden("Anda tidak dapat mengisi jadwal prabayar pada entri ini.");
+  if (await tx.prepaidSchedule.count({ where: { cashEntryId: entryId } })) throw Errors.conflict("Entri ini sudah berjadwal prabayar; ubah jadwalnya dari halaman entri.", { reason: "PREPAID_EXISTS" });
+  checkEntry(e);
+  await insertSchedule(tx, actor, e, { coverageStart: p.coverageStart, coverageEnd: p.coverageEnd, amount: p.amount ?? null } as PrepaidFields, 1, null);
+}
+
 /** Entri kas ini berjadwal prabayar (dipakai Koreksi rekonsiliasi bank & tautan tagihan). */
 export async function entryHasPrepaid(db: Db, cashEntryId: string): Promise<boolean> {
   return (await db.prepaidSchedule.count({ where: { cashEntryId } })) > 0;

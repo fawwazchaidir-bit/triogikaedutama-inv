@@ -428,6 +428,36 @@ async function main() {
         )::bigint AS assets) o
      WHERE ap."status" = 'CLOSED' AND (ap."snapshot"->'balanceSheet'->>'assets')::bigint <> o.assets`));
 
+  // ───── 10. Saldo awal akrual terkunci (WP-09) ─────
+  add("saldo awal akrual: kunci aktif tidak sesuai tanggal mulai / foto kas Desember", await q(`
+    SELECT o."id"::text AS ref, 'mulai=' || COALESCE(s."accrualStartDate"::text, 'KOSONG') || ' kunci=' || o."startDate"
+           || ' periode S−1=' || COALESCE(ap."status"::text, 'TIDAK ADA') || ' hash kas foto=' || left(COALESCE(o."snapshot"->>'cashTbHash', '-'), 12)
+           || ' hash tutup buku=' || left(COALESCE(ap."snapshotHash", '-'), 12) AS detail
+      FROM accrual_openings o JOIN company_settings s ON s."id" = 1
+      LEFT JOIN accounting_periods ap ON ap."year" = EXTRACT(YEAR FROM o."startDate" - 1)::int AND ap."month" = EXTRACT(MONTH FROM o."startDate" - 1)::int
+     WHERE o."reopenedAt" IS NULL
+       AND (s."accrualStartDate" IS DISTINCT FROM o."startDate" OR ap."status" IS DISTINCT FROM 'CLOSED'
+            OR ap."snapshotHash" IS DISTINCT FROM o."snapshot"->>'cashTbHash')`));
+  add("saldo awal akrual: utang usaha pada foto ≠ Σ sisa tagihan pembuka (hitung ulang SQL)", await q(`
+    SELECT o."id"::text AS ref, 'foto=' || (o."snapshot"->'totals'->>'payable') || ' SQL=' || COALESCE(x.rem, 0) AS detail
+      FROM accrual_openings o
+      CROSS JOIN LATERAL (
+        SELECT SUM(GREATEST(b."total" - COALESCE((
+                 SELECT SUM(v."amount") FROM vendor_bill_payments v JOIN cash_entries e ON e."id" = v."cashEntryId"
+                  WHERE v."billId" = b."id" AND e."status" = 'APPROVED' AND e."entryDate" < o."startDate"
+                    AND NOT EXISTS (SELECT 1 FROM cash_entries r WHERE r."reversesEntryId" = e."id" AND r."entryDate" < o."startDate")), 0), 0)) AS rem
+          FROM vendor_bills b
+         WHERE b."isOpening" AND b."approvedById" IS NOT NULL AND b."billDate" < o."startDate"
+           AND (b."cancelDate" IS NULL OR b."cancelDate" >= o."startDate")) x
+     WHERE o."reopenedAt" IS NULL AND (o."snapshot"->'totals'->>'payable')::bigint <> COALESCE(x.rem, 0)`));
+  {
+    // Hitung ulang penuh dengan mesin aplikasi (foto + hash). Pemeriksaan SQL di atas tetap independen dari kode aplikasi.
+    const { verifyAccrualOpening } = await import("../src/server/services/accrual-opening");
+    const v = await verifyAccrualOpening();
+    if (v && !v.ok) problems.push({ check: "saldo awal akrual: foto ≠ hitung ulang mesin akrual", ref: "accrual_openings", detail: v.message });
+    if (v?.ok) console.log(`Saldo awal akrual terkunci: ${v.message}.`);
+  }
+
   // Saldo per akun dihitung ulang di SQL murni (independen dari kode aplikasi).
   const balances = await q<{ name: string; isActive: boolean; bal: bigint }>(`
     SELECT a."name", a."isActive", a."openingBalance"

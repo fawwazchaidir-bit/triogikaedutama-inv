@@ -80,7 +80,12 @@ export async function requireAccrualStart(upTo: string, db: Client = prisma): Pr
 
 /** Muat sumber buku akrual (≤ `upTo`, invoice terbit tanpa batas tanggal) lalu turunkan seluruh baris buku besar akrual. Satu snapshot (REPEATABLE READ). */
 export async function loadAccrualGl(upTo: string): Promise<AccrualGl> {
-  return prisma.$transaction(async (tx) => {
+  return prisma.$transaction((tx) => loadAccrualGlTx(tx, upTo), { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 60_000 });
+}
+
+/** Sama dengan `loadAccrualGl`, di dalam transaksi pemanggil (kunci saldo awal akrual WP-09 memuatnya setelah memegang kunci). */
+export async function loadAccrualGlTx(tx: Prisma.TransactionClient, upTo: string): Promise<AccrualGl> {
+  {
     const startDate = await requireAccrualStart(upTo, tx);
     const { input, coa } = await loadGl(upTo, tx);
     const missing = ACCRUAL_SYSTEM_CODES.filter((c) => !coa.some((a) => a.code === c));
@@ -115,7 +120,7 @@ export async function loadAccrualGl(upTo: string): Promise<AccrualGl> {
       items: new Map(i.items.map((it) => [it.id, { lineNo: it.lineNo, description: it.description }])),
     }]));
     return { startDate, upTo, coa, input: accrualInput, result, lines: asGlLines(result.lines), invoices, bills: bills.info, prepaid: prepaid.info };
-  }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 60_000 });
+  }
 }
 
 // ───────────────────────────── laporan ─────────────────────────────

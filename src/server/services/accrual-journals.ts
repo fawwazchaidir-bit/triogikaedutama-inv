@@ -61,6 +61,7 @@ export const accrualJournalInputSchema = z.object({
   duplicateReason: z.string().trim().max(400).optional(),
 }).strict();
 type Input = z.infer<typeof accrualJournalInputSchema>;
+export type AccrualJournalInput = Input;
 
 export interface AccrualJournalLineDto { accountId: string; code: string; name: string; debit: number; credit: number; memo: string | null }
 export interface AccrualJournalDto {
@@ -182,7 +183,8 @@ async function requireStart(db: Tx | typeof prisma): Promise<string> {
   return S;
 }
 
-async function createAccrualJournalTx(tx: Tx, actor: Actor, input: Input, extra: { requestKey?: string; requestHash?: string; dedupe?: boolean } = {}): Promise<string> {
+/** Dipakai juga oleh impor G0-4 wizard saldo awal akrual (WP-09) di dalam transaksi impornya. */
+export async function createAccrualJournalTx(tx: Tx, actor: Actor, input: Input, extra: { requestKey?: string; requestHash?: string; dedupe?: boolean } = {}): Promise<string> {
   assertCan(actor, "journal:record");
   const S = await requireStart(tx);
   const today = todayIso(env().APP_TIMEZONE);
