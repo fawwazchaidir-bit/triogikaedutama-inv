@@ -453,7 +453,7 @@ async function main() {
   {
     // Hitung ulang penuh dengan mesin aplikasi (foto + hash). Pemeriksaan SQL di atas tetap independen dari kode aplikasi.
     const { verifyAccrualOpening } = await import("../src/server/services/accrual-opening");
-    const v = await verifyAccrualOpening();
+    const v = await verifyAccrualOpening().catch((e: unknown) => ({ ok: false, message: `buku akrual tidak dapat dihitung ulang: ${e instanceof Error ? e.message : String(e)}` }));
     if (v && !v.ok) problems.push({ check: "saldo awal akrual: foto ≠ hitung ulang mesin akrual", ref: "accrual_openings", detail: v.message });
     if (v?.ok) console.log(`Saldo awal akrual terkunci: ${v.message}.`);
   }
@@ -493,7 +493,10 @@ async function main() {
   {
     // Hitung ulang penuh dengan mesin aplikasi: isi foto ↔ hash, dan buku akrual sekarang ↔ hash.
     const { verifyAccrualSnapshots } = await import("../src/server/services/accrual-periods");
-    const v = await verifyAccrualSnapshots();
+    const v = await verifyAccrualSnapshots().catch((e: unknown) => {
+      problems.push({ check: "buku akrual: foto tidak dapat diverifikasi (buku akrual gagal dihitung ulang)", ref: "accounting_period_accrual_snapshots", detail: e instanceof Error ? e.message : String(e) });
+      return null;
+    });
     for (const r of v ?? []) {
       if (!r.stored) problems.push({ check: "buku akrual: isi foto tidak cocok dengan hash-nya", ref: r.key, detail: "neraca saldo tersimpan ≠ snapshotHash" });
       if (!r.recomputed) problems.push({ check: "buku akrual: foto ≠ hitung ulang mesin akrual (angka periode beku berubah)", ref: r.key, detail: "hash neraca saldo akrual berubah" });
