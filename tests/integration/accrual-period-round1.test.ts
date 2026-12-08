@@ -294,5 +294,8 @@ describe("foto berubah diam-diam → halaman & db:reconcile melapor", () => {
     finally { await prisma.$executeRawUnsafe(`ALTER TABLE prepaid_schedules ENABLE TRIGGER USER`); }
     await expect(verifyAccrualSnapshots()).rejects.toThrow();
     expect((await listPeriods(fx.finance)).periods.find((p) => p.key === "2026-10")!.accrual!.verified).toBe(false);
+    const broken = run();
+    expect(broken.code, broken.text).toBe(1); // dilaporkan sebagai masalah, bukan mogok
+    expect(broken.text).toMatch(/buku akrual: foto tidak dapat diverifikasi/);
   });
 });
