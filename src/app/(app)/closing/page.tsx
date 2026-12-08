@@ -83,7 +83,8 @@ export default async function ClosingPage() {
                         {p.state === "REOPENED" && <p>Dibuka kembali{p.reopenedAt ? ` ${formatDateShort(p.reopenedAt.slice(0, 10))}` : ""}: {p.reopenReason}</p>}
                       </Td>
                       {hasAccrual && (
-                        <Td className="max-w-56 text-xs text-ink-soft" data-testid="accrual-cell" data-frozen={p.accrual?.frozen ?? ""}>
+                        <Td className="max-w-56 text-xs text-ink-soft">
+                          <div data-testid="accrual-cell" data-frozen={p.accrual ? String(p.accrual.frozen) : ""}>
                           {p.accrual === null ? <span className="text-muted">—</span> : p.accrual.frozen ? (
                             <div className="flex flex-col items-start gap-1">
                               <Badge tone="green">Buku akrual dibekukan</Badge>
@@ -94,6 +95,7 @@ export default async function ClosingPage() {
                               {p.accrual.acknowledged.length > 0 && <p className="text-amber-700">Diakui: {p.accrual.acknowledged.map((x) => x.label).join("; ")}</p>}
                             </div>
                           ) : <Badge tone="gray">Belum dibekukan</Badge>}
+                          </div>
                         </Td>
                       )}
                       <Td align="right">

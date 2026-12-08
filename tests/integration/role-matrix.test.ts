@@ -12,6 +12,7 @@ import { getJournalBook, getTrialBalance } from "@/server/services/finance-ledge
 import { getAccrualVatSummary } from "@/server/services/accrual-ledger";
 import { getTaxOverview, recordTaxPayment, updateTaxProfile } from "@/server/services/finance-tax";
 import { closePeriod, listPeriods, reopenPeriod } from "@/server/services/periods";
+import { freezeAccrualPeriod, getAccrualFreezeChecklist } from "@/server/services/accrual-periods";
 import { autoMatchStatement, createStatement, finalizeStatement, getReconOverview, matchLine, reopenStatement, unmatchLine } from "@/server/services/bank-reconciliation";
 import { getAccountLedger, runStatement } from "@/server/services/finance-statements";
 import { getDashboard } from "@/server/services/dashboard";
@@ -121,6 +122,9 @@ const CASES: Case[] = [
   // ── tutup buku, pajak, pengaturan ──
   { name: "tutup bulan", run: (a) => closePeriod(a, { year: 2026, month: 1, acknowledge: [], note: "Uji matriks peran" }), allow: FIN },
   { name: "buka kembali periode", run: (a) => reopenPeriod(a, { year: 2026, month: 1, reason: "Uji matriks peran" }), allow: FIN },
+  // ── tutup buku akrual (WP-10, RENCANA-AKRUAL §7: bekukan = `books:lock` Admin/FM; daftar periksa dapat dilihat semua peran keuangan) ──
+  { name: "buku akrual: daftar periksa bekukan", run: async (a) => { await billStart(); return getAccrualFreezeChecklist(a, { year: 2026, month: 1 }); }, allow: ALL },
+  { name: "buku akrual: bekukan bulan", run: async (a) => { await billStart(); return freezeAccrualPeriod(a, { year: 2026, month: 1, acknowledge: [], reason: "Uji matriks peran" }); }, allow: FIN },
   { name: "ubah profil pajak", run: (a) => updateTaxProfile(a, { isPkp: true, regime: "NONE", rateBps: null }), allow: ADM },
   { name: "kelola bagan akun", run: (a) => createCoaAccount(a, { code: "6-5100", name: "Beban Uji", type: "BEBAN", manualEntry: true }), allow: ADM },
   { name: "kelola akun kas/bank & saldo awal", run: (a) => createCashAccount(a, { name: "Kas Uji", kind: "KAS", coaAccountId: c("1-1100"), openingBalance: 1, openingDate: "2026-01-01" }), allow: ADM },
