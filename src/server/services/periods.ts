@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma, transaction } from "../db";
 import { env } from "../env";
-import { Errors } from "../errors";
+import { AppError, Errors } from "../errors";
 import { parseInput } from "../validate";
 import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
@@ -180,7 +180,11 @@ export async function listPeriods(actor: Actor): Promise<PeriodList> {
     if (accrualRows.length) {
       // Buku akrual tidak dapat dihitung ulang (data rusak) = bukti perubahan juga: tampilkan "Foto akrual berubah!", bukan menyembunyikannya.
       try { accrualVerified = new Map((await verifyAccrualSnapshots())!.map((v) => [v.key, v.ok])); }
-      catch (e) { console.error("[periods] verifikasi foto akrual gagal:", e); accrualVerified = new Map(accrualRows.map((r) => [periodKey(r.year, r.month), false])); }
+      // Hanya galat deterministik (buku akrual tidak dapat disusun = AppError) yang ditandai "berubah"; galat sementara (koneksi/batas waktu) → tidak diperiksa.
+      catch (e) {
+        console.error("[periods] verifikasi foto akrual gagal:", e);
+        accrualVerified = e instanceof AppError ? new Map(accrualRows.map((r) => [periodKey(r.year, r.month), false])) : null;
+      }
     }
     for (const p of periodsBetween(first, cur)) {
       const k = periodKey(p.year, p.month);

@@ -488,7 +488,7 @@ async function main() {
       JOIN accrual_openings o ON o."reopenedAt" IS NULL
      WHERE ap."status" = 'CLOSED' AND cs."accrualStartDate" IS NOT NULL
        AND make_date(ap."year", ap."month", 1) >= date_trunc('month', cs."accrualStartDate")::date
-       AND ap."closedAt" > o."lockedAt"
+       AND ap."closedAt" > o."lockedAt" + interval '5 minutes' -- toleransi selisih jam aplikasi (closedAt) vs database (lockedAt)
        AND NOT EXISTS (SELECT 1 FROM accounting_period_accrual_snapshots s WHERE s."supersededAt" IS NULL AND s."year" = ap."year" AND s."month" = ap."month")`));
   {
     // Hitung ulang penuh dengan mesin aplikasi: isi foto ↔ hash, dan buku akrual sekarang ↔ hash.

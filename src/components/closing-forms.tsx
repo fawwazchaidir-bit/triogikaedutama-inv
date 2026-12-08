@@ -20,7 +20,13 @@ function useAction(done: string) {
   async function run(fn: () => Promise<unknown>): Promise<boolean> {
     setBusy(true); setError(null); setFe({});
     try { await fn(); toast.success(done); router.refresh(); return true; }
-    catch (e) { const f = e instanceof ApiClientError ? e.fieldErrors : {}; setFe(f); setError(Object.keys(f).length ? null : errorMessage(e)); return false; }
+    catch (e) {
+      const f = e instanceof ApiClientError ? e.fieldErrors : {};
+      setFe(f);
+      // Peringatan yang belum diakui tidak punya kolom sendiri: tampilkan pesan lengkap (menyebut peringatannya) sebagai banner.
+      setError(Object.keys(f).length && !f.acknowledge ? null : errorMessage(e));
+      return false;
+    }
     finally { setBusy(false); }
   }
   return { busy, error, fe, run };
@@ -100,7 +106,6 @@ export function ClosePeriodButton({ year, month, label }: { year: number; month:
               onClick={async () => { if (await a.run(() => api("/api/finance/periods/close", { method: "POST", body: { year, month, acknowledge: ack, note } }))) setOpen(false); }}>Tutup {label}</Button></>}>
           <div className="space-y-4">
             {a.error && <Notice tone="danger">{a.error}</Notice>}
-            {a.fe.acknowledge && <Notice tone="danger">{a.fe.acknowledge}</Notice>}
             {loadError && <Notice tone="danger">{loadError}</Notice>}
             {!list && !loadError && <p className="text-sm text-muted">Memeriksa pembukuan…</p>}
             {list && <CheckList checks={list.checks} ack={ack} toggle={toggle} />}
@@ -130,7 +135,6 @@ export function ReopenPeriodButton({ year, month, label, accrualFrozen = false }
               onClick={async () => { if (await a.run(() => api("/api/finance/periods/reopen", { method: "POST", body: { year, month, reason } }))) setOpen(false); }}>Buka kembali</Button></>}>
           <div className="space-y-4">
             {a.error && <Notice tone="danger">{a.error}</Notice>}
-            {a.fe.acknowledge && <Notice tone="danger">{a.fe.acknowledge}</Notice>}
             <TextAreaField label="Alasan" required rows={2} name="reason" value={reason} onChange={(e) => setReason(e.target.value)} error={a.fe.reason} placeholder="mis. Koreksi akrual yang terlewat" />
           </div>
         </Dialog>
@@ -178,7 +182,6 @@ export function FreezeAccrualButton({ year, month, label }: { year: number; mont
               onClick={async () => { if (await a.run(() => api("/api/finance/periods/accrual-freeze", { method: "POST", body: { year, month, acknowledge: ack, reason } }))) setOpen(false); }}>Bekukan {label}</Button></>}>
           <div className="space-y-4">
             {a.error && <Notice tone="danger">{a.error}</Notice>}
-            {a.fe.acknowledge && <Notice tone="danger">{a.fe.acknowledge}</Notice>}
             {loadError && <Notice tone="danger">{loadError}</Notice>}
             {list?.blockedReason && <Notice tone="warn">{list.blockedReason}</Notice>}
             {!list && !loadError && <p className="text-sm text-muted">Memeriksa buku akrual…</p>}

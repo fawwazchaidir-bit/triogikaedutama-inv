@@ -144,7 +144,7 @@ describe("penutupan setelah saldo awal dikunci tanpa foto akrual", () => {
     await lockOpening();
     const oct = await prisma.accountingPeriod.findFirstOrThrow({ where: { year: 2026, month: 10 } });
     const insertNov = `INSERT INTO accounting_periods ("id","year","month","status","snapshot","snapshotHash","acknowledged","note","closedById","closedAt")
-      VALUES (gen_random_uuid(), 2026, 11, 'CLOSED', '${JSON.stringify(oct.snapshot).replace(/'/g, "''")}'::jsonb, '${oct.snapshotHash}', '[]'::jsonb, 'Uji SQL tanpa foto akrual', '${fx.finance.userId}', now())`;
+      VALUES (gen_random_uuid(), 2026, 11, 'CLOSED', '${JSON.stringify(oct.snapshot).replace(/'/g, "''")}'::jsonb, '${oct.snapshotHash}', '[]'::jsonb, 'Uji SQL tanpa foto akrual', '${fx.finance.userId}', now() + interval '1 hour')`;
     expect(await msgOf(prisma.$transaction(async (tx) => { await tx.$executeRawUnsafe(insertNov); }))).toMatch(/Saldo awal akrual sudah dikunci: menutup 2026-11 wajib disertai foto buku akrual/);
     const run = () => {
       try { return { code: 0, text: execFileSync("npx", ["tsx", "--conditions=react-server", "scripts/reconcile.ts"], { cwd: process.cwd(), env: { ...process.env, DATABASE_URL: process.env.TEST_DATABASE_URL }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) }; }
@@ -158,7 +158,8 @@ describe("penutupan setelah saldo awal dikunci tanpa foto akrual", () => {
     expect(dirty.code).toBe(1);
     expect(dirty.text).toMatch(/buku akrual: bulan ≥ mulai buku akrual ditutup setelah saldo awal dikunci tanpa foto akrual/);
     expect(dirty.text).toMatch(/2026-11/);
-    expect(dirty.text).not.toMatch(/2026-10 .*ditutup setelah saldo awal/);
+    expect(dirty.text).toMatch(/\[buku akrual: bulan ≥ mulai buku akrual ditutup setelah saldo awal dikunci tanpa foto akrual\] 2026-11:/);
+    expect(dirty.text).not.toMatch(/\[buku akrual: bulan ≥ mulai buku akrual ditutup setelah saldo awal dikunci tanpa foto akrual\] 2026-10:/);
   });
 });
 
