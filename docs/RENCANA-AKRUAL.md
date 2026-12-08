@@ -381,7 +381,7 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
   1. Entri bertanggal < `S` boleh dijadwalkan; sisa per `S−1` menjadi saldo awal Dr 1-1500 / Cr 3-2100. Jadwal pertama harus berakhir ≥ `S`. Masih dapat diubah sampai WP-09 mengunci saldo awal.
   2. Akhir manfaat jadwal pertama harus setelah akhir bulan pembayaran; awal manfaat boleh sebelum tanggal bayar (catch-up dibebankan pada tanggal bayar); periode maksimal 1.096 hari.
   3. Rumus harian §5.1; satu jurnal amortisasi per entri per bulan (Dr beban entri / Cr 1-1500).
-  4. Jadwal baru (alasan ≥ 5 karakter) menggantikan jadwal sejak tanggal entri sampai WP-10 memberlakukan aturan periode tertutup; "hentikan" = akhir manfaat lebih awal. Staf hanya entri miliknya yang menunggu; FM/Admin entri mana pun. Penyetuju mengirim urutan jadwal yang dilihatnya (berbeda → 409).
+  4. Jadwal baru (alasan ≥ 5 karakter) berlaku sejak max(tanggal entri, `accrualLockedThrough` + 1) (WP-10; sebelum ada bulan akrual beku = sejak tanggal entri, menggantikan jadwal seluruhnya); nominal baru tidak boleh kurang dari bagian yang sudah dibebankan sebelum tanggal itu; "hentikan" = akhir manfaat lebih awal. Staf hanya entri miliknya yang menunggu; FM/Admin entri mana pun. Penyetuju mengirim urutan jadwal yang dilihatnya (berbeda → 409).
   5. Pembalikan entri pada tanggal R: Cr 1-1500 sisa + Cr beban bagian yang sudah dibebankan; segmen yang memuat R tidak dibukukan. Koreksi rekonsiliasi bank atas entri berjadwal ditolak; jadwal baru pada entri yang dibalik ditolak.
   6. Nominal jadwal ≤ nominal entri. Tautan tagihan pemasok dan jadwal prabayar pada entri yang sama saling eksklusif.
   7. Pertanyaan di form muncul bila nominal ≥ Rp500.000 dan buku akrual aktif; di bawahnya lewat aksi baris "Jadwal prabayar" dengan peringatan lunak.
@@ -441,6 +441,10 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
     - tagihan jatuh tempo belum dibayar.
 - **Test:** `accrual-period-round1..3` (pola `period-round*`), balapan tutup vs pencatatan, uji mutasi.
 - **Bergantung pada:** WP-04, WP-09. WP-05–WP-08 menambah pemeriksaan bila sudah ada.
+- **Keputusan pimpinan (8 Des 2026, saat WP-10 dikerjakan):**
+  1. **Kas boleh tutup dulu.** Bulan ≥ `S` boleh ditutup buku kasnya walau saldo awal akrual belum dikunci (butir "saldo awal akrual terkunci" menjadi PERINGATAN `accrual-opening` selama belum dikunci). Foto akrual bulan itu dibuat menyusul lewat **"Bekukan buku akrual bulan …"** (berurutan dari bulan `S`, alasan wajib, peringatan diakui). Selama ada bulan kas tertutup yang belum dibekukan, bulan berikutnya tidak dapat ditutup (WAJIB `accrual-previous`).
+  2. **Satu tombol.** Setelah saldo awal dikunci, "Tutup bulan" = satu transaksi: syarat WAJIB kas **dan** akrual harus lolos, foto kas dan foto akrual dibuat bersamaan. Peringatan akrual yang diakui disimpan di foto akrual; peringatan kas tetap di periode kas.
+- **Status:** selesai (8 Des 2026). Rincian teknis: `docs/ARCHITECTURE.md` bagian "Tutup buku akrual (WP-10)".
 
 ### WP-11 — Dashboard & lonceng · 2 hari
 
