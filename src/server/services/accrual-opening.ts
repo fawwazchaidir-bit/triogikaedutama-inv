@@ -41,6 +41,8 @@ import { isoDate, normalizeName, uuid } from "@/lib/validation/common";
  */
 
 const rp = (n: number) => formatRupiah(n, "PLAIN");
+/** Hilangkan −0 (hasil negasi saldo nol) dari angka yang dikirim ke klien. */
+const nz = (n: number) => n || 0;
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 /** JSON kanonik (kunci objek terurut) — hash foto tidak bergantung urutan kunci jsonb. */
 function canonical(v: unknown): string {
@@ -80,6 +82,7 @@ function buildSnapshot(gl: AccrualGl): OpeningSnapshot {
   const equity = Object.fromEntries(OPENING_PARTS.map((p) => [p, 0])) as Record<OpeningPart, number>;
   const lines = openingLines(gl);
   for (const l of lines) if (l.accountId === equityId) equity[partOf(l.sourceId)] += l.credit - l.debit;
+  for (const p of OPENING_PARTS) equity[p] = nz(equity[p]);
   const tb = trialBalance(lines, gl.coa, S);
   return {
     version: 1, startDate: S, cashTbHash: hashTb(eve, cashTb.rows.map((r) => ({ code: r.code, net: r.net }))), equity,
@@ -236,7 +239,7 @@ export async function getAccrualOpeningWizard(actor: Actor): Promise<AccrualOpen
     const summaryRows = codes.map((code) => {
       const a = gl.coa.find((x) => x.code === code)!;
       const cash = cashNet.get(code) ?? 0, accrual = openNet.get(code) ?? 0;
-      return { code, name: a.name, type: a.type, cash, accrual, difference: accrual - cash };
+      return { code, name: a.name, type: a.type, cash: nz(cash), accrual: nz(accrual), difference: nz(accrual - cash) };
     }).filter((r) => r.cash !== 0 || r.accrual !== 0);
     const cashBs = balanceSheet(gl.result.cashLines, gl.coa, eve), openBs = balanceSheet(openingLines(gl), gl.coa, S);
 
@@ -250,7 +253,7 @@ export async function getAccrualOpeningWizard(actor: Actor): Promise<AccrualOpen
       transfer: { rows: o.transfer.rows.filter((r) => r.net !== 0).map((r) => ({ code: r.code, name: coaById.get(r.accountId)!.name, type: coaById.get(r.accountId)!.type, net: r.net })), profitToEquity: o.transfer.profitToEquity },
       receivable: {
         rows: o.receivable.rows.filter((r) => r.receivable !== 0 || r.vatUnpaid !== 0).map((r) => ({ invoiceId: r.invoiceId, number: inv(r.invoiceId).number, customer: inv(r.invoiceId).customer, invoiceDate: inv(r.invoiceId).invoiceDate, total: r.total, settled: r.settled, receivable: r.receivable, vatUnpaid: r.vatUnpaid })),
-        total: o.receivable.total, cashBookBalance: o.receivable.cashBookBalance, adjustment: o.receivable.adjustment, vatUnpaid: o.receivable.vatUnpaid,
+        total: nz(o.receivable.total), cashBookBalance: nz(o.receivable.cashBookBalance), adjustment: nz(o.receivable.adjustment), vatUnpaid: nz(o.receivable.vatUnpaid),
       },
       subledgerJournals: subledgerJournals(gl),
       inventory: (() => {
@@ -260,12 +263,12 @@ export async function getAccrualOpeningWizard(actor: Actor): Promise<AccrualOpen
       advances: { rows: o.advances.rows.map((r) => ({ invoiceId: r.invoiceId, number: inv(r.invoiceId).number, customer: inv(r.invoiceId).customer, invoiceDate: inv(r.invoiceId).invoiceDate, settled: r.settled, vatBooked: r.vatBooked })), total: o.advances.total, vatBooked: o.advances.vatBooked },
       payables: {
         rows: o.payableBills.rows.map((r) => ({ billId: r.billId, number: r.label, vendor: billInfo(r.billId)?.vendorName ?? "", billNumber: billInfo(r.billId)?.billNumber ?? "", billDate: r.billDate, total: r.total, paidBefore: r.paidBefore, remaining: r.remaining, vat: r.vat })),
-        total: o.payableBills.total, vat: o.payableBills.vat, cashBookBalance: o.payables.cashBookBalance, adjustment: o.payables.adjustment, pending: pendingBills,
+        total: nz(o.payableBills.total), vat: nz(o.payableBills.vat), cashBookBalance: nz(o.payables.cashBookBalance), adjustment: nz(o.payables.adjustment), pending: pendingBills,
       },
       accrued: { rows: o.accruedExpenses.rows, total: o.accruedExpenses.total },
       prepaid: {
         rows: o.prepaid.rows.map((r) => ({ entryId: r.entryId, entryDate: r.entryDate, description: preInfo(r.entryId)?.description ?? r.label, counterCode: coaById.get(r.counterAccountId)?.code ?? "", amount: r.amount, amortizedBefore: r.amortizedBefore, remaining: r.remaining })),
-        total: o.prepaid.total, cashBookBalance: o.prepaid.cashBookBalance, adjustment: o.prepaid.adjustment, pending: pendingPrepaid,
+        total: nz(o.prepaid.total), cashBookBalance: nz(o.prepaid.cashBookBalance), adjustment: nz(o.prepaid.adjustment), pending: pendingPrepaid,
       },
       summary: {
         rows: summaryRows,
@@ -444,6 +447,7 @@ async function writeInventoryTx(tx: Tx, actor: Actor, input: InventoryInput): Pr
 }
 
 export async function saveInventory(actor: Actor, raw: unknown): Promise<InventoryResult> {
+  assertCan(actor, "revenue:reschedule");
   const input = parseInput(inventorySchema, raw);
   return prisma.$transaction((tx) => writeInventoryTx(tx, actor, input), { maxWait: 10_000, timeout: 60_000 });
 }
@@ -701,6 +705,11 @@ const PLANNERS: Record<ImportKind, (tx: Tx, actor: Actor, rows: CsvRow[], input:
   programs: planPrograms, bills: planBills, accrued: planAccrued, prepaid: planPrepaid,
 };
 
+/** Hak minimum sebelum isian dibaca (izin per jenis impor diperiksa setelahnya). */
+function assertCanImport(actor: Actor) {
+  if (!actorCan(actor, "accrual:open") && !actorCan(actor, "revenue:reschedule")) assertCan(actor, "accrual:open");
+}
+
 async function planImport(tx: Tx, actor: Actor, input: ImportInput): Promise<Plan> {
   assertCan(actor, PERM[input.kind]);
   const S = await getAccrualStartDate(tx);
@@ -710,6 +719,7 @@ async function planImport(tx: Tx, actor: Actor, input: ImportInput): Promise<Pla
 
 /** Pratinjau impor: tidak menulis apa pun. */
 export async function previewOpeningImport(actor: Actor, raw: unknown): Promise<ImportPreviewDto> {
+  assertCanImport(actor);
   const input = parseInput(importSchema, raw);
   return prisma.$transaction(async (tx) => (await planImport(tx, actor, input)).preview, { maxWait: 10_000, timeout: 60_000 });
 }
@@ -719,6 +729,7 @@ export async function previewOpeningImport(actor: Actor, raw: unknown): Promise<
  * (dicatat di audit `accrual.opening.import`); kunci sama dengan isi berbeda ditolak.
  */
 export async function commitOpeningImport(actor: Actor, raw: unknown): Promise<{ preview: ImportPreviewDto; result: Record<string, number>; replayed: boolean }> {
+  assertCanImport(actor);
   const input = parseInput(importSchema, raw);
   if (!input.requestKey) throw Errors.validation("ID permintaan wajib untuk menerapkan impor.", { requestKey: "Wajib" });
   const key = input.requestKey;

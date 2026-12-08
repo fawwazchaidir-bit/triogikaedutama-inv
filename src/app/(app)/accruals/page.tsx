@@ -60,7 +60,7 @@ export default async function AccrualsPage({ searchParams }: { searchParams: Pro
         description="Beban masih harus dibayar (gaji, honor, sewa, utilitas) dan pendapatan masih harus diterima. Hanya memengaruhi buku akrual — buku kas tidak berubah. Pembalik otomatis dibukukan tanggal 1 bulan berikutnya."
         actions={<AccrualJournalCreate {...form} />} />
       <div className="mb-4 space-y-2">
-        <Notice tone="info">Tanggal mulai buku akrual: <strong>{formatDateShort(S)}</strong>{lock ? <> · buku ditutup sampai <strong>{formatDateShort(lock)}</strong></> : null}. Jurnal di sini tampil juga di <Link className="underline" href="/journals?basis=accrual&source=ACCRUAL_JOURNAL">Buku Jurnal basis akrual</Link>.</Notice>
+        <Notice tone="info">Tanggal mulai buku akrual: <strong>{formatDateShort(S)}</strong>{lock ? <> · buku ditutup sampai <strong>{formatDateShort(lock)}</strong></> : null}. Jurnal di sini tampil juga di <Link className="underline" href="/journals?basis=accrual&source=ACCRUAL_JOURNAL">Buku Jurnal basis akrual</Link>. Pembukaan buku akrual: <Link className="underline" href="/accruals/opening">Saldo Awal Akrual</Link>.</Notice>
       </div>
 
       <Card className="mb-6">

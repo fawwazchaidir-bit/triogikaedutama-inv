@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requirePagePermission } from "@/server/auth/current";
 import { listPeriods } from "@/server/services/periods";
 import { Card, CardHeader, EmptyState, Notice, PageHeader } from "@/components/ui/card";
@@ -28,6 +29,7 @@ export default async function ClosingPage() {
   return (
     <div>
       <PageHeader title="Tutup Buku" description="Tutup bulan satu per satu secara berurutan setelah pembukuannya final. Penutupan menyimpan foto neraca saldo + hash dan mengunci transaksi bertanggal sampai akhir bulan itu." />
+      <p className="-mt-2 mb-4 text-sm text-muted">Pembukaan buku akrual (setelah Desember 2026 ditutup): <Link className="underline" href="/accruals/opening">Saldo Awal Akrual</Link>.</p>
       <div className="mb-4"><BooksLockPanel lockedThrough={lockedThrough} /></div>
       {!lockConsistent && (
         <div className="mb-4"><Notice tone="danger">Tanggal kunci buku tidak sesuai dengan periode yang ditutup — kunci diubah di luar prosedur. Periksa audit log dan jalankan <code>npm run db:reconcile</code>.</Notice></div>

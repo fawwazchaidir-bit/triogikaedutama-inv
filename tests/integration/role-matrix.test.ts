@@ -22,6 +22,7 @@ import {
   approveVendorBill, cancelVendorBill, createVendor, createVendorBill, linkVendorBillPayment, listVendorBills, listVendors, payVendorBill, rejectVendorBill, setVendorActive, withdrawVendorBill,
 } from "@/server/services/vendor-bills";
 import { getPrepaidSchedule, setPrepaidSchedule } from "@/server/services/prepaid";
+import { commitOpeningImport, getAccrualOpeningWizard, lockAccrualOpening, previewOpeningImport, reopenAccrualOpening, saveInventory } from "@/server/services/accrual-opening";
 import { ROLE_PERMISSIONS, type Permission } from "@/lib/permissions";
 import { AppError } from "@/server/errors";
 
@@ -106,6 +107,12 @@ const CASES: Case[] = [
   { name: "jadwal prabayar: isi pada entri sendiri yang menunggu", run: async (a) => { await billStart(); return setPrepaidSchedule(a, (await entryIn(a, "6-1300", "OUT")).id, { coverageStart: "2026-03-09", coverageEnd: "2026-12-31", expectedSeq: 0 }); }, allow: ALL },
   { name: "jadwal prabayar: isi/ubah pada entri yang sudah disetujui", run: async (a) => { await billStart(); return setPrepaidSchedule(a, (await approvedEntry()).id, { coverageStart: "2026-03-09", coverageEnd: "2026-12-31", expectedSeq: 0 }); }, allow: FIN },
   { name: "jadwal prabayar: lihat", run: async (a) => { await billStart(); return getPrepaidSchedule(a, (await approvedEntry()).id); }, allow: ALL },
+  // ── saldo awal akrual (WP-09, RENCANA-AKRUAL §7: siapkan & kunci `accrual:open` Admin/FM; staf lihat; inventarisasi `revenue:reschedule`) ──
+  { name: "saldo awal akrual: lihat wizard", run: async (a) => { await billStart(); return getAccrualOpeningWizard(a); }, allow: ALL },
+  { name: "saldo awal akrual: kunci", run: async (a) => { await billStart(); return lockAccrualOpening(a, {}); }, allow: FIN },
+  { name: "saldo awal akrual: buka kembali kunci", run: async (a) => { await billStart(); return reopenAccrualOpening(a, {}); }, allow: FIN },
+  { name: "saldo awal akrual: inventarisasi periode program", run: async (a) => { await billStart(); return saveInventory(a, {}); }, allow: FIN },
+  { name: "saldo awal akrual: pratinjau & terapkan impor CSV", run: async (a) => { await billStart(); const r = [await err(previewOpeningImport(a, {})), await err(commitOpeningImport(a, {}))]; const f = r.find((e) => e?.code === "FORBIDDEN"); if (f) throw f; return r; }, allow: FIN },
   // ── rekonsiliasi bank ──
   { name: "rekonsiliasi: impor/buat rekening koran (draft)", run: (a) => createStatement(a, {}), allow: ALL },
   { name: "rekonsiliasi: cocokkan otomatis / manual / lepas", run: async (a) => { const r = [await err(autoMatchStatement(a, RANDOM)), await err(matchLine(a, RANDOM, { items: [] })), await err(unmatchLine(a, RANDOM))]; const f = r.find((e) => e?.code === "FORBIDDEN"); if (f) throw f; return r; }, allow: ALL },
