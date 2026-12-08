@@ -390,6 +390,8 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
 
 ### WP-09 — Saldo awal akrual 1 Januari 2027 · 5 hari  ⭐
 
+- **Status:** selesai (lihat ARCHITECTURE §10m).
+
 - **Lingkup:** wizard `/accruals/opening` (`accrual:open`):
   1. **Pindahan buku kas per 31 Des 2026**, hanya-baca.
      - Syarat: **periode kas Desember 2026 sudah ditutup**.

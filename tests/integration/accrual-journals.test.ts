@@ -229,6 +229,8 @@ describe("SQL langsung: pagar trigger database", () => {
     expect(ok.msg).toBe("");
     expect(await sqlErr(`UPDATE accrual_journals SET description = 'x' WHERE id = '${ok.id}'`)).toMatch(/append-only/);
     expect(await sqlErr(`DELETE FROM accrual_journal_lines WHERE "journalId" = '${ok.id}'`)).toMatch(/append-only/);
+    // Baris seimbang yang ditambahkan belakangan (transaksi lain) ke jurnal yang sudah ada ditolak (WP-09 cek ulang).
+    expect(await txErr([line(ok.id, 3, "6-1300", 500, 0), line(ok.id, 4, "2-1400", 0, 500)])).toMatch(/hanya dapat ditambahkan bersama jurnalnya/);
     expect(await txErr([hdr()])).toMatch(/harus memiliki baris/);
     expect((await journal({ lines: [["6-1300", 1000, 0], ["2-1400", 0, 999]] })).msg).toMatch(/tidak seimbang/);
     expect((await journal({ lines: [["6-1300", 0, 0], ["2-1400", 0, 0]] })).msg).toMatch(/one_side/);
