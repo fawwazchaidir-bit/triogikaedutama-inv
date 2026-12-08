@@ -38,7 +38,7 @@ const proof = async (a: Actor) => (await prisma.storedFile.create({
   data: { kind: "EXPENSE_PROOF", originalName: `bukti-${++fileN}.pdf`, mimeType: "application/pdf", size: 3, sha256: randomUUID(), data: Buffer.from("pdf"), uploadedById: a.userId },
 })).id;
 
-const ids: Record<string, string> = {};
+const ids = {} as Record<string, string> & { inv: string; item: string; rent: string; pay: string; vendor: string; bill: string; cn: string };
 async function scenario() {
   const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, {
     invoiceDate: "2026-10-05", paymentTermDays: 30,
