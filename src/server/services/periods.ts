@@ -178,7 +178,9 @@ export async function listPeriods(actor: Actor): Promise<PeriodList> {
     const accrualByKey = new Map(accrualRows.map((r) => [periodKey(r.year, r.month), r]));
     let accrualVerified: Map<string, boolean> | null = null;
     if (accrualRows.length) {
-      try { accrualVerified = new Map((await verifyAccrualSnapshots())!.map((v) => [v.key, v.ok])); } catch { accrualVerified = null; }
+      // Buku akrual tidak dapat dihitung ulang (data rusak) = bukti perubahan juga: tampilkan "Foto akrual berubah!", bukan menyembunyikannya.
+      try { accrualVerified = new Map((await verifyAccrualSnapshots())!.map((v) => [v.key, v.ok])); }
+      catch (e) { console.error("[periods] verifikasi foto akrual gagal:", e); accrualVerified = new Map(accrualRows.map((r) => [periodKey(r.year, r.month), false])); }
     }
     for (const p of periodsBetween(first, cur)) {
       const k = periodKey(p.year, p.month);

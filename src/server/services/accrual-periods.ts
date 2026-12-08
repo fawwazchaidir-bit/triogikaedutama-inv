@@ -210,6 +210,11 @@ async function freezeBlock(db: Client, year: number, month: number): Promise<str
   if (period?.status !== "CLOSED") return `Buku kas ${periodLabel(year, month)} belum ditutup: tutup buku dulu (foto akrual ikut dibuat).`;
   const active = await db.accountingPeriodAccrualSnapshot.findFirst({ where: { year, month, supersededAt: null }, select: { id: true } });
   if (active) return `Buku akrual ${periodLabel(year, month)} sudah dibekukan.`;
+  // Alasan yang jelas untuk keadaan di luar daftar periksa (panggilan API langsung): bukan 409 tanpa keterangan.
+  const st = await accrualPeriodStatus(db, year, month);
+  if (st.kind === "NA") return `Buku akrual belum aktif untuk ${periodLabel(year, month)} (belum diaktifkan, atau bulan sebelum bulan mulai buku akrual): tidak ada yang dibekukan.`;
+  if (st.kind === "OPENING_UNLOCKED") return "Saldo awal akrual belum dikunci: buku akrual belum dapat dibekukan. Kunci dulu di halaman Saldo Awal Akrual.";
+  if (st.kind === "PREVIOUS_NOT_FROZEN") return `Buku akrual ${periodLabel(st.previous.year, st.previous.month)} belum dibekukan: bekukan berurutan dari bulan mulai buku akrual.`;
   return null;
 }
 

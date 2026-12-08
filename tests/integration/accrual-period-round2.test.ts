@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/server/db";
@@ -107,6 +108,8 @@ describe("SQL langsung: pagar pembekuan per tabel", () => {
     } else expect(draftMsg).toMatch(/Nota kredit|sudah ditutup/);
     // jurnal akrual penyesuaian bertanggal Oktober
     expect(await sql(`INSERT INTO accrual_journals ("id","kind","journalDate","autoReverse","description","createdById") VALUES (gen_random_uuid(), 'ACCRUED_EXPENSE', '2026-10-31', true, 'Uji SQL', '${u}')`)).toMatch(ANY_LOCK);
+    // pembatalan invoice terbit bertanggal Oktober (SQL langsung / balapan tengah malam) → ditolak; buku kas tidak menjaga jalur ini
+    expect(await sql(`UPDATE invoices SET "status" = 'CANCELLED', "cancelledAt" = '2026-10-30 03:00:00', "cancelledById" = '${u}', "cancelReason" = 'Uji SQL langsung' WHERE "id" = '${ids.inv}'`)).toMatch(/Buku akrual sudah ditutup sampai 2026-10-31: pembatalan invoice bertanggal 2026-10-30/);
     expect((await verifyAccrualSnapshots())!.every((r) => r.ok)).toBe(true);
   });
 
@@ -131,6 +134,31 @@ describe("SQL langsung: pagar pembekuan per tabel", () => {
     }));
     expect(m).toMatch(/Saldo awal akrual sudah dikunci: menutup 2026-11 wajib disertai foto buku akrual/);
     expect(await prisma.accountingPeriod.count({ where: { year: 2026, month: 11, status: "CLOSED" } })).toBe(0);
+  });
+});
+
+describe("penutupan setelah saldo awal dikunci tanpa foto akrual", () => {
+  it("bulan sebelumnya belum dibekukan: SQL menutup November ditolak trigger; bila trigger dilewati, db:reconcile melapor", async () => {
+    await close(9);
+    await close(10); // kas Oktober ditutup sebelum saldo awal dikunci (sah)
+    await lockOpening();
+    const oct = await prisma.accountingPeriod.findFirstOrThrow({ where: { year: 2026, month: 10 } });
+    const insertNov = `INSERT INTO accounting_periods ("id","year","month","status","snapshot","snapshotHash","acknowledged","note","closedById","closedAt")
+      VALUES (gen_random_uuid(), 2026, 11, 'CLOSED', '${JSON.stringify(oct.snapshot).replace(/'/g, "''")}'::jsonb, '${oct.snapshotHash}', '[]'::jsonb, 'Uji SQL tanpa foto akrual', '${fx.finance.userId}', now())`;
+    expect(await msgOf(prisma.$transaction(async (tx) => { await tx.$executeRawUnsafe(insertNov); }))).toMatch(/Saldo awal akrual sudah dikunci: menutup 2026-11 wajib disertai foto buku akrual/);
+    const run = () => {
+      try { return { code: 0, text: execFileSync("npx", ["tsx", "--conditions=react-server", "scripts/reconcile.ts"], { cwd: process.cwd(), env: { ...process.env, DATABASE_URL: process.env.TEST_DATABASE_URL }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) }; }
+      catch (x) { const y = x as { status?: number; stdout?: string; stderr?: string }; return { code: y.status ?? 99, text: `${y.stdout ?? ""}${y.stderr ?? ""}` }; }
+    };
+    const clean = run();
+    expect(clean.code, clean.text).toBe(0); // Oktober tertutup tanpa foto SAH (ditutup sebelum kunci)
+    await prisma.$executeRawUnsafe(`ALTER TABLE accounting_periods DISABLE TRIGGER USER`);
+    try { await prisma.$executeRawUnsafe(insertNov); } finally { await prisma.$executeRawUnsafe(`ALTER TABLE accounting_periods ENABLE TRIGGER USER`); }
+    const dirty = run();
+    expect(dirty.code).toBe(1);
+    expect(dirty.text).toMatch(/buku akrual: bulan ≥ mulai buku akrual ditutup setelah saldo awal dikunci tanpa foto akrual/);
+    expect(dirty.text).toMatch(/2026-11/);
+    expect(dirty.text).not.toMatch(/2026-10 .*ditutup setelah saldo awal/);
   });
 });
 

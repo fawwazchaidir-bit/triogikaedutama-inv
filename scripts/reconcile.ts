@@ -479,8 +479,17 @@ async function main() {
       FROM accounting_period_accrual_snapshots s
       LEFT JOIN accrual_openings o ON o."reopenedAt" IS NULL
      WHERE s."supersededAt" IS NULL AND (o."id" IS NULL OR o."id" <> s."openingId")`));
-  // Bulan kas tertutup tanpa foto akrual SAH (keputusan 8 Des 2026: kas boleh ditutup dulu, buku akrual dibekukan menyusul) — tidak diperiksa di sini;
-  // halaman Tutup Buku menampilkannya "Belum dibekukan". Trigger `accounting_periods_zz_accrual_required` mewajibkan foto saat MENUTUP setelah kunci.
+  // Bulan kas tertutup tanpa foto akrual SAH bila ditutup SEBELUM saldo awal akrual dikunci (keputusan 8 Des 2026: kas boleh ditutup dulu, buku akrual
+  // dibekukan menyusul; halaman Tutup Buku menampilkannya "Belum dibekukan"). Ditutup SETELAH kunci yang berlaku tanpa foto = melewati trigger
+  // `accounting_periods_zz_accrual_required`.
+  add("buku akrual: bulan ≥ mulai buku akrual ditutup setelah saldo awal dikunci tanpa foto akrual", await q(`
+    SELECT ap."year" || '-' || lpad(ap."month"::text, 2, '0') AS ref, 'ditutup ' || ap."closedAt" || ', saldo awal dikunci ' || o."lockedAt" AS detail
+      FROM accounting_periods ap JOIN company_settings cs ON cs."id" = 1
+      JOIN accrual_openings o ON o."reopenedAt" IS NULL
+     WHERE ap."status" = 'CLOSED' AND cs."accrualStartDate" IS NOT NULL
+       AND make_date(ap."year", ap."month", 1) >= date_trunc('month', cs."accrualStartDate")::date
+       AND ap."closedAt" > o."lockedAt"
+       AND NOT EXISTS (SELECT 1 FROM accounting_period_accrual_snapshots s WHERE s."supersededAt" IS NULL AND s."year" = ap."year" AND s."month" = ap."month")`));
   {
     // Hitung ulang penuh dengan mesin aplikasi: isi foto ↔ hash, dan buku akrual sekarang ↔ hash.
     const { verifyAccrualSnapshots } = await import("../src/server/services/accrual-periods");

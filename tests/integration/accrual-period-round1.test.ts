@@ -6,7 +6,7 @@ import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/
 import type { Actor } from "@/server/actor";
 import { AppError } from "@/server/errors";
 import { errorResponse as toResponse } from "@/server/http";
-import { createDraft, issueInvoice } from "@/server/services/invoices";
+import { cancelInvoice, createDraft, issueInvoice } from "@/server/services/invoices";
 import { approveVendorBill, createVendor, createVendorBill, linkVendorBillPayment } from "@/server/services/vendor-bills";
 import { createEntryWithPrepaid, setPrepaidSchedule } from "@/server/services/prepaid";
 import { createEntry } from "@/server/services/cash-entries";
@@ -166,6 +166,9 @@ describe("satu tombol: tutup buku kas + buku akrual setelah saldo awal dikunci",
     const e4 = await err(reopenAccrualOpening(fx.finance, { reason: "Koreksi saldo awal" }));
     expect(e4?.code).toBe("CONFLICT");
     expect(e4?.message).toMatch(/^Saldo awal akrual tidak dapat dibuka kembali: buku akrual sudah ditutup sampai 31 Oktober 2026/);
+    // pembatalan invoice Oktober lewat aplikasi = bertanggal hari ini (8 Des, setelah kunci akrual) → tetap boleh; angka Oktober tidak berubah
+    await cancelInvoice(fx.finance, ids.inv, { reason: "Klien membatalkan sisa program" });
+    expect(await verifyAccrualSnapshots()).toEqual([expect.objectContaining({ key: "2026-10", ok: true })]);
   });
 
   it("buka kembali Oktober → foto akrual tidak berlaku, kunci akrual hilang; tutup ulang membuat foto baru", async () => {
@@ -204,6 +207,9 @@ describe("kas boleh tutup dulu: bekukan buku akrual menyusul", () => {
     let oct = (await listPeriods(fx.finance)).periods.find((p) => p.key === "2026-10")!;
     expect(oct.accrual).toMatchObject({ frozen: false, canFreeze: false });
 
+    // alasan jelas untuk panggilan API langsung yang tidak memenuhi syarat (bukan 409 tanpa keterangan)
+    expect((await err(freezeAccrualPeriod(fx.finance, { year: 2026, month: 10, acknowledge: [], reason: "Bekukan terlalu awal" })))?.message).toMatch(/^Saldo awal akrual belum dikunci: buku akrual belum dapat dibekukan/);
+    expect((await getAccrualFreezeChecklist(fx.finance, { year: 2026, month: 9 })).blockedReason).toMatch(/^Buku akrual belum aktif untuk September 2026/);
     await lockOpening();
     oct = (await listPeriods(fx.finance)).periods.find((p) => p.key === "2026-10")!;
     expect(oct.accrual).toMatchObject({ frozen: false, canFreeze: true });
@@ -282,5 +288,11 @@ describe("foto berubah diam-diam → halaman & db:reconcile melapor", () => {
     finally { await prisma.$executeRawUnsafe(`ALTER TABLE accounting_period_accrual_snapshots ENABLE TRIGGER USER`); }
     expect((await verifyAccrualSnapshots())![0]).toMatchObject({ stored: false });
     expect(run().text).toMatch(/buku akrual: isi foto tidak cocok dengan hash-nya/);
+    // buku akrual tidak dapat dihitung ulang (jadwal prabayar rusak lewat SQL tanpa trigger) → halaman menandai foto "berubah", bukan menyembunyikannya
+    await prisma.$executeRawUnsafe(`ALTER TABLE prepaid_schedules DISABLE TRIGGER USER`);
+    try { await prisma.prepaidSchedule.create({ data: { cashEntryId: ids.rent, seq: 2, coverageStart: new Date("2026-10-01T00:00:00.000Z"), coverageEnd: new Date("2026-12-29T00:00:00.000Z"), amount: 1n, effectiveFrom: new Date("2026-11-01T00:00:00.000Z"), reason: "Rusak lewat SQL", createdById: fx.finance.userId } }); }
+    finally { await prisma.$executeRawUnsafe(`ALTER TABLE prepaid_schedules ENABLE TRIGGER USER`); }
+    await expect(verifyAccrualSnapshots()).rejects.toThrow();
+    expect((await listPeriods(fx.finance)).periods.find((p) => p.key === "2026-10")!.accrual!.verified).toBe(false);
   });
 });
