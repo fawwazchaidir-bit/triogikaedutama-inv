@@ -1,7 +1,8 @@
 # Instruksi Pengerjaan — Buku Basis Akrual (berdampingan dengan Basis Kas)
 
-> **Status:** keputusan pimpinan **sudah final** (§1). Dokumen ini adalah **instruksi kerja** untuk sesi pengembangan berikutnya.
-> Belum ada kode yang diubah. Setiap paket kerja (WP) dapat dikerjakan di sesi terpisah dengan perintah
+> **Status (8 Desember 2026):** keputusan pimpinan **sudah final** (§1, §1b). WP-00 … WP-10 **selesai** di branch pengembangan (belum di-merge ke `main`);
+> WP-11 … WP-12 belum. Hasil audit: [`AUDIT-BUKU-AKRUAL-2026-12-08.md`](AUDIT-BUKU-AKRUAL-2026-12-08.md); perbaikan wajib sebelum rilis:
+> [`INSTRUKSI-P0-AUDIT-AKRUAL.md`](INSTRUKSI-P0-AUDIT-AKRUAL.md). Setiap paket kerja (WP) dapat dikerjakan di sesi terpisah dengan perintah
 > *"Baca `docs/RENCANA-AKRUAL.md` lalu kerjakan WP-xx"*.
 >
 > Disusun dari pembacaan seluruh repository FMS dan tiga repository terkait (HRIS, LMS, website).
@@ -10,7 +11,7 @@
 
 ## Daftar isi
 
-1. Keputusan pimpinan (final)
+1. Keputusan pimpinan (final) · 1b. Keputusan pimpinan hasil audit
 2. Aturan main yang tidak boleh dilanggar
 3. Arsitektur: dua buku, satu sumber data
 4. Bagan akun tambahan
@@ -38,6 +39,19 @@
 | **K-7** | Batas materialitas **Rp500.000** | Konstanta `ACCRUAL_MATERIALITY = 500_000`. Beban akrual, beban dibayar di muka, dan tagihan pemasok **di bawah** Rp500.000 boleh langsung dicatat sebagai pengeluaran kas biasa. Daftar periksa hanya menandai pos ≥ Rp500.000. Ini **bukan blokir keras**. |
 | **K-8** | Hak akses **mengikuti pola yang berlaku sekarang** | Staf mencatat/mengajukan; Finance Manager menyetujui, mengoreksi, dan menutup buku; jurnal (termasuk jurnal penyesuaian akrual) hanya Finance Manager/Administrator. Rincian di §7. |
 
+### 1b. Keputusan pimpinan hasil audit (final, 8 Desember 2026)
+
+Diambil atas rekomendasi laporan audit [`AUDIT-BUKU-AKRUAL-2026-12-08.md`](AUDIT-BUKU-AKRUAL-2026-12-08.md) §7. Pelaksanaan: [`INSTRUKSI-P0-AUDIT-AKRUAL.md`](INSTRUKSI-P0-AUDIT-AKRUAL.md).
+
+| Kode | Keputusan | Konsekuensi teknis |
+|---|---|---|
+| **K-9** | **Pembalikan jurnal manual kas atas jurnal bertanggal < `S`** (dicatat ≥ `S`) di buku akrual = **koreksi saldo awal**, bukan laba rugi tahun berjalan. Buku kas tidak berubah. SOP: koreksi jurnal Piutang/Utang Usaha tahun 2026 diselesaikan **sebelum tutup buku Desember 2026** (G0-8). | Mesin R10: pada jurnal pembalik (`reversesJournalId` → jurnal < `S`), kaki 1-1300, 2-1100, dan seluruh kaki akun PENDAPATAN/BEBAN dialihkan ke **3-2100**; kaki akun neraca lain tetap. Jembatan laba (I-7) menampilkan baris "Koreksi periode lalu". Temuan audit A-01. |
+| **K-10** | **Rilis:** perbaikan P0 selesai 15 Des; staging + UAT 16–17 Des; **merge ke `main` ≤ 18 Des 2026**; **deploy produksi ≤ 22 Des 2026**; pembekuan perubahan 23 Des 2026 – 5 Jan 2027 (hanya hotfix). UAT ditandatangani **Finance Manager** (alur & angka) dan **Administrator** (migrasi, backup, `db:reconcile`); **go-live disetujui CEO**. Akuntan eksternal mencocokkan laporan akrual Januari 2027 saat UAT paralel (WP-12). | Gerbang rilis di INSTRUKSI-P0 §5. Temuan audit A-02. |
+| **K-11** | **Pembayaran invoice ditolak bila melebihi sisa tagihan setelah nota kredit** (sah; kelanjutan aturan "kelebihan bayar ditolak"). SOP kelebihan transfer: nota kredit keliru → Finance Manager membatalkannya lalu pembayaran dicatat; nota kredit benar → kelebihan dikembalikan ke pelanggan (pencatatan dikonfirmasi akuntan). | Trigger `payments_credit_notes` dan galat `SETTLED_BY_CREDIT_NOTE` / `REFUND_REVERSAL_OVER_CREDIT` dipertahankan; pesan galat menampilkan sisa setelah nota kredit dan langkah SOP. Temuan audit B-01. |
+| **K-12** | **Trigger baru pada tabel lama disahkan** sebagai pengecualian §2.2/§2.3 (daftar di §2), dengan syarat: hanya **menolak** (tidak mengubah data lama), hanya untuk tanggal ≥ `S` atau data akrual, dan setiap trigger punya test. Trigger baru berikutnya pada tabel lama boleh ditambahkan dengan catatan keputusan + test. | Aturan §2 direvisi. Temuan audit B-02. |
+| **K-13** | **PPN inklusif:** Finance Manager memeriksa paling lambat **12 Des 2026** apakah ada invoice 2026 dengan pajak "harga sudah termasuk PPN". **Tidak dipakai** → pajak `INCLUSIVE` ditolak untuk invoice bertanggal ≥ `S`. **Dipakai** → mesin akrual wajib memisahkan PPN inklusif ke 2-1210 (R1/R4/R5) **sebelum tutup buku Januari 2027**; rekap PPN inklusif buku kas 2026 ditinjau konsultan pajak. | Cabang A di P0, cabang B di P1 (tenggat keras). Temuan audit B-10. |
+| **K-14** | **Hak baca jurnal:** Staf **boleh membaca** jurnal manual dan jurnal penyesuaian akrual (Buku Jurnal), **tidak boleh mencatat**. **Pemasok:** Staf boleh menambah pemasok dan mengubah kontak; mengubah **nama/NPWP** pemasok yang sudah punya tagihan disetujui hanya Finance Manager/Administrator; nama & NPWP pemasok **disalin ke tagihan saat disetujui** (snapshot, seperti invoice). | §7 dan keputusan #38 direvisi (perilaku baca sudah sesuai). Snapshot & pembatasan pemasok dikerjakan di P1. Temuan audit B-14, B-15. |
+
 ---
 
 ## 2. Aturan main yang tidak boleh dilanggar
@@ -51,6 +65,13 @@ Ini **syarat penerimaan setiap WP**. Pull request yang melanggar salah satunya d
    - Tidak ada `ALTER` yang mengubah arti kolom lama.
    - Tidak ada trigger lama yang dilonggarkan.
    - Trigger lama boleh **diperketat**, khusus di WP-01.
+   - **Pengecualian yang disahkan (K-12, 8 Des 2026)** — trigger baru pada tabel lama, hanya menolak, hanya untuk tanggal ≥ `S`/data akrual, masing-masing beruji:
+     `invoices_recognition_plans` (K-3), `invoices_yy_accrual_period` (WP-10), `payments_credit_notes` (K-11),
+     `cash_entries_zz_counter_accrual` (WP-01), `accounting_periods_zz_accrual_opening` (WP-09 #1), `accounting_periods_zz_accrual_supersede` dan
+     `accounting_periods_zz_accrual_required` (WP-10), `company_settings_accrual_start_freeze` dan `company_settings_zz_accrual_snapshots` (WP-09/10),
+     `coa_zz_accrual_journal_freeze`, `coa_zz_vendor_bill_freeze`, `coa_zz_prepaid_freeze`, `cash_accounts_zz_accrual_journal` (WP-06…08).
+     Trigger baru berikutnya pada tabel lama: wajib catatan keputusan + test, dan ditambahkan ke daftar ini.
+   - Pengecualian §2.4 yang disahkan: dua assertion test lama diubah — daftar izin di `tests/unit/finance-misc.test.ts` (izin baru §7) dan kode akun uji 1-1500 → 1-1600 di `tests/integration/ledger-round2-adversarial.test.ts` (1-1500 dicadangkan buku akrual).
 3. **Data akrual-saja disimpan di tabel baru**: rencana pengakuan, nota kredit, tagihan pemasok, tautan pembayaran tagihan, jadwal prabayar, jurnal penyesuaian akrual, dan foto periode akrual. Tabel `invoices`, `payments`, `cash_entries`, `journal_entries`, dan `accounting_periods` beserta kolomnya **tidak diubah**. Satu-satunya pengecualian adalah kolom input baru pada `invoice_items` (WP-03).
 4. **Semua pagar regresi berikut wajib lulus di CI:**
    - Seluruh test yang ada lulus **tanpa diubah**.
@@ -222,7 +243,9 @@ Izin baru ditambahkan di `src/lib/permissions.ts`, diuji di `tests/integration/r
 | Tagihan pemasok: catat | ✔ langsung berlaku | ✔ langsung berlaku | ✔ **menunggu persetujuan** | `bill:record` (baru) |
 | Tagihan pemasok: setujui/tolak/batalkan | ✔ | ✔ | — | `bill:approve` (baru); maker ≠ checker |
 | Menautkan pembayaran ke tagihan, jadwal prabayar | ✔ | ✔ | ✔ (ikut entri kas yang menunggu persetujuan) | `expense:record` (yang ada) |
-| Jurnal penyesuaian akrual (catat, balikkan) | ✔ | ✔ | — (tidak melihat, sama seperti jurnal manual) | `journal:record` (yang ada) |
+| Jurnal penyesuaian akrual (catat, balikkan) | ✔ | ✔ | — mencatat; ✔ **membaca** di Buku Jurnal (K-14, sama seperti jurnal manual) | `journal:record` (yang ada); baca `finance:view` |
+| Pemasok: tambah & ubah kontak | ✔ | ✔ | ✔ | `bill:record` |
+| Pemasok: ubah nama/NPWP bila sudah punya tagihan disetujui (K-14) | ✔ | ✔ | — | `bill:approve` |
 | Saldo awal akrual: siapkan & kunci | ✔ | ✔ | lihat | `accrual:open` (baru) |
 | Tutup buku (sekaligus foto akrual) | ✔ | ✔ | lihat daftar periksa | `books:lock` (yang ada) |
 
@@ -426,7 +449,7 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
 - **Skema:**
   - `accounting_period_accrual_snapshots` (append-only): `year, month, snapshot, snapshotHash, createdAt, createdById, supersededAt` (untuk buka kembali).
   - `accrualLockedThrough` diturunkan dari tabel ini, sejajar `booksLockedThrough`.
-  - **Tabel `accounting_periods` tidak disentuh.**
+  - **Tabel `accounting_periods` tidak disentuh** (kolomnya). Trigger penolak/penanda pada tabel ini disahkan sebagai pengecualian K-12 (§2).
 - **Aturan:**
   - Untuk bulan ≥ S setelah saldo awal akrual dikunci, `closePeriod` **juga** menyusun foto akrual dalam transaksi yang sama.
   - `reopenPeriod` menandai foto akrual bulan itu `superseded`.
@@ -445,6 +468,11 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
   1. **Kas boleh tutup dulu.** Bulan ≥ `S` boleh ditutup buku kasnya walau saldo awal akrual belum dikunci (butir "saldo awal akrual terkunci" menjadi PERINGATAN `accrual-opening` selama belum dikunci). Foto akrual bulan itu dibuat menyusul lewat **"Bekukan buku akrual bulan …"** (berurutan dari bulan `S`, alasan wajib, peringatan diakui). Selama ada bulan kas tertutup yang belum dibekukan, bulan berikutnya tidak dapat ditutup (WAJIB `accrual-previous`).
   2. **Satu tombol.** Setelah saldo awal dikunci, "Tutup bulan" = satu transaksi: syarat WAJIB kas **dan** akrual harus lolos, foto kas dan foto akrual dibuat bersamaan. Peringatan akrual yang diakui disimpan di foto akrual; peringatan kas tetap di periode kas.
 - **Status:** selesai (8 Des 2026). Rincian teknis: `docs/ARCHITECTURE.md` bagian "Tutup buku akrual (WP-10)".
+
+### Perbaikan hasil audit (8 Des 2026) — P0 / P1 / P2
+
+- **P0 (gerbang rilis, sebelum merge ≤ 18 Des 2026):** [`docs/INSTRUKSI-P0-AUDIT-AKRUAL.md`](INSTRUKSI-P0-AUDIT-AKRUAL.md).
+- **P1 (sebelum tutup buku Januari 2027) & P2 (bersama WP-11/WP-12):** daftar di laporan audit §8 dan INSTRUKSI-P0 §6.
 
 ### WP-11 — Dashboard & lonceng · 2 hari
 

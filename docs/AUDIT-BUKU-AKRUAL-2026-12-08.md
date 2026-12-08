@@ -186,18 +186,24 @@ Skala keparahan:
 
 ## 7. Keputusan yang dibutuhkan dari pimpinan / akuntan
 
-| # | Pertanyaan | Terkait |
-|---|---|---|
-| 1 | Perlakuan akuntansi pembalikan jurnal kas lama (pra-2027) pada Piutang/Utang Usaha di buku akrual: seluruhnya koreksi saldo awal (3-2100), atau kaki laba-rugi tetap masuk laba rugi 2027? | A-01 |
-| 2 | Tanggal merge & deploy, serta siapa yang menandatangani UAT ringkas sebelum 1 Jan 2027. | A-02 |
-| 3 | Mengesahkan pembatasan pembayaran setelah nota kredit (perubahan perilaku modul kas). | B-01 |
-| 4 | Mengesahkan daftar trigger baru pada tabel lama sebagai pengecualian §2. | B-02 |
-| 5 | Apakah PPN inklusif dipakai? Bila ya, PPN inklusif wajib masuk Utang PPN di laporan resmi. | B-10 |
-| 6 | Hak baca jurnal (manual & penyesuaian akrual) untuk Staf, dan siapa yang boleh mengubah data pemasok. | B-14, B-15 |
+> **Status (8 Des 2026): keenam keputusan sudah diambil** sesuai rekomendasi — dicatat sebagai **K-9 … K-14** di
+> [`RENCANA-AKRUAL.md`](RENCANA-AKRUAL.md) §1b dan **#76 … #81** di [`BUSINESS-DECISIONS.md`](BUSINESS-DECISIONS.md).
+> Pelaksanaan: [`INSTRUKSI-P0-AUDIT-AKRUAL.md`](INSTRUKSI-P0-AUDIT-AKRUAL.md).
+
+| # | Pertanyaan | Terkait | Keputusan |
+|---|---|---|---|
+| 1 | Perlakuan akuntansi pembalikan jurnal kas lama (pra-2027) pada Piutang/Utang Usaha di buku akrual: seluruhnya koreksi saldo awal (3-2100), atau kaki laba-rugi tetap masuk laba rugi 2027? | A-01 | **K-9 / #76** — koreksi saldo awal (3-2100); SOP koreksi sebelum tutup buku Des 2026 |
+| 2 | Tanggal merge & deploy, serta siapa yang menandatangani UAT ringkas sebelum 1 Jan 2027. | A-02 | **K-10 / #77** — merge ≤ 18 Des, deploy ≤ 22 Des; UAT: FM + Admin; go-live: CEO |
+| 3 | Mengesahkan pembatasan pembayaran setelah nota kredit (perubahan perilaku modul kas). | B-01 | **K-11 / #78** — disahkan + SOP kelebihan transfer |
+| 4 | Mengesahkan daftar trigger baru pada tabel lama sebagai pengecualian §2. | B-02 | **K-12 / #79** — disahkan; §2 direvisi |
+| 5 | Apakah PPN inklusif dipakai? Bila ya, PPN inklusif wajib masuk Utang PPN di laporan resmi. | B-10 | **K-13 / #80** — FM cek ≤ 12 Des; tidak dipakai → diblokir, dipakai → diperbaiki sebelum tutup buku Jan |
+| 6 | Hak baca jurnal (manual & penyesuaian akrual) untuk Staf, dan siapa yang boleh mengubah data pemasok. | B-14, B-15 | **K-14 / #81** — Staf boleh membaca jurnal; nama/NPWP pemasok dikunci & di-snapshot di tagihan |
 
 ---
 
 ## 8. Rencana perbaikan berprioritas
+
+> Rincian P0 yang siap dikerjakan developer (urutan, lingkup, test, kriteria selesai, gerbang rilis): [`INSTRUKSI-P0-AUDIT-AKRUAL.md`](INSTRUKSI-P0-AUDIT-AKRUAL.md).
 
 Urutan disusun agar **laporan resmi Q1 2027 aman** dengan usaha minimal; estimasi kasar dalam hari developer.
 
