@@ -11,7 +11,7 @@ import { closePeriod, getPeriodChecklist, listPeriods, reopenPeriod } from "@/se
 import { getTaxOverview, getVatSummary } from "@/server/services/finance-tax";
 import { checkRunningAccrualBook } from "@/server/services/accrual-integrity";
 import { deriveAccrual } from "@/lib/accounting/accrual/derive";
-import { checkAccrualInvariants } from "@/lib/accounting/accrual/invariants";
+import { checkAccrualInvariants, checkProfitBridge } from "@/lib/accounting/accrual/invariants";
 import { addCalendarDays } from "@/lib/finance/due-date";
 
 /**
@@ -85,6 +85,8 @@ describe("B-09 benchmark buku akrual (volume 3 tahun)", () => {
     await rec("  deriveAccrual (CPU saja)", () => deriveAccrual(gl.input, { diagnose: true }));
     await rec("  accrualCrossChecks (CPU saja)", () => accrualCrossChecks(gl, end));
     await rec("  checkAccrualInvariants 1 tanggal (CPU)", () => checkAccrualInvariants(gl.input, gl.result, [end]));
+    const i7 = await rec("  checkProfitBridge S…akhir bulan (CPU)", () => checkProfitBridge(gl.input, gl.result, gl.startDate, end));
+    expect(i7, "I-7 harus bersih pada data volume (B-07)").toEqual([]);
 
     // Tutup buku
     await rec("getPeriodChecklist (bulan terakhir)", () => getPeriodChecklist(fin, { year: last.y, month: last.m }));

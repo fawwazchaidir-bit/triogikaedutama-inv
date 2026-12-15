@@ -243,7 +243,7 @@ async function buildAccrual(type: AccrualStatementType, p: { from: string; to: s
     };
   }
   if (type === "profit-bridge") {
-    const b = profitBridge({ coa: g.coa, cashLines: g.result.cashLines, accrualLines: g.result.lines, from, to, ...(g.input.preStartReversalIds ? { preStartReversalIds: g.input.preStartReversalIds } : {}) });
+    const b = profitBridge({ coa: g.coa, cashLines: g.result.cashLines, accrualLines: g.result.lines, from, to, payments: g.input.payments, ...(g.input.preStartReversalIds ? { preStartReversalIds: g.input.preStartReversalIds } : {}) });
     const rows: Row[] = [
       head("Laba (rugi) bersih menurut kedua buku"),
       line("   Laba (rugi) bersih — buku akrual", b.accrualProfit),
@@ -252,6 +252,9 @@ async function buildAccrual(type: AccrualStatementType, p: { from: string; to: s
       head("Dijelaskan oleh mutasi akun akrual"),
       ...b.rows.map((r) => line(`   ${r.label} (${r.codes.join(", ")})`, r.amount)),
       line("Jumlah yang dijelaskan", b.explained),
+      // B-07: rincian informatif (tidak ikut dijumlah) — ember 3-2100 dan pajak per sumber baris.
+      ...(b.equityBySource.length ? [head("Rincian koreksi saldo awal 3-2100 menurut sumber"), ...b.equityBySource.map((r) => line(`      · ${r.label}`, r.amount))] : []),
+      ...(b.taxBySource.length ? [head("Rincian selisih pengakuan pajak menurut sumber"), ...b.taxBySource.map((r) => line(`      · ${r.label}`, r.amount))] : []),
       ...(b.otherAccounts.length ? [head("Akun neraca lain yang berbeda antara kedua buku (seharusnya tidak ada)"), ...itemLines(b.otherAccounts)] : []),
       line(ok(b.unexplained === 0, "Selisih tidak terjelaskan"), b.unexplained),
     ];

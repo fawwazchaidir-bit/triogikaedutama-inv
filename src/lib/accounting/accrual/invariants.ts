@@ -1,5 +1,5 @@
 /**
- * BUKU AKRUAL — pemeriksa invarian I-1…I-6 (fungsi MURNI; I-7 jembatan laba ada di bridge.ts). Lihat docs/RENCANA-AKRUAL.md §6.
+ * BUKU AKRUAL — pemeriksa invarian I-1…I-7 (fungsi MURNI; I-7 = `checkProfitBridge` atas jembatan laba bridge.ts). Lihat docs/RENCANA-AKRUAL.md §6.
  * Dipakai test (hitung tangan & fuzz) dan kelak daftar periksa tutup buku (WP-10) serta `db:reconcile`.
  *
  *   I-1  pada setiap tanggal ≥ S, saldo SETIAP akun kas/bank di buku akrual = buku kas
@@ -17,8 +17,10 @@ import { expectedPayable } from "./bills";
 import { CODE_PAYABLE, CODE_RECEIVABLE } from "./opening";
 import { effectiveCancelDate, type AccrualResult } from "./derive";
 import { asGlLines, deferredDelta, type AccrualInput, type AccrualLine } from "./types";
+import { profitBridge, type ProfitBridge } from "./bridge";
+import { CODE_OPENING_EQUITY } from "../ledger";
 
-export type InvariantCode = "I-1" | "I-2" | "I-3" | "I-4" | "I-5" | "I-6";
+export type InvariantCode = "I-1" | "I-2" | "I-3" | "I-4" | "I-5" | "I-6" | "I-7";
 export interface InvariantViolation { code: InvariantCode; date: string; message: string }
 
 /** Saldo debit − kredit akun sampai dengan `d`. */
@@ -219,6 +221,48 @@ export function checkAccrualInvariants(input: AccrualInput, result: AccrualResul
   ];
 }
 
+
+/**
+ * I-7 (B-07, P1): jembatan laba kas ↔ akrual untuk rentang [from, to] (dipotong ke ≥ S) bukan sekadar tautologi. Hanya pemeriksaan yang ditetapkan
+ * dokumen (RENCANA §6 I-7, §5.2 R3c & "pembayaran sebelum saldo awal akun kas", K-9/R10a):
+ *   a. selisih tidak terjelaskan = 0;   b. tidak ada akun neraca lain yang mutasinya berbeda antara kedua buku;
+ *   c. R3c: mutasi 3-2100 dari pembayaran = Σ (uang + PPh) pembayaran dalam rentang yang TIDAK dibukukan buku kas (dihitung dari keluaran buku kas,
+ *      bukan dari klasifikasi mesin akrual);
+ *   d. R10a: mutasi 3-2100 dari jurnal pembalik pra-S = Σ kaki laba rugi, piutang, utang usaha, dan 3-2100 jurnal yang sama di buku kas.
+ * Pembatalan tagihan pemasok pembuka dan selisih pajak hanya DIRINCI (bridge.ts) — rumus ekspektasinya belum ditetapkan dokumen.
+ */
+export function checkProfitBridge(input: AccrualInput, result: AccrualResult, from: string, to: string, bridge?: ProfitBridge): InvariantViolation[] {
+  const f = from < input.startDate ? input.startDate : from;
+  if (to < f) return [];
+  const out: InvariantViolation[] = [];
+  const b = bridge ?? profitBridge({
+    coa: input.coa, cashLines: result.cashLines, accrualLines: result.lines, from: f, to, payments: input.payments,
+    ...(input.preStartReversalIds ? { preStartReversalIds: input.preStartReversalIds } : {}),
+  });
+  const range = `${f}…${to}`;
+  if (b.unexplained !== 0) out.push({ code: "I-7", date: to, message: `jembatan laba ${range}: selisih tidak terjelaskan ${b.unexplained} (laba akrual ${b.accrualProfit} − laba kas ${b.cashProfit} − pos dijelaskan ${b.explained})` });
+  for (const a of b.otherAccounts) out.push({ code: "I-7", date: to, message: `jembatan laba ${range}: akun ${a.code} ${a.name} berbeda antara buku akrual dan buku kas sebesar ${a.amount}` });
+  const equity = idOf(input.coa, CODE_OPENING_EQUITY);
+  const inRange = (d: string) => d >= f && d <= to;
+  const booked = new Set(result.cashLines.filter((l) => l.source === "INVOICE_PAYMENT").map((l) => l.sourceId));
+  let r3cExpected = 0;
+  for (const p of input.payments) if (inRange(p.date) && p.amount + p.withholding !== 0 && !booked.has(p.id)) r3cExpected += p.amount + p.withholding;
+  let r3cBook = 0, r10aBook = 0;
+  const reversals = new Set(input.preStartReversalIds ?? []);
+  for (const l of result.lines) {
+    if (l.accountId !== equity || !inRange(l.date)) continue;
+    if (l.source === "INVOICE_PAYMENT") r3cBook += l.debit - l.credit;
+    else if (l.source === "MANUAL" && reversals.has(l.sourceId)) r10aBook += l.debit - l.credit;
+  }
+  if (r3cBook !== r3cExpected) out.push({ code: "I-7", date: to, message: `koreksi saldo awal R3c 3-2100 ${range}: buku akrual ${r3cBook} ≠ Σ pembayaran yang tidak dibukukan buku kas ${r3cExpected}` });
+  if (reversals.size) {
+    const moved = new Set([...input.coa.filter((a) => a.type === "PENDAPATAN" || a.type === "BEBAN").map((a) => a.id), idOf(input.coa, CODE_RECEIVABLE), idOf(input.coa, CODE_PAYABLE), equity]);
+    let r10aExpected = 0;
+    for (const l of result.cashLines) if (l.source === "MANUAL" && reversals.has(l.sourceId) && inRange(l.date) && moved.has(l.accountId)) r10aExpected += l.debit - l.credit;
+    if (r10aBook !== r10aExpected) out.push({ code: "I-7", date: to, message: `koreksi periode lalu R10a 3-2100 ${range}: buku akrual ${r10aBook} ≠ Σ kaki pembalik di buku kas ${r10aExpected}` });
+  }
+  return out;
+}
 
 /**
  * R10a (K-9, P0-1): jurnal manual pembalik atas jurnal < S tidak boleh menyisakan kaki 1-1300, 2-1100, atau laba rugi di buku AKRUAL

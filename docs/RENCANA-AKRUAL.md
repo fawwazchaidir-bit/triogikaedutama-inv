@@ -217,11 +217,11 @@ src/server/services/
 |---|---|---|
 | I-1 | Pada setiap tanggal ≥ S, saldo **setiap akun kas/bank** di buku akrual = buku kas | test fuzz, daftar periksa tutup buku (WAJIB), `db:reconcile` |
 | I-2 | Neraca saldo akrual seimbang; Aset = Liabilitas + Ekuitas | test, tutup buku (WAJIB) |
-| I-3 | Saldo **1-1300** = Σ per invoice terbit ≤ d dan tidak batal ≤ d dari (`total − Σ s` baris ≤ d − Σ nota kredit ≤ d) | test, tutup buku (WAJIB), pemeriksaan silang di neraca |
+| I-3 | Saldo **1-1300** = Σ per invoice terbit ≤ d dan tidak batal ≤ d dari (`total − Σ s` baris ≤ d − Σ nota kredit ≤ d) | test, tutup buku (WAJIB), pemeriksaan silang di neraca dan syarat kunci saldo awal (B-06: satu pemeriksa `checkCrossInvariants` untuk ketiganya) |
 | I-4 | Saldo **2-1310** = Σ `s` baris ≤ d pada invoice yang `invoiceDate > d` | test |
 | I-5 | Untuk setiap baris invoice: diakui + sisa ditangguhkan + nota kredit ke 2-1300 + pembatalan = `d_i` (kekekalan) | test fuzz |
-| I-6 | Saldo **2-1100** = Σ sisa tagihan pemasok disetujui; saldo **1-1500** = Σ sisa jadwal prabayar | test, tutup buku |
-| I-7 | **Jembatan laba**: laba akrual − laba kas (rentang sama, ≥ S) = Δ1-1300 + Δ1-1310 + Δ1-1500 − Δ2-1300 − Δ2-1310 − Δ2-1100 − Δ2-1400 ± Δ2-1210/1-1400/1-1410 (selisih pengakuan PPN) ± koreksi R3c. Selisih yang tidak terjelaskan = 0. | laporan Rekonsiliasi Laba (WP-04), test |
+| I-6 | Saldo **2-1100** = Σ sisa tagihan pemasok disetujui; saldo **1-1500** = Σ sisa jadwal prabayar (per entri, tanpa baris liar, tidak negatif) | test, tutup buku (WAJIB), pemeriksaan silang di neraca & syarat kunci saldo awal (B-06) |
+| I-7 | **Jembatan laba**: laba akrual − laba kas (rentang sama, ≥ S) = Δ1-1300 + Δ1-1310 + Δ1-1500 − Δ2-1300 − Δ2-1310 − Δ2-1100 − Δ2-1400 ± Δ2-1210/1-1400/1-1410 (selisih pengakuan PPN) ± koreksi R3c. Selisih yang tidak terjelaskan = 0. Ember 3-2100 juga memuat pembatalan tagihan pemasok pembuka (bills.ts); sejak B-07 ember 3-2100 dan pajak dirinci per sumber di laporan. Pemeriksa `checkProfitBridge` (B-07): selisih tak terjelaskan 0, tak ada akun neraca lain yang berbeda, R3c = Σ pembayaran yang tidak dibukukan buku kas, R10a = kaki pembalik di buku kas. | laporan Rekonsiliasi Laba (WP-04), test, benchmark B-09 (data volume) — di tutup buku menunggu keputusan (B-07 langkah 5) |
 
 Pola pengujian per WP mengikuti seri `ledger-round1..5`:
 - `accrual-round1-recording`: skenario hitung tangan.
