@@ -175,3 +175,60 @@ describe("mode ketat mempertahankan urutan pesan lama (review P0)", () => {
     expect(r.diagnostics.map((d) => d.code).sort()).toEqual(["PREPAID_AND_BILL_LINKED", "PREPAID_INVALID"]);
   });
 });
+
+describe("PA-1 (audit P0, P-01): jurnal akrual tidak seimbang / akun terlarang → diagnostik, bukan throw", () => {
+  const ln = (code: string, debit: number, credit: number) => ({ accountId: id(code), debit, credit });
+  it("Dr 5-1100 100 / Cr 2-1400 90 → ACCRUAL_JOURNAL_INVALID, mesin tidak melempar, I-1/I-2 lulus", () => {
+    const { r, d } = diagnosed(base({ accrualJournals: [aj({ id: "u1", date: "2027-01-05", lines: [ln("5-1100", 100, 0), ln("2-1400", 0, 90)] })] }), "ACCRUAL_JOURNAL_INVALID");
+    expect(d[0]!.message).toMatch(/tidak seimbang: debit Rp100 ≠ kredit Rp90/);
+    expect(r.lines.some((l) => l.source === "ACCRUAL_JOURNAL")).toBe(false);
+  });
+  it("baris pada akun bank (dipetakan ke kas/bank) → diagnostik, I-1 lulus (jurnal dilewati)", () => {
+    const { r, d } = diagnosed(base({ accrualJournals: [aj({ id: "u2", date: "2027-01-05", lines: [ln("5-1100", 100, 0), ln("1-1200", 0, 100)] })] }), "ACCRUAL_JOURNAL_INVALID");
+    expect(d[0]!.message).toMatch(/1-1200 dipetakan ke kas\/bank/);
+    expect(bal(r.lines, "1-1200", "2027-01-31")).toBe(10_000_000);
+  });
+  it("baris pada 1-1300 → diagnostik, I-3 lulus", async () => {
+    const { checkSubledgers } = await import("@/lib/accounting/accrual/invariants");
+    const input = base({ accrualJournals: [aj({ id: "u3", date: "2027-01-05", lines: [ln("1-1300", 100, 0), ln("4-1100", 0, 100)] })] });
+    const { r, d } = diagnosed(input, "ACCRUAL_JOURNAL_INVALID");
+    expect(d[0]!.message).toMatch(/akun 1-1300 tidak boleh dipakai pada jurnal penyesuaian akrual/);
+    expect(checkSubledgers(input, r, checkDates([], S, 3)).filter((v) => v.code === "I-3")).toEqual([]);
+  });
+  it("mode ketat (bawaan) tetap melempar dengan pesan /tidak seimbang/ (test lama accrual-journal-engine)", () => {
+    expect(() => deriveAccrual(base({ accrualJournals: [aj({ id: "u4", date: "2027-01-05", lines: [ln("5-1100", 2, 0), ln("2-1400", 0, 1)] })] }))).toThrow(/tidak seimbang/);
+  });
+  it("fuzz 600 jurnal acak (tak seimbang / akun terlarang / sah): mode diagnostik tidak pernah melempar, I-1 & I-2 selalu lulus", () => {
+    let seed = 20_261_216;
+    const rnd = () => { seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648; return seed / 2_147_483_648; };
+    const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)]!;
+    const codes = ["5-1100", "6-1600", "6-1300", "4-1100", "4-2100", "2-1400", "1-1310", "1-1200", "1-1300", "1-1450", "2-1100", "2-1300", "2-1310", "3-2200", "4-1900", "1-2100"];
+    const cover = { invalid: 0, valid: 0 };
+    for (let k = 0; k < 600; k++) {
+      const n = 2 + Math.floor(rnd() * 3);
+      const lines = Array.from({ length: n }, (_, i) => {
+        const amt = 1 + Math.floor(rnd() * 1_000_000);
+        return i % 2 === 0 ? ln(pick(codes), amt, 0) : ln(pick(codes), 0, amt);
+      });
+      if (rnd() < 0.4) { // seimbangkan sebagian
+        const dr = lines.reduce((s, l) => s + l.debit, 0), cr = lines.reduce((s, l) => s + l.credit, 0);
+        if (dr > cr) lines.push(ln(pick(codes), 0, dr - cr)); else if (cr > dr) lines.push(ln(pick(codes), cr - dr, 0));
+      }
+      let kind = pick(["ACCRUED_EXPENSE", "ACCRUED_REVENUE", "OTHER", "OPENING"] as const);
+      if (rnd() < 0.25) { // jurnal sah sengaja: beban masih harus dibayar
+        const amt = 1 + Math.floor(rnd() * 1_000_000);
+        lines.splice(0, lines.length, ln(pick(["5-1100", "6-1600", "6-1300"]), amt, 0), ln("2-1400", 0, amt));
+        kind = "ACCRUED_EXPENSE";
+      }
+      const j = aj({ id: `f${k}`, kind, date: kind === "OPENING" ? S : `2027-0${1 + Math.floor(rnd() * 5)}-1${Math.floor(rnd() * 9)}`, autoReverse: kind !== "OTHER", lines });
+      const input = base({ accrualJournals: [j] });
+      let r!: ReturnType<typeof deriveAccrual>;
+      expect(() => { r = deriveAccrual(input, { diagnose: true }); }, `kasus ${k}`).not.toThrow();
+      const dates = checkDates([], S, 7);
+      expect([...checkCashAccounts(input, r, dates), ...checkBalanced(input, r, dates)], `kasus ${k}`).toEqual([]);
+      if (r.diagnostics.some((x) => x.code === "ACCRUAL_JOURNAL_INVALID")) cover.invalid++; else cover.valid++;
+    }
+    expect(cover.invalid).toBeGreaterThan(300);
+    expect(cover.valid).toBeGreaterThan(100);
+  });
+});

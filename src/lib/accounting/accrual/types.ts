@@ -139,7 +139,8 @@ export interface AccrualInput extends GlInput {
  *     INVOICE_INVALID              invoice tanpa baris / DPP negatif / diskon tambahan di luar rentang → R1/R2/R4/R5 invoice itu dilewati
  *     PAYMENT_ORPHAN               pembayaran atas invoice yang tidak terbit → sisi kas tetap (I-1), lawannya 1-1300
  *     CREDIT_NOTE_INVALID          nota kredit tidak sah (tanggal/nilai/urutan batal) → dilewati
- *     ACCRUAL_JOURNAL_INVALID      jurnal penyesuaian akrual tidak sah → jurnal (beserta pembaliknya) dilewati
+ *     ACCRUAL_JOURNAL_INVALID      jurnal penyesuaian akrual tidak sah (tanggal/pembalikan, baris, Σ debit ≠ Σ kredit, akun kas/bank atau akun
+ *                                  di luar akun penyesuaian — aturan service yang sama; PA-1) → jurnal (beserta pembaliknya) dilewati
  *     BILL_INVALID                 tagihan pemasok tidak sah → dilewati (tautannya menjadi BILL_LINK_INVALID)
  *     BILL_LINK_INVALID            tautan bayar tagihan tidak sah → dilewati (entri kas tetap beban)
  *     ENTRY_OVERLINKED             Σ tautan pada satu entri > nominal entri → tautan dibatasi sesuai urutan, sisanya tetap beban

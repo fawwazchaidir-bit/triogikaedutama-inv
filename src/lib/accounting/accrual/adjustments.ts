@@ -8,7 +8,7 @@
  * Pembalik otomatis TIDAK disimpan: diturunkan di sini. Pembalikan manual (koreksi) disimpan dan menggantikan pembalik otomatis.
  * Pagar yang sama ada di migrasi `20261210000000_accrual_journals` (trigger database).
  */
-import type { CoaType } from "../ledger";
+import type { CoaType, GlAccount } from "../ledger";
 import { CODE_ACCRUED_EXPENSE, CODE_ACCRUED_REVENUE, CODE_REVENUE_CONTRA } from "./accounts";
 import type { AccrualJournal, AccrualJournalKind, IssueSink } from "./types";
 
@@ -72,10 +72,12 @@ export function adjustmentPostings(
   journals: readonly AccrualJournal[], S: string, equityId: string, plAccount: (accountId: string) => boolean,
   /** P0-2: masalah data → diagnostik ACCRUAL_JOURNAL_INVALID, jurnal (beserta pembaliknya) dilewati. Tanpa sink: `throw` (perilaku lama). */
   issue: IssueSink = (i) => { throw new Error(i.message); },
+  /** PA-1: bagan akun + akun bagan yang dipetakan ke kas/bank — untuk memeriksa keseimbangan & akun yang diizinkan. */
+  ctx?: AccrualJournalCheckContext,
 ): AdjustmentPosting[] {
   const out: AdjustmentPosting[] = [];
   for (const j of journals) {
-    const bad = invalidAccrualJournal(j, S);
+    const bad = invalidAccrualJournal(j, S, ctx);
     if (bad) { issue({ code: "ACCRUAL_JOURNAL_INVALID", source: "ACCRUAL_JOURNAL", sourceId: j.id, label: j.label, date: bad.date, message: bad.message }); continue; }
     const signed = j.lines.map((l) => ({ accountId: l.accountId, amount: l.debit - l.credit }));
     const mirror = (legs: { accountId: string; amount: number }[]) => legs.map((l) => ({ accountId: l.accountId, amount: -l.amount }));
@@ -103,9 +105,34 @@ export function adjustmentPostings(
   return out;
 }
 
-/** Alasan jurnal penyesuaian akrual tidak dapat dibukukan (data bisnis), atau null. Pesan sama dengan sebelum P0-2. */
-export function invalidAccrualJournal(j: AccrualJournal, S: string): { date: string; message: string } | null {
+export interface AccrualJournalCheckContext {
+  coa: readonly GlAccount[];
+  /** Akun bagan yang dipetakan ke akun kas/bank (`accounts[].coaAccountId`). */
+  cashCoaIds: ReadonlySet<string>;
+}
+
+/**
+ * Alasan jurnal penyesuaian akrual tidak dapat dibukukan (data bisnis), atau null.
+ * PA-1 (audit P0, P-01): juga keseimbangan (Σ debit = Σ kredit) dan akun yang diizinkan — aturan yang SAMA dengan service
+ * (`accrualJournalAccountBlock`, `accrualJournalShapeError`, larangan akun kas/bank). Data seperti ini hanya lolos bila pagar database dilewati;
+ * dalam mode diagnostik jurnalnya dilewati (ACCRUAL_JOURNAL_INVALID) sehingga `post()` di derive.ts tidak pernah menerima jurnal tak seimbang.
+ */
+export function invalidAccrualJournal(j: AccrualJournal, S: string, ctx?: AccrualJournalCheckContext): { date: string; message: string } | null {
   if (j.lines.some((l) => l.debit < 0 || l.credit < 0 || (l.debit > 0) === (l.credit > 0))) return { date: j.date, message: `Jurnal akrual ${j.label}: baris tidak valid` };
+  const dr = j.lines.reduce((s, l) => s + l.debit, 0), cr = j.lines.reduce((s, l) => s + l.credit, 0);
+  if (dr !== cr) return { date: j.date, message: `Jurnal akrual ${j.label} tidak seimbang: debit Rp${dr.toLocaleString("id-ID")} ≠ kredit Rp${cr.toLocaleString("id-ID")}` };
+  if (ctx) {
+    const byId = new Map(ctx.coa.map((a) => [a.id, a]));
+    for (const l of j.lines) {
+      const a = byId.get(l.accountId);
+      if (!a) return { date: j.date, message: `Jurnal akrual ${j.label}: akun ${l.accountId} tidak ada di bagan akun` };
+      if (ctx.cashCoaIds.has(a.id)) return { date: j.date, message: `Jurnal akrual ${j.label}: akun ${a.code} dipetakan ke kas/bank dan tidak boleh dipakai pada jurnal penyesuaian akrual` };
+      const block = accrualJournalAccountBlock(a);
+      if (block) return { date: j.date, message: `Jurnal akrual ${j.label}: ${block}` };
+    }
+    const shape = accrualJournalShapeError(j.kind, j.lines.map((l) => ({ ...byId.get(l.accountId)!, debit: l.debit, credit: l.credit })));
+    if (shape) return { date: j.date, message: `Jurnal akrual ${j.label}: ${shape}` };
+  }
   const rev = j.reversal ?? null;
   if (j.kind === "OPENING") {
     if (j.date !== S) return { date: j.date, message: `Jurnal akrual pembuka ${j.label} bertanggal ${j.date}, bukan tanggal mulai buku akrual ${S}` };

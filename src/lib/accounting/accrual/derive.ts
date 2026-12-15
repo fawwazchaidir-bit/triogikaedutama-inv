@@ -341,8 +341,9 @@ export function deriveAccrual(input: AccrualInput, opts: DeriveOptions = {}): Ac
 
   // ── R6: jurnal penyesuaian akrual ──
   const pl = new Set(coa.filter((a) => a.type === "PENDAPATAN" || a.type === "BEBAN").map((a) => a.id));
-  const journalsOk = input.accrualJournals.filter((j) => !invalidAccrualJournal(j, S));
-  for (const p of adjustmentPostings(input.accrualJournals, S, ids.equity, (id) => pl.has(id), issue)) post(p.date, p.order, p.source, p.sourceId, p.sourceLabel, p.description, p.legs);
+  const journalCtx = { coa, cashCoaIds: new Set(input.accounts.map((a) => a.coaAccountId)) };
+  const journalsOk = input.accrualJournals.filter((j) => !invalidAccrualJournal(j, S, journalCtx));
+  for (const p of adjustmentPostings(input.accrualJournals, S, ids.equity, (id) => pl.has(id), issue, journalCtx)) post(p.date, p.order, p.source, p.sourceId, p.sourceLabel, p.description, p.legs);
 
   // ── R7: tagihan pemasok (akun 2-1100 & 1-1410 dicari hanya bila dipakai) ──
   const lazy = (code: string) => { let id: string | null = null; return () => (id ??= accountId(coa, code)); };

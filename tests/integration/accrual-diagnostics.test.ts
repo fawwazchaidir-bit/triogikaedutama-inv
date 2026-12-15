@@ -256,3 +256,33 @@ describe("review P0: diagnostik juga menghalangi kunci saldo awal & tampil di pa
     expect(sched.warnings.some((w) => /dibatalkan sebelum buku akrual dimulai/.test(w))).toBe(false);
   });
 });
+
+describe("PA-1 (audit P0, P-01): jurnal akrual tidak seimbang lewat SQL (trigger dimatikan)", () => {
+  it("laporan tetap tampil dengan spanduk, tutup buku gagal pada accrual-diagnostics, db:reconcile keluar 1 (bukan crash)", async () => {
+    const { createAccrualJournal } = await import("@/server/services/accrual-journals");
+    await octoberBase();
+    await closePeriod(fx.finance, { year: 2026, month: 9, acknowledge: ackAll((await getPeriodChecklist(fx.finance, { year: 2026, month: 9 })).checks), note: "Tutup September" });
+    const w = await (await import("@/server/services/accrual-opening")).getAccrualOpeningWizard(fx.finance);
+    await (await import("@/server/services/accrual-opening")).lockAccrualOpening(fx.finance, { reason: "Saldo awal akrual uji PA-1", expectedHash: w.previewHash, confirmedJournals: w.subledgerJournals.map((j) => j.sourceId), inventoryComplete: true, none: { bills: true, accrued: true, prepaid: true } });
+    setDay("2026-10-31");
+    const j = await createAccrualJournal(fx.finance, { requestKey: randomUUID(), kind: "ACCRUED_EXPENSE", journalDate: "2026-10-31", description: "Honor Oktober dibayar November",
+      lines: [{ accountId: c("5-1100"), debit: 500_000, credit: 0 }, { accountId: c("2-1400"), debit: 0, credit: 500_000 }] }, { requireKey: true });
+    setDay("2026-12-08");
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+      await tx.$executeRawUnsafe(`UPDATE accrual_journal_lines SET credit = 450000 WHERE "journalId" = $1::uuid AND credit > 0`, j.id);
+    });
+    const gl = await loadAccrualGl("2026-10-31");
+    expect(gl.result.diagnostics.filter((d) => d.severity === "ERROR").map((d) => d.code)).toContain("ACCRUAL_JOURNAL_INVALID");
+    const bs = await runAccrualStatement(fx.finance, "balance-sheet", { from: S, to: "2026-10-31", compare: "none" });
+    expect(bs.rows.length).toBeGreaterThan(5);
+    expect(bs.alert).toMatch(/Data perlu ditinjau: \d+ masalah — .*tidak seimbang: debit Rp500\.000 ≠ kredit Rp450\.000/);
+    const list = await getPeriodChecklist(fx.finance, { year: 2026, month: 10 });
+    expect(list.checks.find((x) => x.id === "accrual-diagnostics")).toMatchObject({ ok: false, severity: "HARD" });
+    expect(list.closable).toBe(false);
+    const r = reconcile();
+    expect(r.code).toBe(1);
+    expect(r.text).toMatch(/\[buku akrual berjalan: data tidak sah \(ACCRUAL_JOURNAL_INVALID\)\]/);
+    expect(r.text).not.toMatch(/buku akrual berjalan: tidak dapat disusun/);
+  }, 120_000);
+});

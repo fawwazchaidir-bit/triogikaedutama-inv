@@ -78,6 +78,26 @@ Manager (tenggat K-13: 12 Des 2026) — bila ternyata ada invoice 2026 berpajak 
 | Waktu `db:reconcile` (fixture test emas) | sebelum 1,08–1,27 dtk; sesudah 1,13–1,32 dtk; butir 12 ±70 ms untuk 11,5 bulan buku akrual (< 2×) |
 | Review adversarial kode P0 | 4 temuan nyata diperbaiki (celah SAVEPOINT P0-3, urutan pesan mode ketat, diagnostik di wizard saldo awal, pesan panel jadwal) |
 
+### 5a. Inventaris `throw` mesin akrual setelah PA-1 (audit P0, P-01)
+
+`grep -n "throw new Error" src/lib/accounting/accrual/` per 15 Des 2026. Kategori: **(a)** kesalahan konfigurasi/pemrograman (boleh `throw`);
+**(b)** data bisnis yang sudah disaring sebelumnya dalam mode diagnostik (penyaringnya disebut).
+
+| Lokasi | Pesan | Kategori |
+|---|---|---|
+| `adjustments.ts:74`, `bills.ts:66`, `prepaid.ts:72`, `types.ts:182` | sink bawaan mode ketat (`throw new Error(issue.message)`) | (b) — mode diagnostik memakai `issueSink(true, …)`: dicatat, tidak dilempar |
+| `allocation.ts:15` | Alokasi memerlukan minimal satu baris | (b) — `derive.ts` memeriksa invoice tanpa baris lebih dulu → `INVOICE_INVALID` |
+| `allocation.ts:16, 39, 43` | nilai negatif / DPP negatif / diskon tambahan di luar rentang | (b) — `dppPerLine` dipanggil di dalam `try` `derive.ts` → `INVOICE_INVALID` |
+| `allocation.ts:54` | DPP nota kredit negatif | (b) — `noteProblem` (`derive.ts`) menolak `amount < vat` → `CREDIT_NOTE_INVALID` |
+| `derive.ts:64`, `opening.ts:71, 155, 162` | akun sistem / PPN masukan / beban dibayar di muka tidak ada di bagan akun | (a) konfigurasi bagan akun (pemuat memeriksa akun sistem lebih dulu → 409) |
+| `derive.ts:130` | Jurnal akrual tidak seimbang | (b) — `invalidAccrualJournal` (Σ debit = Σ kredit, PA-1) menyaring jurnal penyesuaian; jurnal lain seimbang menurut konstruksi (a) |
+| `derive.ts:145` | Invoice tanpa baris | (b) — dilempar di dalam `try` lalu dicatat `INVOICE_INVALID` |
+| `derive.ts:245, 300, 301` | nota kredit batal sebelum terbit / setelah invoice batal | (b) — `noteProblem` (`derive.ts`) → `CREDIT_NOTE_INVALID` |
+| `derive.ts:375` | entri tertaut tagihan sekaligus berjadwal | (b) — hanya cabang mode ketat; mode diagnostik menyaring → `PREPAID_AND_BILL_LINKED` |
+| `recognition.ts:39, 107` | segmen / urutan segmen pengakuan tidak valid | (a) asersi internal urutan mesin |
+
+Uji mutasi PA-1 (pemeriksaan keseimbangan di `invalidAccrualJournal` dimatikan) → **gagal**: `accrual-diagnostics.test.ts` (unit) "Dr 5-1100 100 / Cr 2-1400 90 …" dan "fuzz 600 jurnal acak …", serta (integrasi) "laporan tetap tampil dengan spanduk, tutup buku gagal pada accrual-diagnostics, db:reconcile keluar 1".
+
 Belum dilakukan di sini (gerbang K-10): `db:reconcile` pada **salinan data produksi** di staging, UAT, persetujuan CEO.
 
 ## 6. Yang tertunda / di luar P0
