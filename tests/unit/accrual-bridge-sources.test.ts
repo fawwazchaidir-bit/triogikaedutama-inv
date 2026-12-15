@@ -76,11 +76,11 @@ describe("B-07 jembatan laba per sumber & I-7", () => {
     const input: AccrualInput = {
       ...base, startDate: S,
       manual: [
-        { id: "j-lama", date: "2026-12-10", createdAt: "2026-12-10T01:00:00Z", description: "Koreksi honor", lines: [{ accountId: id("5-1100"), debit: 700_000, credit: 0 }, { accountId: id("2-1100"), debit: 0, credit: 700_000 }] },
-        { id: "j-balik", date: "2027-01-20", createdAt: "2027-01-20T01:00:00Z", description: "Balik koreksi honor", lines: [{ accountId: id("2-1100"), debit: 700_000, credit: 0 }, { accountId: id("5-1100"), debit: 0, credit: 700_000 }] },
+        { id: "j-lama", label: "JU-1", date: "2026-12-10", createdAt: "2026-12-10T01:00:00Z", description: "Koreksi honor", lines: [{ accountId: id("5-1100"), debit: 700_000, credit: 0, memo: null }, { accountId: id("2-1100"), debit: 0, credit: 700_000, memo: null }] },
+        { id: "j-balik", label: "JU-2", date: "2027-01-20", createdAt: "2027-01-20T01:00:00Z", description: "Balik koreksi honor", lines: [{ accountId: id("2-1100"), debit: 700_000, credit: 0, memo: null }, { accountId: id("5-1100"), debit: 0, credit: 700_000, memo: null }] },
       ],
       preStartReversalIds: ["j-balik"],
-    } as AccrualInput;
+    };
     let r: AccrualResult;
     try { r = deriveAccrual(input, { diagnose: true }); } catch (e) { throw new Error(`skenario tidak valid: ${String(e)}`); }
     expect(checkProfitBridge(input, r, S, "2027-01-31")).toEqual([]);

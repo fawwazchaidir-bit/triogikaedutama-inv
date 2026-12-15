@@ -50,7 +50,7 @@ export interface ProfitBridge {
   otherAccounts: { code: string; name: string; amount: number }[];
   /** B-07: rincian baris "r3c" (3-2100) per sumber; Σ amount = amount baris r3c. */
   equityBySource: BridgeSourceRow[];
-  /** B-07: rincian baris "tax" (2-1210, 1-1400, 1-1410) per sumber & buku; Σ amount = amount baris tax. */
+  /** B-07: rincian baris "tax" (2-1210, 1-1400, 1-1410) per sumber (akrual − kas, baris bernilai 0 tidak ditampilkan); Σ amount = amount baris tax. */
   taxBySource: BridgeSourceRow[];
 }
 
@@ -158,13 +158,14 @@ export function profitBridge({ coa, cashLines, accrualLines, from, to, preStartR
       const v = sign * (l.debit - l.credit);
       if (l.accountId === equityId) bump(eq, equityKey(l.source, l.sourceId, side), v, () => ({ amount: 0, lines: 0 }));
       const code = taxIds.get(l.accountId);
-      if (code) bump(tax, `${side}:${l.source}:${code}`, v, () => ({ amount: 0, lines: 0, label: `${code} — ${TAX_SOURCE_LABEL[l.source] ?? l.source} (buku ${side === "accrual" ? "akrual" : "kas"})` }));
+      if (code) bump(tax, `${l.source}:${code}`, v, () => ({ amount: 0, lines: 0, label: `${code} — ${TAX_SOURCE_LABEL[l.source] ?? l.source}` }));
     }
   }
   // Kaki pembalik pra-S yang sudah dipindah ke baris "koreksi periode lalu" (dan piutang/utang) dikeluarkan dari ember 3-2100 → sisanya harus 0.
   if (movedOut) { const x = eq.get("prior-period-residual") ?? eq.set("prior-period-residual", { amount: 0, lines: 0 }).get("prior-period-residual")!; x.amount -= movedOut; }
   const equityBySource: BridgeSourceRow[] = Object.keys(EQUITY_SOURCE_LABEL).filter((k) => eq.has(k)).map((k) => ({ key: k, label: EQUITY_SOURCE_LABEL[k]!, amount: eq.get(k)!.amount, lines: eq.get(k)!.lines }));
-  const taxBySource: BridgeSourceRow[] = [...tax.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => ({ key: k, label: x.label, amount: x.amount, lines: x.lines }));
+  // Per sumber, akrual − kas digabung: baris yang identik di kedua buku (mis. setoran PPN lewat entri kas) saling meniadakan; hanya selisih yang tampil.
+  const taxBySource: BridgeSourceRow[] = [...tax.entries()].filter(([, x]) => x.amount !== 0).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => ({ key: k, label: x.label, amount: x.amount, lines: x.lines }));
 
   const accrualProfit = glIncome(asGlLines(accrualLines), coa, from, to).netProfit;
   const cashProfit = glIncome([...cashLines], coa, from, to).netProfit;

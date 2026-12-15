@@ -235,7 +235,7 @@ export function checkProfitBridge(input: AccrualInput, result: AccrualResult, fr
   const f = from < input.startDate ? input.startDate : from;
   if (to < f) return [];
   const out: InvariantViolation[] = [];
-  const b = bridge ?? profitBridge({
+  const b = bridge && bridge.from === f && bridge.to === to ? bridge : profitBridge({ // jembatan pemanggil hanya dipakai bila rentangnya sama
     coa: input.coa, cashLines: result.cashLines, accrualLines: result.lines, from: f, to, payments: input.payments,
     ...(input.preStartReversalIds ? { preStartReversalIds: input.preStartReversalIds } : {}),
   });

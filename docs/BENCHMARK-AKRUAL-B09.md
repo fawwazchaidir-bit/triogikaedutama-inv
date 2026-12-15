@@ -79,6 +79,16 @@ Bukti kesetaraan ada di `tests/unit/b09-equivalence.test.ts`. Versi lama disalin
 
 Seluruh test integrasi (hash foto tutup buku, laporan akrual, golden test buku kas) tetap hijau tanpa mengubah baseline.
 
+## 4a. Setelah B-06, B-07, B-08 (15 Des 2026)
+
+Diukur ulang dengan data yang sama:
+- **tutup buku:** 2.836 ms;
+- **daftar periksa:** 1.529 ms;
+- **`db:reconcile` butir 12:** 1.594 ms (turun karena `checkPrepaid` diindeks);
+- **pemeriksa I-7** (`checkProfitBridge`, S sampai akhir bulan): 40 ms, dan bersih pada data volume.
+
+Butir WAJIB baru `accrual-opening-hash` (B-08) memakai jalur cepat dari buku yang sudah dimuat, jadi tidak menambah waktu tutup buku.
+
 ## 5. Belum dikerjakan (tidak diperlukan untuk target; kandidat bila volume naik)
 
 Rencana lengkap ada di hasil analisis jalur lambat, paket P2 dan P5–P10. Ringkasannya:
