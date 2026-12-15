@@ -177,7 +177,7 @@ export async function seedVolume(opts: VolumeOptions): Promise<SeedReport> {
     for (let k = n(2); k > 0; k--) {
       at(end, async () => {
         const amount = r.int(5, 40) * 100_000;
-        await createAccrualJournal(fx.finance, { requestKey: randomUUID(), kind: "ACCRUED_EXPENSE", journalDate: end, description: "Beban masih harus dibayar", confirmDuplicate: true, lines: [{ accountId: c("6-1300"), debit: amount, credit: 0 }, { accountId: c("2-1400"), debit: 0, credit: amount }] }, { requireKey: true });
+        await createAccrualJournal(fx.finance, { requestKey: randomUUID(), kind: "ACCRUED_EXPENSE", journalDate: end, description: "Beban masih harus dibayar", confirmDuplicate: true, duplicateReason: "Beban akrual terpisah (benchmark)", lines: [{ accountId: c("6-1300"), debit: amount, credit: 0 }, { accountId: c("2-1400"), debit: 0, credit: amount }] }, { requireKey: true });
         inc("accrualJournals");
       });
     }
