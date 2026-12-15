@@ -8,7 +8,7 @@ import { parseInput } from "../validate";
 import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { getAccrualStartDate } from "./accrual-settings";
-import { loadAccrualGlTx, type AccrualGl } from "./accrual-ledger";
+import { loadAccrualGlTx, type AccrualGl, type LoadedCashGl } from "./accrual-ledger";
 import { accrualTemplatesNotRecorded } from "./accrual-journals";
 import { hashTb } from "./period-hash";
 import { balanceSheet, glIncome, trialBalance } from "@/lib/accounting/ledger";
@@ -102,7 +102,7 @@ export async function accrualPeriodStatus(db: Client, year: number, month: numbe
  * Daftar periksa akrual untuk bulan `year-month` + foto yang akan disimpan (bila berlaku). Dipanggil dari `computeChecks` (tutup buku) dan aksi Bekukan,
  * di dalam transaksi yang memegang 'books_lock' EKSKLUSIF (pencatat menunggu) — buku akrual dimuat setelah kunci didapat.
  */
-export async function computeAccrualChecks(db: Tx | Client, year: number, month: number): Promise<{ checks: CheckItem[]; snapshot: { snapshot: AccrualPeriodSnapshot; hash: string; openingId: string } | null }> {
+export async function computeAccrualChecks(db: Tx | Client, year: number, month: number, cash?: LoadedCashGl): Promise<{ checks: CheckItem[]; snapshot: { snapshot: AccrualPeriodSnapshot; hash: string; openingId: string } | null }> {
   const status = await accrualPeriodStatus(db, year, month);
   const checks: CheckItem[] = [];
   const add = (id: string, label: string, severity: "HARD" | "SOFT", ok: boolean, detail: string) => checks.push({ id: `${ACCRUAL_CHECK_PREFIX}${id}`, label, severity, ok, detail });
@@ -123,7 +123,7 @@ export async function computeAccrualChecks(db: Tx | Client, year: number, month:
 
   const start = periodStart(year, month), end = periodEnd(year, month);
   let gl: AccrualGl;
-  try { gl = await loadAccrualGlTx(db as Tx, end); }
+  try { gl = await loadAccrualGlTx(db as Tx, end, cash); } // B-09: buku kas dari tutup buku dipakai ulang (tanggal & transaksi sama)
   catch (e) {
     // Buku akrual tidak dapat disusun (bagan akun belum siap, data sumber rusak): menghalangi penutupan, bukan galat 500.
     if (!(e instanceof AppError)) throw e;
@@ -177,8 +177,11 @@ export async function computeAccrualChecks(db: Tx | Client, year: number, month:
     "Pernyataan Finance Manager: tidak ada program terlaksana ≥ Rp500.000 di bulan ini yang belum diinvoice (atau sudah dicatat sebagai pendapatan masih harus diterima lewat jurnal penyesuaian akrual).");
 
   const entryDate = new Map(gl.input.entries.map((e) => [e.id, e.date]));
-  const overdue = gl.input.vendorBills.filter((b) => (gl.bills.get(b.id)?.dueDate ?? "9999-12-31") <= end && !(b.cancelDate && b.cancelDate <= end) && billRemainingAt(b, gl.input.billPayments, entryDate, end) > 0);
-  const overdueTotal = overdue.reduce((s, b) => s + billRemainingAt(b, gl.input.billPayments, entryDate, end), 0);
+  const linksOf = new Map<string, (typeof gl.input.billPayments)[number][]>(); // B-09: tautan per tagihan sekali (urutan masukan), bukan disaring ulang per tagihan
+  for (const p of gl.input.billPayments) { const g = linksOf.get(p.billId); if (g) g.push(p); else linksOf.set(p.billId, [p]); }
+  const remaining = (b: (typeof gl.input.vendorBills)[number]) => billRemainingAt(b, linksOf.get(b.id) ?? [], entryDate, end);
+  const overdue = gl.input.vendorBills.filter((b) => (gl.bills.get(b.id)?.dueDate ?? "9999-12-31") <= end && !(b.cancelDate && b.cancelDate <= end) && remaining(b) > 0);
+  const overdueTotal = overdue.reduce((s, b) => s + remaining(b), 0);
   add("bills-due", "Tidak ada tagihan pemasok jatuh tempo yang belum dibayar", "SOFT", overdue.length === 0,
     overdue.length === 0 ? "Bersih" : `${overdue.length} tagihan jatuh tempo ≤ ${formatDateLong(end)} masih bersisa ${R(overdueTotal)}`);
 

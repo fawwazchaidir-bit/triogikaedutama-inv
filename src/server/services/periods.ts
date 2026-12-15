@@ -53,7 +53,8 @@ async function computeChecks(db: Client, year: number, month: number): Promise<{
   const today = todayIso(env().APP_TIMEZONE);
   const start = periodStart(year, month), end = periodEnd(year, month);
   const first = await bookkeepingStartMonth(db);
-  const { lines, coa } = await loadGl(end, db);
+  const cash = await loadGl(end, db);
+  const { lines, coa } = cash;
   const tb = trialBalance(lines, coa, end);
   const bs = balanceSheet(lines, coa, end);
   const pl = glIncome(lines, coa, start, end);
@@ -126,7 +127,7 @@ async function computeChecks(db: Client, year: number, month: number): Promise<{
   }
 
   // WP-10: daftar periksa buku akrual (id `accrual-…`) untuk bulan ≥ S — foto akrual dibuat dalam transaksi tutup buku yang sama.
-  const accrual = await computeAccrualChecks(db, year, month);
+  const accrual = await computeAccrualChecks(db, year, month, cash); // B-09: buku kas per akhir bulan yang sama, transaksi yang sama
   checks.push(...accrual.checks);
 
   const snapshot: Snapshot = {

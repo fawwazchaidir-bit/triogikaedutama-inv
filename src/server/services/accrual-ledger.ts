@@ -8,7 +8,7 @@ import { dateToIso, isoToDate } from "../json";
 import type { ReportTable } from "../export";
 import { loadGl } from "./finance-ledger";
 import { getAccrualStartDate } from "./accrual-settings";
-import { planInclude, toAccrualInvoice } from "./revenue-plans";
+import { accrualInvoiceSelect, toAccrualInvoice } from "./revenue-plans";
 import { loadAccrualCreditNotes } from "./credit-notes";
 import { loadAccrualJournals } from "./accrual-journals";
 import { loadAccrualVendorBills, type VendorBillInfo } from "./vendor-bills";
@@ -83,18 +83,25 @@ export async function loadAccrualGl(upTo: string): Promise<AccrualGl> {
   return prisma.$transaction((tx) => loadAccrualGlTx(tx, upTo), { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 60_000 });
 }
 
-/** Sama dengan `loadAccrualGl`, di dalam transaksi pemanggil (kunci saldo awal akrual WP-09 memuatnya setelah memegang kunci). */
-export async function loadAccrualGlTx(tx: Prisma.TransactionClient, upTo: string): Promise<AccrualGl> {
+/** Buku kas yang sudah dimuat pemanggil (`loadGl(upTo, tx)` pada transaksi yang sama). */
+export type LoadedCashGl = Awaited<ReturnType<typeof loadGl>>;
+
+/**
+ * Sama dengan `loadAccrualGl`, di dalam transaksi pemanggil (kunci saldo awal akrual WP-09 memuatnya setelah memegang kunci).
+ * B-09: `cash` = hasil `loadGl(upTo, tx)` yang sudah dimuat pemanggil di transaksi YANG SAMA untuk tanggal YANG SAMA (tutup buku) — tidak dimuat &
+ * diturunkan ulang.
+ */
+export async function loadAccrualGlTx(tx: Prisma.TransactionClient, upTo: string, cash?: LoadedCashGl): Promise<AccrualGl> {
   {
     const startDate = await requireAccrualStart(upTo, tx);
-    const { input, coa } = await loadGl(upTo, tx);
+    const { input, coa, lines: cashLines } = cash ?? await loadGl(upTo, tx);
     const missing = ACCRUAL_SYSTEM_CODES.filter((c) => !coa.some((a) => a.code === c));
     if (missing.length) throw Errors.conflict(`Bagan akun belum siap untuk buku akrual (akun ${missing.join(", ")} tidak ada). Buka Pengaturan → Keuangan lalu terapkan bagan akun usulan.`);
     const until = isoToDate(upTo);
     const [payInvoice, rows, creditNotes, accrualJournals, bills, prepaid, preStart] = await Promise.all([
       tx.payment.findMany({ where: { paymentDate: { lte: until } }, select: { id: true, invoiceId: true } }),
       // SEMUA invoice yang pernah terbit (tanpa batas tanggal): pembayaran ≤ upTo dapat merujuk invoice bertanggal setelahnya (uang muka pelanggan).
-      tx.invoice.findMany({ where: { status: { in: ["ISSUED", "CANCELLED"] } }, orderBy: [{ invoiceDate: "asc" }, { number: "asc" }], include: { items: { orderBy: { lineNo: "asc" }, include: planInclude } } }),
+      tx.invoice.findMany({ where: { status: { in: ["ISSUED", "CANCELLED"] } }, orderBy: [{ invoiceDate: "asc" }, { number: "asc" }], select: accrualInvoiceSelect }), // B-09: kolom yang dipakai saja
       loadAccrualCreditNotes(tx, upTo), // WP-05: nota kredit terbit/batal ≤ upTo
       loadAccrualJournals(tx, upTo), // WP-06: jurnal penyesuaian akrual ≤ upTo (pembalik otomatis diturunkan mesin)
       loadAccrualVendorBills(tx, upTo), // WP-07: tagihan pemasok disetujui ≤ upTo + tautan pembayaran pada entri disetujui ≤ upTo
@@ -115,7 +122,7 @@ export async function loadAccrualGlTx(tx: Prisma.TransactionClient, upTo: string
       preStartReversalIds: preStart.map((j) => j.id),
     };
     let result: AccrualResult;
-    try { result = deriveAccrual(accrualInput, { diagnose: true }); } // P0-2: data tidak sah → diagnostik, bukan throw
+    try { result = deriveAccrual(accrualInput, { diagnose: true, cashLines }); } // P0-2: data tidak sah → diagnostik, bukan throw
     catch (e) {
       // Hanya galat PEMROGRAMAN/konfigurasi yang masih dilempar mesin (data bisnis menjadi diagnostik): galat yang dapat ditampilkan, bukan 500.
       if (e instanceof AppError) throw e;

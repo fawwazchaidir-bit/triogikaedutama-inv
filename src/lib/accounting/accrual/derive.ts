@@ -72,6 +72,11 @@ export interface DeriveOptions {
    * (kompatibilitas test lama, RENCANA §2.4).
    */
   diagnose?: boolean;
+  /**
+   * B-09: baris buku kas `deriveLines(input)` yang SUDAH diturunkan pemanggil dari sumber yang sama (snapshot/transaksi yang sama) — tidak diturunkan
+   * ulang. `deriveLines` hanya membaca bagian buku kas dari masukan, jadi hasilnya identik. Tanpa opsi: diturunkan di sini seperti sebelumnya.
+   */
+  cashLines?: ReturnType<typeof deriveLines>;
 }
 
 export function deriveAccrual(input: AccrualInput, opts: DeriveOptions = {}): AccrualResult {
@@ -84,7 +89,7 @@ export function deriveAccrual(input: AccrualInput, opts: DeriveOptions = {}): Ac
     contra: accountId(coa, CODE_REVENUE_CONTRA), revenue: accountId(coa, CODE_REVENUE), vat: accountId(coa, CODE_VAT_OUT), pph: accountId(coa, CODE_PPH_CREDIT),
     equity: accountId(coa, CODE_OPENING_EQUITY), unallocated: accountId(coa, CODE_UNALLOCATED),
   };
-  const cashLines = deriveLines(input);
+  const cashLines = opts.cashLines ?? deriveLines(input);
 
   const invoices = new Map(input.invoices.map((i) => [i.id, i]));
   const paymentsOf = new Map<string, AccrualPayment[]>();

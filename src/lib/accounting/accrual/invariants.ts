@@ -64,16 +64,25 @@ export function checkBalanced(input: AccrualInput, result: AccrualResult, dates:
 
 /** Saldo piutang yang SEHARUSNYA menurut sub-buku invoice (I-3). */
 export function expectedReceivable(input: AccrualInput, d: string): number {
+  // B-09: pembayaran & nota kredit dikelompokkan per invoice SEKALI (urutan masukan dipertahankan) — bukan disaring ulang per invoice (O(I×P)).
+  const paysOf = groupBy(input.payments, (p) => p.invoiceId), notesOf = groupBy(input.creditNotes, (n) => n.invoiceId);
   let total = 0;
   for (const inv of input.invoices) {
     if (inv.invoiceDate > d) continue;
     const c = effectiveCancelDate(inv);
     if (c !== null && c <= d) continue;
-    const settled = input.payments.filter((p) => p.invoiceId === inv.id && p.date <= d).reduce((s, p) => s + p.amount + p.withholding, 0);
-    const noted = input.creditNotes.filter((n) => n.invoiceId === inv.id && n.date <= d && !(n.cancelDate != null && n.cancelDate <= d)).reduce((s, n) => s + n.amount, 0);
+    const settled = (paysOf.get(inv.id) ?? []).filter((p) => p.date <= d).reduce((s, p) => s + p.amount + p.withholding, 0);
+    const noted = (notesOf.get(inv.id) ?? []).filter((n) => n.date <= d && !(n.cancelDate != null && n.cancelDate <= d)).reduce((s, n) => s + n.amount, 0);
     total += inv.total - settled - noted;
   }
   return total;
+}
+
+/** Kelompokkan menurut kunci; urutan relatif dalam tiap kelompok = urutan masukan. */
+function groupBy<T>(xs: readonly T[], key: (x: T) => string): Map<string, T[]> {
+  const m = new Map<string, T[]>();
+  for (const x of xs) { const k = key(x); const g = m.get(k); if (g) g.push(x); else m.set(k, [x]); }
+  return m;
 }
 
 /** Saldo uang muka pelanggan yang SEHARUSNYA (I-4). */
