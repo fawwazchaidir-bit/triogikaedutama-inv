@@ -171,12 +171,15 @@ async function computeChecks(db: Tx | typeof prisma, gl: AccrualGl): Promise<Che
   const pendingPrepaid = await db.cashEntry.count({ where: { status: "PENDING", entryDate: { lt: isoToDate(S) }, prepaidSchedules: { some: {} } } });
   add("pending-prepaid", `Tidak ada pengeluaran sebelum ${formatDateLong(S)} berjadwal prabayar yang menunggu persetujuan`, pendingPrepaid === 0, pendingPrepaid === 0 ? "Tidak ada" : `${pendingPrepaid} pengeluaran menunggu — setujui atau tolak dulu`);
   const tb = trialBalance(gl.lines, gl.coa, S), bs = balanceSheet(gl.lines, gl.coa, S);
-  add("balanced", "Neraca saldo & neraca akrual seimbang", tb.balanced && bs.balanced, tb.balanced && bs.balanced ? `Aset ${rp(bs.totalAssets)}` : `Selisih debit/kredit ${rp(tb.totalDebit - tb.totalCredit)}, aset vs pasiva ${rp(bs.totalAssets - bs.totalLiabilities - bs.totalEquity)}`);
+  // B-06: pemeriksa silang yang SAMA dengan neraca akrual dan tutup buku (prabayar per entri, jurnal seimbang, dst.).
   const c = accrualCrossChecks(gl, S);
-  add("cross-cash", "Kas & bank buku akrual = buku kas", c.cash.ok, c.cash.ok ? rp(c.cash.cash) : `Selisih ${rp(c.cash.difference)}`);
-  add("cross-receivable", "Piutang usaha = sub-buku invoice", c.receivable.ok, c.receivable.ok ? rp(c.receivable.ledger) : `Selisih ${rp(c.receivable.difference)}`);
-  add("cross-payable", "Utang usaha = sub-buku tagihan pemasok", c.payable.ok, c.payable.ok ? rp(c.payable.ledger) : `Selisih ${rp(c.payable.difference)}`);
-  add("cross-prepaid", "Beban dibayar di muka = jadwal prabayar", c.prepaid.ok, c.prepaid.ok ? rp(c.prepaid.ledger) : `Selisih ${rp(c.prepaid.difference)}`);
+  const why = (vs: { message: string }[]) => (vs.length ? ` — ${vs.slice(0, 2).map((x) => x.message).join("; ")}${vs.length > 2 ? ` (+${vs.length - 2} lainnya)` : ""}` : "");
+  const balancedOk = tb.balanced && bs.balanced && c.balanced.ok;
+  add("balanced", "Neraca saldo & neraca akrual seimbang", balancedOk, balancedOk ? `Aset ${rp(bs.totalAssets)}` : `Selisih debit/kredit ${rp(tb.totalDebit - tb.totalCredit)}, aset vs pasiva ${rp(bs.totalAssets - bs.totalLiabilities - bs.totalEquity)}${why(c.violations.balanced)}`);
+  add("cross-cash", "Kas & bank buku akrual = buku kas", c.cash.ok, c.cash.ok ? rp(c.cash.cash) : `Selisih ${rp(c.cash.difference)}${why(c.violations.cash)}`);
+  add("cross-receivable", "Piutang usaha = sub-buku invoice", c.receivable.ok, c.receivable.ok ? rp(c.receivable.ledger) : `Selisih ${rp(c.receivable.difference)}${why(c.violations.receivable)}`);
+  add("cross-payable", "Utang usaha = sub-buku tagihan pemasok", c.payable.ok, c.payable.ok ? rp(c.payable.ledger) : `Selisih ${rp(c.payable.difference)}${why(c.violations.payable)}`);
+  add("cross-prepaid", "Beban dibayar di muka = jadwal prabayar", c.prepaid.ok, c.prepaid.ok ? rp(c.prepaid.ledger) : `Selisih ${rp(c.prepaid.difference)}${why(c.violations.prepaid)}`);
   // P0-2: data sumber yang dilewati/dibatasi mesin (diagnostik ERROR) tidak boleh ikut terkunci ke saldo awal.
   const errs = errorDiagnostics(gl.result.diagnostics, S);
   add("diagnostics", "Data sumber buku akrual sah (tidak ada diagnostik galat mesin)", errs.length === 0,

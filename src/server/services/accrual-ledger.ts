@@ -26,7 +26,7 @@ import { deriveAccrual, type AccrualResult } from "@/lib/accounting/accrual/deri
 import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PREPAID_EXPENSE, CODE_REVENUE_CONTRA } from "@/lib/accounting/accrual/accounts";
 import { expectedPrepaid, prepaidRemainingAt } from "@/lib/accounting/accrual/prepaid";
 import { CODE_PAYABLE, CODE_RECEIVABLE } from "@/lib/accounting/accrual/opening";
-import { expectedAdvances, expectedReceivable, netBalance } from "@/lib/accounting/accrual/invariants";
+import { checkCrossInvariants, expectedAdvances, expectedReceivable, netBalance } from "@/lib/accounting/accrual/invariants";
 import { profitBridge } from "@/lib/accounting/accrual/bridge";
 import { billRemainingAt, expectedPayable } from "@/lib/accounting/accrual/bills";
 import { diffDays } from "@/lib/finance/due-date";
@@ -154,8 +154,15 @@ function diagnosticsNote(gl: AccrualGl, to: string): string {
   return ` Perhatian: ${[missing ? `${missing} baris invoice belum berperiode program` : "", invalid ? `${invalid} baris berperiode tidak valid` : ""].filter(Boolean).join(", ")} — sementara diakui penuh pada tanggal invoice.`;
 }
 
-/** Pemeriksaan silang neraca akrual: kas & bank (I-1), piutang usaha (I-3), utang usaha dan beban dibayar di muka (I-6). */
+/**
+ * Pemeriksaan silang neraca akrual: kas & bank (I-1), jurnal & neraca seimbang (I-2), piutang usaha (I-3), utang usaha dan beban dibayar di muka (I-6).
+ * B-06: angka (buku besar vs sub-buku) untuk baris laporan, sedangkan status `ok` juga memakai pemeriksa invarian yang SAMA dengan daftar periksa tutup
+ * buku (`checkCrossInvariants`: prabayar per entri, baris 1-1500 liar, sisa negatif, jurnal seimbang) — neraca, kunci saldo awal, dan tutup buku tidak
+ * dapat lagi berbeda pendapat.
+ */
 export function accrualCrossChecks(gl: AccrualGl, d: string) {
+  if (d < gl.startDate) throw new Error(`accrualCrossChecks: tanggal ${d} sebelum mulai buku akrual ${gl.startDate}`);
+  const v = checkCrossInvariants(gl.input, gl.result, [d]);
   const cashCoa = [...new Set(gl.input.accounts.map((a) => a.coaAccountId))];
   const perAccount = cashCoa.map((id) => ({ id, accrual: netBalance(gl.result.lines, id, d), cash: netBalance(gl.result.cashLines, id, d) }));
   const accrualCash = perAccount.reduce((s, a) => s + a.accrual, 0), cashCash = perAccount.reduce((s, a) => s + a.cash, 0);
@@ -167,11 +174,14 @@ export function accrualCrossChecks(gl: AccrualGl, d: string) {
   const prepaidId = gl.coa.find((a) => a.code === CODE_PREPAID_EXPENSE)?.id;
   const prepaid = prepaidId ? netBalance(gl.result.lines, prepaidId, d) : 0;
   const expectedPre = expectedPrepaid(gl.result.prepaid, d);
+  const cash = { accrual: accrualCash, cash: cashCash, difference: accrualCash - cashCash, ok: perAccount.every((a) => a.accrual === a.cash) && v.cash.length === 0 };
+  const prepaidRow = { ledger: prepaid, subledger: expectedPre, difference: prepaid - expectedPre, ok: prepaid === expectedPre && v.prepaid.length === 0 };
+  const receivableRow = { ledger: receivable, subledger: expected, difference: receivable - expected, ok: receivable === expected && v.receivable.length === 0 };
+  const payableRow = { ledger: payable, subledger: expectedPay, difference: payable - expectedPay, ok: payable === expectedPay && v.payable.length === 0 };
+  const balanced = { ok: v.balanced.length === 0 };
   return {
-    cash: { accrual: accrualCash, cash: cashCash, difference: accrualCash - cashCash, ok: perAccount.every((a) => a.accrual === a.cash) },
-    prepaid: { ledger: prepaid, subledger: expectedPre, difference: prepaid - expectedPre, ok: prepaid === expectedPre },
-    receivable: { ledger: receivable, subledger: expected, difference: receivable - expected, ok: receivable === expected },
-    payable: { ledger: payable, subledger: expectedPay, difference: payable - expectedPay, ok: payable === expectedPay },
+    cash, prepaid: prepaidRow, receivable: receivableRow, payable: payableRow, balanced, violations: v,
+    ok: cash.ok && prepaidRow.ok && receivableRow.ok && payableRow.ok && balanced.ok,
   };
 }
 
@@ -191,6 +201,8 @@ function crossCheckRows(gl: AccrualGl, d: string): Row[] {
     line("   Beban dibayar di muka (1-1500) menurut buku besar", c.prepaid.ledger),
     line("   Beban dibayar di muka menurut jadwal prabayar", c.prepaid.subledger),
     line(ok(c.prepaid.ok, "Selisih beban dibayar di muka"), c.prepaid.difference),
+    // B-06: jurnal/neraca saldo tidak seimbang (I-2) — hanya muncul bila gagal (kondisi normal: keluaran tidak berubah).
+    ...(c.balanced.ok ? [] : [{ item: "Jurnal buku akrual seimbang — TIDAK COCOK, hubungi Administrator", amount: null, kind: "total" } satisfies Row]),
   ];
 }
 

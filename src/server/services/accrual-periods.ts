@@ -12,7 +12,7 @@ import { loadAccrualGlTx, type AccrualGl, type LoadedCashGl } from "./accrual-le
 import { accrualTemplatesNotRecorded } from "./accrual-journals";
 import { hashTb } from "./period-hash";
 import { balanceSheet, glIncome, trialBalance } from "@/lib/accounting/ledger";
-import { checkAccrualInvariants } from "@/lib/accounting/accrual/invariants";
+import { checkCrossInvariants, crossViolations } from "@/lib/accounting/accrual/invariants";
 import { dppPerLine } from "@/lib/accounting/accrual/allocation";
 import { billRemainingAt } from "@/lib/accounting/accrual/bills";
 import { ACCRUAL_MATERIALITY } from "@/lib/accounting/limits";
@@ -132,7 +132,7 @@ export async function computeAccrualChecks(db: Tx | Client, year: number, month:
   }
 
   // I-1, I-2, I-3, I-6 per akhir bulan
-  const violations = checkAccrualInvariants(gl.input, gl.result, [end]).filter((v) => ["I-1", "I-2", "I-3", "I-6"].includes(v.code));
+  const violations = crossViolations(checkCrossInvariants(gl.input, gl.result, [end])); // B-06: pemeriksa yang sama dengan neraca & kunci saldo awal
   add("invariants", "Pemeriksaan silang buku akrual cocok (kas I-1, seimbang I-2, piutang I-3, utang usaha & prabayar I-6)", "HARD", violations.length === 0,
     violations.length === 0 ? `Cocok per ${formatDateLong(end)}` : violations.slice(0, 3).map((v) => `${v.code}: ${v.message}`).join("; ") + (violations.length > 3 ? ` (+${violations.length - 3} lainnya)` : ""));
 

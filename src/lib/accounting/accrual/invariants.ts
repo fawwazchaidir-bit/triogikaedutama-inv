@@ -1,5 +1,5 @@
 /**
- * BUKU AKRUAL — pemeriksa invarian I-1…I-5 (fungsi MURNI). Lihat docs/RENCANA-AKRUAL.md §6.
+ * BUKU AKRUAL — pemeriksa invarian I-1…I-6 (fungsi MURNI; I-7 jembatan laba ada di bridge.ts). Lihat docs/RENCANA-AKRUAL.md §6.
  * Dipakai test (hitung tangan & fuzz) dan kelak daftar periksa tutup buku (WP-10) serta `db:reconcile`.
  *
  *   I-1  pada setiap tanggal ≥ S, saldo SETIAP akun kas/bank di buku akrual = buku kas
@@ -162,15 +162,16 @@ export function checkPrepaid(input: AccrualInput, result: AccrualResult, dates: 
   const owner = new Map<string, string>(); // entri (asli & pembalik) → entri asli
   for (const t of result.prepaid) { owner.set(t.entryId, t.entryId); if (t.reversal) owner.set(t.reversal.entryId, t.entryId); }
   const openingOf = new Map(result.opening.prepaid.rows.map((r) => [r.entryId, r.remaining]));
-  const glOf = (entryId: string, d: string) => {
-    let n = openingOf.get(entryId) ?? 0;
-    for (const l of result.lines) {
-      if (l.accountId !== prepaid || l.date > d || l.source === "ACCRUAL_OPENING") continue;
-      const id = l.source === "CASH_ENTRY" ? owner.get(l.sourceId) : l.source === "PREPAID_AMORTIZATION" ? l.sourceId.slice(0, l.sourceId.indexOf("@")) : undefined;
-      if (id === entryId) n += l.debit - l.credit;
-    }
+  // B-06: baris 1-1500 (bukan saldo awal) beserta entri pemiliknya dihitung SEKALI — sebelumnya disisir ulang seluruh buku per entri per tanggal.
+  // Kunci atribusi sama persis dengan versi lama (CASH_ENTRY → pemilik; PREPAID_AMORTIZATION → bagian sebelum "@"; lainnya tidak teratribusi).
+  const prepaidLines = result.lines.filter((l) => l.accountId === prepaid && l.source !== "ACCRUAL_OPENING")
+    .map((l) => ({ l, id: l.source === "CASH_ENTRY" ? owner.get(l.sourceId) : l.source === "PREPAID_AMORTIZATION" ? l.sourceId.slice(0, l.sourceId.indexOf("@")) : undefined }));
+  const glAt = (d: string) => {
+    const n = new Map(openingOf);
+    for (const { l, id } of prepaidLines) if (id !== undefined && l.date <= d) n.set(id, (n.get(id) ?? 0) + l.debit - l.credit);
     return n;
   };
+  const lastDate = result.prepaid.map((t) => [t.current.coverageEnd, ...t.movements.map((m) => m.date)].sort().at(-1)!); // per jejak (indeks sama)
   const attributed = new Set(result.prepaid.map((t) => t.entryId));
   for (const d of dates) {
     if (d < input.startDate) continue;
@@ -179,16 +180,35 @@ export function checkPrepaid(input: AccrualInput, result: AccrualResult, dates: 
     const stray = result.lines.filter((l) => l.accountId === prepaid && l.date <= d && l.source !== "ACCRUAL_OPENING" && l.source !== "MANUAL"
       && !attributed.has(l.source === "CASH_ENTRY" ? owner.get(l.sourceId) ?? "" : l.sourceId.slice(0, Math.max(0, l.sourceId.indexOf("@")))));
     if (stray.length) out.push({ code: "I-6", date: d, message: `1-1500: ${stray.length} baris tanpa jadwal prabayar` });
-    for (const t of result.prepaid) {
-      const rem = prepaidRemainingAt(t, d), gl = glOf(t.entryId, d);
+    const glOf = glAt(d);
+    result.prepaid.forEach((t, k) => {
+      const rem = prepaidRemainingAt(t, d), gl = glOf.get(t.entryId) ?? 0;
       if (gl !== rem) out.push({ code: "I-6", date: d, message: `1-1500 entri ${t.label}: buku ${gl} ≠ jejak ${rem}` });
       if (rem < 0) out.push({ code: "I-6", date: d, message: `1-1500 entri ${t.label}: sisa negatif ${rem}` });
-      const done = (t.reversal && t.reversal.date <= d) || d >= [t.current.coverageEnd, ...t.movements.map((m) => m.date)].sort().at(-1)!;
+      const done = (t.reversal && t.reversal.date <= d) || d >= lastDate[k]!;
       if (done && rem !== 0) out.push({ code: "I-6", date: d, message: `1-1500 entri ${t.label}: sisa ${rem} setelah manfaat berakhir/dibalik` });
-    }
+    });
   }
   return out;
 }
+
+/** Pelanggaran pemeriksaan silang per kelompok (B-06). */
+export interface CrossInvariantGroups { cash: InvariantViolation[]; balanced: InvariantViolation[]; receivable: InvariantViolation[]; payable: InvariantViolation[]; prepaid: InvariantViolation[] }
+
+/**
+ * B-06: SATU-SATUNYA pemeriksa silang buku akrual — I-1 (kas & bank), I-2 (jurnal & neraca seimbang), I-3 (piutang), I-6 (utang usaha dan 1-1500 per
+ * entri, baris liar, sisa negatif). Dipakai neraca akrual (baris pemeriksaan silang), syarat kunci saldo awal, dan daftar periksa tutup buku.
+ */
+export function checkCrossInvariants(input: AccrualInput, result: AccrualResult, dates: readonly string[]): CrossInvariantGroups {
+  return {
+    cash: checkCashAccounts(input, result, dates), balanced: checkBalanced(input, result, dates),
+    receivable: checkSubledgers(input, result, dates).filter((v) => v.code === "I-3"),
+    payable: checkPayables(input, result, dates), prepaid: checkPrepaid(input, result, dates),
+  };
+}
+
+/** Urutan sama dengan `checkAccrualInvariants(...)` yang disaring ke I-1/I-2/I-3/I-6. */
+export const crossViolations = (g: CrossInvariantGroups): InvariantViolation[] => [...g.cash, ...g.balanced, ...g.receivable, ...g.payable, ...g.prepaid];
 
 /** Semua invarian I-1…I-6 pada tanggal-tanggal yang diberikan (tanggal < S diabaikan). */
 export function checkAccrualInvariants(input: AccrualInput, result: AccrualResult, dates: readonly string[]): InvariantViolation[] {
