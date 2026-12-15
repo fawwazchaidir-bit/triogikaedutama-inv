@@ -30,7 +30,8 @@
     "db:diagnose-reversals": "tsx --conditions=react-server scripts/diagnose-reversals.ts",
     "smoke": "node scripts/smoke.mjs",
     "push:keys": "node scripts/push-keys.mjs",
-    "user:create": "tsx --conditions=react-server scripts/create-user.ts"
+    "user:create": "tsx --conditions=react-server scripts/create-user.ts",
+    "bench:accrual": "bash scripts/bench-accrual.sh"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
