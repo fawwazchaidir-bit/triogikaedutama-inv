@@ -10,6 +10,14 @@ const alias = {
 export default defineConfig({
   resolve: { alias },
   test: {
+    // B-18 (P1): cakupan mesin buku akrual (`npm run test:coverage`). Ambang = baseline terukur (penjaga regresi); target WP-02 cabang ≥ 95%
+    // belum tercapai — lihat docs/ARCHITECTURE.md "Pengujian konfigurasi produksi & cakupan".
+    coverage: {
+      provider: "v8",
+      include: ["src/lib/accounting/accrual/**"],
+      reporter: ["text-summary", "text"],
+      thresholds: { statements: 95, branches: 89, functions: 95, lines: 97 },
+    },
     projects: [
       {
         resolve: { alias },

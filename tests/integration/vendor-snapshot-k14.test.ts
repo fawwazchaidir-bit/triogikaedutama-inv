@@ -26,7 +26,7 @@ const proof = async (a: Actor) => (await prisma.storedFile.create({
 })).id;
 const bill = async (actor: Actor, vendorId: string, no: string, amount = 2_000_000) =>
   createVendorBill(actor, { vendorId, billNumber: no, billDate: "2027-01-10", description: "Honor asesor", vatAmount: 0, lines: [{ accountId: c("5-1100"), amount }], proofFileId: await proof(actor) });
-const vendorBody = (o: Record<string, unknown> = {}) => ({ name: "CV Mitra Lama", npwp: "01.234.567.8-901.000", phone: "0811", ...o });
+const vendorBody = (o: Record<string, unknown> = {}) => ({ name: "CV Mitra Lama", npwp: "01.234.567.8-901.000", phone: "081234567890", ...o });
 const row = (id: string) => prisma.vendorBill.findUniqueOrThrow({ where: { id }, select: { vendorNameSnapshot: true, vendorNpwpSnapshot: true, approvedAt: true } });
 
 beforeEach(async () => {
@@ -81,7 +81,7 @@ describe("K-14 hak mengubah nama/NPWP pemasok", () => {
     const pending = await bill(fx.staff, v.id, "TG-1");
     expect(await err(updateVendor(fx.staff, v.id, vendorBody({ name: "CV Mitra Lama Jaya" })))).toBeNull(); // belum ada yang disetujui
     await approveVendorBill(fx.finance, pending.id);
-    expect(await err(updateVendor(fx.staff, v.id, vendorBody({ name: "CV Mitra Lama Jaya", phone: "0812" })))).toBeNull(); // kontak saja
+    expect(await err(updateVendor(fx.staff, v.id, vendorBody({ name: "CV Mitra Lama Jaya", phone: "081234567891" })))).toBeNull(); // kontak saja
     const byName = await err(updateVendor(fx.staff, v.id, vendorBody({ name: "CV Lain" })));
     expect([byName?.code, byName?.message]).toEqual(["FORBIDDEN", "Nama/NPWP pemasok ini hanya dapat diubah Finance Manager/Administrator karena sudah memiliki 1 tagihan disetujui; kontak, alamat, dan catatan tetap dapat Anda ubah."]);
     expect((await err(updateVendor(fx.staff, v.id, vendorBody({ name: "CV Mitra Lama Jaya", npwp: "01.234.567.8-901.001" }))))?.code).toBe("FORBIDDEN");

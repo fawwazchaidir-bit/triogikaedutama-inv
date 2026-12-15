@@ -31,7 +31,9 @@
     "smoke": "node scripts/smoke.mjs",
     "push:keys": "node scripts/push-keys.mjs",
     "user:create": "tsx --conditions=react-server scripts/create-user.ts",
-    "bench:accrual": "bash scripts/bench-accrual.sh"
+    "bench:accrual": "bash scripts/bench-accrual.sh",
+    "test:prod-config": "bash scripts/test-prod-config.sh",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
@@ -56,6 +58,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/web-push": "^3.6.4",
+    "@vitest/coverage-v8": "^5.0.5",
     "dotenv": "^18.0.9",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.1",

@@ -231,6 +231,10 @@ Laporan audit menyebut "13 migrasi akrual"; daftar aktual adalah **12 migrasi ak
 3a. **Invoice bertanggal ≥ 2027 yang masih DRAFT/DIAJUKAN (PA-4):** `psql "<DATABASE_URL tanpa ?schema=…>" -f scripts/sql/pra-deploy-invoice-2027.sql`
     (hanya `SELECT`) — jalankan **sebelum deploy** pada produksi; Finance Manager meninjau daftar baris tanpa periode program / berpajak inklusif.
     Sesudah deploy invoice itu ditolak saat diajukan/diterbitkan sampai staf melengkapi periodenya (dan mengganti pajaknya).
+3b. **Salinan nama/NPWP pemasok (K-14, P1):** sebelum menerapkan migrasi `20261216000000_vendor_bill_vendor_snapshot`, jalankan
+    `psql "<DATABASE_URL tanpa ?schema=…>" -f scripts/sql/pra-deploy-k14-pemasok.sql` (hanya `SELECT`). Bagian pertama **harus kosong**: bila ada
+    pemasok yang nama/NPWP-nya diubah SETELAH tagihannya disetujui, laporkan ke Finance Manager sebelum deploy (migrasi mengisi salinan dengan data
+    pemasok terkini). Sesudah deploy, `db:reconcile` memeriksa "tagihan disetujui tanpa salinan" (harus 0).
 
 4. **`npm run db:reconcile` harus bersih** (`✔ Rekonsiliasi bersih`, kode keluar 0). Tiga butir khusus akrual:
    - **10 — saldo awal akrual terkunci (WP-09):** kunci aktif cocok dengan `accrualStartDate`, periode kas `S−1` tertutup dengan hash yang sama, utang

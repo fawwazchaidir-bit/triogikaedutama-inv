@@ -656,6 +656,20 @@ oracle sub-buku, uji mutasi), `role-matrix.test.ts`, `tests/e2e/accrual-reports.
 `db:reconcile` memeriksa ulang ketiganya dalam SQL murni (baris yang menembus trigger terdeteksi). Uji: `tests/integration/accrual-foundation.test.ts` (service, SQL langsung, `db:reconcile`, uji mutasi
 trigger), `tests/unit/accrual-accounts.test.ts`, `tests/integration/cash-golden.test.ts`.
 
+### 10m-2. Salinan pemasok (K-14) dan pengujian konfigurasi produksi (B-18)
+
+* **Salinan nama/NPWP pemasok (K-14, #81):** `vendor_bills.vendorNameSnapshot/vendorNpwpSnapshot` diisi trigger `vendor_bills_zzz_vendor_snapshot`
+  saat tagihan disetujui (`approvedAt` terisi; baris pemasok dikunci `FOR SHARE`), tidak dapat diubah sesudahnya (CHECK `vendor_bills_vendor_snapshot_shape`).
+  Tampilan tagihan, pencarian, laporan utang usaha, dan wizard saldo awal memakai salinan; tagihan belum disetujui memakai data pemasok terkini.
+  `updateVendor`: nama/NPWP pemasok yang punya tagihan disetujui (termasuk yang kemudian dibatalkan) hanya `bill:approve` (FM/Admin); Staf tetap
+  boleh mengubah kontak. Migrasi mengisi salinan tagihan lama dengan data terkini — periksa dulu `scripts/sql/pra-deploy-k14-pemasok.sql`.
+* **Konfigurasi produksi (B-18):** `npm run test:prod-config` (job CI `test-prod-config`) menjalankan suite integrasi lama dengan
+  `TEST_ACCRUAL_START` (fixture mengisi `accrualStartDate` dan periode program baris invoice), sehingga semua transaksi uji ≥ S. File yang dikecualikan
+  beserta keputusan yang mendasarinya tercantum di `scripts/test-prod-config.sh` (WP-10 keputusan 1, K-5/#72, K-11, K-9/K-10, WP-03; golden test kas
+  tetap dijaga job biasa). E2E lama belum dijalankan dengan S aktif (form invoice lama tidak mengisi periode program) — tindak lanjut.
+* **Cakupan (B-18):** `npm run test:coverage` (CI) mengukur `src/lib/accounting/accrual/**` dengan ambang = baseline terukur sebagai penjaga regresi.
+  Target WP-02 cabang ≥ 95% **belum tercapai** — lihat angka terakhir di catatan rilis P1.
+
 ## 11. Risiko teknis & mitigasi
 
 | Risiko | Mitigasi | Bukti |
