@@ -13,8 +13,19 @@
 5. `npm run db:reconcile` → harus **"✔ Rekonsiliasi bersih"**. Lalu smoke test.
 6. `APP_TIMEZONE` wajib `Asia/Jakarta`: aturan baru aktif otomatis **1 Jan 2027 00.00 WIB** (tanggal mulai buku akrual).
 
-**Rollback** = pulihkan backup sebelum deploy (migrasi bersifat maju, tidak dapat dibalik otomatis):
-`CONFIRM_RESTORE=yes TARGET_URL=... npm run db:restore -- <arsip>` → `db:reconcile` → nyalakan aplikasi. Latihan restore ke database baru (tanpa menyentuh produksi) ada di `DEPLOYMENT.md` §5.
+**Rollback** = pulihkan backup sebelum deploy ke **database baru** (migrasi bersifat maju, tidak dapat dibalik otomatis) — sama dengan `DEPLOYMENT.md` §7.6:
+
+> **Jangan memulihkan arsip pra-migrasi dengan menimpa database yang sudah dimigrasi — restore akan gagal** (tabel akrual baru ber-FK ke tabel lama).
+
+1. Hentikan aplikasi.
+2. `createdb trilogika_rollback`
+3. `TARGET_URL=postgresql://…/trilogika_rollback npm run db:restore -- <arsip sebelum migrasi>` (**tanpa** `CONFIRM_RESTORE`).
+4. Arahkan `DATABASE_URL` aplikasi ke `trilogika_rollback` (database lama disimpan untuk penyelidikan).
+5. Checkout tag/commit rilis sebelumnya → `npm ci && npm run build`.
+6. `npm run db:reconcile`.
+7. Nyalakan aplikasi.
+
+Latihan rollback ini dijalankan sekali di **staging** (16–17 Des); catat waktu & hasil reconcile-nya di catatan rilis.
 
 ## 2. Membaca `npm run db:reconcile`
 
