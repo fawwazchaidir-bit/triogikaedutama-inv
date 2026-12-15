@@ -49,7 +49,21 @@ Manager (tenggat K-13: 12 Des 2026) — bila ternyata ada invoice 2026 berpajak 
 
 ## 5. Hasil verifikasi (developer, 15 Des 2026)
 
-_Diisi setelah seluruh test dijalankan — lihat bagian akhir dokumen._
+| Pemeriksaan | Hasil |
+|---|---|
+| Typecheck (`tsc --noEmit`) | bersih |
+| Lint | 0 galat (4 peringatan lama di `scripts`/`docs`) |
+| `next build` | berhasil |
+| Unit + integrasi (`vitest run`, berurutan) | **107 file / 1.385 test lulus** (sebelum perbaikan review: 107 / 1.381) |
+| Test emas kas (`cash-golden`) | lulus tanpa memperbarui baseline |
+| E2E (`accrual-*`, `credit-notes`, `prepaid`, `vendor-bills`, `invoice-flow`, `smoke`) | 24 lulus |
+| Uji mutasi | P0-1 (pengalihan R10a dimatikan → 7 test gagal), P0-2 (pemuat mode ketat; clamp prabayar → throw), P0-3 (fungsi lama; fungsi tanpa perbaikan SAVEPOINT), P0-4 (pelaporan invarian dimatikan), P0-6 (trigger dimatikan; pemeriksaan service dilewati) — semua tertangkap |
+| Oracle fuzz | SQL `prepaid_amortized_calc` = mesin untuk 300 jadwal acak; R10a 300 skenario dengan oracle pemetaan ulang |
+| `db:reconcile` | bersih pada DB uji, dev, dan upgrade (upgrade: 2 peringatan lama yang sudah ada sebelum rilis — pembayaran belum dialokasikan & pembayaran sebelum saldo awal akun) |
+| Waktu `db:reconcile` (fixture test emas) | sebelum 1,08–1,27 dtk; sesudah 1,13–1,32 dtk; butir 12 ±70 ms untuk 11,5 bulan buku akrual (< 2×) |
+| Review adversarial kode P0 | 4 temuan nyata diperbaiki (celah SAVEPOINT P0-3, urutan pesan mode ketat, diagnostik di wizard saldo awal, pesan panel jadwal) |
+
+Belum dilakukan di sini (gerbang K-10): `db:reconcile` pada **salinan data produksi** di staging, UAT, persetujuan CEO.
 
 ## 6. Yang tertunda / di luar P0
 
