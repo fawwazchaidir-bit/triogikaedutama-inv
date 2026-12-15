@@ -121,6 +121,12 @@ export interface AccrualInput extends GlInput {
   billPayments: readonly AccrualBillPayment[];
   /** R9: jadwal beban dibayar di muka (WP-08). */
   prepaidSchedules: readonly AccrualPrepaidSchedule[];
+  /**
+   * R10a (K-9): ID jurnal MANUAL kas berjenis REVERSAL bertanggal ≥ S yang membalik jurnal bertanggal < S. Di buku akrual kaki 1-1300, 2-1100,
+   * dan seluruh kaki akun PENDAPATAN/BEBAN jurnal ini dialihkan ke 3-2100 (koreksi saldo awal). Opsional agar masukan lama tetap sah; pemuat
+   * (`loadAccrualGlTx`) SELALU mengisinya. Kosong/tidak ada = tidak ada pengalihan.
+   */
+  preStartReversalIds?: readonly string[];
 }
 
 export type AccrualDiagnosticCode = "PLAN_MISSING" | "PLAN_INVALID";

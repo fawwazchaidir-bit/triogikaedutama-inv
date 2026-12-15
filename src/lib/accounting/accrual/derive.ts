@@ -15,6 +15,8 @@
  *   R8  entri kas tertaut tagihan   : bagian tertaut Dr 2-1100 menggantikan Dr beban; pembalikan entri = cermin (bills.ts)
  *   R9  entri kas berjadwal prabayar : bagian ditangguhkan Dr 1-1500 menggantikan Dr beban; amortisasi per segmen Dr beban / Cr 1-1500; pembalikan = sisa (prepaid.ts)
  *   R10 baris buku kas lain ≥ S     : IDENTIK dengan deriveLines (tanpa sumber INVOICE_PAYMENT yang diganti R3), kecuali kaki lawan entri tertaut (R8) / berjadwal (R9)
+ *   R10a pembalik jurnal manual pra-S (K-9): jurnal REVERSAL ≥ S atas jurnal < S → kaki 1-1300, 2-1100, dan seluruh kaki PENDAPATAN/BEBAN dialihkan
+ *       ke 3-2100 (koreksi saldo awal; R0 sudah menetralkan jurnal asalnya). Debit/kredit & nominal tetap; kaki neraca lain tetap di akunnya.
  *
  * Urutan kejadian dalam SATU hari untuk satu invoice: terbit (R1, R1b) → pembayaran → rencana baru berlaku → nota kredit → pembatalan → pengakuan akhir segmen.
  * Invoice < S tidak dijurnal R1; kejadiannya sebelum S dilipat ke saldo awal (sisa ditangguhkan per akhir S−1), kejadian ≥ S dijurnal biasa.
@@ -335,7 +337,17 @@ export function deriveAccrual(input: AccrualInput): AccrualResult {
     ...(bills ? { payableBills: bills.opening, vatInId } : {}),
     ...(prepaid ? { prepaid: prepaid.opening, prepaidId } : {}),
   });
-  const rest = cashLines.filter((l) => l.date >= S && l.source !== "INVOICE_PAYMENT");
+  let rest = cashLines.filter((l) => l.date >= S && l.source !== "INVOICE_PAYMENT");
+  // R10a (K-9): pembalik jurnal manual pra-S = koreksi saldo awal. Set → pencarian O(1).
+  const preStart = new Set(input.preStartReversalIds ?? []);
+  if (preStart.size) {
+    const payableCoa = coa.find((a) => a.code === CODE_PAYABLE)?.id;
+    const redirect = (accId: string) => pl.has(accId) || accId === ids.receivable || (payableCoa !== undefined && accId === payableCoa);
+    const memo = `Koreksi saldo awal (pembalik jurnal sebelum ${S})`;
+    rest = rest.map((l) => (l.source === "MANUAL" && preStart.has(l.sourceId) && redirect(l.accountId)
+      ? { ...l, accountId: ids.equity, description: `${l.description} — ${memo}` }
+      : l));
+  }
   let r10: AccrualLine[] = bills && bills.linkedByEntry.size ? replaceLinkedEntryLines(rest, input.entries, bills.linkedByEntry, payableId()) : rest.map((l) => ({ ...l }));
   if (prepaid && [...prepaid.atEntry.values()].some((v) => v !== 0)) r10 = replaceLinkedEntryLines(r10, input.entries, prepaid.atEntry, prepaidId());
   lines.push(...r10);

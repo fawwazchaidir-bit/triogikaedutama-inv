@@ -29,7 +29,7 @@ import type { CheckItem } from "@/lib/accounting/periods";
 import { isValidIsoDate } from "@/lib/finance/due-date";
 import { formatRupiah } from "@/lib/finance/money";
 import { refKey } from "@/lib/finance/reference";
-import { formatDateLong, todayIso } from "@/lib/format";
+import { formatDateLong, monthLabel, todayIso } from "@/lib/format";
 import { getAccrualLockedThrough, lockedAccrualThrough } from "./accrual-period-lock";
 import { isoDate, normalizeName, uuid } from "@/lib/validation/common";
 
@@ -53,6 +53,13 @@ function canonical(v: unknown): string {
 }
 
 // ───────────────────────────── foto saldo awal ─────────────────────────────
+
+/**
+ * SOP K-9 (8 Des 2026) untuk jurnal manual kas < S yang menyentuh 1-1300/2-1100: koreksi diselesaikan sebelum tutup buku bulan terakhir
+ * sebelum S; pembalikan sesudah S dicatat buku akrual sebagai koreksi saldo awal (R10a). S = 2027-01-01 → "Desember 2026" / "1 Januari 2027".
+ */
+export const k9SopText = (S: string): string =>
+  `Koreksi atas jurnal ini sebaiknya diselesaikan sebelum tutup buku ${monthLabel(prevDay(S).slice(0, 7))}. Pembalikan sesudah ${formatDateLong(S)} dicatat sebagai koreksi saldo awal di buku akrual.`;
 
 export const OPENING_PARTS = ["transfer", "receivable", "deferred", "advance", "payable", "prepaid", "accrued"] as const;
 export type OpeningPart = (typeof OPENING_PARTS)[number];

@@ -205,3 +205,74 @@ describe(`fuzz mesin akrual murni: ${SCENARIOS} skenario bersemi (seed ${SEED})`
     expect(COA.length).toBeGreaterThan(0);
   }, 300_000);
 });
+
+/**
+ * P0-1 · R10a (K-9): jurnal manual pra-S acak (1-1300 / 2-1100 / laba rugi / neraca lain) dan pembaliknya ≥ S (sebagian), ditambah pembalik
+ * jurnal ≥ S (tidak boleh dialihkan). ORACLE INDEPENDEN: buku dengan pembalik = buku TANPA pembalik + kaki pembalik yang dipetakan ulang di test ini
+ * (1-1300, 2-1100, PENDAPATAN, BEBAN → 3-2100; akun lain tetap). Juga: I-1…I-6 lulus, laba akrual tidak tersentuh pembalik, jembatan laba
+ * tidak menyisakan selisih tak terjelaskan, dan baris "Koreksi periode lalu" = kaki laba rugi pembalik di buku kas.
+ */
+describe("fuzz R10a: pembalik jurnal manual pra-S = koreksi saldo awal", () => {
+  it("300 skenario: oracle pemetaan ulang, I-1…I-6, jembatan laba", async () => {
+    const { profitBridge } = await import("@/lib/accounting/accrual/bridge");
+    const { glIncome } = await import("@/lib/accounting/ledger");
+    const { asGlLines } = await import("@/lib/accounting/accrual/types");
+    const { rng } = await import("../helpers/accrual-scenario");
+    const typeOf = new Map(COA.map((a) => [a.id, a.type]));
+    const toEquity = (accountId: string) => accountId === id("1-1300") || accountId === id("2-1100") || typeOf.get(accountId) === "PENDAPATAN" || typeOf.get(accountId) === "BEBAN";
+    const cov = { reversed: 0, receivable: 0, payable: 0, pl: 0, other: 0, postS: 0 };
+    for (let k = 0; k < 300; k++) {
+      const r0 = rng(SEED * 7 + k);
+      const baseInput = scenario(SEED + 5_000 + k);
+      const S = baseInput.startDate;
+      const codes = ["1-1300", "2-1100", "4-2100", "6-1600", "5-1100", "1-2100", "2-2100", "3-1100"];
+      const pre = Array.from({ length: r0.int(1, 4) }, (_, j) => {
+        const d = add(S, -r0.int(1, 200)), amt = r0.int(1, 4_000_000);
+        const a = r0.pick(codes); let b = r0.pick(codes); while (b === a) b = r0.pick(codes);
+        return { id: `x${j}`, label: `JX-${j}`, date: d, createdAt: `${d}T03:00:00Z`, description: `pra-S ${j}`,
+          lines: [{ accountId: id(a), debit: amt, credit: 0, memo: null }, { accountId: id(b), debit: 0, credit: amt, memo: null }] };
+      });
+      const reversals = pre.filter(() => r0.chance(0.7)).map((j) => {
+        const d = add(S, r0.int(0, 120));
+        return { ...j, id: `${j.id}r`, label: `${j.label}R`, date: d, createdAt: `${d}T04:00:00Z`, description: `Pembalikan: ${j.description}`, lines: j.lines.map((l) => ({ ...l, debit: l.credit, credit: l.debit })) };
+      });
+      // jurnal ≥ S (akun bukan sub-buku) dan pembaliknya: tidak dialihkan
+      const post = r0.chance(0.5) ? (() => {
+        const d = add(S, r0.int(0, 60)), amt = r0.int(1, 900_000);
+        const j = { id: "y0", label: "JY-0", date: d, createdAt: `${d}T05:00:00Z`, description: "≥S", lines: [{ accountId: id("6-1600"), debit: amt, credit: 0, memo: null }, { accountId: id("2-2100"), debit: 0, credit: amt, memo: null }] };
+        const rd = add(d, r0.int(0, 30));
+        return [j, { ...j, id: "y0r", label: "JY-0R", date: rd, createdAt: `${rd}T06:00:00Z`, lines: j.lines.map((l) => ({ ...l, debit: l.credit, credit: l.debit })) }];
+      })() : [];
+      const withRev: AccrualInput = { ...baseInput, manual: [...baseInput.manual, ...pre, ...reversals, ...post], preStartReversalIds: reversals.map((j) => j.id) };
+      const withoutRev: AccrualInput = { ...baseInput, manual: [...baseInput.manual, ...pre, ...post] };
+      let a: AccrualResult, b: AccrualResult;
+      try { a = deriveAccrual(withRev); b = deriveAccrual(withoutRev); } catch (e) { throw new Error(`skenario R10a ${k}: ${(e as Error).message}`); }
+      const dates = [...new Set([S, ...reversals.map((j) => j.date), ...Array.from({ length: 6 }, (_, j) => monthEndOf(add(S, j * 31)))])].filter((d) => d >= S).sort();
+      expect(checkAccrualInvariants(withRev, a, dates), `skenario R10a ${k} (S=${S})`).toEqual([]);
+      for (const d of dates) {
+        // oracle: saldo per akun = buku tanpa pembalik + kaki pembalik (≤ d) yang dipetakan ulang secara independen
+        const exp = new Map<string, number>();
+        const addTo = (acc: string, v: number) => exp.set(acc, (exp.get(acc) ?? 0) + v);
+        for (const l of b.lines) if (l.date <= d) addTo(l.accountId, l.debit - l.credit);
+        for (const j of reversals) if (j.date <= d) for (const l of j.lines) addTo(toEquity(l.accountId) ? id("3-2100") : l.accountId, l.debit - l.credit);
+        const got = new Map<string, number>();
+        for (const l of a.lines) if (l.date <= d) got.set(l.accountId, (got.get(l.accountId) ?? 0) + l.debit - l.credit);
+        for (const acc of new Set([...exp.keys(), ...got.keys()])) expect(got.get(acc) ?? 0, `skenario R10a ${k} ${d} akun ${acc}`).toBe(exp.get(acc) ?? 0);
+        // laba akrual tidak tersentuh pembalik pra-S
+        expect(glIncome(asGlLines(a.lines), COA, S, d).netProfit, `laba ${k} ${d}`).toBe(glIncome(asGlLines(b.lines), COA, S, d).netProfit);
+        const br = profitBridge({ coa: COA, cashLines: a.cashLines, accrualLines: a.lines, from: S, to: d, preStartReversalIds: withRev.preStartReversalIds! });
+        expect(br.unexplained, `jembatan ${k} ${d}`).toBe(0);
+        expect(br.otherAccounts, `jembatan ${k} ${d}`).toEqual([]);
+        const plCash = reversals.filter((j) => j.date <= d).flatMap((j) => j.lines).filter((l) => typeOf.get(l.accountId) === "PENDAPATAN" || typeOf.get(l.accountId) === "BEBAN").reduce((s, l) => s + l.debit - l.credit, 0);
+        expect(br.rows.find((x) => x.key === "prior-period")?.amount ?? 0, `koreksi periode lalu ${k} ${d}`).toBe(plCash);
+      }
+      for (const j of reversals) for (const l of j.lines) {
+        const c = COA.find((x) => x.id === l.accountId)!.code;
+        if (c === "1-1300") cov.receivable++; else if (c === "2-1100") cov.payable++; else if (toEquity(l.accountId)) cov.pl++; else cov.other++;
+      }
+      cov.reversed += reversals.length;
+      cov.postS += post.length ? 1 : 0;
+    }
+    for (const [k, v] of Object.entries(cov)) expect(v, `cakupan ${k}`).toBeGreaterThan(20);
+  }, 300_000);
+});

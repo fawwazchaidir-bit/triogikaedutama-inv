@@ -91,7 +91,7 @@ export async function loadAccrualGlTx(tx: Prisma.TransactionClient, upTo: string
     const missing = ACCRUAL_SYSTEM_CODES.filter((c) => !coa.some((a) => a.code === c));
     if (missing.length) throw Errors.conflict(`Bagan akun belum siap untuk buku akrual (akun ${missing.join(", ")} tidak ada). Buka Pengaturan → Keuangan lalu terapkan bagan akun usulan.`);
     const until = isoToDate(upTo);
-    const [payInvoice, rows, creditNotes, accrualJournals, bills, prepaid] = await Promise.all([
+    const [payInvoice, rows, creditNotes, accrualJournals, bills, prepaid, preStart] = await Promise.all([
       tx.payment.findMany({ where: { paymentDate: { lte: until } }, select: { id: true, invoiceId: true } }),
       // SEMUA invoice yang pernah terbit (tanpa batas tanggal): pembayaran ≤ upTo dapat merujuk invoice bertanggal setelahnya (uang muka pelanggan).
       tx.invoice.findMany({ where: { status: { in: ["ISSUED", "CANCELLED"] } }, orderBy: [{ invoiceDate: "asc" }, { number: "asc" }], include: { items: { orderBy: { lineNo: "asc" }, include: planInclude } } }),
@@ -99,6 +99,11 @@ export async function loadAccrualGlTx(tx: Prisma.TransactionClient, upTo: string
       loadAccrualJournals(tx, upTo), // WP-06: jurnal penyesuaian akrual ≤ upTo (pembalik otomatis diturunkan mesin)
       loadAccrualVendorBills(tx, upTo), // WP-07: tagihan pemasok disetujui ≤ upTo + tautan pembayaran pada entri disetujui ≤ upTo
       loadAccrualPrepaid(tx, upTo), // WP-08: jadwal prabayar pada entri disetujui ≤ upTo (pembalikan ≤ upTo)
+      // R10a (K-9): jurnal manual pembalik ≥ S (≤ upTo) atas jurnal bertanggal < S — snapshot yang sama.
+      tx.journalEntry.findMany({
+        where: { entryType: "REVERSAL", journalDate: { gte: isoToDate(startDate), lte: until }, reverses: { journalDate: { lt: isoToDate(startDate) } } },
+        select: { id: true },
+      }),
     ]);
     const tz = env().APP_TIMEZONE;
     const invoiceOf = new Map(payInvoice.map((p) => [p.id, p.invoiceId]));
@@ -107,6 +112,7 @@ export async function loadAccrualGlTx(tx: Prisma.TransactionClient, upTo: string
       payments: input.payments.map((p) => ({ ...p, invoiceId: invoiceOf.get(p.id)! })),
       invoices: rows.map((i) => toAccrualInvoice(i, tz)),
       creditNotes, accrualJournals, vendorBills: bills.vendorBills, billPayments: bills.billPayments, prepaidSchedules: prepaid.prepaidSchedules,
+      preStartReversalIds: preStart.map((j) => j.id),
     };
     let result: AccrualResult;
     try { result = deriveAccrual(accrualInput); }
@@ -218,7 +224,7 @@ async function buildAccrual(type: AccrualStatementType, p: { from: string; to: s
     };
   }
   if (type === "profit-bridge") {
-    const b = profitBridge({ coa: g.coa, cashLines: g.result.cashLines, accrualLines: g.result.lines, from, to });
+    const b = profitBridge({ coa: g.coa, cashLines: g.result.cashLines, accrualLines: g.result.lines, from, to, ...(g.input.preStartReversalIds ? { preStartReversalIds: g.input.preStartReversalIds } : {}) });
     const rows: Row[] = [
       head("Laba (rugi) bersih menurut kedua buku"),
       line("   Laba (rugi) bersih — buku akrual", b.accrualProfit),

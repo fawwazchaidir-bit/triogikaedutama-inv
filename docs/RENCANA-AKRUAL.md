@@ -167,6 +167,7 @@ Notasi: `S` = `accrualStartDate` (2027-01-01). Semua nominal dalam Rupiah bulat 
 | **R8** | Entri kas keluar yang ditautkan ke tagihan (`vendor_bill_payments`) | `entryDate` | Buku kas tetap: Dr beban / Cr kas. Buku akrual: **bagian yang ditautkan** Dr **2-1100** (menggantikan Dr beban); sisa yang tidak ditautkan tetap beban. Pembalikan entri = cermin. |
 | **R9** | Entri kas keluar dengan jadwal prabayar | `entryDate`, lalu per segmen | Saat bayar: Dr **1-1500** (menggantikan Dr beban). Per segmen bulanan (rumus §5.1): Dr beban / Cr **1-1500**. |
 | **R10** | Semua baris buku kas lain bertanggal ≥ S (entri kas tak tertaut, transfer, saldo awal akun kas baru, jurnal manual kas, setoran pajak) | sama | **Identik** dengan buku kas: ambil dari `deriveLines`, buang sumber `INVOICE_PAYMENT` (diganti R3), lalu ubah baris entri yang ditautkan (R8/R9) |
+| **R10a** | Jurnal manual kas **pembalik** bertanggal ≥ S atas jurnal bertanggal < S (K-9) | sama | Kaki **1-1300**, **2-1100**, dan seluruh kaki akun **PENDAPATAN/BEBAN** dialihkan ke **3-2100** (koreksi saldo awal; R0 sudah menetralkan jurnal asalnya). Debit/kredit & nominal tetap; kaki neraca lain tetap di akunnya. Jembatan laba: baris "Koreksi periode lalu". |
 
 ### 5.3 Saldo awal akrual (R0, tanggal `S`)
 

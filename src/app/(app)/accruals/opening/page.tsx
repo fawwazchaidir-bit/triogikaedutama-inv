@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePagePermission } from "@/server/auth/current";
-import { getAccrualOpeningWizard, type InventoryLineDto } from "@/server/services/accrual-opening";
+import { getAccrualOpeningWizard, k9SopText, type InventoryLineDto } from "@/server/services/accrual-opening";
 import { Card, CardHeader, EmptyState, Notice, PageHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableWrap, Td, Th } from "@/components/ui/table";
@@ -97,7 +97,7 @@ export default async function AccrualOpeningPage({ searchParams }: { searchParam
         </div>
         {w.subledgerJournals.length > 0 && (
           <div className="mb-3" data-testid="subledger-journals">
-            <Notice tone="warn">{w.subledgerJournals.length} jurnal manual kas menyentuh 1-1300/2-1100. Saldonya diganti saldo sub-buku; Finance Manager mengonfirmasi satu per satu saat mengunci.</Notice>
+            <Notice tone="warn">{w.subledgerJournals.length} jurnal manual kas menyentuh 1-1300/2-1100. Saldonya diganti saldo sub-buku; Finance Manager mengonfirmasi satu per satu saat mengunci. <span data-testid="k9-sop">{k9SopText(S)}</span></Notice>
             <TableWrap className="mt-2"><Table>
               <thead><tr><Th>Jurnal</Th><Th>Tanggal</Th><Th>Baris 1-1300 / 2-1100</Th></tr></thead>
               <tbody>{w.subledgerJournals.map((j) => (

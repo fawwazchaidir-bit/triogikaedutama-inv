@@ -190,3 +190,23 @@ export function checkAccrualInvariants(input: AccrualInput, result: AccrualResul
   ];
 }
 
+
+/**
+ * R10a (K-9, P0-1): jurnal manual pembalik atas jurnal < S tidak boleh menyisakan kaki 1-1300, 2-1100, atau laba rugi di buku AKRUAL
+ * (semua dialihkan ke 3-2100). Dipakai `db:reconcile` (butir 12). Mengembalikan satu pesan per kaki yang lolos.
+ */
+export function preStartReversalLeaks(input: AccrualInput, result: AccrualResult): string[] {
+  const ids = new Set(input.preStartReversalIds ?? []);
+  if (!ids.size) return [];
+  const coa = new Map(input.coa.map((a) => [a.id, a]));
+  const out: string[] = [];
+  for (const l of result.lines) {
+    if (l.source !== "MANUAL" || !ids.has(l.sourceId)) continue;
+    const a = coa.get(l.accountId);
+    if (!a) continue;
+    if (a.code === CODE_RECEIVABLE || a.code === CODE_PAYABLE || a.type === "PENDAPATAN" || a.type === "BEBAN") {
+      out.push(`jurnal ${l.sourceLabel} (${l.date}): kaki ${a.code} tidak dialihkan ke 3-2100 (R10a)`);
+    }
+  }
+  return out;
+}
