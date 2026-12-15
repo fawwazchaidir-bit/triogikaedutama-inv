@@ -163,10 +163,12 @@ Runbook rilis buku akrual (WP-01 … WP-10) beserta paket P0 hasil audit — [IN
 (gerbang rilis K-10). Rancangan: [RENCANA-AKRUAL.md](RENCANA-AKRUAL.md); detail teknis: [ARCHITECTURE.md](ARCHITECTURE.md) §10m. Jalankan **lengkap di
 staging dengan salinan data produksi** sebelum produksi; langkah teknis tetap mengikuti bagian 6 (upgrade).
 
-### 7.1 Aturan baru aktif otomatis 1 Januari 2027 00.00 WIB
+### 7.1 Kapan aturan buku akrual berlaku
+
+> Aturan buku akrual pada invoice (periode program wajib, pajak inklusif ditolak) berlaku untuk **invoice bertanggal ≥ 1 Januari 2027**, **segera setelah deploy** — termasuk invoice bertanggal Januari yang dibuat pada Desember. Aturan yang bergantung pada tanggal transaksi lain (jurnal kas ke 1-1300/2-1100, nota kredit otomatis dari refund, dst.) berlaku untuk transaksi bertanggal ≥ 1 Januari 2027.
 
 - Migrasi `20261206000000_accrual_foundation` mengisi `company_settings.accrualStartDate = 2027-01-01` (hanya bila masih kosong). Sejak tanggal itu
-  (= `S`) aturan buku akrual **berlaku tanpa langkah tambahan**, antara lain: periode pelaksanaan program **wajib** pada setiap baris invoice bertanggal ≥ `S`;
+  (= `S`) aturan buku akrual **berlaku tanpa langkah tambahan** untuk data **bertanggal** ≥ `S` — yang pada invoice berarti sejak hari deploy (invoice bertanggal ke depan), antara lain: periode pelaksanaan program **wajib** pada setiap baris invoice bertanggal ≥ `S`;
   jurnal manual kas ke **1-1300 Piutang Usaha / 2-1100 Utang Usaha** bertanggal ≥ `S` ditolak; pajak **INCLUSIVE** ("harga sudah termasuk PPN") ditolak
   untuk invoice ≥ `S` (P0-6, K-13 cabang A); refund ≥ `S` wajib bernota kredit; tutup buku bulan ≥ `S` memuat syarat WAJIB akrual (termasuk
   `accrual-diagnostics`). Data sebelum `S` dan buku kas tidak bergeser.
@@ -226,6 +228,10 @@ Laporan audit menyebut "13 migrasi akrual"; daftar aktual adalah **12 migrasi ak
    `BACKUP_DIR=/var/backups/trilogika npm run db:backup`. Catat nama arsip di catatan rilis — inilah titik rollback.
 3. `git pull` → `npm ci` → `npm run build` → **`npm run db:migrate`**; simpan log migrasi (termasuk `NOTICE` backfill, 7.3). Docker: `docker compose up -d --build`
    (layanan `migrate` menjalankan migrasi). Restart service.
+3a. **Invoice bertanggal ≥ 2027 yang masih DRAFT/DIAJUKAN (PA-4):** `psql "<DATABASE_URL tanpa ?schema=…>" -f scripts/sql/pra-deploy-invoice-2027.sql`
+    (hanya `SELECT`) — jalankan **sebelum deploy** pada produksi; Finance Manager meninjau daftar baris tanpa periode program / berpajak inklusif.
+    Sesudah deploy invoice itu ditolak saat diajukan/diterbitkan sampai staf melengkapi periodenya (dan mengganti pajaknya).
+
 4. **`npm run db:reconcile` harus bersih** (`✔ Rekonsiliasi bersih`, kode keluar 0). Tiga butir khusus akrual:
    - **10 — saldo awal akrual terkunci (WP-09):** kunci aktif cocok dengan `accrualStartDate`, periode kas `S−1` tertutup dengan hash yang sama, utang
      usaha pada foto = Σ sisa tagihan pembuka, foto = hitung ulang mesin. Sebelum wizard saldo awal dikunci tidak ada yang diperiksa.

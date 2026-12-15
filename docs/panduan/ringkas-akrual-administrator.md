@@ -11,7 +11,7 @@
 3. Migrasi berjalan berurutan: 12 migrasi akrual (`20261206000000_accrual_foundation` … `20261214000100_accrual_period_close_hardening`) lalu 4 migrasi P0 (`20261215000000_p0_prepaid_bill_link_guards`, `20261215000100_p0_credit_note_backfill_gate`, `20261215000200_p0_inclusive_tax_block`, `20261215000300_p0_credit_note_backfill_subxact`).
 4. Migrasi `20261209000000_credit_note_fixes` menjalankan **backfill nota kredit** otomatis. Refund yang dilewati dicetak sebagai `NOTICE` *"backfill nota kredit: refund … dilewati …"* — salin ke catatan rilis dan teruskan ke Finance Manager.
 5. `npm run db:reconcile` → harus **"✔ Rekonsiliasi bersih"**. Lalu smoke test.
-6. `APP_TIMEZONE` wajib `Asia/Jakarta`: aturan baru aktif otomatis **1 Jan 2027 00.00 WIB** (tanggal mulai buku akrual).
+6. `APP_TIMEZONE` wajib `Asia/Jakarta`. Aturan buku akrual pada invoice (periode program wajib, pajak inklusif ditolak) berlaku untuk **invoice bertanggal ≥ 1 Januari 2027**, **segera setelah deploy** — termasuk invoice bertanggal Januari yang dibuat pada Desember. Aturan yang bergantung pada tanggal transaksi lain (jurnal kas ke 1-1300/2-1100, nota kredit otomatis dari refund, dst.) berlaku untuk transaksi bertanggal ≥ 1 Januari 2027. Sebelum deploy jalankan `scripts/sql/pra-deploy-invoice-2027.sql` (hanya-baca) dan kirim hasilnya ke Finance Manager.
 
 **Rollback** = pulihkan backup sebelum deploy ke **database baru** (migrasi bersifat maju, tidak dapat dibalik otomatis) — sama dengan `DEPLOYMENT.md` §7.6:
 

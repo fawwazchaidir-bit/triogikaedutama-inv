@@ -1,5 +1,6 @@
 # Lembar Ringkas Buku Akrual — Finance Manager
 
+> **Mulai hari deploy (≤ 22 Des 2026)**, invoice yang **bertanggal** Januari 2027 atau sesudahnya wajib diisi periode pelaksanaan program dan tidak boleh memakai pajak "harga sudah termasuk PPN".
 > Buku akrual mulai **1 Januari 2027**. Laporan resmi (bank, mitra, tender) = basis akrual; laporan kas tetap ada sebagai laporan manajemen internal.
 > Rujukan: `docs/RENCANA-AKRUAL.md` §1, §1b, §7, §10.
 

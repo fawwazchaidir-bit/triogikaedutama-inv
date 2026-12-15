@@ -1,6 +1,7 @@
 # Lembar Ringkas Buku Akrual — Staf Administrasi Keuangan
 
-> Berlaku mulai **1 Januari 2027** (tanggal mulai buku akrual). Buku kas tetap berjalan seperti biasa; yang berubah hanya beberapa isian di bawah.
+> **Mulai hari deploy (≤ 22 Des 2026)**, invoice yang **bertanggal** Januari 2027 atau sesudahnya wajib diisi periode pelaksanaan program dan tidak boleh memakai pajak "harga sudah termasuk PPN".
+> Buku akrual mulai **1 Januari 2027**. Buku kas tetap berjalan seperti biasa; yang berubah hanya beberapa isian di bawah.
 > Rujukan: `docs/RENCANA-AKRUAL.md` §1, §7, §10.
 
 ## 1. Invoice: isi periode pelaksanaan program
