@@ -108,4 +108,27 @@ describe("pintas kunci buku nota kredit hanya untuk nota kredit refund yang sah"
     expect(err).toMatch(LOCKED);
     expect(await prisma.payment.count({ where: { id: { in: [payId, refId] } } })).toBe(0); // seluruh transaksi batal
   });
+
+  it("flag on: refund yang disisipkan di SAVEPOINT transaksi yang sama (subtransaksi) → tetap ditolak", async () => {
+    const { inv } = await scenario();
+    const base = await prisma.payment.findFirstOrThrow({ where: { invoiceId: inv, entryType: "PAYMENT" }, orderBy: { paymentDate: "asc" } });
+    const payId = randomUUID(), refId = randomUUID();
+    const err = await msgOf(prisma.$transaction(async (tx) => {
+      // pagar tabel pembayaran dimatikan DI DALAM transaksi (DDL transaksional): yang diuji di sini hanya pagar nota kredit
+      await tx.$executeRawUnsafe(`ALTER TABLE payments DISABLE TRIGGER USER`);
+      await tx.$executeRawUnsafe(`SELECT set_config('fms.credit_note_backfill', 'on', true)`);
+      await tx.$executeRawUnsafe(`SAVEPOINT sisip_refund`);
+      await tx.$executeRawUnsafe(`INSERT INTO payments SELECT (jsonb_populate_record(NULL::payments, to_jsonb(p) || jsonb_build_object(
+        'id', $2::text, 'paymentDate', '2026-10-15', 'requestKey', NULL, 'requestHash', NULL))).* FROM payments p WHERE p."id" = $1::uuid`, base.id, payId);
+      await tx.$executeRawUnsafe(`INSERT INTO payments SELECT (jsonb_populate_record(NULL::payments, to_jsonb(p) || jsonb_build_object(
+        'id', $2::text, 'entryType', 'REFUND', 'refundsPaymentId', $3::text, 'paymentDate', '2026-10-15', 'amount', -100000, 'withholdingAmount', 0, 'vatAmount', 0,
+        'requestKey', NULL, 'requestHash', NULL, 'reason', 'refund uji'))).* FROM payments p WHERE p."id" = $1::uuid`, base.id, refId, payId);
+      await tx.$executeRawUnsafe(`RELEASE SAVEPOINT sisip_refund`);
+      await tx.$executeRawUnsafe(`ALTER TABLE payments ENABLE TRIGGER USER`); // dinyalakan lagi di transaksi yang sama (juga bila transaksi lolos)
+      await tx.$executeRawUnsafe(`INSERT INTO credit_notes ("id","number","numberScope","numberSeq","invoiceId","creditNoteDate","amount","vatAmount","reason","status","refundPaymentId","createdById","updatedAt","issuedAt","issuedById")
+        VALUES (gen_random_uuid(), 'NK/2026/9004', '2026', 9004, $1::uuid, '2026-10-15', 100000, 0, 'refund uji', 'ISSUED', $2::uuid, $3::uuid, now(), now(), $3::uuid)`, inv, refId, fx.finance.userId);
+    }));
+    expect(err).toMatch(LOCKED);
+    expect(await prisma.payment.count({ where: { id: { in: [payId, refId] } } })).toBe(0); // seluruh transaksi batal
+  });
 });

@@ -30,7 +30,7 @@ import { creditNoteSplit, dppPerLine } from "./allocation";
 import { adjustmentPostings, invalidAccrualJournal } from "./adjustments";
 import { planBills, replaceLinkedEntryLines } from "./bills";
 import { CODE_VAT_IN } from "./bridge";
-import { invalidPrepaidSchedule, planPrepaid, type PrepaidTrack } from "./prepaid";
+import { planPrepaid, type PrepaidTrack } from "./prepaid";
 import { buildAccrualOpening, CODE_PAYABLE, CODE_RECEIVABLE, type AccrualOpening } from "./opening";
 import { isValidProgram, LineRecognizer, planTimeline, prevDay, type RecognitionPlan } from "./recognition";
 import type {
@@ -356,18 +356,24 @@ export function deriveAccrual(input: AccrualInput, opts: DeriveOptions = {}): Ac
   const prepaidId = lazy(CODE_PREPAID_EXPENSE);
   const isExpense = (id: string) => coa.find((a) => a.id === id)?.type === "BEBAN";
   const entryById = new Map(input.entries.map((e) => [e.id, e]));
-  // PREPAID_AND_BILL_LINKED: jadwal dilewati, tautan tagihan berlaku. Mode ketat: periksa setelah jadwal lolos validasinya sendiri (urutan pesan lama).
-  const seenPrepaid = new Set<string>();
-  const schedules = input.prepaidSchedules.filter((sch) => {
-    if (!bills?.linkedByEntry.has(sch.cashEntryId)) return true;
-    if (opts.diagnose !== true && invalidPrepaidSchedule(sch, (id) => entryById.get(id), seenPrepaid, isExpense)) return true;
-    const e = entryById.get(sch.cashEntryId);
-    issue({ code: "PREPAID_AND_BILL_LINKED", source: "PREPAID_AMORTIZATION", sourceId: sch.cashEntryId, label: sch.label, date: e?.date ?? S, message: `Entri kas ${sch.cashEntryId} tertaut tagihan pemasok sekaligus berjadwal prabayar` });
-    return false;
-  });
-  const prepaid = schedules.length
-    ? planPrepaid({ schedules, entries: input.entries, startDate: S, isExpense, ids: { prepaid: prepaidId }, issue })
-    : null;
+  // PREPAID_AND_BILL_LINKED: entri berjadwal sekaligus tertaut tagihan.
+  //  • mode diagnose: jadwal itu dilewati (tautan tagihan berlaku) + diagnostik;
+  //  • mode ketat: PERSIS seperti sebelum P0-2 — semua jadwal direncanakan (validasi lengkap lebih dulu), baru konflik dilempar.
+  let prepaid: ReturnType<typeof planPrepaid> | null;
+  if (opts.diagnose === true) {
+    const schedules = input.prepaidSchedules.filter((sch) => {
+      if (!bills?.linkedByEntry.has(sch.cashEntryId)) return true;
+      const e = entryById.get(sch.cashEntryId);
+      issue({ code: "PREPAID_AND_BILL_LINKED", source: "PREPAID_AMORTIZATION", sourceId: sch.cashEntryId, label: sch.label, date: e?.date ?? S, message: `Entri kas ${sch.cashEntryId} tertaut tagihan pemasok sekaligus berjadwal prabayar` });
+      return false;
+    });
+    prepaid = schedules.length ? planPrepaid({ schedules, entries: input.entries, startDate: S, isExpense, ids: { prepaid: prepaidId }, issue }) : null;
+  } else {
+    prepaid = input.prepaidSchedules.length ? planPrepaid({ schedules: input.prepaidSchedules, entries: input.entries, startDate: S, isExpense, ids: { prepaid: prepaidId }, issue }) : null;
+    for (const id of prepaid?.atEntry.keys() ?? []) {
+      if (bills?.linkedByEntry.has(id)) throw new Error(`Entri kas ${id} tertaut tagihan pemasok sekaligus berjadwal prabayar`);
+    }
+  }
   for (const p of prepaid?.postings ?? []) post(p.date, p.order, "PREPAID_AMORTIZATION", p.sourceId, p.sourceLabel, p.description, p.legs);
 
   // ── R0 saldo awal & R10 baris buku kas lain (R8: kaki lawan entri tertaut tagihan → 2-1100) ──

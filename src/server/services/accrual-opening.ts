@@ -23,7 +23,7 @@ import { parseCsv, CSV_MAX_CHARS, CSV_MAX_ROWS } from "@/lib/accounting/bank-csv
 import { programPeriodErrors } from "@/lib/accounting/accrual/program-period";
 import { prevDay } from "@/lib/accounting/accrual/recognition";
 import { CODE_ACCRUED_EXPENSE } from "@/lib/accounting/accrual/accounts";
-import { asGlLines } from "@/lib/accounting/accrual/types";
+import { asGlLines, describeDiagnostic, errorDiagnostics } from "@/lib/accounting/accrual/types";
 import { periodLabel } from "@/lib/accounting/periods";
 import type { CheckItem } from "@/lib/accounting/periods";
 import { isValidIsoDate } from "@/lib/finance/due-date";
@@ -177,6 +177,10 @@ async function computeChecks(db: Tx | typeof prisma, gl: AccrualGl): Promise<Che
   add("cross-receivable", "Piutang usaha = sub-buku invoice", c.receivable.ok, c.receivable.ok ? rp(c.receivable.ledger) : `Selisih ${rp(c.receivable.difference)}`);
   add("cross-payable", "Utang usaha = sub-buku tagihan pemasok", c.payable.ok, c.payable.ok ? rp(c.payable.ledger) : `Selisih ${rp(c.payable.difference)}`);
   add("cross-prepaid", "Beban dibayar di muka = jadwal prabayar", c.prepaid.ok, c.prepaid.ok ? rp(c.prepaid.ledger) : `Selisih ${rp(c.prepaid.difference)}`);
+  // P0-2: data sumber yang dilewati/dibatasi mesin (diagnostik ERROR) tidak boleh ikut terkunci ke saldo awal.
+  const errs = errorDiagnostics(gl.result.diagnostics, S);
+  add("diagnostics", "Data sumber buku akrual sah (tidak ada diagnostik galat mesin)", errs.length === 0,
+    errs.length === 0 ? "Tidak ada masalah data" : errs.slice(0, 3).map(describeDiagnostic).join("; ") + (errs.length > 3 ? ` (+${errs.length - 3} lainnya)` : "") + " — perbaiki datanya (hubungi Administrator)");
   return checks;
 }
 

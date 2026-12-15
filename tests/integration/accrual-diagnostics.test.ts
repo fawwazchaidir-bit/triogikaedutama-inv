@@ -209,3 +209,50 @@ describe("baris pelanggar lewat SQL (trigger dimatikan): laporan tetap tampil, t
     expect(dirty.text).toMatch(/\[buku akrual berjalan: data tidak sah \(BILL_OVERPAID_ON_DATE\)\]/);
   }, 120_000);
 });
+
+describe("review P0: diagnostik juga menghalangi kunci saldo awal & tampil di panel jadwal invoice", () => {
+  it("jadwal prabayar entri < S rusak lewat SQL → wizard saldo awal: butir WAJIB diagnostics gagal, kunci ditolak", async () => {
+    const { getAccrualOpeningWizard, lockAccrualOpening } = await import("@/server/services/accrual-opening");
+    setDay("2026-09-25");
+    const e = await createEntryWithPrepaid(fx.finance, {
+      requestKey: randomUUID(), entryDate: "2026-09-05", cashAccountId: fx.bankAcctId, counterAccountId: c("6-1200"), direction: "OUT", amount: 3_000_000, description: "Sewa September–November",
+      payee: "PT Gedung", reference: "SW-09", proofFileId: await proof(fx.finance), prepaid: { coverageStart: "2026-09-05", coverageEnd: "2026-12-03" },
+    });
+    setDay("2026-12-08");
+    await closePeriod(fx.finance, { year: 2026, month: 9, acknowledge: ackAll((await getPeriodChecklist(fx.finance, { year: 2026, month: 9 })).checks), note: "Tutup September" });
+    const clean = await getAccrualOpeningWizard(fx.finance);
+    expect(clean.checks.find((x) => x.id === "diagnostics")).toMatchObject({ ok: true, severity: "HARD" });
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+      await tx.$executeRawUnsafe(`INSERT INTO prepaid_schedules ("id","cashEntryId","seq","coverageStart","coverageEnd","amount","effectiveFrom","reason","createdById")
+        VALUES (gen_random_uuid(), $1::uuid, 2, '2026-09-05', '2026-12-03', 1, '2026-09-25', 'pelanggar', $2::uuid)`, e.id, fx.finance.userId);
+    });
+    const w = await getAccrualOpeningWizard(fx.finance);
+    const d = w.checks.find((x) => x.id === "diagnostics")!;
+    expect(d).toMatchObject({ ok: false, severity: "HARD" });
+    expect(d.detail).toMatch(/lebih kecil daripada bagian yang sudah diamortisasi \(2026-09-25\)/);
+    const err = await msgOf(lockAccrualOpening(fx.finance, { reason: "Saldo awal akrual uji", expectedHash: w.previewHash, confirmedJournals: w.subledgerJournals.map((j) => j.sourceId), inventoryComplete: true, none: { bills: true, accrued: true, prepaid: false } }));
+    expect(err).toBeTruthy();
+    expect(await prisma.accrualOpening.count()).toBe(0);
+  });
+
+  it("nota kredit tidak sah lewat SQL → panel jadwal invoice: 'Data perlu ditinjau', bukan 'dibatalkan sebelum buku akrual dimulai'", async () => {
+    const { createDraft, issueInvoice } = await import("@/server/services/invoices");
+    const { getRevenueSchedule } = await import("@/server/services/revenue-plans");
+    const { demiChefInput } = await import("../helpers/db");
+    setDay("2026-10-05");
+    const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, {
+      invoiceDate: "2026-10-05", paymentTermDays: 30,
+      lines: [{ productId: fx.productId, description: "Diklat Oktober", quantity: 1, unit: "Pax", unitPrice: 1_000_000, discount: 0, taxConfigId: null, programStart: "2026-10-16", programEnd: "2026-11-14" }],
+    }))).id);
+    setDay("2026-12-08");
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+      await tx.$executeRawUnsafe(`INSERT INTO credit_notes ("id","number","numberScope","numberSeq","invoiceId","creditNoteDate","amount","vatAmount","reason","status","createdById","updatedAt","issuedAt","issuedById")
+        VALUES (gen_random_uuid(), 'NK/2026/9100', '2026', 9100, $1::uuid, '2026-10-01', 100000, 0, 'tanggal sebelum invoice', 'ISSUED', $2::uuid, now(), now(), $2::uuid)`, inv.id, fx.finance.userId);
+    });
+    const sched = (await getRevenueSchedule(fx.finance, inv.id))!;
+    expect(sched.warnings.some((w) => /^Data perlu ditinjau: Nota kredit NK\/2026\/9100 bertanggal sebelum invoicenya/.test(w))).toBe(true);
+    expect(sched.warnings.some((w) => /dibatalkan sebelum buku akrual dimulai/.test(w))).toBe(false);
+  });
+});

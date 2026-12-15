@@ -79,7 +79,10 @@ export async function getRevenueSchedule(actor: Actor, invoiceId: string): Promi
   const byItem = new Map(sched.lines.map((l) => [l.itemId, l]));
   const warnings: string[] = [];
   const invoiceDate = dateToIso(inv.invoiceDate);
-  if (sched.lines.length === 0) warnings.push(`Invoice ini dibatalkan sebelum buku akrual dimulai (${formatDateShort(start)}) sehingga tidak masuk buku akrual.`);
+  // P0-2: data invoice/nota kredit yang tidak dapat dibukukan → diagnostik ERROR (bukan "dibatalkan sebelum S").
+  const dataErrors = sched.diagnostics.filter((d) => d.severity === "ERROR");
+  for (const d of dataErrors) warnings.push(`Data perlu ditinjau: ${d.message}. Hubungi Administrator.`);
+  if (sched.lines.length === 0 && dataErrors.length === 0) warnings.push(`Invoice ini dibatalkan sebelum buku akrual dimulai (${formatDateShort(start)}) sehingga tidak masuk buku akrual.`);
   const unplanned = inv.items.filter((it) => it.recognitionPlans.length === 0).map((it) => it.lineNo);
   if (unplanned.length && sched.lines.length) {
     warnings.push(invoiceDate < start

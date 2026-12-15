@@ -162,3 +162,16 @@ describe("struktural: pemanggil produksi memakai mode diagnostik", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe("mode ketat mempertahankan urutan pesan lama (review P0)", () => {
+  it("jadwal tertaut tagihan + jadwal lain tidak sah → pesan jadwal tidak sah lebih dulu (seperti sebelum P0-2)", () => {
+    const e1 = out("e1", "2027-01-10", 1_000_000, "6-1600"), e2 = out("e2", "2027-01-11", 1_000, "6-1600");
+    const b = bill({ id: "b1", billDate: "2027-01-05", lines: [{ accountId: id("6-1600"), amount: 1_000_000 }] });
+    const v1 = { seq: 1, coverageStart: "2027-01-10", coverageEnd: "2027-06-30", amount: 1_000_000, effectiveFrom: "2027-01-10" };
+    const input = base({ entries: [e1, e2], vendorBills: [b], billPayments: [link("b1", "e1", 1_000_000)],
+      prepaidSchedules: [sched(e1, [v1]), sched(e2, [{ ...v1, amount: 2_000, effectiveFrom: "2027-01-11" }])] });
+    expect(() => deriveAccrual(input)).toThrow("Jadwal prabayar PB-e2: nominal jadwal tidak valid");
+    const r = deriveAccrual(input, { diagnose: true });
+    expect(r.diagnostics.map((d) => d.code).sort()).toEqual(["PREPAID_AND_BILL_LINKED", "PREPAID_INVALID"]);
+  });
+});
