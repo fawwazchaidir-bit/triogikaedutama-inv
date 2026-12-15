@@ -258,6 +258,15 @@ Notifikasi **push** `creditnote.submitted` tetap di WP-11.
   - pemetaan galat trigger (bukan 500);
   - zona waktu tanggal batal invoice;
   - tooling coverage + job CI yang menjalankan suite lama dengan `accrualStartDate` aktif.
+- **Temuan audit P0 bagian C** ([`INSTRUKSI-PERBAIKAN-AUDIT-P0.md`](INSTRUKSI-PERBAIKAN-AUDIT-P0.md) §4):
+  - P-05 daftar pembalik pra-S di `db:reconcile` lewat SQL terpisah (independen dari pemuat);
+  - P-06 kriteria pajak inklusif service = trigger (konfigurasi + snapshot baris);
+  - P-08 ≥ 5 kasus SQL hitung tangan `prepaid_amortized_calc`; dokumentasi sifat konservatif setelah pembalikan entri;
+  - P-09 test P0-3 lebih tajam + dua test negatif jalur pembatalan + uji mutasi;
+  - P-10 `DEPLOYMENT.md`: SQL ad-hoc produksi tanpa role pemilik tabel;
+  - P-11 `scripts/mutation/` (patch per uji mutasi + daftar test yang wajib gagal);
+  - P-12 teks SOP K-9 "pada atau sesudah 1 Januari 2027" + assertion;
+  - P-13 rapikan konstanta `K11_SOP` (JSDoc `vatForNewPayment`).
 
 **P2 — bersama WP-11/WP-12 (Feb–Mar 2027):** temuan RENDAH C-01 … C-19, push `creditnote.submitted` & `bill.pending`, panduan lengkap bab 23–28, dan UAT paralel Januari bersama akuntan eksternal.
 
