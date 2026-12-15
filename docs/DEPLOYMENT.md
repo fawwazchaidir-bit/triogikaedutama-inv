@@ -14,7 +14,7 @@ Dua jalur resmi: **A. Server Linux (Node + systemd + Nginx)** atau **B. Docker C
 |---|:--:|---|
 | `DATABASE_URL` | ✔ | `postgresql://user:pass@host:5432/db?schema=public` |
 | `APP_URL` | ✔ | URL publik, mis. `https://invoice.trilogikaedutama.id`. Menentukan cookie `Secure`/`__Host-` dan HSTS. |
-| `APP_TIMEZONE` | | Default `Asia/Jakarta` |
+| `APP_TIMEZONE` | | Default `Asia/Jakarta`. **Jangan diubah**: trigger buku akrual meng-hard-code `Asia/Jakarta` (bagian 7.1). |
 | `TRUST_PROXY` | | `true` **hanya** bila di belakang reverse proxy tepercaya yang menimpa `X-Forwarded-For/Host`. Default `false`. |
 | `LOGIN_MAX_ATTEMPTS` `LOGIN_WINDOW_MINUTES` `LOGIN_LOCKOUT_MINUTES` | | Default 5 / 15 / 15 |
 | `SESSION_IDLE_HOURS` `SESSION_ABSOLUTE_DAYS` | | Default 8 / 7 |
@@ -153,16 +153,131 @@ DATABASE_URL=postgresql://USER:PASS@HOST:5432/trilogika_restore_check npm run db
 
 ## 6. Upgrade & rollback
 
-1. Backup (`db:backup`). 2. `git pull` → `npm ci` → `npm run build`. 3. `npm run db:migrate` (hanya menjalankan migrasi baru). 4. Restart service. 5. Cek `GET /api/health` dan `db:reconcile`.
+1. Backup (`db:backup`). 2. `git pull` → `npm ci` → `npm run build`. 3. `npm run db:migrate` (hanya menjalankan migrasi baru). 4. Restart service. 5. Cek `GET /api/health` dan `db:reconcile`. Rilis buku akrual Desember 2026: ikuti **bagian 7**.
 
 **Aturan migrasi:** jangan mengedit migrasi yang sudah diterapkan; setiap perubahan skema = migrasi baru (`npm run db:migrate:dev`). Rollback = pulihkan backup sebelum upgrade (migrasi bersifat maju).
 
-## 7. Monitoring
+## 7. Rilis buku akrual (Desember 2026)
+
+Runbook rilis buku akrual (WP-01 … WP-10) beserta paket P0 hasil audit — [INSTRUKSI-P0-AUDIT-AKRUAL.md](INSTRUKSI-P0-AUDIT-AKRUAL.md) §3 P0-8 dan §5
+(gerbang rilis K-10). Rancangan: [RENCANA-AKRUAL.md](RENCANA-AKRUAL.md); detail teknis: [ARCHITECTURE.md](ARCHITECTURE.md) §10m. Jalankan **lengkap di
+staging dengan salinan data produksi** sebelum produksi; langkah teknis tetap mengikuti bagian 6 (upgrade).
+
+### 7.1 Aturan baru aktif otomatis 1 Januari 2027 00.00 WIB
+
+- Migrasi `20261206000000_accrual_foundation` mengisi `company_settings.accrualStartDate = 2027-01-01` (hanya bila masih kosong). Sejak tanggal itu
+  (= `S`) aturan buku akrual **berlaku tanpa langkah tambahan**, antara lain: periode pelaksanaan program **wajib** pada setiap baris invoice bertanggal ≥ `S`;
+  jurnal manual kas ke **1-1300 Piutang Usaha / 2-1100 Utang Usaha** bertanggal ≥ `S` ditolak; pajak **INCLUSIVE** ("harga sudah termasuk PPN") ditolak
+  untuk invoice ≥ `S` (P0-6, K-13 cabang A); refund ≥ `S` wajib bernota kredit; tutup buku bulan ≥ `S` memuat syarat WAJIB akrual (termasuk
+  `accrual-diagnostics`). Data sebelum `S` dan buku kas tidak bergeser.
+- **`APP_TIMEZONE` WAJIB `Asia/Jakarta`.** Trigger akrual meng-hard-code `AT TIME ZONE 'Asia/Jakarta'` (mis. tanggal batal invoice di
+  `20261213000000_accrual_opening` dan `20261214000100_accrual_period_close_hardening`), sedangkan mesin memakai `APP_TIMEZONE` (audit B-17). Zona lain
+  dapat menaruh pembatalan menjelang tengah malam di bulan yang berbeda. Periksa environment produksi **sebelum** deploy.
+- Migrasi `20261206000000` **gagal dengan pesan jelas** bila kode akun khusus akrual (1-1310, 1-1500, 2-1300, 2-1310, 2-1400, 4-1900) sudah dipakai akun
+  buatan Administrator. Pemetaan ulang adalah keputusan Finance Manager/akuntan; pulihkan backup (7.6) atau ubah kode akun itu, lalu tandai migrasi yang gagal sebagai dibatalkan — `npx prisma migrate resolve --rolled-back 20261206000000_accrual_foundation` — baru jalankan ulang `npm run db:migrate` (tanpa langkah itu `migrate deploy` menolak dengan P3009).
+
+### 7.2 Urutan migrasi
+
+`npm run db:migrate` (= `prisma migrate deploy`) menjalankan semuanya berurutan dalam satu kali jalan. Semua migrasi **aditif** (tabel/kolom/enum/trigger
+baru, `CREATE OR REPLACE` fungsi milik modul akrual, dan — hanya di `20261206000000` — pengetatan fungsi trigger jurnal manual kas `trg_journal_lines_check`, diizinkan RENCANA §2 khusus WP-01); data lama tidak diubah selain mengisi kolom baru, `accrualStartDate`, dan backfill nota kredit.
+Laporan audit menyebut "13 migrasi akrual"; daftar aktual adalah **12 migrasi akrual + 4 migrasi P0**:
+
+| # | Migrasi | Isi singkat |
+|--:|---|---|
+| 1 | `20261206000000_accrual_foundation` | WP-01: kolom `accrualStartDate` (diisi 2027-01-01), akun bagan khusus akrual, pengetatan jurnal manual kas (akun akrual selalu ditolak; 1-1300/2-1100 ditolak ≥ `S`) |
+| 2 | `20261207000000_revenue_recognition_plans` | WP-03: periode program per baris invoice, bendera produk, tabel append-only rencana pengakuan + trigger (periode wajib ≥ `S`) |
+| 3 | `20261208000000_credit_notes` | WP-05: tabel & penomoran nota kredit, trigger; constraint trigger `payments_credit_notes` (refund ≥ `S` dan nota kreditnya dalam satu transaksi) |
+| 4 | `20261209000000_credit_note_fixes` | WP-05 perbaikan: PPN kumulatif presisi, batas juga untuk `REFUND_REVERSAL`, backfill melewati refund "dibayar ulang"; **menjalankan backfill nota kredit** (7.3) |
+| 5 | `20261210000000_accrual_journals` | WP-06: jurnal penyesuaian akrual + templat; pembekuan akun bagan yang sudah dipakai jurnal akrual |
+| 6 | `20261210000100_accrual_template_lock` | WP-06: trigger templat mengambil kunci bersama (menutup balapan perubahan jenis akun) |
+| 7 | `20261211000000_vendor_bills` | WP-07: tagihan pemasok & tautan pembayaran (empat tabel baru), pembekuan akun yang dipakai tagihan |
+| 8 | `20261212000000_prepaid_schedules` | WP-08: jadwal beban dibayar di muka (1-1500); entri tidak boleh sekaligus tertaut tagihan dan berjadwal |
+| 9 | `20261213000000_accrual_opening` | WP-09: tabel `accrual_openings` (kunci saldo awal akrual), pembekuan data pra-`S` setelah kunci |
+| 10 | `20261213000100_accrual_journal_lines_same_tx` | WP-09: baris jurnal akrual hanya dapat disisipkan pada transaksi pembuat kepalanya |
+| 11 | `20261214000000_accrual_period_close` | WP-10: foto buku akrual per bulan, `accrual_locked_through()`, `accrual_freeze_guard()` |
+| 12 | `20261214000100_accrual_period_close_hardening` | WP-10: pembatalan invoice terbit dijaga pembekuan akrual; tutup bulan ≥ `S` setelah kunci saldo awal wajib berfoto akrual |
+| 13 | `20261215000000_p0_prepaid_bill_link_guards` | P0-2: aturan "amortisasi ≤ nominal" (`prepaid_schedules_zz_amortized_check`) dan kapasitas tautan tagihan (`vendor_bill_payments_zzz_capacity`) dipindah ke trigger — hanya menolak |
+| 14 | `20261215000100_p0_credit_note_backfill_gate` | P0-3: pintas kunci buku `fms.credit_note_backfill` hanya untuk nota kredit REFUND bertanggal sama dengan refund/pembaliknya yang sudah ada |
+| 15 | `20261215000200_p0_inclusive_tax_block` | P0-6: trigger penolak pajak INCLUSIVE pada transisi ke SUBMITTED/ISSUED untuk invoice ≥ `S` (K-13 cabang A) |
+| 16 | `20261215000300_p0_credit_note_backfill_subxact` | P0-3 lanjutan (review): syarat "refund sudah ada sebelum transaksi" memakai `age(xmin) > 0` sehingga refund yang disisipkan di SAVEPOINT transaksi yang sama juga ditolak |
+
+### 7.3 Backfill nota kredit (otomatis di migrasi `20261209000000`)
+
+- **Apa yang dilakukan:** baris terakhir migrasi menjalankan `SELECT backfill_refund_credit_notes();` — untuk setiap refund bertanggal ≥ `S` dan ≥ tanggal
+  invoice yang belum punya nota kredit, dibuat nota kredit TERBIT (cermin refund: nominal, PPh, PPN; nomor `NK/<tahun>/nnnn`); bila refund itu sudah dibalik,
+  nota kreditnya langsung dibatalkan pada tanggal pembalikan. Idempoten. Karena `S` = 2027-01-01, pada data Desember 2026 umumnya **0** nota kredit dibuat.
+- **Yang dicetak:** untuk refund yang dilewati, PostgreSQL mengirim
+  `NOTICE: backfill nota kredit: refund <id> dilewati (dibayar bersih + nota kredit akan melebihi total/pajak invoice — dibayar ulang setelah refund)`.
+- **Cara membaca:** refund itu adalah data lama "dibayar ulang setelah refund" / pengembalian kelebihan bayar — cerminnya akan membuat pembayaran bersih +
+  nota kredit > total (atau Σ PPN nota kredit > pajak) invoice. Refund itu **sengaja dilewati tanpa nota kredit** (pendapatan tidak berkurang) agar backfill
+  tidak gagal seluruhnya. Ini **bukan galat migrasi**: catat `<id>` di catatan rilis dan tinjau bersama akuntan. Tampilan `NOTICE` bergantung pada alat
+  yang menjalankan migrasi (`prisma migrate deploy` mungkin tidak menampilkannya). Refund yang dilewati dan **belum dibalik** muncul sebagai
+  `⚠ PERINGATAN: refund … tanpa nota kredit …` di `npm run db:reconcile` (7.4); refund yang dilewati dan sudah dibalik tidak berdampak dan tidak dilaporkan.
+- **Menjalankan ulang** (mis. setelah memperbaiki data, atau di staging): `npm run accrual:backfill-credit-notes` (`scripts/backfill-credit-notes.ts`;
+  memanggil fungsi yang sama dalam satu transaksi, mencatat audit `creditnote.backfill` bila ada yang dibuat, mencetak jumlah nota kredit yang dibuat).
+
+### 7.4 Langkah rilis
+
+0. **P0-6 langkah 0 — pemeriksaan PPN inklusif** (hanya-baca; salinan data produksi atau produksi): `psql "<DATABASE_URL tanpa ?schema=…>" -f scripts/sql/audit-ppn-inklusif.sql`
+   (`psql` tidak menerima parameter `?schema=` milik Prisma). Catat hasil keempat bagiannya di catatan rilis. **Ada invoice 2026** di bagian 1/2 →
+   K-13 cabang B (P1, tenggat sebelum tutup buku Januari 2027) dan laporkan ke CEO; draft di bagian 4 bertanggal ≥ `S` akan ditolak saat diajukan (422); yang sudah diajukan ditolak saat diterbitkan (409) — kembalikan ke staf untuk mengganti pajaknya.
+1. **Periksa environment:** `APP_TIMEZONE` kosong atau `Asia/Jakarta` (7.1).
+2. **Backup sebelum migrasi** (bagian 5) dan pastikan arsipnya terbaca & tersalin keluar server:
+   `BACKUP_DIR=/var/backups/trilogika npm run db:backup`. Catat nama arsip di catatan rilis — inilah titik rollback.
+3. `git pull` → `npm ci` → `npm run build` → **`npm run db:migrate`**; simpan log migrasi (termasuk `NOTICE` backfill, 7.3). Docker: `docker compose up -d --build`
+   (layanan `migrate` menjalankan migrasi). Restart service.
+4. **`npm run db:reconcile` harus bersih** (`✔ Rekonsiliasi bersih`, kode keluar 0). Tiga butir khusus akrual:
+   - **10 — saldo awal akrual terkunci (WP-09):** kunci aktif cocok dengan `accrualStartDate`, periode kas `S−1` tertutup dengan hash yang sama, utang
+     usaha pada foto = Σ sisa tagihan pembuka, foto = hitung ulang mesin. Sebelum wizard saldo awal dikunci tidak ada yang diperiksa.
+   - **11 — foto buku akrual per bulan (WP-10):** foto aktif berurutan dari bulan `S`, setiap foto punya periode kas tertutup, isi = hash, dan = hitung ulang mesin.
+   - **12 — buku akrual berjalan (P0-2/P0-4):** buku akrual disusun sampai hari ini; diagnostik ERROR mesin (data sumber tidak sah), invarian I-1/I-2/I-3/I-6
+     per akhir bulan `S` … bulan berjalan + hari ini, dan pembalik jurnal pra-`S` yang tidak dialihkan ke 3-2100 (R10a) = **galat**; I-4/I-5 = **peringatan**.
+     Selama hari ini < `S`, butir ini praktis kosong.
+
+   Baris `⚠ PERINGATAN` **tidak menggagalkan** rekonsiliasi. Pada data produksi peringatan lama dapat muncul (saldo 1-1450 belum dialokasikan, pembayaran
+   sebelum saldo awal akun, selisih PPN pembulatan, pengeluaran menunggu > 14 hari, refund "dibayar ulang setelah refund" dari 7.3) — catat di catatan
+   rilis, **bukan galat** rilis. Yang menghentikan rilis hanya `✘`/kode keluar ≠ 0.
+5. **Smoke test:** `SMOKE_URL=https://domain-anda node scripts/smoke.mjs` (tambahkan `SMOKE_EMAIL`/`SMOKE_PASSWORD`[/`SMOKE_TOTP_SECRET`] untuk cek sesi).
+   Selain cek keamanan yang sudah ada, smoke memanggil `GET /api/finance/statements/balance-sheet?basis=accrual`: tanpa sesi harus **401/403**, dengan sesi
+   **200/409/422** (409 = buku akrual belum aktif, 422 = hari ini < `S`) — **tidak pernah 5xx**. Kode keluar 0 = lulus.
+6. Cek `GET /api/health`, lalu catatan rilis: arsip backup, log migrasi + daftar `NOTICE`, keluaran reconcile (termasuk peringatan), hasil smoke, hasil langkah 0.
+
+### 7.5 Jadwal gerbang rilis (K-10)
+
+Ringkasan [INSTRUKSI-P0-AUDIT-AKRUAL.md §5](INSTRUKSI-P0-AUDIT-AKRUAL.md) — tabel lengkap (penanggung jawab, bukti, skenario UAT) ada di sana:
+
+| Tanggal | Langkah |
+|---|---|
+| ≤ 12 Des | Pemeriksaan PPN inklusif (langkah 0) — Finance Manager |
+| 15 Des | Kode P0 selesai, semua test hijau |
+| 16 Des | Deploy **staging dengan salinan data produksi** (backup terbaru dipulihkan); migrasi + backfill; `db:reconcile` bersih |
+| 16–17 Des | UAT ringkas di staging; daftar periksa ditandatangani Finance Manager dan Administrator. Skenario 2027: majukan jam sistem atau mundurkan `accrualStartDate` **hanya di staging** |
+| ≤ 18 Des | Merge ke `main` |
+| ≤ 22 Des | Deploy produksi menurut runbook ini; reconcile bersih; smoke lulus; **persetujuan go-live CEO** |
+| 23 Des – 5 Jan | Pembekuan perubahan (hanya hotfix dengan persetujuan FM + Admin) |
+| ≤ 30 Des | Briefing per peran memakai lembar ringkas |
+
+### 7.6 Rollback
+
+- Migrasi **tidak dapat dibalik otomatis** (tidak ada migrasi turun; trigger & data backfill ikut terpasang). Rollback = **pulihkan backup langkah 2** dan
+  kembalikan kode ke rilis sebelumnya. Arsip pra-migrasi TIDAK dapat dipulihkan menimpa database yang sudah dimigrasi (`pg_restore --clean` tidak
+  menghapus tabel akrual baru yang ber-FK ke tabel lama → restore gagal). Pulihkan ke database **baru yang kosong**: hentikan aplikasi →
+  `createdb trilogika_rollback` → `TARGET_URL=postgresql://…/trilogika_rollback npm run db:restore -- <arsip langkah 2>` → arahkan `DATABASE_URL`
+  aplikasi ke database itu (database lama disimpan untuk penyelidikan) → checkout tag/commit
+  sebelumnya → `npm ci && npm run build` → `npm run db:reconcile` → nyalakan aplikasi (prosedur bagian 5).
+- **Putuskan rollback** bila: migrasi gagal dan penyebabnya tidak dapat diperbaiki dalam jendela deploy (mis. bentrok kode akun 7.1); `db:reconcile`
+  pasca-deploy menghasilkan **galat** (bukan peringatan) yang tidak ada sebelum deploy; smoke gagal (mis. 5xx pada neraca basis akrual) atau alur kas
+  inti (invoice, pembayaran, kas) rusak. Peringatan lama dan `NOTICE` refund dilewati **bukan** alasan rollback.
+- Rollback setelah transaksi baru tercatat akan **menghilangkan transaksi itu** — putuskan secepatnya (sebaiknya sebelum pengguna kembali bekerja) dan
+  catat ulang transaksi yang hilang dari bukti sumber. Sebelum 1 Jan 2027 aturan akrual belum mengikat transaksi harian, sehingga deploy-ulang setelah
+  perbaikan tetap mungkin selama masa pembekuan (dengan persetujuan FM + Admin).
+
+## 8. Monitoring
 
 `GET /api/health` (database terjangkau) untuk load balancer/uptime monitor; log aplikasi ke stdout/journald (tidak memuat password/token); jejak tindakan di menu **Audit Log**;
 alarm bila `db:reconcile` gagal atau backup terakhir lebih dari 26 jam.
 
-## 8. Checklist keamanan sebelum go-live
+## 9. Checklist keamanan sebelum go-live
 
 - [ ] HTTPS aktif, `APP_URL` berawalan `https://`, `TRUST_PROXY=true` hanya bila proxy menimpa `X-Forwarded-*`.
 - [ ] Password Administrator kuat; `ADMIN_PASSWORD` dihapus dari environment; tidak ada akun demo (`@trilogika.test`) di produksi (**jangan** menjalankan `db:seed:dev`).

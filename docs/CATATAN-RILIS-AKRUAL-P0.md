@@ -1,0 +1,59 @@
+# Catatan Rilis — Buku Akrual + Perbaikan P0 Audit (Desember 2026)
+
+> **Dasar:** [`INSTRUKSI-P0-AUDIT-AKRUAL.md`](INSTRUKSI-P0-AUDIT-AKRUAL.md), [`AUDIT-BUKU-AKRUAL-2026-12-08.md`](AUDIT-BUKU-AKRUAL-2026-12-08.md),
+> keputusan K-9 … K-14 ([`RENCANA-AKRUAL.md`](RENCANA-AKRUAL.md) §1b). Runbook: [`DEPLOYMENT.md`](DEPLOYMENT.md) bagian "Rilis buku akrual (Desember 2026)".
+> **Status kode:** P0-1 … P0-8 selesai 15 Desember 2026 (branch `claude/wonderful-archimedes-hj018u`, satu commit per paket, awalan `P0-n:`).
+
+## 1. Isi rilis P0
+
+| Paket | Temuan / keputusan | Yang berubah | Migrasi |
+|---|---|---|---|
+| P0-1 | A-01 · K-9 | Pembalik jurnal manual kas bertanggal ≥ S atas jurnal < S → di buku akrual kaki 1-1300, 2-1100, dan seluruh kaki laba rugi dialihkan ke 3-2100 (koreksi saldo awal, aturan R10a). Jembatan laba: baris "Koreksi periode lalu". Wizard saldo awal: teks SOP K-9. Buku kas tidak berubah. | — |
+| P0-2 | B-04 | Mesin akrual tidak lagi menjatuhkan laporan atas data bisnis yang tidak sah: menjadi **diagnostik** (perlakuan aman terdokumentasi). Tutup buku: butir WAJIB baru `accrual-diagnostics`. Laporan akrual: spanduk "Data perlu ditinjau: N masalah" (layar + CSV/Excel/PDF). Trigger baru: nominal jadwal prabayar ≥ bagian yang sudah dibebankan; tautan bayar tagihan ≤ total pada setiap tanggal. | `20261215000000_p0_prepaid_bill_link_guards` |
+| P0-3 | B-03 | Flag sesi `fms.credit_note_backfill` saja tidak lagi cukup untuk menerbitkan/membatalkan nota kredit di bulan tertutup; hanya nota kredit refund yang sah (tanggal = refund, refund sudah ada sebelumnya). | `20261215000100_p0_credit_note_backfill_gate`, `20261215000300_p0_credit_note_backfill_subxact` |
+| P0-4 | B-05 | `db:reconcile` butir 12: buku akrual berjalan diperiksa invarian I-1…I-6 per akhir bulan S … bulan berjalan + hari ini. | — |
+| P0-5 | B-12 | Lonceng "nota kredit menunggu persetujuan" untuk penyetuju. | — |
+| P0-6 | B-10 · K-13 (cabang A) | Pajak "harga sudah termasuk PPN" (INCLUSIVE) ditolak untuk invoice bertanggal ≥ 1 Jan 2027 (service + trigger + form). | `20261215000200_p0_inclusive_tax_block` |
+| P0-7 | K-11 · C-06 | Pesan galat pembayaran setelah nota kredit menyebut sisa & langkah SOP K-11; pembalikan refund menyebut nota kredit penghalang; wizard saldo awal "Hubungi Administrator". | — |
+| P0-8 | A-02 · K-10 · K-14 | Runbook deploy, smoke test basis akrual, lembar ringkas per peran, sinkron dokumen, status temuan audit. | — |
+
+## 2. P0-6 langkah 0 — pemeriksaan PPN inklusif (K-13)
+
+Kueri hanya-baca: `scripts/sql/audit-ppn-inklusif.sql` (cara menjalankan: lihat runbook).
+
+| Database | Invoice terbit berpajak INCLUSIVE | Konfigurasi pajak INCLUSIVE | Dijalankan |
+|---|---|---|---|
+| `trilogika_dev` (pengembangan) | 0 | 0 | 15 Des 2026, developer |
+| `trilogika_upgrade` (salinan uji upgrade) | 0 | 0 | 15 Des 2026, developer |
+| **Produksi** | _diisi Finance Manager_ | _diisi Finance Manager_ | **wajib sebelum deploy produksi** |
+
+Hasil pada DB pengembangan/uji konsisten dengan **cabang A** (dikerjakan di P0). Pemeriksaan resmi atas data produksi tetap tanggung jawab Finance
+Manager (tenggat K-13: 12 Des 2026) — bila ternyata ada invoice 2026 berpajak INCLUSIVE, laporkan ke CEO: cabang B (P1, sebelum tutup buku Januari 2027).
+
+## 3. Pengecualian aturan main yang dicatat
+
+- **§2.4 (test lama diubah)** — dua assertion integrasi yang menegaskan buku akrual *gagal disusun* pada data rusak lewat SQL diubah ke perilaku
+  P0-2 (buku tersusun + diagnostik): `report-accrual-round1.test.ts` dan `accrual-period-round1.test.ts`. Rincian di RENCANA §2. Assertion `toThrow`
+  mesin di test unit lama **tidak** diubah (mode bawaan mesin tetap melempar dengan pesan yang sama; produksi memakai mode diagnostik).
+- **K-12 (trigger baru pada tabel lama)** — `invoices_zz_inclusive_tax` (P0-6) ditambahkan ke daftar pengecualian RENCANA §2. Trigger P0-2/P0-3 berada
+  pada tabel modul akrual (bukan tabel lama).
+
+## 4. Catatan untuk pimpinan / akuntan
+
+1. **P0-1, angka 3-2100 pada skenario lampiran A.** Instruksi P0-1 menulis "3-2100 bertambah 500.000". Menurut aturan K-9 kedua kaki pembalik
+   (Cr 1-1300 500.000 dan Dr 4-2100 500.000) sama-sama dialihkan ke 3-2100, sehingga 3-2100 menerima **Kr 500.000 dan Db 500.000 (bersih 0)**.
+   Implementasi dan test mengikuti aturan K-9 (1-1300 = 1.000.000 dan laba Januari = 0 sesuai kriteria). Mohon konfirmasi akuntan bahwa ini yang
+   dimaksud; bila yang diinginkan berbeda, aturannya yang perlu diputuskan ulang (bukan kodenya).
+2. **Migrasi akrual = 12** (laporan audit menyebut 13) + 4 migrasi P0 = 16 migrasi untuk rilis ini.
+3. Aturan buku akrual aktif **otomatis** 1 Januari 2027 00.00 WIB (`accrualStartDate` diisi migrasi); `APP_TIMEZONE` wajib `Asia/Jakarta`.
+
+## 5. Hasil verifikasi (developer, 15 Des 2026)
+
+_Diisi setelah seluruh test dijalankan — lihat bagian akhir dokumen._
+
+## 6. Yang tertunda / di luar P0
+
+Sesuai INSTRUKSI-P0 §6: P1 (≤ 31 Jan 2027) — K-14 snapshot pemasok, B-06 … B-09, B-11, B-13, B-16 … B-18, dan K-13 cabang B bila PPN inklusif
+ternyata dipakai; P2 — temuan rendah C-01 … C-19 (kecuali C-06 dan sebagian C-19 yang sudah ditutup), push `creditnote.submitted`/`bill.pending`,
+panduan lengkap bab 23–28, UAT paralel Januari. Gerbang rilis K-10 (staging dengan salinan produksi, UAT, merge, deploy, persetujuan CEO) berjalan
+menurut INSTRUKSI-P0 §5.

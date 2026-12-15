@@ -324,6 +324,7 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
   - Panel "Jadwal pengakuan pendapatan" di detail invoice: segmen, sudah diakui, sisa, dan riwayat perubahan jadwal.
 - **Test:** validasi, alur ajukan→terbit, kegagalan atomik (nomor tidak hangus), SQL langsung ke `revenue_recognition_plans`, role matrix, E2E form.
 - **Bergantung pada:** WP-01. Bisa paralel dengan WP-02.
+- **Status:** selesai (lihat ARCHITECTURE §10m).
 
 ### WP-04 — Buku & laporan akrual · 5 hari  ⭐
 
@@ -340,6 +341,7 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
   8. Pajak (`/taxes`): tambahkan saldo 2-1210 menurut buku akrual di samping rekap PPN dua sisi yang ada. Rekap lama tidak diubah.
 - **Test:** `report-accrual-round1..2` (layar = CSV = Excel = PDF; kolom pembanding identik dengan laporan biasa), API tanpa `basis` = respons lama byte per byte, role matrix.
 - **Bergantung pada:** WP-02, WP-03.
+- **Status:** selesai (lihat ARCHITECTURE §10m).
 
 ### WP-05 — Nota kredit · 5 hari
 
@@ -362,6 +364,7 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
 - **PDF:** `CreditNotePdf.tsx`. Pakai ulang kepala, identitas, cap, dan tanda tangan dari `companySnapshot` invoice. Isi: nomor nota kredit, rujukan nomor invoice, nilai, PPN, alasan, terbilang. Draft diberi watermark DRAFT seperti invoice.
 - **Test:** hitung tangan, refund penuh + batal, refund sebagian berulang, balapan klik ganda, SQL langsung, I-3/I-5, role matrix, PDF.
 - **Bergantung pada:** WP-02, WP-04.
+- **Status:** selesai (lihat ARCHITECTURE §10m).
 
 ### WP-06 — Jurnal penyesuaian akrual · 4 hari
 
@@ -374,6 +377,7 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
 - **UI:** halaman `/accruals` (Finance Manager/Admin). Peringatan lunak bila nominal < `ACCRUAL_MATERIALITY`: *"di bawah batas materialitas; boleh dicatat sebagai pengeluaran kas saat dibayar"*.
 - **Test:** pola `journal-idempotency` + `ledger-round2` + fuzz I-2/I-7.
 - **Bergantung pada:** WP-02.
+- **Status:** selesai (lihat ARCHITECTURE §10m).
 
 ### WP-07 — Tagihan pemasok & utang usaha · 6 hari
 
@@ -392,6 +396,7 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
 - **Laporan:** Daftar Utang & umur utang (pola laporan piutang). Lonceng: tagihan menunggu persetujuan dan tagihan jatuh tempo.
 - **Test:** hitung tangan, balapan tautan ganda, SQL langsung, I-6, role matrix, E2E.
 - **Bergantung pada:** WP-02.
+- **Status:** selesai (lihat ARCHITECTURE §10m).
 
 ### WP-08 — Beban dibayar di muka · 3 hari
 
@@ -475,6 +480,7 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
 ### Perbaikan hasil audit (8 Des 2026) — P0 / P1 / P2
 
 - **P0 (gerbang rilis, sebelum merge ≤ 18 Des 2026):** [`docs/INSTRUKSI-P0-AUDIT-AKRUAL.md`](INSTRUKSI-P0-AUDIT-AKRUAL.md).
+- **Status P0:** paket P0-1 … P0-8 dikerjakan 15 Des 2026 menurut [`INSTRUKSI-P0-AUDIT-AKRUAL.md`](INSTRUKSI-P0-AUDIT-AKRUAL.md); status penutupan per temuan ada di kolom/penanda "Status" laporan audit §5. Gerbang rilis K-10 (staging, UAT, merge, deploy) masih berjalan.
 - **P1 (sebelum tutup buku Januari 2027) & P2 (bersama WP-11/WP-12):** daftar di laporan audit §8 dan INSTRUKSI-P0 §6.
 
 ### WP-11 — Dashboard & lonceng · 2 hari
