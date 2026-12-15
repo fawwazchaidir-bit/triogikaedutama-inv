@@ -137,7 +137,7 @@ export async function seedVolume(opts: VolumeOptions): Promise<SeedReport> {
         const amount = big ? r.int(10, 200) * 100_000 : r.int(5, 90) * 10_000;
         await createEntry(fx.finance, {
           requestKey: randomUUID(), entryDate: date, cashAccountId: r.chance(0.8) ? fx.bankAcctId : fx.cashAcctId, counterAccountId: c(r.pick(EXP)), direction: "OUT", amount,
-          description: "Beban operasional", ...(big ? { proofFileId: await proof(fx.finance) } : {}),
+          description: "Beban operasional", reference: `BK-${randomUUID().slice(0, 8)}`, ...(big ? { proofFileId: await proof(fx.finance) } : {}),
         });
         inc("expenses");
       });
@@ -153,7 +153,7 @@ export async function seedVolume(opts: VolumeOptions): Promise<SeedReport> {
         inc("vendorBills");
         const when = add(date, r.int(10, 40));
         at(when, async () => {
-          await payVendorBill(fx.finance, b.id, { requestKey: randomUUID(), entryDate: when, cashAccountId: fx.bankAcctId, counterAccountId: account, amount, description: "Bayar tagihan pemasok", proofFileId: await proof(fx.finance) });
+          await payVendorBill(fx.finance, b.id, { requestKey: randomUUID(), entryDate: when, cashAccountId: fx.bankAcctId, counterAccountId: account, amount, description: "Bayar tagihan pemasok", reference: `BYR-${randomUUID().slice(0, 8)}`, proofFileId: await proof(fx.finance) });
           inc("billPayments");
         });
       });
@@ -186,7 +186,7 @@ export async function seedVolume(opts: VolumeOptions): Promise<SeedReport> {
       at(date, async () => {
         await createEntryWithPrepaid(fx.finance, {
           requestKey: randomUUID(), entryDate: date, cashAccountId: fx.bankAcctId, counterAccountId: c("6-1200"), direction: "OUT", amount: r.int(6, 60) * 1_000_000, description: "Sewa dibayar di muka",
-          payee: "PT Gedung Uji", reference: "SW", proofFileId: await proof(fx.finance), prepaid: { coverageStart: date, coverageEnd: add(date, r.int(90, 365)) },
+          payee: "PT Gedung Uji", reference: `SW-${randomUUID().slice(0, 8)}`, proofFileId: await proof(fx.finance), prepaid: { coverageStart: date, coverageEnd: add(date, r.int(90, 365)) },
         });
         inc("prepaid");
       });
