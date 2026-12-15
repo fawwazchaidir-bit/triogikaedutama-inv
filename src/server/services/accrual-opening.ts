@@ -224,7 +224,7 @@ export async function getAccrualOpeningWizard(actor: Actor): Promise<AccrualOpen
   return prisma.$transaction(async (tx) => {
     const S = await getAccrualStartDate(tx);
     const history = (await historyOf(tx)).map(toLockDto);
-    if (!S) return emptyWizard(null, "Buku akrual belum diaktifkan (tanggal mulai buku akrual belum diisi di Pengaturan → Keuangan).", history, can);
+    if (!S) return emptyWizard(null, "Buku akrual belum diaktifkan (tanggal mulai diisi migrasi). Hubungi Administrator.", history, can);
     let gl: AccrualGl;
     try { gl = await loadAccrualGlTx(tx, S); }
     catch (e) { return emptyWizard(S, e instanceof Error ? e.message : String(e), history, can); }

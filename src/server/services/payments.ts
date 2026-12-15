@@ -41,6 +41,9 @@ import type { Paged, PaymentDto } from "@/lib/types";
  * PPN untuk pembayaran baru pada invoice ini (dipanggil di dalam transaksi, SETELAH lockInvoice).
  * Memakai total/PPN invoice dan Σ pembayaran sebelumnya; hasilnya dibekukan pada baris pembayaran.
  */
+/** SOP K-11 (8 Des 2026): pelanggan mentransfer melebihi sisa tagihan setelah nota kredit. */
+const K11_SOP = "Bila pelanggan sudah mentransfer lebih: nota kredit keliru → minta Finance Manager membatalkannya lalu catat pembayarannya; nota kredit benar → kelebihan dikembalikan ke pelanggan.";
+
 export async function vatForNewPayment(tx: Tx, invoiceId: string, settled: number): Promise<number> {
   const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { totalAmount: true, taxAmount: true } });
   if (Number(inv.taxAmount) <= 0) return 0;
@@ -197,11 +200,11 @@ export async function recordPayment(actor: Actor, raw: unknown, opts: { requireK
     // Nota kredit terbit (buku akrual WP-05) sudah mengurangi tagihan: yang masih dapat dibayar = sisa tagihan − nota kredit. Pagar akhir: trigger payments_credit_notes.
     const credited = Number((await tx.creditNote.aggregate({ where: { invoiceId: inv.id, status: "ISSUED" }, _sum: { amount: true } }))._sum.amount ?? 0n);
     const payable = balance - credited;
-    if (payable <= 0) throw Errors.conflict(`Sisa tagihan invoice ini sudah habis oleh nota kredit (${formatRupiah(credited, "PLAIN")}); tidak ada yang perlu dibayar.`, { reason: "SETTLED_BY_CREDIT_NOTE" });
+    if (payable <= 0) throw Errors.conflict(`Sisa tagihan invoice ini sudah habis oleh nota kredit (${formatRupiah(credited, "PLAIN")}); tidak ada yang perlu dibayar. Sisa tagihan setelah nota kredit ${formatRupiah(0, "PLAIN")}. ${K11_SOP}`, { reason: "SETTLED_BY_CREDIT_NOTE" });
     const settled = input.amount + input.withholdingAmount;
     if (settled > payable) {
       const lbl = credited > 0 ? "sisa tagihan setelah nota kredit" : "sisa tagihan";
-      throw Errors.validation(`Nominal${input.withholdingAmount ? " + PPh dipotong" : ""} melebihi ${lbl} (${formatRupiah(payable, "PLAIN")}).`, {
+      throw Errors.validation(`Nominal${input.withholdingAmount ? " + PPh dipotong" : ""} melebihi ${lbl} (${formatRupiah(payable, "PLAIN")}).${credited > 0 ? ` ${K11_SOP}` : ""}`, {
         [input.withholdingAmount ? "withholdingAmount" : "amount"]: `Maksimal ${formatRupiah(payable, "PLAIN")}${input.withholdingAmount ? " (uang + PPh dipotong)" : ""}`,
       });
     }
@@ -354,7 +357,14 @@ async function reverseRefundTx(tx: Tx, actor: Actor, orig: Prisma.PaymentGetPayl
     where: { invoiceId: orig.invoiceId, status: "ISSUED", OR: [{ refundPaymentId: null }, { refundPaymentId: { not: orig.id } }] }, _sum: { amount: true },
   }))._sum.amount ?? 0n);
   if (creditedOther > 0 && paidAfter + creditedOther > Number(inv.totalAmount)) {
-    throw Errors.conflict(`Refund ini tidak dapat dibalikkan: dibayar ${formatRupiah(paidAfter, "PLAIN")} + nota kredit ${formatRupiah(creditedOther, "PLAIN")} akan melebihi tagihan ${formatRupiah(Number(inv.totalAmount), "PLAIN")}. Batalkan nota kredit yang berlebih lebih dulu.`, { reason: "REFUND_REVERSAL_OVER_CREDIT", paidAfter, credited: creditedOther, total: Number(inv.totalAmount) });
+    // P0-7 (C-06/K-11): sebutkan nota kredit yang menghalangi (nomor) dan sisa ruang nota kredit setelah pembalikan.
+    const blocking = await tx.creditNote.findMany({
+      where: { invoiceId: orig.invoiceId, status: "ISSUED", OR: [{ refundPaymentId: null }, { refundPaymentId: { not: orig.id } }] },
+      orderBy: [{ creditNoteDate: "asc" }, { number: "asc" }], select: { number: true, amount: true },
+    });
+    const room = Math.max(0, Number(inv.totalAmount) - paidAfter);
+    const list = blocking.map((n) => `${n.number ?? "—"} (${formatRupiah(Number(n.amount), "PLAIN")})`).join(", ");
+    throw Errors.conflict(`Refund ini tidak dapat dibalikkan: dibayar ${formatRupiah(paidAfter, "PLAIN")} + nota kredit ${formatRupiah(creditedOther, "PLAIN")} akan melebihi tagihan ${formatRupiah(Number(inv.totalAmount), "PLAIN")}. Nota kredit yang menghalangi: ${list}; sisa ruang nota kredit setelah pembalikan ${formatRupiah(room, "PLAIN")}. Batalkan nota kredit yang berlebih lebih dulu (Finance Manager).`, { reason: "REFUND_REVERSAL_OVER_CREDIT", paidAfter, credited: creditedOther, total: Number(inv.totalAmount), blocking: blocking.map((n) => n.number), room });
   }
   const p = await tx.payment.create({
     data: {
