@@ -4,7 +4,7 @@ import { env } from "../env";
 import { actorCan, type Actor } from "../actor";
 import { isoToDate } from "../json";
 import { countUnreviewedReversals } from "./reversal-review";
-import { notCreditSettled } from "./credit-notes";
+import { countSubmittedCreditNotes, notCreditSettled } from "./credit-notes";
 import { countOverdueVendorBills, countPendingVendorBills } from "./vendor-bills";
 import { todayIso } from "@/lib/format";
 import { formatRupiah } from "@/lib/finance/money";
@@ -42,6 +42,13 @@ export async function getNotifications(actor: Actor): Promise<NotificationItem[]
     add(async () => {
       const n = await countPendingVendorBills(prisma, actor.userId);
       return n ? { id: "bill-pending", label: "tagihan pemasok menunggu persetujuan", count: n, href: "/bills?status=PENDING", tone: "amber" } : null;
+    });
+  }
+  // P0-5 (audit B-12): nota kredit diajukan = butir WAJIB tutup buku; penyetuju diberi tahu (pola sama dengan bill-pending).
+  if (actorCan(actor, "creditnote:approve")) {
+    add(async () => {
+      const n = await countSubmittedCreditNotes(prisma, actor.userId);
+      return n ? { id: "creditnote-submitted", label: "nota kredit menunggu persetujuan", count: n, href: "/credit-notes?status=SUBMITTED", tone: "amber" } : null;
     });
   }
   if (actorCan(actor, "finance:view")) {

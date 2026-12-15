@@ -511,3 +511,8 @@ export async function backfillRefundCreditNotes(actor: Actor | null, db: typeof 
     return n;
   });
 }
+
+/** P0-5 (audit B-12): nota kredit DIAJUKAN yang menunggu persetujuan — lonceng penyetuju; yang diajukan pengguna itu sendiri tidak dihitung. */
+export async function countSubmittedCreditNotes(db: Pick<typeof prisma, "creditNote">, exceptUserId?: string): Promise<number> {
+  return db.creditNote.count({ where: { status: "SUBMITTED", ...(exceptUserId ? { NOT: { submittedById: exceptUserId } } : {}) } });
+}
