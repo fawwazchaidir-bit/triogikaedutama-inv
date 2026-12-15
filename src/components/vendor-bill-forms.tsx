@@ -52,7 +52,11 @@ interface VendorForm { name: string; npwp: string; contactName: string; phone: s
 const emptyVendor: VendorForm = { name: "", npwp: "", contactName: "", phone: "", email: "", address: "", internalNote: "" };
 
 /** Tambah / ubah pemasok. Duplikat nama ditolak; NPWP/email sama minta konfirmasi. */
-export function VendorButton({ vendor, label, onSaved, size }: { vendor?: VendorDto; label?: string; onSaved?: (v: VendorDto) => void; size?: "sm" }) {
+/**
+ * K-14 (#81): `lockIdentity` — nama/NPWP pemasok bertagihan disetujui hanya dapat diubah Finance Manager/Administrator (Staf: hanya kontak).
+ * `identityNotice` — penyetuju diberi tahu bahwa tagihan yang sudah disetujui tetap memakai nama/NPWP lama (salinan).
+ */
+export function VendorButton({ vendor, label, onSaved, size, lockIdentity, identityNotice }: { vendor?: VendorDto; label?: string; onSaved?: (v: VendorDto) => void; size?: "sm"; lockIdentity?: boolean; identityNotice?: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -93,8 +97,10 @@ export function VendorButton({ vendor, label, onSaved, size }: { vendor?: Vendor
                 <p className="mt-1">Pastikan ini memang pemasok berbeda sebelum menyimpan.</p>
               </Notice></div>
             )}
-            <TextField label="Nama pemasok" required className="sm:col-span-2" value={f.name} onChange={set("name")} error={a.fe.name} placeholder="mis. CV Sumber Rejeki" />
-            <TextField label="NPWP" value={f.npwp} onChange={set("npwp")} error={a.fe.npwp} placeholder="Opsional" />
+            {lockIdentity && <div className="sm:col-span-2" data-testid="vendor-identity-locked"><Notice tone="info">Pemasok ini sudah memiliki tagihan disetujui: nama & NPWP hanya dapat diubah Finance Manager/Administrator. Kontak, alamat, dan catatan tetap dapat Anda ubah.</Notice></div>}
+            {identityNotice && <div className="sm:col-span-2"><Notice tone="info">Tagihan yang sudah disetujui tetap memakai nama & NPWP saat disetujui; perubahan berlaku untuk tagihan berikutnya.</Notice></div>}
+            <TextField label="Nama pemasok" required className="sm:col-span-2" value={f.name} onChange={set("name")} error={a.fe.name} placeholder="mis. CV Sumber Rejeki" readOnly={lockIdentity} aria-readonly={lockIdentity} />
+            <TextField label="NPWP" value={f.npwp} onChange={set("npwp")} error={a.fe.npwp} placeholder="Opsional" readOnly={lockIdentity} aria-readonly={lockIdentity} />
             <TextField label="Nama kontak" value={f.contactName} onChange={set("contactName")} error={a.fe.contactName} />
             <TextField label="Telepon" value={f.phone} onChange={set("phone")} error={a.fe.phone} />
             <TextField label="Email" value={f.email} onChange={set("email")} error={a.fe.email} />

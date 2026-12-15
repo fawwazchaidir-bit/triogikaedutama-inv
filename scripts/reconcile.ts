@@ -281,6 +281,9 @@ async function main() {
     SELECT ${TP} AS ref, 'disetujui lewat jalur persetujuan oleh pencatatnya sendiri' AS detail
       FROM vendor_bills b WHERE b."approvedById" = b."createdById"
        AND EXISTS (SELECT 1 FROM audit_logs a WHERE a."entityType" = 'VendorBill' AND a."entityId" = b."id"::text AND a."action" = 'vendorbill.approve')`));
+  add("tagihan pemasok: disetujui tanpa salinan nama pemasok / salinan pada tagihan belum disetujui (K-14)", await q(`
+    SELECT ${TP} AS ref, 'disetujui=' || (b."approvedAt" IS NOT NULL) || ' salinan=' || COALESCE(b."vendorNameSnapshot", 'KOSONG') AS detail
+      FROM vendor_bills b WHERE (b."approvedAt" IS NULL) <> (b."vendorNameSnapshot" IS NULL) OR (b."vendorNpwpSnapshot" IS NOT NULL AND b."approvedAt" IS NULL)`));
   add("tagihan pemasok di atas Rp1.000.000 tanpa bukti", await q(`
     SELECT ${TP} AS ref, 'total=' || b."total" AS detail FROM vendor_bills b WHERE b."total" > 1000000 AND b."proofFileId" IS NULL`));
   add("tautan pembayaran tagihan tidak sah (entri bukan pengeluaran / akun lawan bukan akun baris / tanggal sebelum tagihan / tagihan belum disetujui)", await q(`

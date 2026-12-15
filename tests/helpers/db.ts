@@ -60,6 +60,9 @@ export async function seedFixtures(opts: { confirmNumbering?: boolean; start?: n
       invoiceNumberFormat: "{SEQ:5}", invoiceNumberReset: "NEVER", invoiceNumberStart: opts.start ?? 434,
       invoiceNumberConfirmedAt: opts.confirmNumbering === false ? null : new Date(),
       rupiahStyle: "REFERENCE", showLogo: false, showStamp: false, showSignature: false,
+      // B-18: job CI "konfigurasi produksi" menjalankan suite lama dengan tanggal mulai buku akrual aktif (TEST_ACCRUAL_START=YYYY-MM-DD).
+      // Bawaan (tanpa variabel): null seperti sebelumnya — test yang butuh S tetap mengaturnya sendiri.
+      ...(process.env.TEST_ACCRUAL_START ? { accrualStartDate: new Date(`${process.env.TEST_ACCRUAL_START}T00:00:00.000Z`) } : {}),
     },
   });
   if (opts.confirmNumbering !== false) {
@@ -99,7 +102,7 @@ export function demiChefInput(fx: Fixtures, overrides: Record<string, unknown> =
   const dp = Number(overrides.downPayment ?? 0) > 0
     ? { dpReceivedDate: (overrides.invoiceDate as string | undefined) ?? "2026-01-13", dpCashAccountId: fx.bankAcctId, dpMethod: "Transfer", dpReference: "DP-UJI", dpProofFileId: fx.dpProofId }
     : {};
-  return {
+  const input = {
     customerId: fx.customerId,
     invoiceDate: "2026-01-13",
     paymentMethod: "Transfer",
@@ -118,6 +121,14 @@ export function demiChefInput(fx: Fixtures, overrides: Record<string, unknown> =
     ...dp,
     ...overrides,
   };
+  // B-18 (job CI konfigurasi produksi, TEST_ACCRUAL_START): invoice ≥ S wajib berperiode program (WP-03) — pengguna nyata mengisinya; helper mengisi
+  // periode 1 hari = tanggal invoice untuk baris yang belum berperiode. Tanpa variabel: masukan tidak diubah (perilaku lama).
+  if (process.env.TEST_ACCRUAL_START && Array.isArray(input.lines)) {
+    const d = input.invoiceDate as string;
+    const lines = (input.lines as Record<string, unknown>[]).map((l) => (l.programStart === undefined && l.programEnd === undefined ? { ...l, programStart: d, programEnd: d } : l));
+    return { ...input, lines: lines as unknown as typeof input.lines };
+  }
+  return input;
 }
 
 /** Unggah satu bukti pengeluaran (PDF minimal yang lolos pemeriksaan magic bytes) atas nama `actor`; dipakai untuk pengeluaran > Rp1 juta. */

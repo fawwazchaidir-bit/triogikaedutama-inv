@@ -1587,6 +1587,10 @@ model VendorBill {
   requestKey              String?          @unique @db.Uuid
   requestHash             String?
   duplicateOverrideReason String?
+  /// K-14 (#81): salinan nama & NPWP pemasok saat tagihan DISETUJUI (approvedAt terisi) — diisi trigger vendor_bills_zzz_vendor_snapshot, tidak berubah lagi.
+  /// NULL selama belum disetujui (tampilan memakai data pemasok terkini).
+  vendorNameSnapshot      String?
+  vendorNpwpSnapshot      String?
 
   vendor      Vendor              @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   proofFile   StoredFile?         @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
