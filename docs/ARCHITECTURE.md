@@ -668,7 +668,8 @@ trigger), `tests/unit/accrual-accounts.test.ts`, `tests/integration/cash-golden.
   beserta keputusan yang mendasarinya tercantum di `scripts/test-prod-config.sh` (WP-10 keputusan 1, K-5/#72, K-11, K-9/K-10, WP-03; golden test kas
   tetap dijaga job biasa). E2E lama belum dijalankan dengan S aktif (form invoice lama tidak mengisi periode program) — tindak lanjut.
 * **Cakupan (B-18):** `npm run test:coverage` (CI) mengukur `src/lib/accounting/accrual/**` dengan ambang = baseline terukur sebagai penjaga regresi.
-  Target WP-02 cabang ≥ 95% **belum tercapai** — lihat angka terakhir di catatan rilis P1.
+  Terukur 15 Des 2026 (unit + integrasi): statements 97,0%, **cabang 94,0%**, fungsi 98,8%, baris 99,8%. Target WP-02 cabang ≥ 95% **belum tercapai**
+  (celah utama: jalur diagnostik `bills.ts`, teks diagnostik `types.ts`, `accounts.ts`).
 
 ## 11. Risiko teknis & mitigasi
 
