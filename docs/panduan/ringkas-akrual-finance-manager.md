@@ -8,7 +8,7 @@
 
 ## 1. Lonceng persetujuan
 
-- **"nota kredit menunggu persetujuan"** → `/credit-notes?status=SUBMITTED` (ajuan Anda sendiri tidak dihitung).
+- **"nota kredit menunggu persetujuan"** → `/credit-notes?status=SUBMITTED` (termasuk ajuan Anda sendiri — keputusan #87).
 - **"tagihan pemasok menunggu persetujuan"** → `/bills?status=PENDING`; **"tagihan pemasok jatuh tempo belum dibayar"**.
 
 ## 2. Menyetujui nota kredit dan tagihan pemasok

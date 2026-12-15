@@ -527,7 +527,7 @@ Uji: `tests/integration/accrual-round1-program-period.test.ts` (validasi, alur a
 | Mesin | Terbit & batal nota kredit pada hari yang sama diproses menurut urutan waktu sebenarnya (waktu terbit vs waktu batal), lalu sisa yang dipulihkan tanpa jadwal diakui di akhir hari — koreksi "batalkan lalu terbitkan ulang" tidak menggeser pendapatan antarbulan |
 | Terbit | Penyetuju mengirim `expectedVersion` (versi yang dilihat) → draft yang diubah pembuatnya sesudahnya ditolak `VERSION_MISMATCH` |
 | PDF | `CreditNotePdf.tsx` memakai kop/identitas/cap/tanda tangan invoice (companySnapshot); draft → watermark DRAFT tanpa nomor/cap/tanda tangan; batal → DIBATALKAN |
-| Notifikasi | Lonceng `creditnote-submitted` (P0-5, audit B-12): pemegang `creditnote:approve`, nota kredit DIAJUKAN kecuali yang diajukan pengguna itu sendiri, href `/credit-notes?status=SUBMITTED`, tone amber (pola `bill-pending`) |
+| Notifikasi | Lonceng `creditnote-submitted` (P0-5, audit B-12): pemegang `creditnote:approve`, SEMUA nota kredit DIAJUKAN termasuk ajuan pengguna itu sendiri (keputusan #87; nota kredit tidak mensyaratkan maker ≠ checker), href `/credit-notes?status=SUBMITTED`, tone amber (pola `bill-pending`) |
 | Belum | Notifikasi push `creditnote.submitted` (WP-11); tidak ada menu navigasi baru (tautan dari halaman Invoice) |
 
 Uji: `tests/unit/creditnote-engine.test.ts` (hitung tangan pembatalan), `tests/integration/creditnote-round1.test.ts` (alur, batas, refund, SQL langsung, balapan, peran, PDF, I-1…I-5), `tests/integration/creditnote-round2.test.ts` (perbaikan review: pembalikan refund, PPN invoice sangat besar, expectedVersion, backfill data lama, partisi dashboard), `tests/e2e/credit-notes.spec.ts`.
