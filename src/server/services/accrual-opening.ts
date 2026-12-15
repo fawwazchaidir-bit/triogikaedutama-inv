@@ -102,6 +102,8 @@ function buildSnapshot(gl: AccrualGl): OpeningSnapshot {
   };
 }
 const snapshotHash = (s: OpeningSnapshot) => sha256(canonical(s));
+/** B-08: hash foto saldo awal akrual dihitung ulang dari buku akrual yang dimuat (rumus sama dengan saat kunci & `verifyAccrualOpening`). */
+export const recomputeOpeningHash = (gl: AccrualGl): string => snapshotHash(buildSnapshot(gl));
 
 // ───────────────────────────── data wizard ─────────────────────────────
 
@@ -388,7 +390,7 @@ export async function verifyAccrualOpening(): Promise<{ ok: boolean; message: st
   const S = await getAccrualStartDate();
   if (S !== dateToIso(r.startDate)) return { ok: false, message: `tanggal saldo awal ${dateToIso(r.startDate)} ≠ tanggal mulai buku akrual ${S}` };
   const gl = await prisma.$transaction((tx) => loadAccrualGlTx(tx, S), { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 60_000 });
-  const hash = snapshotHash(buildSnapshot(gl));
+  const hash = recomputeOpeningHash(gl);
   const stored = sha256(canonical(r.snapshot));
   if (stored !== r.snapshotHash) return { ok: false, message: "isi foto tersimpan tidak cocok dengan hash-nya" };
   return hash === r.snapshotHash ? { ok: true, message: `foto ${hash.slice(0, 12)}… cocok` } : { ok: false, message: `saldo awal akrual berubah sejak dikunci (hash ${hash.slice(0, 12)}… ≠ ${r.snapshotHash.slice(0, 12)}…)` };

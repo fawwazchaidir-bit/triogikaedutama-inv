@@ -10,6 +10,7 @@ import { writeAudit } from "../audit";
 import { getAccrualStartDate } from "./accrual-settings";
 import { loadAccrualGlTx, type AccrualGl, type LoadedCashGl } from "./accrual-ledger";
 import { accrualTemplatesNotRecorded } from "./accrual-journals";
+import { recomputeOpeningHash } from "./accrual-opening";
 import { hashTb } from "./period-hash";
 import { balanceSheet, glIncome, trialBalance } from "@/lib/accounting/ledger";
 import { checkCrossInvariants, crossViolations } from "@/lib/accounting/accrual/invariants";
@@ -147,6 +148,20 @@ export async function computeAccrualChecks(db: Tx | Client, year: number, month:
   const changed = frozen.filter((p) => recomputeAccrualHash(gl, p.year, p.month) !== p.snapshotHash).map((p) => periodLabel(p.year, p.month));
   add("snapshots", "Foto buku akrual bulan yang sudah dibekukan masih cocok", "HARD", changed.length === 0,
     changed.length === 0 ? (frozen.length ? `${frozen.length} bulan terverifikasi` : "Belum ada bulan akrual yang dibekukan") : `Angka akrual ${changed.join(", ")} berubah sejak dibekukan — periksa audit log sebelum melanjutkan`);
+
+  // B-08: saldo awal akrual dihitung ulang (bukan hanya "kunci ada"); foto bulan ini mencantumkan hash yang terbukti masih berlaku.
+  // Jalur cepat: dari buku yang sudah dimuat (≥ S). Bila berbeda, hitung ulang dari buku yang dimuat TEPAT sampai S (sama dengan kunci & db:reconcile)
+  // agar data bertanggal sesudah S tidak pernah menghasilkan blokir palsu.
+  const stored = status.opening.snapshotHash;
+  let opening: { ok: boolean; hash: string | null; error?: string } = { ok: recomputeOpeningHash(gl) === stored, hash: null };
+  if (!opening.ok) {
+    try { const h = recomputeOpeningHash(end === status.S ? gl : await loadAccrualGlTx(db as Tx, status.S)); opening = { ok: h === stored, hash: h }; }
+    catch (e) { if (!(e instanceof AppError)) throw e; opening = { ok: false, hash: null, error: e.message }; }
+  }
+  add("opening-hash", "Saldo awal akrual masih sama dengan saat dikunci", "HARD", opening.ok,
+    opening.ok ? `Dihitung ulang: cocok (${stored.slice(0, 12)}…)`
+      : opening.error ? `Saldo awal akrual tidak dapat dihitung ulang: ${opening.error}`
+        : `Saldo awal akrual per ${formatDateLong(status.S)} berubah sejak dikunci (hash ${opening.hash?.slice(0, 12)}… ≠ ${stored.slice(0, 12)}…) — periksa audit log sebelum melanjutkan`);
 
   // Tidak ada keputusan yang menunggu
   const pendingBills = await db.vendorBill.count({ where: { status: "PENDING", billDate: { lte: new Date(`${end}T00:00:00Z`) } } });
