@@ -51,7 +51,7 @@ export function invoiceSchedule(inv: AccrualInvoice, startDate: string, asOf: st
   const r = deriveAccrual({
     coa: COA, accounts: [], payments: [], entries: [], transfers: [], manual: [],
     startDate, invoices: [inv], creditNotes: creditNotes.filter((n) => n.invoiceId === inv.id), accrualJournals: [], vendorBills: [], billPayments: [], prepaidSchedules: [],
-  });
+  }, { diagnose: true });
   const lines = r.items.map((t): LineSchedule => {
     const entries = t.movements.filter((m) => m.kind !== "ISSUE_DEFERRED").map((m) => ({ ...m, done: m.date <= asOf }));
     const sum = (kinds: ItemMovementKind[]) => entries.filter((e) => e.done && kinds.includes(e.kind)).reduce((s, e) => s + e.amount, 0);

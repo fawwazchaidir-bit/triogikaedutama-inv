@@ -10,7 +10,7 @@
  */
 import type { CoaType } from "../ledger";
 import { CODE_ACCRUED_EXPENSE, CODE_ACCRUED_REVENUE, CODE_REVENUE_CONTRA } from "./accounts";
-import type { AccrualJournal, AccrualJournalKind } from "./types";
+import type { AccrualJournal, AccrualJournalKind, IssueSink } from "./types";
 
 /** Tanggal pembalik otomatis: tanggal 1 bulan berikutnya. */
 export function autoReverseDate(date: string): string {
@@ -68,17 +68,20 @@ export interface AdjustmentPosting {
  * R6: posting setiap jurnal penyesuaian akrual. `plAccount(id)` = akun laba rugi (pendapatan/beban); `equityId` = 3-2100.
  * Kunci urut: OPENING `0!z-` (setelah bagian saldo awal R0), lainnya `5-` (setelah baris buku kas pada tanggal yang sama).
  */
-export function adjustmentPostings(journals: readonly AccrualJournal[], S: string, equityId: string, plAccount: (accountId: string) => boolean): AdjustmentPosting[] {
+export function adjustmentPostings(
+  journals: readonly AccrualJournal[], S: string, equityId: string, plAccount: (accountId: string) => boolean,
+  /** P0-2: masalah data → diagnostik ACCRUAL_JOURNAL_INVALID, jurnal (beserta pembaliknya) dilewati. Tanpa sink: `throw` (perilaku lama). */
+  issue: IssueSink = (i) => { throw new Error(i.message); },
+): AdjustmentPosting[] {
   const out: AdjustmentPosting[] = [];
   for (const j of journals) {
+    const bad = invalidAccrualJournal(j, S);
+    if (bad) { issue({ code: "ACCRUAL_JOURNAL_INVALID", source: "ACCRUAL_JOURNAL", sourceId: j.id, label: j.label, date: bad.date, message: bad.message }); continue; }
     const signed = j.lines.map((l) => ({ accountId: l.accountId, amount: l.debit - l.credit }));
     const mirror = (legs: { accountId: string; amount: number }[]) => legs.map((l) => ({ accountId: l.accountId, amount: -l.amount }));
-    if (j.lines.some((l) => l.debit < 0 || l.credit < 0 || (l.debit > 0) === (l.credit > 0))) throw new Error(`Jurnal akrual ${j.label}: baris tidak valid`);
     const rev = j.reversal ?? null;
     const key = `${j.createdAt}${j.id}`;
     if (j.kind === "OPENING") {
-      if (j.date !== S) throw new Error(`Jurnal akrual pembuka ${j.label} bertanggal ${j.date}, bukan tanggal mulai buku akrual ${S}`);
-      if (rev && rev.date !== S) throw new Error(`Pembalikan jurnal akrual pembuka ${j.label} harus bertanggal ${S}`);
       // Bagian saldo awal: kaki laba rugi (beban) diganti 3-2100 — laba sebelum S sudah dipindah ke 3-2100 oleh R0.
       const equity = signed.filter((l) => plAccount(l.accountId)).reduce((s, l) => s + l.amount, 0);
       const opening = [...signed.filter((l) => !plAccount(l.accountId)), { accountId: equityId, amount: equity }];
@@ -90,15 +93,29 @@ export function adjustmentPostings(journals: readonly AccrualJournal[], S: strin
       }
       continue;
     }
-    if (j.date < S) throw new Error(`Jurnal akrual ${j.label} bertanggal sebelum buku akrual dimulai (${S})`);
     out.push({ date: j.date, order: `5-${key}`, source: "ACCRUAL_JOURNAL", sourceId: j.id, sourceLabel: j.label, description: j.description, legs: signed });
     if (rev) {
-      if (rev.date < j.date) throw new Error(`Pembalikan ${rev.label} mendahului jurnal asalnya ${j.label}`);
-      if (j.autoReverse && rev.date >= autoReverseDate(j.date)) throw new Error(`Pembalikan ${rev.label} bertanggal setelah ${j.label} dibalik otomatis`);
       out.push({ date: rev.date, order: `5-${rev.createdAt}${rev.id}`, source: "ACCRUAL_JOURNAL", sourceId: rev.id, sourceLabel: rev.label, description: `Pembalikan ${j.label}: ${rev.reason}`, legs: mirror(signed) });
     } else if (j.autoReverse) {
       out.push({ date: autoReverseDate(j.date), order: `5-${key}~`, source: "ACCRUAL_JOURNAL", sourceId: `${j.id}:balik`, sourceLabel: j.label, description: `Pembalik otomatis ${j.label}: ${j.description}`, legs: mirror(signed) });
     }
   }
   return out;
+}
+
+/** Alasan jurnal penyesuaian akrual tidak dapat dibukukan (data bisnis), atau null. Pesan sama dengan sebelum P0-2. */
+export function invalidAccrualJournal(j: AccrualJournal, S: string): { date: string; message: string } | null {
+  if (j.lines.some((l) => l.debit < 0 || l.credit < 0 || (l.debit > 0) === (l.credit > 0))) return { date: j.date, message: `Jurnal akrual ${j.label}: baris tidak valid` };
+  const rev = j.reversal ?? null;
+  if (j.kind === "OPENING") {
+    if (j.date !== S) return { date: j.date, message: `Jurnal akrual pembuka ${j.label} bertanggal ${j.date}, bukan tanggal mulai buku akrual ${S}` };
+    if (rev && rev.date !== S) return { date: rev.date, message: `Pembalikan jurnal akrual pembuka ${j.label} harus bertanggal ${S}` };
+    return null;
+  }
+  if (j.date < S) return { date: j.date, message: `Jurnal akrual ${j.label} bertanggal sebelum buku akrual dimulai (${S})` };
+  if (rev) {
+    if (rev.date < j.date) return { date: rev.date, message: `Pembalikan ${rev.label} mendahului jurnal asalnya ${j.label}` };
+    if (j.autoReverse && rev.date >= autoReverseDate(j.date)) return { date: rev.date, message: `Pembalikan ${rev.label} bertanggal setelah ${j.label} dibalik otomatis` };
+  }
+  return null;
 }

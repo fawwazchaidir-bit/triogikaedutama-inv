@@ -12,7 +12,7 @@ import { accrualOpenFrom, assertAccrualPeriodOpen } from "./accrual-period-lock"
 import { createEntry, getEntryDtoById, type EntryAttachment } from "./cash-entries";
 import { planPrepaid, prepaidRemainingAt, type PrepaidTrack } from "@/lib/accounting/accrual/prepaid";
 import { monthEnd } from "@/lib/accounting/accrual/recognition";
-import type { AccrualPrepaidSchedule } from "@/lib/accounting/accrual/types";
+import { issueSink, type AccrualDiagnostic, type AccrualPrepaidSchedule } from "@/lib/accounting/accrual/types";
 import type { GlEntry } from "@/lib/accounting/ledger";
 import { diffDays, isValidIsoDate } from "@/lib/finance/due-date";
 import { formatRupiah } from "@/lib/finance/money";
@@ -127,10 +127,9 @@ async function checkChangeAmount(tx: Tx, e: EntryRow, S: string, next: AccrualPr
   const rows = await tx.prepaidSchedule.findMany({ where: { cashEntryId: e.id }, orderBy: { seq: "asc" } });
   const versions = [...rows.map((v) => ({ seq: v.seq, coverageStart: dateToIso(v.coverageStart), coverageEnd: dateToIso(v.coverageEnd), amount: Number(v.amount), effectiveFrom: dateToIso(v.effectiveFrom) })), next];
   const entry: GlEntry = { id: e.id, date: e.entryDate, createdAt: "", direction: "OUT", amount: e.amount, accountId: "", counterAccountId: "", description: e.description, entryType: "ENTRY" };
-  try {
-    planPrepaid({ schedules: [{ cashEntryId: e.id, label: e.description, versions, reversal: null }], entries: [entry], startDate: S, isExpense: () => true, ids: { prepaid: () => "1-1500" } });
-  } catch (err) {
-    if (!(err instanceof Error) || !err.message.includes("lebih kecil daripada bagian yang sudah diamortisasi")) throw err;
+  const diags: AccrualDiagnostic[] = [];
+  planPrepaid({ schedules: [{ cashEntryId: e.id, label: e.description, versions, reversal: null }], entries: [entry], startDate: S, isExpense: () => true, ids: { prepaid: () => "1-1500" }, issue: issueSink(true, diags) });
+  if (diags.some((d) => d.code === "PREPAID_BELOW_AMORTIZED")) {
     const msg = `Nominal baru lebih kecil daripada bagian yang sudah dibebankan sebelum ${formatDateLong(next.effectiveFrom)} (periode akrual sampai tanggal itu sudah dibekukan). Naikkan nominalnya, atau buka kembali periodenya di halaman Tutup Buku.`;
     throw Errors.validation(msg, { prepaidAmount: msg });
   }
@@ -222,11 +221,14 @@ export async function getPrepaidSchedule(actor: Actor, entryId: string): Promise
       cashEntryId: e.id, label: e.description, versions: versions.map((v) => ({ seq: v.seq, coverageStart: v.coverageStart, coverageEnd: v.coverageEnd, amount: v.amount, effectiveFrom: v.effectiveFrom })),
       reversal: e.reversal ? { entryId: e.reversal.id, date: dateToIso(e.reversal.entryDate) } : null,
     };
-    const track = planPrepaid({ schedules: [sch], entries, startDate: S, isExpense: () => true, ids: { prepaid: () => "1-1500" } }).tracks[0]!;
+    const track = planPrepaid({ schedules: [sch], entries, startDate: S, isExpense: () => true, ids: { prepaid: () => "1-1500" }, issue: issueSink(true, []) }).tracks[0];
     const t = today();
     let run = 0;
-    const segments = track.movements.map((m) => ({ date: m.date, kind: m.kind, amount: Math.abs(m.amount), remaining: (run += m.amount), booked: e.status === "APPROVED" && m.date <= t }));
-    plan = { segments, expensedAtEntry: Number(e.amount) - (track.movements[0]?.amount ?? 0), remainingToday: e.status === "APPROVED" ? prepaidRemainingAt(track, t) : 0 };
+    // Jadwal yang tidak sah (data di luar pagar) tidak punya rencana — ditampilkan tanpa rencana, buku akrual memuat diagnostiknya (P0-2).
+    if (track) {
+      const segments = track.movements.map((m) => ({ date: m.date, kind: m.kind, amount: Math.abs(m.amount), remaining: (run += m.amount), booked: e.status === "APPROVED" && m.date <= t }));
+      plan = { segments, expensedAtEntry: Number(e.amount) - (track.movements[0]?.amount ?? 0), remainingToday: e.status === "APPROVED" ? prepaidRemainingAt(track, t) : 0 };
+    }
   }
   const blockedReason = e.entryType !== "ENTRY" || e.direction !== "OUT" ? "Hanya pengeluaran (bukan pembalik) yang dapat berjadwal."
     : e.counterAccount.type !== "BEBAN" ? "Hanya pengeluaran ke akun beban yang dapat berjadwal."

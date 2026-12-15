@@ -18,7 +18,7 @@
  */
 import type { GlEntry } from "../ledger";
 import { LineRecognizer, planTimeline, prevDay, type RecognitionPlan } from "./recognition";
-import type { AccrualPrepaidSchedule } from "./types";
+import type { AccrualPrepaidSchedule, IssueSink } from "./types";
 
 export type PrepaidMovementKind = "PREPAY" | "AMORTIZE" | "ADJUST" | "REVERSE";
 /** Mutasi saldo 1-1500 satu entri (BERTANDA: + menambah, − mengurangi). */
@@ -65,8 +65,11 @@ export function planPrepaid(args: {
   startDate: string;
   isExpense: (accountId: string) => boolean;
   ids: { prepaid: () => string };
+  /** P0-2: masalah data → diagnostik (PREPAID_INVALID: jadwal dilewati; PREPAID_BELOW_AMORTIZED: sisa dibatasi 0). Tanpa sink: `throw` (perilaku lama). */
+  issue?: IssueSink;
 }): PrepaidPlan {
   const { schedules, startDate: S } = args;
+  const issue: IssueSink = args.issue ?? ((i) => { throw new Error(i.message); });
   const entries = new Map(args.entries.map((e) => [e.id, e]));
   const postings: PrepaidPosting[] = [];
   const atEntry = new Map<string, number>();
@@ -76,27 +79,12 @@ export function planPrepaid(args: {
   for (const sch of schedules) {
     const e = entries.get(sch.cashEntryId);
     const what = `Jadwal prabayar ${sch.label}`;
-    if (!e) throw new Error(`${what} merujuk entri kas yang tidak berlaku (${sch.cashEntryId})`);
-    if (seen.has(e.id)) throw new Error(`${what}: entri kas memiliki lebih dari satu jadwal`);
+    const bad = invalidPrepaidSchedule(sch, (id) => entries.get(id), seen, args.isExpense);
+    if (bad) { issue({ code: "PREPAID_INVALID", source: "PREPAID_AMORTIZATION", sourceId: sch.cashEntryId, label: sch.label, date: e?.date ?? S, message: `${what}${bad}` }); continue; }
+    if (!e) continue; // tidak terjangkau: invalidPrepaidSchedule sudah menolak
     seen.add(e.id);
-    if (e.entryType !== "ENTRY" || e.direction !== "OUT") throw new Error(`${what}: entri kas harus pengeluaran (bukan pembalik)`);
-    if (!args.isExpense(e.counterAccountId)) throw new Error(`${what}: akun lawan entri bukan akun beban`);
-    if (sch.versions.length === 0) throw new Error(`${what}: tidak ada versi jadwal`);
     const versions = [...sch.versions].sort((a, b) => a.seq - b.seq);
-    for (const [i, v] of versions.entries()) {
-      if (v.seq !== i + 1) throw new Error(`${what}: urutan jadwal tidak berurutan`);
-      if (!Number.isSafeInteger(v.amount) || v.amount <= 0 || v.amount > e.amount) throw new Error(`${what}: nominal jadwal tidak valid`);
-      if (!(v.coverageStart <= v.coverageEnd)) throw new Error(`${what}: periode manfaat tidak valid`);
-      if (v.effectiveFrom < e.date) throw new Error(`${what}: perubahan berlaku sebelum tanggal entri`);
-    }
     const r = sch.reversal;
-    if (r) {
-      const re = entries.get(r.entryId);
-      if (!re || re.entryType !== "REVERSAL" || re.date !== r.date || re.counterAccountId !== e.counterAccountId || re.amount !== e.amount || re.direction !== "IN") {
-        throw new Error(`${what}: entri pembalik tidak konsisten`);
-      }
-      if (r.date < e.date) throw new Error(`${what}: dibalik sebelum tanggal entri`);
-    }
 
     const amountOf = new Map(versions.map((v) => [v.seq, v.amount]));
     const timeline = planTimeline(versions.map(toPlan), e.date);
@@ -138,11 +126,16 @@ export function planPrepaid(args: {
         const next = amountOf.get(plan.seq)!;
         const delta = next - base;
         base = next;
-        rec.deferred += delta;
-        if (rec.deferred < 0) throw new Error(`${what}: nominal baru (${next}) lebih kecil daripada bagian yang sudah diamortisasi`);
-        if (delta !== 0) {
-          moves.push({ date: day, kind: "ADJUST", amount: delta });
-          post(day, "~adj", `Penyesuaian jadwal prabayar ${sch.label}`, -delta);
+        let adjust = delta;
+        if (rec.deferred + delta < 0) {
+          issue({ code: "PREPAID_BELOW_AMORTIZED", source: "PREPAID_AMORTIZATION", sourceId: e.id, label: sch.label, date: day, message: `${what}: nominal baru (${next}) lebih kecil daripada bagian yang sudah diamortisasi` });
+          // Perlakuan aman: sisa 1-1500 dibatasi 0 — seluruh sisa yang ada dibebankan pada tanggal perubahan (bagian yang sudah dibebankan tidak dikembalikan).
+          adjust = -rec.deferred;
+        }
+        rec.deferred += adjust;
+        if (adjust !== 0) {
+          moves.push({ date: day, kind: "ADJUST", amount: adjust });
+          post(day, "~adj", `Penyesuaian jadwal prabayar ${sch.label}`, -adjust);
         }
         const taken = rec.start(plan, day, false);
         if (taken !== 0) {
@@ -175,4 +168,35 @@ export function planPrepaid(args: {
     openingRows.push({ entryId: t.entryId, label: t.label, entryDate: t.entryDate, counterAccountId: t.counterAccountId, amount: t.current.amount, amortizedBefore, remaining });
   }
   return { postings, atEntry, opening: { rows: openingRows, total: openingRows.reduce((s, r) => s + r.remaining, 0) }, tracks };
+}
+
+/**
+ * Alasan jadwal prabayar tidak dapat dibukukan (data bisnis) — akhiran pesan setelah "Jadwal prabayar <label>", sama dengan sebelum P0-2 — atau null.
+ * Juga dipakai `derive.ts` untuk menyaring jadwal yang entrinya tertaut tagihan.
+ */
+export function invalidPrepaidSchedule(
+  sch: AccrualPrepaidSchedule, entryOf: (id: string) => GlEntry | undefined, seen: ReadonlySet<string>, isExpense: (accountId: string) => boolean,
+): string | null {
+  const e = entryOf(sch.cashEntryId);
+  if (!e) return ` merujuk entri kas yang tidak berlaku (${sch.cashEntryId})`;
+  if (seen.has(e.id)) return ": entri kas memiliki lebih dari satu jadwal";
+  if (e.entryType !== "ENTRY" || e.direction !== "OUT") return ": entri kas harus pengeluaran (bukan pembalik)";
+  if (!isExpense(e.counterAccountId)) return ": akun lawan entri bukan akun beban";
+  if (sch.versions.length === 0) return ": tidak ada versi jadwal";
+  const versions = [...sch.versions].sort((a, b) => a.seq - b.seq);
+  for (const [i, v] of versions.entries()) {
+    if (v.seq !== i + 1) return ": urutan jadwal tidak berurutan";
+    if (!Number.isSafeInteger(v.amount) || v.amount <= 0 || v.amount > e.amount) return ": nominal jadwal tidak valid";
+    if (!(v.coverageStart <= v.coverageEnd)) return ": periode manfaat tidak valid";
+    if (v.effectiveFrom < e.date) return ": perubahan berlaku sebelum tanggal entri";
+  }
+  const r = sch.reversal;
+  if (r) {
+    const re = entryOf(r.entryId);
+    if (!re || re.entryType !== "REVERSAL" || re.date !== r.date || re.counterAccountId !== e.counterAccountId || re.amount !== e.amount || re.direction !== "IN") {
+      return ": entri pembalik tidak konsisten";
+    }
+    if (r.date < e.date) return ": dibalik sebelum tanggal entri";
+  }
+  return null;
 }

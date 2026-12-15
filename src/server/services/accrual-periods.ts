@@ -1,4 +1,5 @@
 import "server-only";
+import { describeDiagnostic, errorDiagnostics } from "@/lib/accounting/accrual/types";
 import { z } from "zod";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma, type Tx } from "../db";
@@ -134,6 +135,11 @@ export async function computeAccrualChecks(db: Tx | Client, year: number, month:
   const violations = checkAccrualInvariants(gl.input, gl.result, [end]).filter((v) => ["I-1", "I-2", "I-3", "I-6"].includes(v.code));
   add("invariants", "Pemeriksaan silang buku akrual cocok (kas I-1, seimbang I-2, piutang I-3, utang usaha & prabayar I-6)", "HARD", violations.length === 0,
     violations.length === 0 ? `Cocok per ${formatDateLong(end)}` : violations.slice(0, 3).map((v) => `${v.code}: ${v.message}`).join("; ") + (violations.length > 3 ? ` (+${violations.length - 3} lainnya)` : ""));
+
+  // P0-2: data sumber yang tidak dapat dibukukan apa adanya (diagnostik ERROR bertanggal ≤ akhir bulan) — buku memakai perlakuan aman sementara.
+  const errs = errorDiagnostics(gl.result.diagnostics, end);
+  add("diagnostics", "Data sumber buku akrual sah (tidak ada diagnostik galat mesin)", "HARD", errs.length === 0,
+    errs.length === 0 ? "Tidak ada masalah data" : errs.slice(0, 3).map(describeDiagnostic).join("; ") + (errs.length > 3 ? ` (+${errs.length - 3} lainnya)` : "") + " — perbaiki datanya (hubungi Administrator)");
 
   // Foto akrual bulan-bulan sebelumnya masih cocok
   const frozen = (await db.accountingPeriodAccrualSnapshot.findMany({ where: { supersededAt: null }, select: { year: true, month: true, snapshotHash: true } }))

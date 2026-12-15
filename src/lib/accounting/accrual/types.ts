@@ -129,9 +129,63 @@ export interface AccrualInput extends GlInput {
   preStartReversalIds?: readonly string[];
 }
 
-export type AccrualDiagnosticCode = "PLAN_MISSING" | "PLAN_INVALID";
-/** Hal yang perlu dilengkapi pengguna; mesin tetap menghasilkan buku (baris tanpa rencana sah diakui penuh pada tanggal invoice). */
-export interface AccrualDiagnostic { code: AccrualDiagnosticCode; invoiceId: string; invoiceLabel: string; itemId: string; lineNo: number; message: string }
+/**
+ * Diagnostik mesin (P0-2, temuan audit B-04): mesin TIDAK melempar atas data bisnis — data yang tidak sah menjadi diagnostik dan buku tetap tersusun
+ * dengan perlakuan aman yang terdokumentasi di tempat diagnostik dibuat. Galat PEMROGRAMAN (akun sistem tidak ada, argumen fungsi tidak sah,
+ * urutan internal) tetap `throw`.
+ *   WARNING  PLAN_MISSING / PLAN_INVALID — baris invoice tanpa rencana sah: diakui penuh pada tanggal invoice / saat rencana itu berlaku.
+ *   ERROR    (semua kode lain) — sumber dilewati/dibatasi seperti dijelaskan per kode; laporan menampilkan spanduk, tutup buku gagal pada butir
+ *            WAJIB `accrual-diagnostics`, dan `db:reconcile` mencetaknya sebagai galat.
+ *     INVOICE_INVALID              invoice tanpa baris / DPP negatif / diskon tambahan di luar rentang → R1/R2/R4/R5 invoice itu dilewati
+ *     PAYMENT_ORPHAN               pembayaran atas invoice yang tidak terbit → sisi kas tetap (I-1), lawannya 1-1300
+ *     CREDIT_NOTE_INVALID          nota kredit tidak sah (tanggal/nilai/urutan batal) → dilewati
+ *     ACCRUAL_JOURNAL_INVALID      jurnal penyesuaian akrual tidak sah → jurnal (beserta pembaliknya) dilewati
+ *     BILL_INVALID                 tagihan pemasok tidak sah → dilewati (tautannya menjadi BILL_LINK_INVALID)
+ *     BILL_LINK_INVALID            tautan bayar tagihan tidak sah → dilewati (entri kas tetap beban)
+ *     ENTRY_OVERLINKED             Σ tautan pada satu entri > nominal entri → tautan dibatasi sesuai urutan, sisanya tetap beban
+ *     BILL_OVERPAID_ON_DATE        Σ tautan berlaku pada suatu tanggal > total tagihan → tautan dibatasi agar 2-1100 tagihan itu tidak < 0;
+ *                                  kelebihan tetap beban (Dr akun beban entri)
+ *     BILL_CANCELLED_WITH_PAYMENTS tagihan dibatalkan padahal masih punya tautan berlaku → pembatalan diabaikan (tagihan tetap terbuka)
+ *     PREPAID_INVALID              jadwal prabayar tidak sah → dilewati (entri tetap beban)
+ *     PREPAID_AND_BILL_LINKED      entri berjadwal prabayar sekaligus tertaut tagihan → jadwal dilewati (tautan tagihan berlaku)
+ *     PREPAID_BELOW_AMORTIZED      nominal jadwal baru < bagian yang sudah diamortisasi → sisa 1-1500 dibatasi 0, sisa yang ada dibebankan pada
+ *                                  tanggal perubahan
+ */
+export type AccrualDiagnosticCode =
+  | "PLAN_MISSING" | "PLAN_INVALID"
+  | "INVOICE_INVALID" | "PAYMENT_ORPHAN" | "CREDIT_NOTE_INVALID" | "ACCRUAL_JOURNAL_INVALID"
+  | "BILL_INVALID" | "BILL_LINK_INVALID" | "ENTRY_OVERLINKED" | "BILL_OVERPAID_ON_DATE" | "BILL_CANCELLED_WITH_PAYMENTS"
+  | "PREPAID_INVALID" | "PREPAID_AND_BILL_LINKED" | "PREPAID_BELOW_AMORTIZED";
+export type AccrualDiagnosticSeverity = "ERROR" | "WARNING";
+export interface AccrualDiagnostic {
+  code: AccrualDiagnosticCode;
+  severity: AccrualDiagnosticSeverity;
+  /** Sumber jurnal yang terdampak (untuk tampilan & daftar periksa). */
+  source: AccrualSource;
+  sourceId: string;
+  /** Nomor/label sumber (INV-…, NK-…, TP-…, JA-…, keterangan entri). */
+  label: string;
+  /** Tanggal kejadian yang bermasalah — daftar periksa tutup buku memakai diagnostik ERROR bertanggal ≤ akhir bulan. */
+  date: string;
+  message: string;
+  /** PLAN_MISSING / PLAN_INVALID (bentuk lama). */
+  invoiceId?: string; invoiceLabel?: string; itemId?: string; lineNo?: number;
+}
+export type DataIssue = Omit<AccrualDiagnostic, "severity">;
+/**
+ * Penerima masalah data bisnis. Mode `diagnose` (dipakai SEMUA pemanggil produksi): dicatat sebagai diagnostik ERROR, pemanggil melanjutkan dengan
+ * perlakuan aman. Mode ketat (bawaan, kompatibel dengan test lama §2.4): `throw new Error(message)` persis seperti sebelum P0-2.
+ */
+export type IssueSink = (issue: DataIssue) => void;
+export function issueSink(diagnose: boolean, out: AccrualDiagnostic[]): IssueSink {
+  return (issue) => {
+    if (!diagnose) throw new Error(issue.message);
+    out.push({ ...issue, severity: "ERROR" });
+  };
+}
+/** Diagnostik ERROR bertanggal ≤ d (daftar periksa tutup buku, spanduk laporan). */
+export const errorDiagnostics = (ds: readonly AccrualDiagnostic[], d?: string): AccrualDiagnostic[] =>
+  ds.filter((x) => x.severity === "ERROR" && (d === undefined || x.date <= d));
 
 export type ItemMovementKind = "ISSUE_RECOGNIZED" | "ISSUE_DEFERRED" | "RECOGNIZE" | "CREDIT_NOTE" | "CREDIT_NOTE_CANCEL" | "CANCEL";
 /**
@@ -155,3 +209,12 @@ export interface ItemTrack {
 export const asGlLines = (lines: readonly AccrualLine[]): GlLine[] =>
   // Aman: fungsi laporan hanya membaca tanggal/akun/debit/kredit; `source` diteruskan apa adanya untuk tampilan (superset GlSource).
   lines as unknown as GlLine[];
+
+/** Nama sumber untuk rincian diagnostik (daftar periksa, reconcile). */
+export const DIAGNOSTIC_SOURCE_NAME: Partial<Record<AccrualSource, string>> = {
+  INVOICE_ISSUE: "Invoice", INVOICE_PAYMENT: "Pembayaran invoice", CREDIT_NOTE: "Nota kredit", ACCRUAL_JOURNAL: "Jurnal akrual",
+  BILL: "Tagihan pemasok", CASH_ENTRY: "Entri kas", PREPAID_AMORTIZATION: "Jadwal prabayar",
+};
+/** "<pesan> (<tanggal>)"; pesan yang belum menyebut labelnya diawali "<sumber> <label>:". */
+export const describeDiagnostic = (d: AccrualDiagnostic): string =>
+  d.message.includes(d.label) ? `${d.message} (${d.date})` : `${DIAGNOSTIC_SOURCE_NAME[d.source] ?? d.source} ${d.label}: ${d.message} (${d.date})`;

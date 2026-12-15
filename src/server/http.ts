@@ -93,6 +93,11 @@ export function errorResponse(err: unknown): NextResponse {
   // Pagar pembekuan buku akrual (trigger *_yy_accrual_period → accrual_freeze_guard, WP-10): kalah balapan dengan tutup buku/pembekuan → 422 seperti kunci buku kas.
   const accrualLocked = /Buku akrual sudah ditutup sampai \d{4}-\d{2}-\d{2}: [^\n"]*/.exec(msg)?.[0];
   if (accrualLocked) return NextResponse.json({ error: { code: "VALIDATION", message: accrualLocked } }, { status: 422 });
+  // P0-2: dua aturan service yang kini juga di trigger — galat per kolom (422) dengan kunci yang sama seperti galat service.
+  const prepaidBelow = /Jadwal prabayar: nominal baru [^\n"]*/.exec(msg)?.[0];
+  if (prepaidBelow) return NextResponse.json({ error: { code: "VALIDATION", message: prepaidBelow, fieldErrors: { prepaidAmount: prepaidBelow } } }, { status: 422 });
+  const linkOver = /Tautan pembayaran tagihan: Σ pembayaran tertaut pada [^\n"]*/.exec(msg)?.[0];
+  if (linkOver) return NextResponse.json({ error: { code: "VALIDATION", message: linkOver, fieldErrors: { amount: linkOver } } }, { status: 422 });
   // Pagar foto buku akrual (trigger trg_accrual_snapshots_guard / accounting_periods_zz_accrual_*, WP-10).
   const accrualPeriod = /(?:Foto buku akrual|Buku akrual bulan sebelumnya|Buka kembali buku akrual|Buku akrual dimulai|Buku akrual belum diaktifkan|Periode kas \S+ belum ditutup: buku akrual)[^\n"]*/.exec(msg)?.[0];
   if (accrualPeriod) return NextResponse.json({ error: { code: "CONFLICT", message: accrualPeriod } }, { status: 409 });

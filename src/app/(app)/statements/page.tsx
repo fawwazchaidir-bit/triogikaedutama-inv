@@ -233,6 +233,7 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
         )}
       </FilterBar>
       {error && <Notice tone="danger">{error}</Notice>}
+      {acc?.alert && <div className="mb-3" data-testid="accrual-review-alert"><Notice tone="danger">{acc.alert}</Notice></div>}
       {warnings.unreviewedReversals > 0 && <div className="mb-3"><Notice tone="warn">{warnings.unreviewedReversals} pembalikan atas pembayaran sebelum saldo awal akun belum diklasifikasikan — angka laporan masih menghitungnya sebagai uang keluar. <Link className="underline" href="/cash/reversals">Periksa</Link>.</Notice></div>}
       {warnings.unallocatedPayments > 0 && <div className="mb-3"><Notice tone="warn">{warnings.unallocatedPayments} pembayaran invoice belum dialokasikan ke akun kas/bank — dihitung sebagai pendapatan dan tampil di neraca sebagai <em>Penerimaan Invoice Belum Dialokasikan</em> (1-1450), bukan saldo kas. <Link className="underline" href="/cash/payment-checks?category=NO_ACCOUNT&open=1">Periksa</Link>.</Notice></div>}
       {warnings.pendingExpenses > 0 && <div className="mb-3"><Notice tone="info">{warnings.pendingExpenses} pengeluaran masih menunggu persetujuan dan belum dihitung.</Notice></div>}

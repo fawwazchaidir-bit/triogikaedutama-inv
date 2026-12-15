@@ -288,14 +288,16 @@ describe("foto berubah diam-diam → halaman & db:reconcile melapor", () => {
     finally { await prisma.$executeRawUnsafe(`ALTER TABLE accounting_period_accrual_snapshots ENABLE TRIGGER USER`); }
     expect((await verifyAccrualSnapshots())![0]).toMatchObject({ stored: false });
     expect(run().text).toMatch(/buku akrual: isi foto tidak cocok dengan hash-nya/);
-    // buku akrual tidak dapat dihitung ulang (jadwal prabayar rusak lewat SQL tanpa trigger) → halaman menandai foto "berubah", bukan menyembunyikannya
+    // jadwal prabayar rusak lewat SQL tanpa trigger. PENGECUALIAN §2.4 (P0-2, audit B-04): sebelumnya buku akrual tidak dapat dihitung ulang
+    // (verifyAccrualSnapshots melempar); kini mesin menyusun buku dengan diagnostik PREPAID_BELOW_AMORTIZED → foto tetap terverifikasi (ditandai berubah),
+    // db:reconcile melaporkan diagnostiknya sebagai galat (butir 12).
     await prisma.$executeRawUnsafe(`ALTER TABLE prepaid_schedules DISABLE TRIGGER USER`);
     try { await prisma.prepaidSchedule.create({ data: { cashEntryId: ids.rent, seq: 2, coverageStart: new Date("2026-10-01T00:00:00.000Z"), coverageEnd: new Date("2026-12-29T00:00:00.000Z"), amount: 1n, effectiveFrom: new Date("2026-11-01T00:00:00.000Z"), reason: "Rusak lewat SQL", createdById: fx.finance.userId } }); }
     finally { await prisma.$executeRawUnsafe(`ALTER TABLE prepaid_schedules ENABLE TRIGGER USER`); }
-    await expect(verifyAccrualSnapshots()).rejects.toThrow();
+    expect((await verifyAccrualSnapshots())![0]).toMatchObject({ ok: false, stored: false });
     expect((await listPeriods(fx.finance)).periods.find((p) => p.key === "2026-10")!.accrual!.verified).toBe(false);
     const broken = run();
     expect(broken.code, broken.text).toBe(1); // dilaporkan sebagai masalah, bukan mogok
-    expect(broken.text).toMatch(/buku akrual: foto tidak dapat diverifikasi/);
+    expect(broken.text).toMatch(/\[buku akrual berjalan: data tidak sah \(PREPAID_BELOW_AMORTIZED\)\]/);
   });
 });

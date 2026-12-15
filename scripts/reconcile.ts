@@ -22,6 +22,7 @@
  *     (urutan 1 = tanggal entri, akhir manfaat > akhir bulan entri dan ≥ mulai buku akrual), tidak sekaligus tertaut tagihan, tidak dicatat setelah dibalik
  * 7c. nota kredit (WP-05): refund ≥ tanggal mulai buku akrual (dan ≥ tanggal invoice) punya nota kredit (kecuali pengembalian kelebihan bayar yang cerminnya melebihi total/pajak → peringatan); nota kredit refund = cermin refund-nya dan
  *     batal tepat bersama pembalikan refund-nya; Σ nota kredit terbit ≤ total & Σ PPN-nya ≤ pajak invoice; nomor sesuai status, penghitung tidak tertinggal
+ * 12. buku akrual berjalan (P0-2/P0-4): buku akrual disusun sampai hari ini; setiap diagnostik ERROR mesin (data sumber tidak sah) = galat
  *  9. tutup buku bulanan: periode tertutup berurutan dari bulan mulai pembukuan tanpa celah, kunci buku = akhir periode tertutup terakhir,
  *     total aset pada foto tiap periode tertutup = hitung ulang SQL murni dari data sumber (mendeteksi perubahan diam-diam pada periode yang sudah ditutup)
  *  PERINGATAN (tidak menggagalkan): akun bersaldo negatif, akun nonaktif bersaldo ≠ 0, pengeluaran menunggu > 14 hari,
@@ -502,6 +503,18 @@ async function main() {
       if (!r.recomputed) problems.push({ check: "buku akrual: foto ≠ hitung ulang mesin akrual (angka periode beku berubah)", ref: r.key, detail: "hash neraca saldo akrual berubah" });
     }
     if (v?.length) console.log(`Buku akrual dibekukan: ${v.length} bulan (${v.filter((r) => r.ok).length} foto cocok).`);
+  }
+
+  // ───── 12. Buku akrual berjalan (P0-2 diagnostik mesin; P0-4 invarian) ─────
+  {
+    const { checkRunningAccrualBook } = await import("../src/server/services/accrual-integrity");
+    const { describeDiagnostic } = await import("../src/lib/accounting/accrual/types");
+    const r = await checkRunningAccrualBook().catch((e: unknown) => {
+      problems.push({ check: "buku akrual berjalan: tidak dapat disusun", ref: "buku akrual", detail: e instanceof Error ? e.message : String(e) });
+      return null;
+    });
+    for (const d of r?.diagnostics ?? []) problems.push({ check: `buku akrual berjalan: data tidak sah (${d.code})`, ref: d.sourceId, detail: describeDiagnostic(d) });
+    if (r) console.log(`Buku akrual berjalan per ${r.asOf}: ${r.diagnostics.length} diagnostik galat (${r.ms} ms).`);
   }
 
   // Saldo per akun dihitung ulang di SQL murni (independen dari kode aplikasi).

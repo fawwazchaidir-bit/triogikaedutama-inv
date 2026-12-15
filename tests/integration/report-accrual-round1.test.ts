@@ -289,14 +289,18 @@ describe("buku akrual: hitung tangan", () => {
     const today = todayIso(env().APP_TIMEZONE);
     expect(await getAccrualVatBalanceToday(fx.finance)).toEqual({ startDate: "2027-01-01", asOf: today, balance: (await getAccrualVatSummary(fx.finance, { from: today, to: today })).ending });
 
-    // buku akrual tidak dapat disusun (data rusak lewat SQL langsung: pembayaran merujuk invoice yang tidak terbit) → galat mesin menjadi 409 yang dapat
-    // ditampilkan; kartu pajak menampilkan galat, bukan menjatuhkan halaman Pajak
+    // data rusak lewat SQL langsung (pembayaran merujuk invoice yang tidak terbit). PENGECUALIAN §2.4 (P0-2, audit B-04): sebelumnya buku akrual gagal
+    // disusun (409, kartu pajak menampilkan galat); kini mesin tidak melempar atas data bisnis — diagnostik PAYMENT_ORPHAN, laporan tetap tampil
+    // dengan spanduk "Data perlu ditinjau", kartu pajak tetap menampilkan saldo.
     await prisma.$transaction([
       prisma.$executeRawUnsafe("SET LOCAL session_replication_role = replica"),
       prisma.$executeRawUnsafe(`UPDATE invoices SET status = 'DRAFT', number = NULL WHERE id = (SELECT "invoiceId" FROM payments ORDER BY "paymentDate" DESC LIMIT 1)`),
     ]);
-    expect(await getAccrualVatBalanceToday(fx.finance)).toMatchObject({ startDate: "2027-01-01", balance: null, error: expect.stringMatching(/^Buku akrual tidak dapat disusun: Pembayaran .* merujuk invoice yang tidak terbit/) });
-    expect(await err(runStatement(fx.finance, "balance-sheet", { to: "2027-01-31", basis: "accrual" }))).toMatchObject({ code: "CONFLICT" });
+    const vatToday = await getAccrualVatBalanceToday(fx.finance);
+    expect(vatToday).toMatchObject({ startDate: "2027-01-01" });
+    expect(vatToday.error).toBeUndefined();
+    const damaged = await runStatement(fx.finance, "balance-sheet", { to: "2027-01-31", basis: "accrual" });
+    expect(damaged.alert).toMatch(/^Data perlu ditinjau: 1 masalah — .*merujuk invoice yang tidak terbit/);
   });
 });
 

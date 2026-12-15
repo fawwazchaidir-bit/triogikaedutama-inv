@@ -31,7 +31,7 @@ import { profitBridge } from "@/lib/accounting/accrual/bridge";
 import { billRemainingAt, expectedPayable } from "@/lib/accounting/accrual/bills";
 import { diffDays } from "@/lib/finance/due-date";
 import { planTimeline } from "@/lib/accounting/accrual/recognition";
-import { asGlLines, type AccrualInput } from "@/lib/accounting/accrual/types";
+import { asGlLines, errorDiagnostics, type AccrualInput } from "@/lib/accounting/accrual/types";
 import { formatDateLong, formatDateShort, todayIso } from "@/lib/format";
 
 /**
@@ -115,9 +115,9 @@ export async function loadAccrualGlTx(tx: Prisma.TransactionClient, upTo: string
       preStartReversalIds: preStart.map((j) => j.id),
     };
     let result: AccrualResult;
-    try { result = deriveAccrual(accrualInput); }
+    try { result = deriveAccrual(accrualInput, { diagnose: true }); } // P0-2: data tidak sah → diagnostik, bukan throw
     catch (e) {
-      // Data sumber yang tidak dapat dibukukan (mis. invoice tanpa baris): galat yang dapat ditampilkan, bukan 500 yang menjatuhkan halaman.
+      // Hanya galat PEMROGRAMAN/konfigurasi yang masih dilempar mesin (data bisnis menjadi diagnostik): galat yang dapat ditampilkan, bukan 500.
       if (e instanceof AppError) throw e;
       throw Errors.conflict(`Buku akrual tidak dapat disusun: ${e instanceof Error ? e.message : String(e)}. Hubungi Administrator.`);
     }
@@ -141,7 +141,7 @@ function clamp(from: string, startDate: string): { from: string; clamped: boolea
 const clampNote = (S: string) => ` Buku akrual dimulai ${formatDateLong(S)}; angka sebelum tanggal itu tidak tersedia.`;
 
 function diagnosticsNote(gl: AccrualGl, to: string): string {
-  const open = gl.result.diagnostics.filter((d) => (gl.invoices.get(d.invoiceId)?.invoiceDate ?? "") <= to);
+  const open = gl.result.diagnostics.filter((d) => (d.code === "PLAN_MISSING" || d.code === "PLAN_INVALID") && d.date <= to);
   if (!open.length) return "";
   const missing = open.filter((d) => d.code === "PLAN_MISSING").length, invalid = open.length - missing;
   return ` Perhatian: ${[missing ? `${missing} baris invoice belum berperiode program` : "", invalid ? `${invalid} baris berperiode tidak valid` : ""].filter(Boolean).join(", ")} — sementara diakui penuh pada tanggal invoice.`;
@@ -435,10 +435,31 @@ function customerAdvancesTable(g: AccrualGl, d: string): ReportTable {
   };
 }
 
+/**
+ * P0-2: diagnostik ERROR bertanggal ≤ `to` → spanduk "Data perlu ditinjau: N masalah" di layar (`alert`) dan di awal penafian (ikut CSV/Excel/PDF).
+ * Laporan tetap tampil dengan perlakuan aman mesin; daftar periksa tutup buku menolak bulan itu (`accrual-diagnostics`).
+ */
+export function reviewAlert(gl: AccrualGl, to: string): string | null {
+  const errs = errorDiagnostics(gl.result.diagnostics, to);
+  if (!errs.length) return null;
+  const shown = errs.slice(0, 3).map((d) => `${d.label}: ${d.message}`).join("; ");
+  return `Data perlu ditinjau: ${errs.length} masalah — ${shown}${errs.length > 3 ? "; …" : ""}. Angka laporan memakai perlakuan aman sementara; hubungi Administrator.`;
+}
+function withReviewAlert(t: ReportTable, gl: AccrualGl, to: string): ReportTable {
+  const alert = reviewAlert(gl, to);
+  if (!alert) return t;
+  const n = errorDiagnostics(gl.result.diagnostics, to).length;
+  return { ...t, alert, disclaimer: `PERHATIAN — Data perlu ditinjau: ${n} masalah. ${t.disclaimer}` };
+}
+
 /** Laporan basis akrual (dipanggil `runStatement`). `compare` untuk laba rugi dan neraca. */
 export async function runAccrualStatement(actor: Actor, type: AccrualStatementType, q: { from: string; to: string; accountId?: string; compare: CompareMode }): Promise<ReportTable> {
   assertCan(actor, "finance:view");
   const gl = await loadAccrualGl(q.to);
+  return withReviewAlert(await runAccrualStatementOn(gl, type, q), gl, q.to);
+}
+
+async function runAccrualStatementOn(gl: AccrualGl, type: AccrualStatementType, q: { from: string; to: string; accountId?: string; compare: CompareMode }): Promise<ReportTable> {
   const cur = await buildAccrual(type, q, gl);
   if ((type !== "income-statement" && type !== "balance-sheet") || q.compare === "none") return cur;
   const asof = type === "balance-sheet";
