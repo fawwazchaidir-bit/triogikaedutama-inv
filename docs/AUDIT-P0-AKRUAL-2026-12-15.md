@@ -44,9 +44,9 @@ Database uji dibuat ulang dari nol; seluruh 51 migrasi (termasuk 12 migrasi akru
 | Typecheck (`tsc --noEmit`) | ✅ lulus | lulus |
 | Lint | ✅ 0 error | 0 galat |
 | Unit | ✅ **32 file, 371 test** | — |
-| Integrasi (PostgreSQL asli) | ⏳ sedang berjalan saat commit ini — diperbarui di commit berikutnya | 107 file / 1.385 test (unit + integrasi) |
-| Build produksi | ⏳ menunggu (dijalankan setelah integrasi) | berhasil |
-| E2E akrual (8 spesifikasi) | ⏳ menunggu (dijalankan setelah build) | 24 lulus (termasuk `invoice-flow`, `smoke`) |
+| Integrasi (PostgreSQL asli) | ✅ **75 file, 1.014 test** (unit + integrasi = 107 file / 1.385 test, sama persis dengan klaim developer) | 107 file / 1.385 test (unit + integrasi) |
+| Build produksi | ✅ lulus | berhasil |
+| E2E akrual (8 spesifikasi) | ✅ **17 test** lulus (8 spesifikasi akrual; `invoice-flow` & `smoke` tidak dijalankan audit) | 24 lulus (termasuk `invoice-flow`, `smoke`) |
 | Buku kas tidak berubah | ✅ `ledger.ts`, `finance-ledger.ts`, `statements.ts`, `payment-cash.ts`, `tests/fixtures/*`: **0 baris diff** | sama |
 | Test lama pra-akrual | ✅ tidak ada yang diubah oleh P0 (6 file yang sama seperti sebelum P0) | sama |
 | Reproduksi angka P0-1 | ✅ lima skenario (lampiran A) | sama |
