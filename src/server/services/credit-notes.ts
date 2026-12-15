@@ -87,6 +87,15 @@ export async function creditedByInvoice(db: Tx | typeof prisma, invoiceIds: stri
   return new Map(rows.map((r) => [r.invoiceId, Number(r._sum.amount ?? 0n)]));
 }
 
+/**
+ * B-13: Σ nota kredit TERBIT atas invoice yang memenuhi `where` dan masih bersisa (balance > 0) — himpunan yang sama dengan laporan Daftar Piutang,
+ * agar "sisa setelah nota kredit" di lonceng/dashboard = laporan. Satu query agregat (tanpa N+1).
+ */
+export async function creditedSum(db: Tx | typeof prisma, where: Prisma.InvoiceWhereInput): Promise<number> {
+  const r = await db.creditNote.aggregate({ where: { status: "ISSUED", invoice: { ...where, balanceAmount: { gt: 0n } } }, _sum: { amount: true } });
+  return Number(r._sum.amount ?? 0n);
+}
+
 /** Kolom tampilan invoice terkait nota kredit (paid/balance/paymentStatus tidak diubah). */
 export function creditNoteColumns(status: string, balance: number, credited: number) {
   const issued = status === "ISSUED";

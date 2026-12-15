@@ -4,7 +4,7 @@ import { env } from "../env";
 import { actorCan, type Actor } from "../actor";
 import { isoToDate } from "../json";
 import { countUnreviewedReversals } from "./reversal-review";
-import { countSubmittedCreditNotes, notCreditSettled } from "./credit-notes";
+import { countSubmittedCreditNotes, creditedSum, notCreditSettled } from "./credit-notes";
 import { countOverdueVendorBills, countPendingVendorBills } from "./vendor-bills";
 import { todayIso } from "@/lib/format";
 import { formatRupiah } from "@/lib/finance/money";
@@ -33,8 +33,12 @@ export async function getNotifications(actor: Actor): Promise<NotificationItem[]
   }
   if (actorCan(actor, "invoice:view") && actorCan(actor, "payment:view")) {
     add(async () => {
-      const a = await prisma.invoice.aggregate({ where: { status: "ISSUED", balanceAmount: { gt: 0n }, dueDate: { lt: today }, ...(await notCreditSettled()) }, _count: { _all: true }, _sum: { balanceAmount: true } });
-      return a._count._all ? { id: "invoice-overdue", label: "invoice jatuh tempo belum lunas", count: a._count._all, detail: formatRupiah(Number(a._sum.balanceAmount ?? 0n), "PLAIN"), href: "/invoices?paymentStatus=OVERDUE", tone: "red" } : null;
+      const where = { status: "ISSUED" as const, balanceAmount: { gt: 0n }, dueDate: { lt: today }, ...(await notCreditSettled()) };
+      const [a, credited] = await Promise.all([prisma.invoice.aggregate({ where, _count: { _all: true }, _sum: { balanceAmount: true } }), creditedSum(prisma, where)]);
+      // B-13 (WP-05): sisa tagihan lama tetap; bila ada nota kredit terbit, sisa setelah nota kredit ditambahkan (sama dengan detail invoice & Daftar Piutang).
+      const balance = Number(a._sum.balanceAmount ?? 0n);
+      const detail = formatRupiah(balance, "PLAIN") + (credited > 0 ? ` · setelah nota kredit ${formatRupiah(balance - credited, "PLAIN")}` : "");
+      return a._count._all ? { id: "invoice-overdue", label: "invoice jatuh tempo belum lunas", count: a._count._all, detail, href: "/invoices?paymentStatus=OVERDUE", tone: "red" } : null;
     });
   }
   // WP-07: tagihan pemasok menunggu persetujuan (milik sendiri tidak dihitung: maker ≠ checker) dan tagihan jatuh tempo belum lunas.

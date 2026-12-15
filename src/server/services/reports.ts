@@ -83,6 +83,7 @@ export async function runReport(actor: Actor, type: string, raw: unknown = {}): 
          WHERE i."status" NOT IN ('DRAFT','SUBMITTED') AND ${range} ${customer}
          ORDER BY i."invoiceDate", i."numberSeq" NULLS LAST`;
       columns = [text("number", "Nomor", 14), date("invoiceDate", "Tanggal"), text("customer", "Pelanggan"), money("total", "Total Invoice"), money("paid", "Dibayar"), money("balance", "Sisa Tagihan"),
+        money("credited", "Nota Kredit"), money("afterCredit", "Sisa setelah Nota Kredit"),
         date("dueDate", "Jatuh Tempo"), text("status", "Status Invoice", 14), text("paymentStatus", "Status Pembayaran", 18), text("creator", "Pembuat", 20)];
       rows = r.map((x) => {
         const cancelled = x.status === "CANCELLED";
@@ -91,6 +92,7 @@ export async function runReport(actor: Actor, type: string, raw: unknown = {}): 
         return {
           number: x.number as string, invoiceDate: d(x.invoiceDate as Date), customer: x.customer as string,
           total: n(x.totalAmount), paid: n(x.paidAmount), balance: cancelled ? 0 : n(x.balanceAmount), dueDate: d(x.dueDate as Date),
+          credited: n(x.credited), afterCredit: x.status === "ISSUED" ? n(x.balanceAmount) - n(x.credited) : 0, // B-13 (WP-05)
           status: cancelled ? "Dibatalkan" : "Diterbitkan",
           paymentStatus: cancelled ? "-" : creditSettled ? "Selesai (Nota Kredit)" : overdue ? "Jatuh Tempo" : ({ UNPAID: "Belum Dibayar", PARTIALLY_PAID: "Dibayar Sebagian", PAID: "Lunas" } as Record<string, string>)[x.paymentStatus as string] ?? "",
           creator: x.creator as string,
@@ -98,7 +100,7 @@ export async function runReport(actor: Actor, type: string, raw: unknown = {}): 
       });
       // Total hanya dari invoice TERBIT: invoice batal tidak boleh ikut dijumlahkan.
       const live = rows.filter((x) => x.status === "Diterbitkan");
-      totals = { number: "TOTAL (invoice terbit)", total: sum(live, "total"), paid: sum(live, "paid"), balance: sum(live, "balance") };
+      totals = { number: "TOTAL (invoice terbit)", total: sum(live, "total"), paid: sum(live, "paid"), balance: sum(live, "balance"), credited: sum(live, "credited"), afterCredit: sum(live, "afterCredit") };
       break;
     }
     case "by-customer": {

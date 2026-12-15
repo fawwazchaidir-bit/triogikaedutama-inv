@@ -127,7 +127,8 @@ export default async function InvoicesPage({ searchParams }: { searchParams: SP 
                       <Td className="max-w-52 truncate"><span title={i.customerName}>{i.customerName}</span></Td>
                       <Td align="right">{formatRupiah(i.totalAmount, "PLAIN")}</Td>
                       <Td align="right">{i.status === "ISSUED" ? formatRupiah(i.paidAmount, "PLAIN") : "—"}</Td>
-                      <Td align="right" className={cn(i.isOverdue && "font-semibold text-brand-700")}>{i.status === "ISSUED" ? formatRupiah(i.balanceAmount, "PLAIN") : "—"}</Td>
+                      <Td align="right" className={cn(i.isOverdue && "font-semibold text-brand-700")}>{i.status === "ISSUED" ? formatRupiah(i.balanceAmount, "PLAIN") : "—"}
+                        {i.status === "ISSUED" && i.creditNoteAmount > 0 && <div data-testid="after-credit" className="text-xs font-normal text-muted">setelah nota kredit {formatRupiah(i.balanceAfterCreditNote, "PLAIN")}</div>}</Td>
                       <Td className={cn(i.isOverdue && "font-semibold text-brand-700")}>{formatDateShort(i.dueDate)}</Td>
                       <Td><InvoiceStatusBadge status={i.status} /></Td>
                       <Td><PaymentStatusBadge status={i.paymentStatus} overdue={i.isOverdue} invoiceStatus={i.status} creditSettled={i.settledByCreditNote} /></Td>

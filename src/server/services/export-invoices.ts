@@ -27,14 +27,15 @@ export async function exportInvoiceList(actor: Actor, filters: InvoiceListQuery,
       { key: "number", label: "Nomor", type: "text", width: 14 }, { key: "date", label: "Tanggal", type: "date" },
       { key: "customer", label: "Pelanggan", type: "text", width: 34 }, { key: "total", label: "Total Invoice", type: "money" },
       { key: "paid", label: "Total Dibayar", type: "money" }, { key: "balance", label: "Sisa Tagihan", type: "money" },
+      { key: "credited", label: "Nota Kredit", type: "money" }, { key: "afterCredit", label: "Sisa setelah Nota Kredit", type: "money" },
       { key: "due", label: "Jatuh Tempo", type: "date" }, { key: "status", label: "Status Invoice", type: "text", width: 14 },
       { key: "pay", label: "Status Pembayaran", type: "text", width: 18 }, { key: "creator", label: "Pembuat", type: "text", width: 20 },
     ],
     rows: items.map((i) => ({
-      number: i.number ?? "(draft)", date: i.invoiceDate, customer: i.customerName, total: i.totalAmount, paid: i.paidAmount, balance: i.balanceAmount,
+      number: i.number ?? "(draft)", date: i.invoiceDate, customer: i.customerName, total: i.totalAmount, paid: i.paidAmount, balance: i.balanceAmount, credited: i.creditNoteAmount, afterCredit: i.balanceAfterCreditNote,
       due: i.dueDate, status: STATUS_LABEL[i.status], pay: i.status !== "ISSUED" ? "-" : i.settledByCreditNote ? "Selesai (Nota Kredit)" : i.isOverdue ? "Jatuh Tempo" : PAY_LABEL[i.paymentStatus], creator: i.createdByName,
     })),
-    totals: { number: "TOTAL (invoice terbit)", total: live.reduce((a, i) => a + i.totalAmount, 0), paid: live.reduce((a, i) => a + i.paidAmount, 0), balance: live.reduce((a, i) => a + i.balanceAmount, 0) },
+    totals: { number: "TOTAL (invoice terbit)", total: live.reduce((a, i) => a + i.totalAmount, 0), paid: live.reduce((a, i) => a + i.paidAmount, 0), balance: live.reduce((a, i) => a + i.balanceAmount, 0), credited: live.reduce((a, i) => a + i.creditNoteAmount, 0), afterCredit: live.reduce((a, i) => a + i.balanceAfterCreditNote, 0) },
   };
   await writeAudit(prisma, actor, { action: "export.invoices", entityType: "Export", summary: `Ekspor daftar invoice (${items.length} baris, ${format.toUpperCase()})`, after: { filters, rows: items.length } });
   const filename = exportFilename("Daftar_Invoice", format, periodLabel);

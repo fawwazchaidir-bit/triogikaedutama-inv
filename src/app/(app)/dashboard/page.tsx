@@ -128,7 +128,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: SP
             <Kpi icon={FileText} tone="brand" label="Nilai Invoice Terbit" value={R(dash.invoicedAmount)} hint={`${dash.issuedCount} invoice · menurut tanggal invoice`} href={inv({ status: "ISSUED" })} />
             <Kpi icon={Coins} tone="green" label="Pembayaran Invoice" value={R(dash.receivedAmount)} hint="Riwayat pembayaran invoice, termasuk DP; pembalikan & refund mengurangi" href={`/reports?${new URLSearchParams({ type: "payments", from, to, ...(f.customerId ? { customerId: f.customerId } : {}) })}`}
               extra={paymentCashLines(dash.paymentCash, dash.receivedAmount, R)} />
-            <Kpi icon={ReceiptText} tone="amber" label="Piutang Belum Dibayar" value={R(dash.outstandingAmount)} hint="Sisa tagihan invoice terbit pada periode ini" href={inv({ status: "ISSUED" })} alert={dash.outstandingAmount > 0} />
+            <Kpi icon={ReceiptText} tone="amber" label="Piutang Belum Dibayar" value={R(dash.outstandingAmount)} hint="Sisa tagihan invoice terbit pada periode ini" href={inv({ status: "ISSUED" })} alert={dash.outstandingAmount > 0}
+              extra={dash.outstandingAfterCreditNote !== dash.outstandingAmount ? [{ text: `Setelah nota kredit ${R(dash.outstandingAfterCreditNote)}` }] : undefined} />
           </section>
 
           <section aria-label="Sebaran status" className="mb-5 overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
@@ -241,7 +242,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: SP
               <dl className="grid gap-3 px-5 pb-5 text-sm text-ink-soft sm:grid-cols-3">
                 <div><dt className="font-semibold text-ink">Nilai invoice</dt><dd>Total invoice berstatus <em>Diterbitkan</em>. Draft, invoice menunggu verifikasi, dan invoice batal tidak dihitung. DP/pembayaran <strong>tidak</strong> mengurangi nilai ini.</dd></div>
                 <div><dt className="font-semibold text-ink">Penerimaan kas</dt><dd>Jumlah baris pembayaran (termasuk DP, dikurangi pembalikan) menurut tanggal bayar. Satu rupiah hanya dihitung sekali.</dd></div>
-                <div><dt className="font-semibold text-ink">Piutang</dt><dd>Nilai invoice terbit dikurangi pembayaran yang tercatat. Invoice lunas bernilai 0 namun tetap ada di histori.</dd></div>
+                <div><dt className="font-semibold text-ink">Piutang</dt><dd>Nilai invoice terbit dikurangi pembayaran yang tercatat. Invoice lunas bernilai 0 namun tetap ada di histori. Nota kredit terbit tidak mengubah angka ini; bila ada, sisanya ditampilkan terpisah sebagai “setelah nota kredit”.</dd></div>
                 <div className="sm:col-span-3"><dt className="font-semibold text-ink">Status invoice (saling lepas)</dt><dd>Satu invoice hanya masuk satu status: <em>Jatuh tempo</em> didahulukan atas <em>Belum dibayar</em> dan <em>Sebagian</em>. Total pada kolom status = nilai invoice (bukan sisa tagihan), sehingga jumlah barisnya sama dengan seluruh invoice pada periode.</dd></div>
               </dl>
               <p className="border-t border-line px-5 py-3 text-xs text-muted">Ini ringkasan operasional penagihan, bukan laporan akuntansi (tanpa jurnal atau pengakuan pendapatan).</p>
