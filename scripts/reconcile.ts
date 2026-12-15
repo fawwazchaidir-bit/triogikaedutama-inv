@@ -22,7 +22,9 @@
  *     (urutan 1 = tanggal entri, akhir manfaat > akhir bulan entri dan ≥ mulai buku akrual), tidak sekaligus tertaut tagihan, tidak dicatat setelah dibalik
  * 7c. nota kredit (WP-05): refund ≥ tanggal mulai buku akrual (dan ≥ tanggal invoice) punya nota kredit (kecuali pengembalian kelebihan bayar yang cerminnya melebihi total/pajak → peringatan); nota kredit refund = cermin refund-nya dan
  *     batal tepat bersama pembalikan refund-nya; Σ nota kredit terbit ≤ total & Σ PPN-nya ≤ pajak invoice; nomor sesuai status, penghitung tidak tertinggal
- * 12. buku akrual berjalan (P0-2/P0-4): buku akrual disusun sampai hari ini; setiap diagnostik ERROR mesin (data sumber tidak sah) = galat
+ * 12. buku akrual berjalan (P0-2/P0-4): buku akrual disusun SEKALI sampai hari ini; setiap diagnostik ERROR mesin (data sumber tidak sah) = galat;
+ *     invarian I-1, I-2, I-3, I-6 per akhir bulan S … bulan berjalan + hari ini = galat, I-4/I-5 = peringatan; pembalik jurnal pra-S yang masih
+ *     menyisakan kaki 1-1300/2-1100/laba rugi di buku akrual (R10a, P0-1) = galat
  *  9. tutup buku bulanan: periode tertutup berurutan dari bulan mulai pembukuan tanpa celah, kunci buku = akhir periode tertutup terakhir,
  *     total aset pada foto tiap periode tertutup = hitung ulang SQL murni dari data sumber (mendeteksi perubahan diam-diam pada periode yang sudah ditutup)
  *  PERINGATAN (tidak menggagalkan): akun bersaldo negatif, akun nonaktif bersaldo ≠ 0, pengeluaran menunggu > 14 hari,
@@ -505,7 +507,8 @@ async function main() {
     if (v?.length) console.log(`Buku akrual dibekukan: ${v.length} bulan (${v.filter((r) => r.ok).length} foto cocok).`);
   }
 
-  // ───── 12. Buku akrual berjalan (P0-2 diagnostik mesin; P0-4 invarian) ─────
+  // ───── 12. Buku akrual berjalan (P0-2 diagnostik mesin; P0-4 invarian I-1…I-6 per akhir bulan S … bulan berjalan + hari ini; P0-1 R10a) ─────
+  const accrualWarnings: string[] = [];
   {
     const { checkRunningAccrualBook } = await import("../src/server/services/accrual-integrity");
     const { describeDiagnostic } = await import("../src/lib/accounting/accrual/types");
@@ -514,7 +517,10 @@ async function main() {
       return null;
     });
     for (const d of r?.diagnostics ?? []) problems.push({ check: `buku akrual berjalan: data tidak sah (${d.code})`, ref: d.sourceId, detail: describeDiagnostic(d) });
-    if (r) console.log(`Buku akrual berjalan per ${r.asOf}: ${r.diagnostics.length} diagnostik galat (${r.ms} ms).`);
+    for (const v of r?.errors ?? []) problems.push({ check: `buku akrual berjalan: invarian ${v.code} gagal`, ref: v.date, detail: v.message });
+    for (const m of r?.r10aLeaks ?? []) problems.push({ check: "buku akrual berjalan: pembalik jurnal sebelum tanggal mulai tidak dialihkan ke 3-2100 (R10a)", ref: "journal_entries", detail: m });
+    for (const v of r?.warnings ?? []) accrualWarnings.push(`buku akrual berjalan: ${v.code} per ${v.date} — ${v.message}`);
+    if (r) console.log(`Buku akrual berjalan per ${r.asOf}: ${r.dates.length} tanggal diperiksa (akhir bulan ${r.startDate.slice(0, 7)} … ${r.asOf.slice(0, 7)} + hari ini), ${r.diagnostics.length} diagnostik galat, ${r.errors.length} galat invarian, ${r.warnings.length} peringatan (${r.ms} ms).`);
   }
 
   // Saldo per akun dihitung ulang di SQL murni (independen dari kode aplikasi).
@@ -525,7 +531,7 @@ async function main() {
       + COALESCE((SELECT SUM(t."amount") FROM cash_transfers t WHERE t."toAccountId" = a."id" AND t."transferDate" >= a."openingDate"), 0)
       - COALESCE((SELECT SUM(t."amount") FROM cash_transfers t WHERE t."fromAccountId" = a."id" AND t."transferDate" >= a."openingDate"), 0) AS bal
       FROM cash_accounts a ORDER BY a."name"`);
-  const warnings: string[] = [];
+  const warnings: string[] = [...accrualWarnings];
   for (const b of balances) {
     if (b.bal < 0n) warnings.push(`saldo NEGATIF pada ${b.name}: ${b.bal}`);
     if (!b.isActive && b.bal !== 0n) warnings.push(`akun nonaktif ${b.name} masih bersaldo ${b.bal}`);

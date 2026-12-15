@@ -3,6 +3,7 @@ import { env } from "../env";
 import { getAccrualStartDate } from "./accrual-settings";
 import { loadAccrualGl } from "./accrual-ledger";
 import { errorDiagnostics, type AccrualDiagnostic } from "@/lib/accounting/accrual/types";
+import { checkAccrualInvariants, preStartReversalLeaks, type InvariantViolation } from "@/lib/accounting/accrual/invariants";
 import { monthEnd } from "@/lib/accounting/accrual/recognition";
 import { todayIso } from "@/lib/format";
 
@@ -17,9 +18,16 @@ export interface RunningAccrualCheck {
   /** Tanggal yang diperiksa invarian (akhir bulan S … bulan berjalan, ditambah hari ini). */
   dates: string[];
   diagnostics: AccrualDiagnostic[];
+  /** P0-4: I-1, I-2, I-3, I-6 (galat). */
+  errors: InvariantViolation[];
+  /** P0-4: I-4, I-5 (peringatan). */
+  warnings: InvariantViolation[];
+  /** P0-1/P0-4: kaki 1-1300/2-1100/laba rugi pembalik jurnal pra-S yang lolos ke buku akrual (galat). */
+  r10aLeaks: string[];
   /** Lama menyusun & memeriksa buku (ms). */
   ms: number;
 }
+const ERROR_CODES = new Set(["I-1", "I-2", "I-3", "I-6"]);
 
 /** Akhir bulan dari bulan `S` sampai bulan `today` (inklusif), ditambah `today` — terurut, unik. */
 export function monthEndsThrough(S: string, today: string): string[] {
@@ -40,5 +48,11 @@ export async function checkRunningAccrualBook(today: string = todayIso(env().APP
   const t0 = performance.now();
   const gl = await loadAccrualGl(today);
   const dates = monthEndsThrough(S, today);
-  return { asOf: today, startDate: S, dates, diagnostics: errorDiagnostics(gl.result.diagnostics), ms: Math.round(performance.now() - t0) };
+  const violations = checkAccrualInvariants(gl.input, gl.result, dates);
+  return {
+    asOf: today, startDate: S, dates, diagnostics: errorDiagnostics(gl.result.diagnostics),
+    errors: violations.filter((v) => ERROR_CODES.has(v.code)), warnings: violations.filter((v) => !ERROR_CODES.has(v.code)),
+    r10aLeaks: preStartReversalLeaks(gl.input, gl.result),
+    ms: Math.round(performance.now() - t0),
+  };
 }
