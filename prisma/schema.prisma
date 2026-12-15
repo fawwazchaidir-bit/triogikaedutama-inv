@@ -25,6 +25,15 @@ enum Role {
   STAFF
 }
 
+/// Status nota kredit (buku akrual WP-05). DRAFT → SUBMITTED (diajukan) → ISSUED (terbit, bernomor) → CANCELLED (hanya dari ISSUED, tanpa refund aktif).
+/// Isi beku sejak SUBMITTED; ISSUED tidak dapat dihapus (trigger `credit_notes_guard`).
+enum CreditNoteStatus {
+  DRAFT
+  SUBMITTED
+  ISSUED
+  CANCELLED
+}
+
 enum InvoiceStatus {
   DRAFT
   /// Diajukan staff, menunggu verifikasi Finance Manager. Isi dikunci; PDF berwatermark DRAFT dan tanpa nomor/cap/tanda tangan.
@@ -126,6 +135,14 @@ enum CashEntryStatus {
   REJECTED
 }
 
+/// Cara pengakuan pendapatan baris invoice di BUKU AKRUAL (K-3, docs/RENCANA-AKRUAL.md WP-03).
+///  • PROGRAM  = diakui proporsional per hari kalender selama periode pelaksanaan program.
+///  • AT_ISSUE = diakui penuh pada tanggal invoice (hanya produk yang ditandai bukan program, mis. penjualan modul/buku).
+enum RevenueRecognition {
+  PROGRAM
+  AT_ISSUE
+}
+
 enum PaymentEntryType {
   PAYMENT
   REVERSAL
@@ -156,36 +173,55 @@ model User {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  sessions            Session[]
-  recoveryCodes       TwoFactorRecoveryCode[]
-  loginChallenges     LoginChallenge[]
-  customers           Customer[]               @relation("CustomerCreatedBy")
-  pushSubscriptions   PushSubscription[]
-  notificationPrefs   NotificationPreference[]
-  notificationOutbox  NotificationOutbox[]
-  invoicesCreated     Invoice[]                @relation("InvoiceCreatedBy")
-  invoicesIssued      Invoice[]                @relation("InvoiceIssuedBy")
-  invoicesCancel      Invoice[]                @relation("InvoiceCancelledBy")
-  invoicesSubmitted   Invoice[]                @relation("InvoiceSubmittedBy")
-  invoicesRejected    Invoice[]                @relation("InvoiceRejectedBy")
-  payments            Payment[]
-  reversalReviews     PaymentReversalReview[]  @relation("ReversalReviewDecider")
-  paymentChecksMade   PaymentAccountCheck[]    @relation("PaymentCheckDecider")
-  testDataReviewsMade PaymentTestDataReview[]  @relation("TestDataReviewDecider")
-  files               StoredFile[]
-  entriesCreated      CashEntry[]              @relation("CashEntryCreatedBy")
-  entriesApproved     CashEntry[]              @relation("CashEntryApprovedBy")
-  entriesRejected     CashEntry[]              @relation("CashEntryRejectedBy")
-  transfersCreated    CashTransfer[]           @relation("CashTransferCreatedBy")
-  taxYearInputs       TaxYearInput[]
-  statementsCreated   BankStatement[]          @relation("BankStatementCreatedBy")
-  statementsFinalized BankStatement[]          @relation("BankStatementFinalizedBy")
-  statementsArchived  BankStatement[]          @relation("BankStatementArchivedBy")
-  bankMatchesMade     BankMatch[]
-  periodsClosed       AccountingPeriod[]       @relation("PeriodClosedBy")
-  periodsReopened     AccountingPeriod[]       @relation("PeriodReopenedBy")
-  journalsCreated     JournalEntry[]           @relation("JournalCreatedBy")
-  auditLogs           AuditLog[]
+  sessions                         Session[]
+  recoveryCodes                    TwoFactorRecoveryCode[]
+  loginChallenges                  LoginChallenge[]
+  customers                        Customer[]                        @relation("CustomerCreatedBy")
+  pushSubscriptions                PushSubscription[]
+  notificationPrefs                NotificationPreference[]
+  notificationOutbox               NotificationOutbox[]
+  invoicesCreated                  Invoice[]                         @relation("InvoiceCreatedBy")
+  invoicesIssued                   Invoice[]                         @relation("InvoiceIssuedBy")
+  invoicesCancel                   Invoice[]                         @relation("InvoiceCancelledBy")
+  invoicesSubmitted                Invoice[]                         @relation("InvoiceSubmittedBy")
+  invoicesRejected                 Invoice[]                         @relation("InvoiceRejectedBy")
+  payments                         Payment[]
+  reversalReviews                  PaymentReversalReview[]           @relation("ReversalReviewDecider")
+  paymentChecksMade                PaymentAccountCheck[]             @relation("PaymentCheckDecider")
+  testDataReviewsMade              PaymentTestDataReview[]           @relation("TestDataReviewDecider")
+  files                            StoredFile[]
+  entriesCreated                   CashEntry[]                       @relation("CashEntryCreatedBy")
+  entriesApproved                  CashEntry[]                       @relation("CashEntryApprovedBy")
+  entriesRejected                  CashEntry[]                       @relation("CashEntryRejectedBy")
+  transfersCreated                 CashTransfer[]                    @relation("CashTransferCreatedBy")
+  taxYearInputs                    TaxYearInput[]
+  statementsCreated                BankStatement[]                   @relation("BankStatementCreatedBy")
+  statementsFinalized              BankStatement[]                   @relation("BankStatementFinalizedBy")
+  statementsArchived               BankStatement[]                   @relation("BankStatementArchivedBy")
+  bankMatchesMade                  BankMatch[]
+  periodsClosed                    AccountingPeriod[]                @relation("PeriodClosedBy")
+  periodsReopened                  AccountingPeriod[]                @relation("PeriodReopenedBy")
+  journalsCreated                  JournalEntry[]                    @relation("JournalCreatedBy")
+  revenuePlans                     RevenueRecognitionPlan[]          @relation("RevenuePlanCreatedBy")
+  creditNotesCreated               CreditNote[]                      @relation("CreditNoteCreatedBy")
+  creditNotesSubmitted             CreditNote[]                      @relation("CreditNoteSubmittedBy")
+  creditNotesReturned              CreditNote[]                      @relation("CreditNoteReturnedBy")
+  creditNotesIssued                CreditNote[]                      @relation("CreditNoteIssuedBy")
+  creditNotesCancelled             CreditNote[]                      @relation("CreditNoteCancelledBy")
+  accrualJournals                  AccrualJournal[]                  @relation("AccrualJournalCreatedBy")
+  accrualTemplates                 AccrualTemplate[]                 @relation("AccrualTemplateCreatedBy")
+  vendorsCreated                   Vendor[]                          @relation("VendorCreatedBy")
+  billsCreated                     VendorBill[]                      @relation("VendorBillCreatedBy")
+  billsApproved                    VendorBill[]                      @relation("VendorBillApprovedBy")
+  billsRejected                    VendorBill[]                      @relation("VendorBillRejectedBy")
+  billsCancelled                   VendorBill[]                      @relation("VendorBillCancelledBy")
+  billPaymentsCreated              VendorBillPayment[]               @relation("VendorBillPaymentCreatedBy")
+  prepaidSchedulesCreated          PrepaidSchedule[]                 @relation("PrepaidScheduleCreatedBy")
+  accrualOpeningsLocked            AccrualOpening[]                  @relation("AccrualOpeningLockedBy")
+  accrualOpeningsReopened          AccrualOpening[]                  @relation("AccrualOpeningReopenedBy")
+  accrualPeriodSnapshotsCreated    AccountingPeriodAccrualSnapshot[] @relation("AccrualSnapshotCreatedBy")
+  accrualPeriodSnapshotsSuperseded AccountingPeriodAccrualSnapshot[] @relation("AccrualSnapshotSupersededBy")
+  auditLogs                        AuditLog[]
 
   @@map("users")
 }
@@ -273,21 +309,23 @@ model TaxConfiguration {
 }
 
 model Product {
-  id                  String    @id @default(uuid()) @db.Uuid
-  code                String    @unique
+  id                  String             @id @default(uuid()) @db.Uuid
+  code                String             @unique
   name                String
   category            String?
   fieldOfTraining     String?
   schemeName          String?
   /// Template deskripsi, mis. "{name}\nBidang {field}\n(Skema {scheme})".
   descriptionTemplate String
-  unit                String    @default("Pax")
-  defaultPrice        BigInt    @default(0)
-  taxConfigId         String?   @db.Uuid
-  isActive            Boolean   @default(true)
+  unit                String             @default("Pax")
+  defaultPrice        BigInt             @default(0)
+  taxConfigId         String?            @db.Uuid
+  /// Pengakuan pendapatan bawaan baris invoice produk ini (WP-03). AT_ISSUE = boleh ditagih tanpa periode program; hanya Administrator/Finance Manager yang dapat mengubahnya.
+  revenueRecognition  RevenueRecognition @default(PROGRAM)
+  isActive            Boolean            @default(true)
   archivedAt          DateTime?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
 
   taxConfig TaxConfiguration? @relation(fields: [taxConfigId], references: [id], onDelete: Restrict)
   items     InvoiceItem[]
@@ -342,6 +380,9 @@ model CompanySettings {
 
   /// Penutupan buku: pembayaran, entri kas, transfer, dan jurnal bertanggal ≤ tanggal ini ditolak (kosong = tidak ada penutupan).
   booksLockedThrough DateTime? @db.Date
+  /// Tanggal mulai buku akrual (laporan resmi, SAK EMKM; keputusan #68). Kosong = buku akrual belum aktif. Mulai tanggal ini akun 1-1300/2-1100
+  /// tidak boleh dijurnal manual di buku kas (dikelola sub-buku). Diisi 2027-01-01 oleh migrasi; dikunci setelah saldo awal akrual dikunci (WP-09).
+  accrualStartDate   DateTime? @db.Date
 
   // ── Profil pajak (tarif TIDAK diasumsikan sistem; diisi pengguna sesuai arahan konsultan pajak) ──
   /// Pengusaha Kena Pajak (informasi pada laporan PPN).
@@ -541,10 +582,11 @@ model StoredFile {
   uploadedById String   @db.Uuid
   createdAt    DateTime @default(now())
 
-  uploadedBy  User        @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  uploadedBy  User         @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
   payments    Payment[]
-  dpInvoices  Invoice[]   @relation("InvoiceDpProof")
+  dpInvoices  Invoice[]    @relation("InvoiceDpProof")
   cashEntries CashEntry[]
+  vendorBills VendorBill[]
 
   @@index([kind])
   @@map("stored_files")
@@ -677,8 +719,9 @@ model Invoice {
   duplicatedFrom Invoice?     @relation("InvoiceDuplicate", fields: [duplicatedFromId], references: [id], onDelete: Restrict)
   duplicates     Invoice[]    @relation("InvoiceDuplicate")
 
-  items    InvoiceItem[]
-  payments Payment[]
+  items       InvoiceItem[]
+  payments    Payment[]
+  creditNotes CreditNote[]
 
   @@index([status, invoiceDate])
   @@index([customerId])
@@ -715,13 +758,118 @@ model InvoiceItem {
   /// Snapshot konfigurasi pajak baris: {code, name, rateBps, dppNumerator, dppDenominator, method}
   taxSnapshot Json?
 
-  invoice   Invoice           @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
-  product   Product?          @relation(fields: [productId], references: [id], onDelete: Restrict)
-  taxConfig TaxConfiguration? @relation(fields: [taxConfigId], references: [id], onDelete: Restrict)
+  /// Periode pelaksanaan program (WP-03, inklusif). Isian draft; saat terbit disalin ke `revenue_recognition_plans` seq 1. Wajib untuk baris PROGRAM
+  /// pada invoice bertanggal ≥ accrualStartDate (diperiksa saat diajukan/diterbitkan). Hanya dapat diubah selagi invoice DRAFT (trigger invoice_items_guard).
+  programStart DateTime?          @db.Date
+  programEnd   DateTime?          @db.Date
+  /// AT_ISSUE hanya untuk produk bertanda AT_ISSUE yang ditagih tanpa periode (ditetapkan server, bukan isian pengguna).
+  recognition  RevenueRecognition @default(PROGRAM)
+
+  invoice          Invoice                  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  product          Product?                 @relation(fields: [productId], references: [id], onDelete: Restrict)
+  taxConfig        TaxConfiguration?        @relation(fields: [taxConfigId], references: [id], onDelete: Restrict)
+  recognitionPlans RevenueRecognitionPlan[]
 
   @@unique([invoiceId, lineNo])
   @@index([productId])
   @@map("invoice_items")
+}
+
+/// Rencana pengakuan pendapatan per baris invoice TERBIT (WP-03) — APPEND-ONLY (trigger menolak UPDATE/DELETE); berlaku = seq terbesar yang sudah efektif.
+/// seq 1 dibuat dalam transaksi penerbitan dari kolom draft; seq berikutnya = ubah jadwal (`revenue:reschedule`, alasan wajib), hanya mengatur sisa yang
+/// belum diakui sejak `effectiveFrom` (hari setelah periode akrual tertutup terakhir; sebelum ada periode akrual tertutup = accrualStartDate).
+model RevenueRecognitionPlan {
+  id            String             @id @default(uuid()) @db.Uuid
+  invoiceItemId String             @db.Uuid
+  seq           Int
+  programStart  DateTime?          @db.Date
+  programEnd    DateTime?          @db.Date
+  recognition   RevenueRecognition
+  effectiveFrom DateTime           @db.Date
+  reason        String?
+  createdById   String             @db.Uuid
+  createdAt     DateTime           @default(now())
+
+  invoiceItem InvoiceItem @relation(fields: [invoiceItemId], references: [id], onDelete: Restrict)
+  createdBy   User        @relation("RevenuePlanCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([invoiceItemId, seq])
+  @@map("revenue_recognition_plans")
+}
+
+// ───────────────────────────── Nota kredit (buku akrual WP-05) ─────────────────────────────
+
+/// Nota kredit atas invoice terbit (docs/RENCANA-AKRUAL.md WP-05, K-5). Data akrual-saja: invoice, pembayaran, dan buku kas TIDAK berubah.
+///  • Tanpa refund: diajukan (`creditnote:submit`), disetujui & diterbitkan / dikembalikan / dibatalkan (`creditnote:approve`).
+///    Nilai ≤ sisa tagihan setelah nota kredit (sisa tagihan − nota kredit terbit lain).
+///  • Refund bertanggal ≥ tanggal mulai buku akrual DAN ≥ tanggal invoice: dibuat TERBIT otomatis dalam transaksi refund
+///    (`amount = −(amount + withholding)`, `vat = −vat` baris refund); pembalikan refund membatalkannya otomatis.
+///  • PPN: kumulatif proporsional seperti PPN pembayaran (pembayaran bersih + nota kredit dianggap "terlunasi").
+/// Pagar akhir: trigger `credit_notes_guard`, `credit_notes_check`, dan `payments_credit_notes` (diperiksa saat COMMIT).
+model CreditNote {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// NULL sampai terbit. Format bawaan NK/{YYYY}/{SEQ:4}, dialokasikan dalam transaksi penerbitan; tidak pernah dipakai ulang.
+  number      String? @unique
+  numberScope String?
+  numberSeq   Int?
+
+  invoiceId      String           @db.Uuid
+  creditNoteDate DateTime         @db.Date
+  /// Nilai nota kredit TERMASUK PPN (positif).
+  amount         BigInt
+  /// Bagian PPN dari `amount` (≥ 0). Dihitung ulang saat terbit (kumulatif).
+  vatAmount      BigInt
+  reason         String
+  status         CreditNoteStatus @default(DRAFT)
+
+  /// REFUND yang membuat nota kredit ini (otomatis). NULL = nota kredit tanpa refund.
+  refundPaymentId String? @unique @db.Uuid
+  /// REFUND_REVERSAL yang membatalkannya (otomatis).
+  cancelPaymentId String? @unique @db.Uuid
+
+  createdById   String    @db.Uuid
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  /// Kunci optimistis untuk penyuntingan draft.
+  version       Int       @default(1)
+  submittedAt   DateTime?
+  submittedById String?   @db.Uuid
+  returnedAt    DateTime?
+  returnedById  String?   @db.Uuid
+  returnReason  String?
+  issuedAt      DateTime?
+  issuedById    String?   @db.Uuid
+  cancelledAt   DateTime?
+  cancelledById String?   @db.Uuid
+  cancelReason  String?
+  /// Tanggal jurnal balik di buku akrual (tanggal kalender Asia/Jakarta saat dibatalkan; = tanggal pembalikan refund bila dibatalkan otomatis).
+  cancelDate    DateTime? @db.Date
+
+  requestKey  String? @unique @db.Uuid
+  requestHash String?
+
+  invoice       Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  refund        Payment? @relation("CreditNoteRefund", fields: [refundPaymentId], references: [id], onDelete: Restrict)
+  cancelPayment Payment? @relation("CreditNoteCancelPayment", fields: [cancelPaymentId], references: [id], onDelete: Restrict)
+  createdBy     User     @relation("CreditNoteCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  submittedBy   User?    @relation("CreditNoteSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  returnedBy    User?    @relation("CreditNoteReturnedBy", fields: [returnedById], references: [id], onDelete: Restrict)
+  issuedBy      User?    @relation("CreditNoteIssuedBy", fields: [issuedById], references: [id], onDelete: Restrict)
+  cancelledBy   User?    @relation("CreditNoteCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId])
+  @@index([status, creditNoteDate])
+  @@map("credit_notes")
+}
+
+/// Penghitung nomor nota kredit per lingkup (tahun nota kredit). Pola sama dengan `invoice_number_sequences`.
+model CreditNoteNumberSequence {
+  scopeKey  String   @id
+  nextValue Int
+  updatedAt DateTime @updatedAt
+
+  @@map("credit_note_number_sequences")
 }
 
 // ───────────────────────────── Pembayaran (ledger append-only) ─────────────────────────────
@@ -786,6 +934,10 @@ model Payment {
   /// Penandaan "data uji — sudah diperiksa" pada pembayaran ini (lihat PaymentTestDataReview).
   testDataReviews           PaymentTestDataReview[] @relation("TestDataReviewPayment")
   testDataReviewsAsReversal PaymentTestDataReview[] @relation("TestDataReviewReversal")
+  /// Nota kredit yang dibuat otomatis oleh REFUND ini (buku akrual WP-05).
+  creditNote                CreditNote?             @relation("CreditNoteRefund")
+  /// Nota kredit yang dibatalkan otomatis oleh REFUND_REVERSAL ini.
+  creditNoteCancelled       CreditNote?             @relation("CreditNoteCancelPayment")
 
   @@index([invoiceId])
   @@index([refundsPaymentId])
@@ -810,9 +962,12 @@ model CoaAccount {
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 
-  cashAccounts CashAccount[]
-  entries      CashEntry[]
-  journalLines JournalLine[]
+  cashAccounts        CashAccount[]
+  entries             CashEntry[]
+  journalLines        JournalLine[]
+  accrualJournalLines AccrualJournalLine[]
+  accrualTemplates    AccrualTemplate[]
+  vendorBillLines     VendorBillLine[]
 
   @@map("coa_accounts")
 }
@@ -879,14 +1034,16 @@ model CashEntry {
   /// Penanda pasangan KOREKSI (pembalik + pengganti dari aksi Koreksi rekonsiliasi): tidak dihitung sebagai uang masuk/keluar pada rincian arus kas.
   correctionId            String?         @db.Uuid
 
-  cashAccount    CashAccount @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
-  counterAccount CoaAccount  @relation(fields: [counterAccountId], references: [id], onDelete: Restrict)
-  proofFile      StoredFile? @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
-  createdBy      User        @relation("CashEntryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  approvedBy     User?       @relation("CashEntryApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
-  rejectedBy     User?       @relation("CashEntryRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
-  reverses       CashEntry?  @relation("CashEntryReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
-  reversal       CashEntry?  @relation("CashEntryReversal")
+  cashAccount      CashAccount         @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
+  counterAccount   CoaAccount          @relation(fields: [counterAccountId], references: [id], onDelete: Restrict)
+  proofFile        StoredFile?         @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
+  createdBy        User                @relation("CashEntryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy       User?               @relation("CashEntryApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy       User?               @relation("CashEntryRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+  reverses         CashEntry?          @relation("CashEntryReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
+  reversal         CashEntry?          @relation("CashEntryReversal")
+  billPayments     VendorBillPayment[]
+  prepaidSchedules PrepaidSchedule[]
 
   @@index([entryDate])
   @@index([cashAccountId])
@@ -1078,6 +1235,99 @@ model JournalLine {
   @@map("journal_lines")
 }
 
+// ───────────────────────────── Buku akrual WP-06: jurnal penyesuaian akrual ─────────────────────────────
+
+enum AccrualJournalKind {
+  /// Beban masih harus dibayar (Dr beban / Cr 2-1400); bawaan dibalik otomatis tanggal 1 bulan berikutnya.
+  ACCRUED_EXPENSE
+  /// Pendapatan masih harus diterima (Dr 1-1310 / Cr pendapatan); bawaan dibalik otomatis tanggal 1 bulan berikutnya.
+  ACCRUED_REVENUE
+  /// Beban masih harus dibayar PEMBUKA (§5.3): disimpan Dr beban / Cr 2-1400 bertanggal S; mesin membukukan Dr 3-2100 / Cr 2-1400 pada S
+  /// (bagian saldo awal) dan pembaliknya Dr 2-1400 / Cr beban pada S.
+  OPENING
+  /// Penyesuaian akrual lain (hanya akun penyesuaian: pendapatan/beban, 1-1310, 2-1400).
+  OTHER
+}
+
+enum AccrualTemplateKind {
+  ACCRUED_EXPENSE
+  ACCRUED_REVENUE
+}
+
+/// Jurnal penyesuaian akrual — TERPISAH dari `journal_entries` sehingga buku kas tidak tersentuh. Append-only & seimbang (trigger DB).
+/// Pembalik otomatis (`autoReverse`) TIDAK disimpan: diturunkan mesin (R6) pada tanggal 1 bulan berikutnya. Pembalikan manual (koreksi) disimpan
+/// sebagai REVERSAL (cermin persis, sekali saja).
+model AccrualJournal {
+  id                      String             @id @default(uuid()) @db.Uuid
+  /// Nomor urut tampilan (JA-000123); celah mungkin terjadi bila transaksi dibatalkan.
+  numberSeq               Int                @unique @default(autoincrement())
+  kind                    AccrualJournalKind
+  entryType               LedgerEntryType    @default(ENTRY)
+  reversesId              String?            @unique @db.Uuid
+  journalDate             DateTime           @db.Date
+  autoReverse             Boolean
+  description             String
+  reference               String?
+  /// Wajib untuk REVERSAL.
+  reason                  String?
+  /// Templat berulang asal (opsional).
+  templateId              String?            @db.Uuid
+  createdById             String             @db.Uuid
+  createdAt               DateTime           @default(now())
+  requestKey              String?            @unique @db.Uuid
+  requestHash             String?
+  duplicateOverrideReason String?
+
+  createdBy User                 @relation("AccrualJournalCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reverses  AccrualJournal?      @relation("AccrualJournalReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversal  AccrualJournal?      @relation("AccrualJournalReversal")
+  template  AccrualTemplate?     @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  lines     AccrualJournalLine[]
+
+  @@index([journalDate])
+  @@index([templateId])
+  @@map("accrual_journals")
+}
+
+model AccrualJournalLine {
+  id        String  @id @default(uuid()) @db.Uuid
+  journalId String  @db.Uuid
+  lineNo    Int
+  accountId String  @db.Uuid
+  debit     BigInt  @default(0)
+  credit    BigInt  @default(0)
+  memo      String?
+
+  journal AccrualJournal @relation(fields: [journalId], references: [id], onDelete: Restrict)
+  account CoaAccount     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([journalId, lineNo])
+  @@index([accountId])
+  @@map("accrual_journal_lines")
+}
+
+/// Templat jurnal akrual berulang (gaji, honor instruktur/asesor, sewa, utilitas). Tidak dihapus — dinonaktifkan. Perubahan tercatat di audit log.
+model AccrualTemplate {
+  id              String              @id @default(uuid()) @db.Uuid
+  name            String
+  kind            AccrualTemplateKind
+  /// Akun beban (ACCRUED_EXPENSE) atau pendapatan (ACCRUED_REVENUE).
+  accountId       String              @db.Uuid
+  estimatedAmount BigInt
+  description     String?
+  active          Boolean             @default(true)
+  version         Int                 @default(1)
+  createdById     String              @db.Uuid
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  account   CoaAccount       @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  createdBy User             @relation("AccrualTemplateCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  journals  AccrualJournal[]
+
+  @@map("accrual_templates")
+}
+
 // ───────────────────────────── Audit ─────────────────────────────
 
 /// Append-only (dijaga trigger). Ditulis di transaksi yang sama dengan perubahan datanya.
@@ -1264,4 +1514,205 @@ model NotificationOutbox {
   @@unique([userId, dedupeKey])
   @@index([sentAt, availableAt])
   @@map("notification_outbox")
+}
+
+// ─────────────────────────── WP-07: tagihan pemasok & utang usaha ───────────────────────────
+
+enum VendorBillStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+/// Pemasok. Pencegahan duplikasi seperti pelanggan: nama ternormalisasi unik; NPWP (angka saja) / email sama → konfirmasi.
+model Vendor {
+  id             String    @id @default(uuid()) @db.Uuid
+  name           String
+  normalizedName String    @unique
+  npwp           String?
+  /// NPWP hanya angka (pencocokan duplikat tanpa titik/strip).
+  npwpKey        String?
+  contactName    String?
+  phone          String?
+  email          String?
+  address        String?
+  internalNote   String?
+  isActive       Boolean   @default(true)
+  archivedAt     DateTime?
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  createdBy User         @relation("VendorCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  bills     VendorBill[]
+
+  @@index([name])
+  @@index([npwpKey])
+  @@map("vendors")
+}
+
+/// Tagihan pemasok (R7). Staf → PENDING (menunggu persetujuan, maker ≠ checker); Admin/Finance Manager → langsung APPROVED.
+/// Isi dibekukan; hanya status yang berubah: PENDING→APPROVED|REJECTED|CANCELLED (ditarik pembuat), APPROVED→CANCELLED (hanya bila tak ada pembayaran tertaut).
+model VendorBill {
+  id                      String           @id @default(uuid()) @db.Uuid
+  /// Nomor urut tampilan (TP-000123).
+  numberSeq               Int              @unique @default(autoincrement())
+  vendorId                String           @db.Uuid
+  /// Nomor tagihan dari pemasok.
+  billNumber              String
+  /// Nomor tagihan ternormalisasi (huruf kecil, tanpa spasi) — unik per pemasok di antara tagihan PENDING/APPROVED.
+  billNumberKey           String
+  billDate                DateTime         @db.Date
+  dueDate                 DateTime         @db.Date
+  description             String
+  status                  VendorBillStatus
+  /// billDate < tanggal mulai buku akrual (bagian saldo awal R0).
+  isOpening               Boolean
+  proofFileId             String?          @db.Uuid
+  total                   BigInt
+  vatAmount               BigInt           @default(0)
+  createdById             String           @db.Uuid
+  createdAt               DateTime         @default(now())
+  approvedById            String?          @db.Uuid
+  approvedAt              DateTime?
+  rejectedById            String?          @db.Uuid
+  rejectedAt              DateTime?
+  rejectionReason         String?
+  cancelledById           String?          @db.Uuid
+  cancelledAt             DateTime?
+  /// Tanggal batal (Asia/Jakarta, ≥ billDate) — cermin R7 pada tanggal ini.
+  cancelDate              DateTime?        @db.Date
+  cancelReason            String?
+  requestKey              String?          @unique @db.Uuid
+  requestHash             String?
+  duplicateOverrideReason String?
+
+  vendor      Vendor              @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  proofFile   StoredFile?         @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
+  createdBy   User                @relation("VendorBillCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy  User?               @relation("VendorBillApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy  User?               @relation("VendorBillRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+  cancelledBy User?               @relation("VendorBillCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+  lines       VendorBillLine[]
+  payments    VendorBillPayment[]
+
+  @@index([vendorId])
+  @@index([status])
+  @@index([billDate])
+  @@index([dueDate])
+  @@map("vendor_bills")
+}
+
+model VendorBillLine {
+  id           String  @id @default(uuid()) @db.Uuid
+  billId       String  @db.Uuid
+  lineNo       Int
+  /// Akun BEBAN (keputusan 7 Des 2026).
+  coaAccountId String  @db.Uuid
+  amount       BigInt
+  description  String?
+
+  bill    VendorBill @relation(fields: [billId], references: [id], onDelete: Restrict)
+  account CoaAccount @relation(fields: [coaAccountId], references: [id], onDelete: Restrict)
+
+  @@unique([billId, lineNo])
+  @@index([coaAccountId])
+  @@map("vendor_bill_lines")
+}
+
+/// Tautan pembayaran tagihan (R8; append-only). Berlaku bila entri kasnya disetujui dan belum dibalik; entri menunggu persetujuan hanya mencadangkan sisa.
+/// Entri menunggu yang ditarik pembuatnya (dihapus) ikut menghapus tautannya (CASCADE) — satu-satunya penghapusan yang diizinkan trigger.
+model VendorBillPayment {
+  id          String   @id @default(uuid()) @db.Uuid
+  billId      String   @db.Uuid
+  cashEntryId String   @db.Uuid
+  amount      BigInt
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  bill      VendorBill @relation(fields: [billId], references: [id], onDelete: Restrict)
+  cashEntry CashEntry  @relation(fields: [cashEntryId], references: [id], onDelete: Cascade)
+  createdBy User       @relation("VendorBillPaymentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  /// Satu tautan per pasangan tagihan–entri (kirim ganda tidak menautkan dua kali).
+  @@unique([billId, cashEntryId])
+  @@index([cashEntryId])
+  @@map("vendor_bill_payments")
+}
+
+/// Jadwal beban dibayar di muka (WP-08, R9) atas entri kas keluar ke akun BEBAN. Append-only: perubahan = `seq` berikutnya (alasan wajib);
+/// berlaku = `seq` terbesar. Dibukukan hanya bila entrinya DISETUJUI (ikut disetujui bersama entri). Pagar di migrasi `20261212000000_prepaid_schedules`.
+model PrepaidSchedule {
+  id            String   @id @default(uuid()) @db.Uuid
+  cashEntryId   String   @db.Uuid
+  seq           Int
+  coverageStart DateTime @db.Date
+  coverageEnd   DateTime @db.Date
+  /// Bagian nominal entri yang ditangguhkan (≤ nominal entri); sisanya tetap beban pada tanggal entri.
+  amount        BigInt
+  /// seq 1 = tanggal entri; perubahan berlaku sejak tanggal entri sampai WP-10 (setelah itu: hari setelah periode akrual tertutup).
+  effectiveFrom DateTime @db.Date
+  reason        String?
+  createdById   String   @db.Uuid
+  createdAt     DateTime @default(now())
+
+  cashEntry CashEntry @relation(fields: [cashEntryId], references: [id], onDelete: Cascade)
+  createdBy User      @relation("PrepaidScheduleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([cashEntryId, seq])
+  @@map("prepaid_schedules")
+}
+
+/// Kunci saldo awal akrual (WP-09): foto R0 per tanggal mulai buku akrual + sha256, pernyataan/konfirmasi Finance Manager. Append-only: buka kembali
+/// mengisi kolom reopen* sekali; kunci ulang = baris baru. Paling banyak satu baris berlaku (`reopenedAt` kosong). Selama ada baris berlaku, data pra-S
+/// yang menentukan saldo awal beku (trigger di migrasi `20261213000000_accrual_opening`).
+model AccrualOpening {
+  id           String    @id @default(uuid()) @db.Uuid
+  startDate    DateTime  @db.Date
+  snapshot     Json
+  snapshotHash String
+  /// Konfirmasi jurnal manual 1-1300/2-1100 sebelum S dan pernyataan Finance Manager (inventarisasi lengkap, bagian "tidak ada").
+  statement    Json
+  reason       String
+  lockedById   String    @db.Uuid
+  lockedAt     DateTime  @default(now())
+  reopenedAt   DateTime?
+  reopenedById String?   @db.Uuid
+  reopenReason String?
+
+  lockedBy   User  @relation("AccrualOpeningLockedBy", fields: [lockedById], references: [id], onDelete: Restrict)
+  reopenedBy User? @relation("AccrualOpeningReopenedBy", fields: [reopenedById], references: [id], onDelete: Restrict)
+
+  periodSnapshots AccountingPeriodAccrualSnapshot[]
+
+  @@map("accrual_openings")
+}
+
+/// Foto buku akrual per bulan (WP-10, append-only). Aktif = supersededAt kosong; `accrual_locked_through()` = akhir bulan foto aktif terakhir.
+/// Dibuat oleh tutup buku (`CLOSE`, satu transaksi dengan foto kas) atau aksi aktivasi "Bekukan buku akrual bulan …" (`FREEZE`, alasan wajib).
+/// Buka kembali periode kas menandai foto bulan itu superseded (trigger). Tabel `accounting_periods` tidak diubah.
+model AccountingPeriodAccrualSnapshot {
+  id             String    @id @default(uuid()) @db.Uuid
+  year           Int
+  month          Int
+  /// CLOSE | FREEZE
+  source         String
+  openingId      String    @db.Uuid
+  snapshot       Json
+  snapshotHash   String
+  /// Peringatan akrual yang diakui: [{ id, label, detail }].
+  acknowledged   Json
+  note           String
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+  supersededAt   DateTime?
+  supersededById String?   @db.Uuid
+
+  opening      AccrualOpening @relation(fields: [openingId], references: [id], onDelete: Restrict)
+  createdBy    User           @relation("AccrualSnapshotCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  supersededBy User?          @relation("AccrualSnapshotSupersededBy", fields: [supersededById], references: [id], onDelete: Restrict)
+
+  @@index([year, month])
+  @@map("accounting_period_accrual_snapshots")
 }

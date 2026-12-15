@@ -2,6 +2,9 @@ import { z } from "zod";
 import { isValidIsoDate } from "@/lib/finance/due-date";
 import { isoDate, optionalText, requiredText, rupiah, uuid } from "./common";
 
+const optionalDate = (label: string) =>
+  z.preprocess((v) => (v === "" ? null : v ?? null), isoDate.refine(isValidIsoDate, `${label} tidak valid`).nullable());
+
 /** Skema input invoice — dipakai server (otoritatif) dan browser (validasi cepat). */
 export const invoiceLineSchema = z.object({
   productId: z.preprocess((v) => (v === "" ? null : v ?? null), uuid.nullable()),
@@ -13,6 +16,9 @@ export const invoiceLineSchema = z.object({
   unitPrice: rupiah("Harga satuan"),
   discount: rupiah("Diskon baris").default(0),
   taxConfigId: z.preprocess((v) => (v === "" ? null : v ?? null), uuid.nullable()),
+  /** Periode pelaksanaan program (buku akrual, WP-03): keduanya diisi atau keduanya kosong. Kelengkapan wajib dicek saat diajukan/diterbitkan. */
+  programStart: optionalDate("Tanggal mulai program"),
+  programEnd: optionalDate("Tanggal selesai program"),
 });
 
 export const invoiceInputSchema = z.object({
@@ -66,4 +72,14 @@ export const cancelSchema = z.object({
 
 export const rejectSchema = z.object({
   reason: z.string().trim().min(5, "Alasan pengembalian wajib diisi (minimal 5 karakter)").max(300),
+});
+
+/** Ubah jadwal program invoice terbit (`revenue:reschedule`): periode baru per baris + satu alasan. Hanya baris yang berubah yang dicatat. */
+export const rescheduleSchema = z.object({
+  reason: z.string().trim().min(5, "Alasan perubahan jadwal wajib diisi (minimal 5 karakter)").max(300),
+  lines: z.array(z.object({
+    itemId: uuid,
+    programStart: isoDate.refine(isValidIsoDate, "Tanggal mulai program tidak valid"),
+    programEnd: isoDate.refine(isValidIsoDate, "Tanggal selesai program tidak valid"),
+  })).min(1, "Pilih minimal satu baris").max(100),
 });

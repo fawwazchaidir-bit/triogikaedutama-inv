@@ -8,7 +8,8 @@ import { storeFile } from "@/server/services/files";
 /** Seluruh tabel aplikasi (TRUNCATE tidak memicu trigger baris, sehingga aman untuk reset test). */
 const TABLES = [
   "notification_outbox", "notification_preferences", "push_subscriptions", "api_idempotency", "api_nonces", "api_clients", "audit_logs", "request_tombstones", "payments", "cash_entries", "cash_transfers", "cash_accounts", "journal_lines", "journal_entries", "bank_matches", "bank_statement_lines", "bank_statements", "tax_year_inputs", "accounting_periods", "coa_accounts",
-  "invoice_items", "invoices", "invoice_number_sequences", "products", "tax_configurations",
+  "accounting_period_accrual_snapshots", "accrual_openings", "prepaid_schedules", "vendor_bill_payments", "vendor_bill_lines", "vendor_bills", "vendors",
+  "accrual_journal_lines", "accrual_journals", "accrual_templates", "credit_notes", "credit_note_number_sequences", "invoice_items", "invoices", "invoice_number_sequences", "products", "tax_configurations",
   "customers", "bank_accounts", "company_settings", "stored_files", "sessions", "rate_limit_buckets", "users",
 ];
 
@@ -37,6 +38,13 @@ async function makeUser(email: string, name: string, role: "ADMIN" | "FINANCE" |
 export const TEST_PASSWORD = PASSWORD;
 
 /** Data minimal yang meniru produksi: pengaturan, rekening, produk Demi Chef, pelanggan, pajak PPN 11%. */
+/**
+ * ID tetap untuk akun kas/bank fixture: buku besar mengurutkan jurnal saldo awal bertanggal sama menurut ID akun,
+ * jadi ID acak membuat urutan Buku Jurnal berganti-ganti antar-run (golden test byte-identik menjadi tidak stabil).
+ */
+export const FIXTURE_BANK_ACCOUNT_ID = "00000000-0000-4000-8000-00000000b001";
+export const FIXTURE_CASH_ACCOUNT_ID = "00000000-0000-4000-8000-00000000c001";
+
 export async function seedFixtures(opts: { confirmNumbering?: boolean; start?: number; finance?: boolean; openingDate?: string } = {}): Promise<Fixtures> {
   const admin = await makeUser("admin@test.local", "Admin Uji", "ADMIN");
   const finance = await makeUser("finance@test.local", "Finance Uji", "FINANCE");
@@ -77,8 +85,8 @@ export async function seedFixtures(opts: { confirmNumbering?: boolean; start?: n
     await seedCoa(prisma);
     for (const a of await prisma.coaAccount.findMany()) coa[a.code] = a.id;
     const openingDate = new Date(`${opts.openingDate ?? "2026-01-01"}T00:00:00.000Z`);
-    bankAcctId = (await prisma.cashAccount.create({ data: { name: "Bank Mandiri", kind: "BANK", coaAccountId: coa["1-1200"]!, openingBalance: 10_000_000n, openingDate, isDefault: true } })).id;
-    cashAcctId = (await prisma.cashAccount.create({ data: { name: "Kas Kecil", kind: "KAS", coaAccountId: coa["1-1100"]!, openingBalance: 1_000_000n, openingDate, isDefault: true } })).id;
+    bankAcctId = (await prisma.cashAccount.create({ data: { id: FIXTURE_BANK_ACCOUNT_ID, name: "Bank Mandiri", kind: "BANK", coaAccountId: coa["1-1200"]!, openingBalance: 10_000_000n, openingDate, isDefault: true } })).id;
+    cashAcctId = (await prisma.cashAccount.create({ data: { id: FIXTURE_CASH_ACCOUNT_ID, name: "Kas Kecil", kind: "KAS", coaAccountId: coa["1-1100"]!, openingBalance: 1_000_000n, openingDate, isDefault: true } })).id;
   }
   const dpProofId = (await storeFile(finance, "PAYMENT_PROOF", { name: "bukti-dp-uji.pdf", bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0x25, 0x45, 0x4f, 0x46]) })).id;
   return { admin, finance, staff, staff2, customerId: customer.id, productId: product.id, bankId: bank.id, ppnId: ppn.id, bankAcctId, cashAcctId, coa, dpProofId };

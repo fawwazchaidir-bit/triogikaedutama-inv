@@ -29,7 +29,7 @@ import type { InvoiceTaxGroupDto } from "@/lib/types";
  * Tidak pernah memakai nilai dari input browser yang belum disimpan.
  */
 
-async function image(fileId: string | null | undefined, seal?: "STAMP" | "SIGNATURE"): Promise<PdfImage | null> {
+export async function image(fileId: string | null | undefined, seal?: "STAMP" | "SIGNATURE"): Promise<PdfImage | null> {
   const f = await readFileBytes(fileId);
   if (!f) return null;
   if (seal) {
@@ -42,7 +42,7 @@ async function image(fileId: string | null | undefined, seal?: "STAMP" | "SIGNAT
 
 const fmtQty = (q: string) => q.replace(".", ",");
 const fmtAmt = (n: number, style: RupiahStyle) => (n === 0 ? "0" : formatRupiah(n, style));
-const safeCustomer = (name: string) => name.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60);
+export const safeCustomer = (name: string) => name.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60);
 
 export interface InvoiceDocument {
   data: InvoicePdfData;

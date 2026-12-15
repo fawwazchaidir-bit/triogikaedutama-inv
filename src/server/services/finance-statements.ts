@@ -10,8 +10,10 @@ import { loadStmtData } from "./finance-data";
 import { countUnreviewedReversals, loadExcludedReversalIds } from "./reversal-review";
 import { getBalanceSheet, getGeneralLedger, getGlIncomeStatement, getTrialBalance, loadGl } from "./finance-ledger";
 import type { ReportTable } from "../export";
+import { ACCRUAL_REPORT_TYPES, requireAccrualStart, runAccrualStatement, type AccrualStatementType } from "./accrual-ledger";
+import { balanceRows, comparativeTable, generalLedgerTable, head, incomeRows, line, lines, note, statementColumns, trialBalanceTable, type Row } from "./statement-rows";
 import { trialBalance } from "@/lib/accounting/ledger";
-import { comparativeRange, mergeComparative, type BaseRow } from "@/lib/accounting/compare";
+import { comparativeRange } from "@/lib/accounting/compare";
 import {
   accountBalance, buildAccountLedger, buildCashFlow, buildIncomeStatement,
   type CashFlowReport, type IncomeStatement, type LedgerMovement, type LedgerRow,
@@ -29,14 +31,20 @@ export const STATEMENT_TYPES = ["cash-flow", "income-statement", "balance-sheet"
 export type StatementType = (typeof STATEMENT_TYPES)[number];
 
 export const COMPARE_MODES = ["none", "previous", "year"] as const;
-export const statementQuerySchema = z.object({ from: isoDate.optional(), to: isoDate.optional(), accountId: uuid.optional(), compare: z.enum(COMPARE_MODES).default("none") });
+export const BASES = ["cash", "accrual"] as const;
+export type Basis = (typeof BASES)[number];
+/**
+ * `basis` (WP-04): tanpa parameter = laporan basis kas PERSIS seperti sebelumnya (respons byte per byte sama). `basis=cash` eksplisit = laporan
+ * basis kas yang sama dengan penanda "Laporan Manajemen — Basis Kas (internal)"; `basis=accrual` = buku akrual (accrual-ledger.ts). Arus kas mengabaikan basis.
+ */
+export const statementQuerySchema = z.object({ from: isoDate.optional(), to: isoDate.optional(), accountId: uuid.optional(), compare: z.enum(COMPARE_MODES).default("none"), basis: z.enum(BASES).optional() });
 
 export const STATEMENT_DISCLAIMER =
   "Laporan manajemen BASIS KAS dari buku besar sistem (pendapatan diakui saat uang diterima; beban saat dibayar; tanpa piutang/utang usaha). Disusun mengikuti struktur SAK EMKM " +
   "namun BUKAN laporan keuangan resmi lengkap (Catatan atas Laporan Keuangan belum ada) dan bukan SPT/laporan pajak: PPN keluaran dicatat sebagai utang PPN, PPh 23 yang dipotong pelanggan sebagai kredit pajak, " +
   "dan PPh badan hanya muncul bila jurnal estimasinya sudah dibukukan. Tinjau dengan akuntan sebelum dipakai ke pihak eksternal.";
 
-function range(raw: unknown): { from: string; to: string; today: string } {
+export function statementRange(raw: unknown): { from: string; to: string; today: string } {
   const f = parseInput(statementQuerySchema, raw ?? {});
   const today = todayIso(env().APP_TIMEZONE);
   const to = f.to ?? today;
@@ -71,28 +79,35 @@ export async function getFinanceWarnings(actor: Actor): Promise<FinanceWarnings>
 
 export async function getCashFlow(actor: Actor, raw: unknown = {}): Promise<CashFlowReport> {
   assertCan(actor, "finance:view");
-  const { from, to } = range(raw);
+  const { from, to } = statementRange(raw);
   return buildCashFlow(await loadStmtData(to), from, to);
 }
 
 export async function getIncomeStatement(actor: Actor, raw: unknown = {}): Promise<IncomeStatement> {
   assertCan(actor, "finance:view");
-  const { from, to } = range(raw);
+  const { from, to } = statementRange(raw);
   return buildIncomeStatement(await loadStmtData(to), from, to);
 }
 
-export const ledgerQuerySchema = z.object({ accountId: uuid, from: isoDate.optional(), to: isoDate.optional() });
+export const ledgerQuerySchema = z.object({ accountId: uuid, from: isoDate.optional(), to: isoDate.optional(), basis: z.enum(BASES).optional() });
 
-export interface AccountLedgerDto { account: { id: string; name: string; kind: "KAS" | "BANK"; openingBalance: number; openingDate: string }; from: string; to: string; opening: number; rows: LedgerRow[]; closing: number }
+export interface AccountLedgerDto { account: { id: string; name: string; kind: "KAS" | "BANK"; openingBalance: number; openingDate: string }; from: string; to: string; opening: number; rows: LedgerRow[]; closing: number; note?: string }
 
 /** Buku kas satu akun: seluruh mutasi (pembayaran invoice, entri disetujui, transfer) dengan saldo berjalan. */
 export async function getAccountLedger(actor: Actor, raw: unknown): Promise<AccountLedgerDto> {
   assertCan(actor, "finance:view");
   const q = parseInput(ledgerQuerySchema, raw);
   const today = todayIso(env().APP_TIMEZONE);
-  const from = q.from ?? `${today.slice(0, 4)}-01-01`;
+  let from = q.from ?? `${today.slice(0, 4)}-01-01`;
   const to = q.to ?? today;
   if (from > to) throw Errors.validation("Tanggal awal tidak boleh setelah tanggal akhir.", { from: "Harus ≤ tanggal akhir" });
+  // basis=accrual: saldo setiap akun kas/bank di buku akrual = buku kas (I-1), jadi buku kas akunnya SAMA — hanya rentangnya harus di dalam buku akrual
+  // (tanggal awal sebelum S dipotong ke S, seperti laporan akrual lain).
+  let note: string | undefined;
+  if (q.basis === "accrual") {
+    const S = await requireAccrualStart(to);
+    if (from < S) { from = S; note = `Buku akrual dimulai ${formatDateLong(S)}; mutasi sebelum tanggal itu tidak tersedia. Saldo awal periode = saldo pada awal hari ${formatDateLong(S)}.`; }
+  }
   const acc = await prisma.cashAccount.findUnique({ where: { id: q.accountId } });
   if (!acc) throw Errors.notFound("Akun kas/bank");
   const excluded = await loadExcludedReversalIds(); // pembalikan salah catat atas pembayaran pra-pembukuan: tidak masuk buku kas akun
@@ -121,7 +136,7 @@ export async function getAccountLedger(actor: Actor, raw: unknown): Promise<Acco
   ];
   const stmtAcc = { id: acc.id, name: acc.name, kind: acc.kind, openingBalance: Number(acc.openingBalance), openingDate: dateToIso(acc.openingDate) };
   const l = buildAccountLedger(stmtAcc, movements, from, to);
-  return { account: stmtAcc, from, to, opening: l.opening, rows: l.rows, closing: l.closing };
+  return { account: stmtAcc, from, to, opening: l.opening, rows: l.rows, closing: l.closing, ...(note ? { note } : {}) };
 }
 
 // ───────────────────────────── Kecocokan arus kas ↔ neraca ─────────────────────────────
@@ -139,18 +154,12 @@ export async function computeCashTieOut(from: string, to: string, db: typeof pri
 
 export async function getCashTieOut(actor: Actor, raw: unknown = {}): Promise<CashTieOut> {
   assertCan(actor, "finance:view");
-  const { from, to } = range(raw);
+  const { from, to } = statementRange(raw);
   return computeCashTieOut(from, to);
 }
 
 // ───────────────────────────── Tabel untuk ekspor CSV/XLSX/PDF ─────────────────────────────
 
-type Row = Record<string, string | number | null>;
-const head = (label: string): Row => ({ item: label, amount: null, kind: "head" });
-const line = (label: string, amount: number): Row => ({ item: label, amount, kind: label.startsWith("   ") ? "line" : "total" });
-const note = (label: string, amount: number): Row => ({ item: label, amount, kind: "note" });
-const lines = (ls: { code: string | null; name: string; amount: number }[], neg = false): Row[] =>
-  ls.map((l) => line(`   ${l.code ? `${l.code} ` : ""}${l.name}`, neg ? -l.amount : l.amount));
 const tieOutRows = (t: CashTieOut): Row[] => [
   head("Pemeriksaan silang kas"),
   line("   Saldo kas & bank akhir menurut laporan arus kas", t.cashFlowEnding),
@@ -158,11 +167,14 @@ const tieOutRows = (t: CashTieOut): Row[] => [
   line(t.ok ? "Selisih (harus 0) ✓ cocok" : "Selisih (harus 0) — TIDAK COCOK, hubungi Administrator", t.difference),
 ];
 
+/** Penanda laporan basis kas yang diminta EKSPLISIT (`basis=cash`, K-2): laporan manajemen internal. */
+export const CASH_BASIS_LABEL = "Laporan Manajemen — Basis Kas (internal).";
+
 async function buildStatement(actor: Actor, type: StatementType, p: { from: string; to: string; accountId?: string }): Promise<ReportTable> {
   const { from, to, accountId } = p;
   const periodLabel = `${formatDateLong(from)} – ${formatDateLong(to)}`;
   const base = { disclaimer: STATEMENT_DISCLAIMER, periodLabel, generatedAt: new Date().toISOString(), totals: null };
-  const columns = [{ key: "item", label: "Uraian", type: "text" as const, width: 58 }, { key: "amount", label: "Jumlah (Rp)", type: "money" as const, width: 22 }];
+  const columns = statementColumns;
 
   if (type === "cash-flow") {
     const r = buildCashFlow(await loadStmtData(to), from, to);
@@ -188,16 +200,7 @@ async function buildStatement(actor: Actor, type: StatementType, p: { from: stri
   }
   if (type === "income-statement") {
     const r = await getGlIncomeStatement(actor, { from, to });
-    const rows: Row[] = [
-      head("Pendapatan usaha"), ...lines(r.revenue), line("Jumlah pendapatan usaha", r.totalRevenue),
-      head("Beban langsung program"), ...lines(r.directCosts), line("Jumlah beban langsung program", r.totalDirectCosts),
-      line("Laba kotor program", r.grossProfit),
-      head("Beban operasional"), ...lines(r.operatingCosts), line("Jumlah beban operasional", r.totalOperatingCosts),
-      line("Laba (rugi) usaha", r.operatingProfit),
-      head("Pendapatan lain-lain"), ...lines(r.otherIncome), line("Jumlah pendapatan lain-lain", r.totalOtherIncome),
-      line("Laba (rugi) bersih sebelum pajak penghasilan", r.profitBeforeTax),
-    ];
-    if (r.incomeTax.length) rows.push(head("Beban pajak penghasilan"), ...lines(r.incomeTax), line("Laba (rugi) bersih setelah pajak penghasilan", r.netProfit));
+    const rows: Row[] = incomeRows(r);
     const tx = await getIncomeStatement(actor, { from, to });
     if (tx.vatCollected !== 0) rows.push(note("Catatan: PPN yang diterima pada periode ini (dikeluarkan dari pendapatan; utang PPN 2-1210)", tx.vatCollected));
     if (tx.withheldByCustomers !== 0) rows.push(note("Catatan: PPh yang dipotong pelanggan pada periode ini (termasuk pendapatan; kredit pajak 1-1400)", tx.withheldByCustomers));
@@ -205,67 +208,53 @@ async function buildStatement(actor: Actor, type: StatementType, p: { from: stri
   }
   if (type === "balance-sheet") {
     const r = await getBalanceSheet(actor, { to });
-    const rows: Row[] = [
-      head("ASET"), head("Aset lancar"), ...lines(r.currentAssets), head("Aset tetap"), ...lines(r.fixedAssets), ...(r.otherAssets.length ? [head("Aset lainnya"), ...lines(r.otherAssets)] : []),
-      line("Jumlah aset", r.totalAssets),
-      head("LIABILITAS"), head("Liabilitas jangka pendek"), ...lines(r.shortTermLiabilities), head("Liabilitas jangka panjang"), ...lines(r.longTermLiabilities), ...(r.otherLiabilities.length ? lines(r.otherLiabilities) : []),
-      line("Jumlah liabilitas", r.totalLiabilities),
-      head("EKUITAS"), ...lines(r.equity), line("   Saldo laba tahun-tahun sebelumnya (hasil usaha)", r.retainedEarningsPrior), line("   Laba (rugi) tahun berjalan", r.currentYearProfit),
-      line("Jumlah ekuitas", r.totalEquity), line("Jumlah liabilitas dan ekuitas", r.totalLiabilities + r.totalEquity),
-      line("Selisih (aset − liabilitas − ekuitas); harus 0", r.difference),
-      ...tieOutRows(await computeCashTieOut(`${to.slice(0, 4)}-01-01`, to)),
-    ];
+    const rows: Row[] = [...balanceRows(r), ...tieOutRows(await computeCashTieOut(`${to.slice(0, 4)}-01-01`, to))];
     return { type, title: "Laporan Posisi Keuangan / Neraca (Basis Kas)", description: `Per ${formatDateLong(to)}`, columns, rows, ...base, periodLabel: `Per ${formatDateLong(to)}` };
   }
   if (type === "trial-balance") {
     const r = await getTrialBalance(actor, { to });
+    const t = trialBalanceTable(r);
     return {
       type, title: "Neraca Saldo", description: "Saldo seluruh akun; total debit harus sama dengan total kredit.",
-      columns: [{ key: "code", label: "Kode", type: "text" as const, width: 10 }, { key: "name", label: "Nama akun", type: "text" as const, width: 52 }, { key: "debit", label: "Debit (Rp)", type: "money" as const, width: 20 }, { key: "credit", label: "Kredit (Rp)", type: "money" as const, width: 20 }],
-      rows: r.rows.map((x) => ({ code: x.code, name: x.name, debit: x.debit, credit: x.credit })),
-      ...base, periodLabel: `Per ${formatDateLong(to)}`, totals: { code: "TOTAL", name: null, debit: r.totalDebit, credit: r.totalCredit },
+      columns: t.columns, rows: t.rows, ...base, periodLabel: `Per ${formatDateLong(to)}`, totals: t.totals,
     };
   }
   // general-ledger
   if (!accountId) throw Errors.validation("Pilih akun untuk buku besar.", { accountId: "Wajib dipilih" });
   const g = await getGeneralLedger(actor, { accountId, from, to });
+  const t = generalLedgerTable(g);
   return {
     type, title: `Buku Besar — ${g.account.code} ${g.account.name}`, description: "Mutasi akun dengan saldo berjalan menurut sisi normal akun.",
-    columns: [{ key: "date", label: "Tanggal", type: "date" as const, width: 13 }, { key: "ref", label: "Sumber", type: "text" as const, width: 26 }, { key: "desc", label: "Uraian", type: "text" as const, width: 48 }, { key: "debit", label: "Debit (Rp)", type: "money" as const, width: 18 }, { key: "credit", label: "Kredit (Rp)", type: "money" as const, width: 18 }, { key: "balance", label: "Saldo (Rp)", type: "money" as const, width: 18 }],
-    rows: [{ date: g.from, ref: "", desc: "Saldo awal periode", debit: null, credit: null, balance: g.opening }, ...g.rows.map((r) => ({ date: r.date, ref: r.sourceLabel, desc: r.description, debit: r.debit || null, credit: r.credit || null, balance: r.balance }))],
-    ...base, totals: { date: "TOTAL", ref: null, desc: null, debit: g.totalDebit, credit: g.totalCredit, balance: g.closing },
+    columns: t.columns, rows: t.rows, ...base, totals: t.totals,
   };
 }
 
-/** Laporan sebagai tabel generik (UI, CSV, Excel, PDF). `compare` menambah kolom pembanding, selisih, dan persen untuk laba rugi, neraca, arus kas. */
+/** Semua laporan yang dapat diminta lewat `runStatement` (laporan basis kas + laporan khusus buku akrual). */
+export const ALL_STATEMENT_TYPES: readonly string[] = [...STATEMENT_TYPES, ...ACCRUAL_REPORT_TYPES];
+
+/**
+ * Laporan sebagai tabel generik (UI, CSV, Excel, PDF). `compare` menambah kolom pembanding, selisih, dan persen untuk laba rugi, neraca, arus kas.
+ * `basis=accrual` (atau laporan khusus akrual) → buku akrual; arus kas selalu basis kas (basis diabaikan).
+ */
 export async function runStatement(actor: Actor, type: string, raw: unknown = {}): Promise<ReportTable> {
   assertCan(actor, "finance:view");
-  if (!(STATEMENT_TYPES as readonly string[]).includes(type)) throw Errors.notFound("Laporan");
-  const { from, to } = range(raw);
+  if (!ALL_STATEMENT_TYPES.includes(type)) throw Errors.notFound("Laporan");
+  const { from, to } = statementRange(raw);
   const q = parseInput(statementQuerySchema, raw ?? {});
+  if ((ACCRUAL_REPORT_TYPES as readonly string[]).includes(type) || (q.basis === "accrual" && type !== "cash-flow")) {
+    if (q.basis === "cash") throw Errors.validation("Laporan ini hanya tersedia pada basis akrual.", { basis: "Pilih basis akrual" });
+    return runAccrualStatement(actor, type as AccrualStatementType, { from, to, accountId: q.accountId, compare: q.compare });
+  }
   const t = type as StatementType;
   const cur = await buildStatement(actor, t, { from, to, accountId: q.accountId });
   const comparable = t === "income-statement" || t === "balance-sheet" || t === "cash-flow";
-  if (!comparable || q.compare === "none") return cur;
-
-  const prevRange = comparativeRange(t === "balance-sheet" ? "asof" : "range", from, to, q.compare);
-  const prev = await buildStatement(actor, t, prevRange);
-  // Rincian per akun (uraian memuat angka) tidak dapat dibandingkan baris demi baris.
-  const strip = (rows: Row[]) => { const k = rows.findIndex((r) => r.item === "Rincian per akun"); return k < 0 ? rows : rows.slice(0, k); };
-  const asBase = (rows: Row[]): BaseRow[] => rows.map((r) => ({ item: String(r.item), amount: (r.amount as number | null) ?? null, kind: r.kind as BaseRow["kind"] }));
-  const merged = mergeComparative(asBase(strip(cur.rows)), asBase(strip(prev.rows)));
-  const prevLabel = t === "balance-sheet" ? `Per ${formatDateLong(prevRange.to)}` : `${formatDateLong(prevRange.from)} – ${formatDateLong(prevRange.to)}`;
-  return {
-    ...cur,
-    description: `${cur.description} Dibandingkan dengan ${prevLabel}.`,
-    columns: [
-      { key: "item", label: "Uraian", type: "text", width: 50 },
-      { key: "amount", label: `Periode ini (Rp)`, type: "money", width: 18 },
-      { key: "prev", label: `Pembanding (Rp)`, type: "money", width: 18 },
-      { key: "change", label: "Selisih (Rp)", type: "money", width: 18 },
-      { key: "pct", label: "Perubahan (%)", type: "number", width: 12 },
-    ],
-    rows: merged.map((r) => ({ item: r.item, kind: r.kind, amount: r.amount, prev: r.prev, change: r.change, pct: r.changeBps === null ? null : r.changeBps / 100 })),
-    compareLabel: prevLabel,
-  };
+  const mode = q.compare;
+  const out = !comparable || mode === "none" ? cur : await (async () => {
+    const prevRange = comparativeRange(t === "balance-sheet" ? "asof" : "range", from, to, mode);
+    const prev = await buildStatement(actor, t, prevRange);
+    const prevLabel = t === "balance-sheet" ? `Per ${formatDateLong(prevRange.to)}` : `${formatDateLong(prevRange.from)} – ${formatDateLong(prevRange.to)}`;
+    return comparativeTable(cur, prev, prevLabel);
+  })();
+  // basis=cash eksplisit: tandai sebagai laporan manajemen internal (tanpa parameter basis: keluaran lama, tidak berubah).
+  return q.basis === "cash" && t !== "cash-flow" ? { ...out, disclaimer: `${CASH_BASIS_LABEL} ${out.disclaimer}` } : out;
 }

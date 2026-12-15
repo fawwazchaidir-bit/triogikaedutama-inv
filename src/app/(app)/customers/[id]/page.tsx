@@ -52,7 +52,7 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
                   <Td mono><Link href={`/invoices/${i.id}`} className="font-semibold hover:text-brand-700 hover:underline">{i.number ?? "DRAFT"}</Link></Td>
                   <Td>{formatDateShort(i.invoiceDate)}</Td><Td align="right">{R(i.totalAmount)}</Td>
                   <Td align="right">{i.status === "ISSUED" ? R(i.balanceAmount) : "—"}</Td>
-                  <Td><InvoiceStatusBadge status={i.status} /></Td><Td><PaymentStatusBadge status={i.paymentStatus} overdue={i.isOverdue} invoiceStatus={i.status} /></Td>
+                  <Td><InvoiceStatusBadge status={i.status} /></Td><Td><PaymentStatusBadge status={i.paymentStatus} overdue={i.isOverdue} invoiceStatus={i.status} creditSettled={i.settledByCreditNote} /></Td>
                 </tr>))}</tbody>
             </Table></TableWrap>
           )}

@@ -97,8 +97,12 @@ export interface ProductDto {
   unit: string;
   defaultPrice: number;
   taxConfigId: string | null;
+  /** Buku akrual (WP-03): AT_ISSUE = boleh ditagih tanpa periode program, diakui penuh saat invoice terbit. */
+  revenueRecognition: RevenueRecognitionValue;
   isActive: boolean;
 }
+
+export type RevenueRecognitionValue = "PROGRAM" | "AT_ISSUE";
 
 export interface Paged<T> {
   items: T[];
@@ -132,6 +136,10 @@ export interface InvoiceLineDto {
   taxCode: string | null;
   taxName: string | null;
   taxRateBps: number | null;
+  /** Periode pelaksanaan program (isian draft; untuk invoice terbit = rencana pertama). */
+  programStart: string | null;
+  programEnd: string | null;
+  recognition: RevenueRecognitionValue;
 }
 
 export interface InvoiceAmountsDto {
@@ -178,6 +186,12 @@ export interface InvoiceListItemDto {
   balanceAmount: number;
   createdById: string;
   createdByName: string;
+  /** Σ nota kredit TERBIT (buku akrual WP-05); 0 bila tidak ada. Tidak mengubah total dibayar/sisa tagihan/status pembayaran. */
+  creditNoteAmount: number;
+  /** Sisa tagihan setelah nota kredit = sisa tagihan − nota kredit terbit (0 untuk draft/batal). */
+  balanceAfterCreditNote: number;
+  /** Sisa setelah nota kredit = 0 karena nota kredit (badge "Selesai (nota kredit)"; keluar dari daftar jatuh tempo/terlambat). */
+  settledByCreditNote: boolean;
 }
 
 export interface DownPaymentDetailDto {
@@ -232,6 +246,65 @@ export interface InvoiceDto {
   createdByName: string;
   updatedAt: string;
   version: number;
+  /** Σ nota kredit TERBIT (buku akrual WP-05); 0 bila tidak ada. Tidak mengubah total dibayar/sisa tagihan/status pembayaran. */
+  creditNoteAmount: number;
+  /** Sisa tagihan setelah nota kredit = sisa tagihan − nota kredit terbit (0 untuk draft/batal). */
+  balanceAfterCreditNote: number;
+  /** Sisa setelah nota kredit = 0 karena nota kredit (badge "Selesai (nota kredit)"; keluar dari daftar jatuh tempo/terlambat). */
+  settledByCreditNote: boolean;
+}
+
+// ───────────────────────────── Nota kredit (WP-05) ─────────────────────────────
+
+export type CreditNoteStatusValue = "DRAFT" | "SUBMITTED" | "ISSUED" | "CANCELLED";
+
+export interface CreditNoteDto {
+  replayed?: boolean;
+  id: string;
+  /** null selama draft/diajukan (tampil "DRAFT"). */
+  number: string | null;
+  status: CreditNoteStatusValue;
+  invoiceId: string;
+  invoiceNumber: string | null;
+  invoiceDate: string;
+  customerName: string;
+  creditNoteDate: string;
+  /** Nilai nota kredit (termasuk PPN), positif. */
+  amount: number;
+  /** Bagian PPN (draft: pratinjau; dihitung ulang saat terbit). */
+  vatAmount: number;
+  reason: string;
+  /** Dibuat otomatis oleh refund (tidak dapat diedit/dibatalkan langsung; batal hanya lewat pembalikan refund). */
+  refundPaymentId: string | null;
+  cancelPaymentId: string | null;
+  createdById: string;
+  createdByName: string;
+  createdAt: string;
+  submittedAt: string | null;
+  submittedByName: string | null;
+  returnedAt: string | null;
+  returnedByName: string | null;
+  returnReason: string | null;
+  issuedAt: string | null;
+  issuedByName: string | null;
+  cancelledAt: string | null;
+  cancelledByName: string | null;
+  cancelReason: string | null;
+  cancelDate: string | null;
+  updatedAt: string;
+  version: number;
+}
+
+/** Ringkasan nota kredit satu invoice (kartu di halaman invoice). */
+export interface InvoiceCreditSummaryDto {
+  accrualStartDate: string | null;
+  totalAmount: number;
+  paidAmount: number;
+  creditNoteAmount: number;
+  balanceAfterCreditNote: number;
+  /** Nilai maksimal nota kredit baru tanpa refund. */
+  room: number;
+  items: CreditNoteDto[];
 }
 
 // ───────────────────────────── Pembayaran ─────────────────────────────
@@ -239,6 +312,8 @@ export interface InvoiceDto {
 export interface PaymentDto {
   /** true = permintaan ini adalah pengiriman ULANG (ID permintaan sama) dan mengembalikan pembayaran yang sudah tercatat. */
   replayed?: boolean;
+  /** Nomor nota kredit yang dibuat/dibatalkan bersama refund / pembalikan refund ini (buku akrual WP-05). */
+  creditNoteNumber?: string | null;
   id: string;
   invoiceId: string;
   invoiceNumber: string | null;
@@ -274,4 +349,41 @@ export interface PaymentDto {
   /** PAYMENT: uang yang sudah di-refund (positif) dan PPh dipotong yang sudah dibatalkan lewat refund; sisa yang dapat di-refund = amount − refundedAmount. */
   refundedAmount: number;
   refundedWithholding: number;
+}
+
+// ───────────────────────────── Jadwal pengakuan pendapatan (buku akrual, WP-03) ─────────────────────────────
+
+export interface RevenuePlanDto {
+  seq: number;
+  recognition: RevenueRecognitionValue;
+  programStart: string | null;
+  programEnd: string | null;
+  effectiveFrom: string;
+  reason: string | null;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface RevenueScheduleLineDto {
+  itemId: string;
+  lineNo: number;
+  description: string;
+  dpp: number;
+  recognized: number;
+  deferred: number;
+  reduced: number;
+  /** Rencana yang berlaku saat ini (seq terbesar), null bila belum ada rencana. */
+  current: RevenuePlanDto | null;
+  plans: RevenuePlanDto[];
+  entries: { date: string; kind: "ISSUE_RECOGNIZED" | "RECOGNIZE" | "CREDIT_NOTE" | "CREDIT_NOTE_CANCEL" | "CANCEL"; amount: number; done: boolean }[];
+}
+
+export interface RevenueScheduleDto {
+  accrualStartDate: string;
+  asOf: string;
+  /** Ubah jadwal berlaku sejak tanggal ini (hari setelah periode akrual tertutup terakhir; sebelum ada = mulai buku akrual). */
+  rescheduleFrom: string;
+  lines: RevenueScheduleLineDto[];
+  totals: { dpp: number; recognized: number; deferred: number; reduced: number };
+  warnings: string[];
 }

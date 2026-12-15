@@ -62,6 +62,12 @@ export const PERMISSIONS = [
   "books:lock",            // menetapkan/membuka penutupan buku (transaksi ≤ tanggal tutup ditolak)
   "bank:reconcile",        // impor rekening koran, mencocokkan/melepas (draft), membuat entri dari mutasi, menghapus draft
   "bank:finalize",         // memfinalisasi / membuka kembali rekonsiliasi bank (otoritas Finance Manager)
+  "revenue:reschedule",    // buku akrual: ubah jadwal program invoice terbit, inventarisasi periode program, dan bendera produk "diakui saat terbit" (Administrator, Finance Manager)
+  "creditnote:submit",     // buku akrual WP-05: buat/ubah/ajukan nota kredit tanpa refund (Administrator, Finance Manager, Staf — draft milik sendiri)
+  "creditnote:approve",    // buku akrual WP-05: setujui & terbitkan, kembalikan, dan batalkan nota kredit (Administrator, Finance Manager)
+  "bill:record",           // buku akrual WP-07: catat tagihan pemasok & kelola pemasok (Administrator/Finance Manager langsung berlaku; Staf menunggu persetujuan)
+  "bill:approve",          // buku akrual WP-07: setujui/tolak/batalkan tagihan pemasok, arsipkan pemasok (Administrator, Finance Manager; maker ≠ checker)
+  "accrual:open",          // buku akrual WP-09: siapkan (impor), kunci, dan buka kembali saldo awal akrual (Administrator, Finance Manager; Staf hanya melihat)
   "integration:manage",    // kredensial integrasi mesin-ke-mesin (website, Portal): buat, rotasi, cabut — hanya Administrator
 ] as const;
 
@@ -81,6 +87,10 @@ export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     "report:view",
     "settings:view",
     "finance:view", "cash:record", "cash:receipt", "cash:transfer", "expense:record", "expense:approve", "expense:void", "journal:record", "books:lock", "bank:reconcile", "bank:finalize",
+    "revenue:reschedule",
+    "creditnote:submit", "creditnote:approve",
+    "bill:record", "bill:approve",
+    "accrual:open",
   ]),
   // Staf Administrasi Keuangan = Finance Manager TANPA otoritas koreksi/persetujuan — approval (setujui/terbitkan/kembalikan),
   // pembatalan invoice terbit, pembalikan, finalisasi rekonsiliasi, jurnal manual, dan tutup buku tetap di tangan Finance Manager — serta TANPA
@@ -97,6 +107,8 @@ export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     "settings:view",
     "expense:record", "expense:view_own",
     "finance:view", "cash:receipt", "cash:transfer", "bank:reconcile",
+    "creditnote:submit",
+    "bill:record",
   ]),
 };
 

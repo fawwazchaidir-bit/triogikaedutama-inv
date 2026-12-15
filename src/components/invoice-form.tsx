@@ -18,7 +18,10 @@ import { terbilang } from "@/lib/finance/terbilang";
 import { resolveRemark } from "@/lib/finance/remark";
 import { flattenDescription } from "@/lib/finance/description-template";
 import { formatDateShort } from "@/lib/format";
-import type { BankAccountDto, CustomerDto, InvoiceDto, ProductDto, TaxConfigDto } from "@/lib/types";
+import { lineRecognition, programPeriodErrors, programPeriodMissing, programPeriodRequired } from "@/lib/accounting/accrual/program-period";
+import { INCLUSIVE_TAX_BLOCKED, inclusiveTaxBlocked } from "@/lib/accounting/accrual/accounts";
+import { daysInclusive } from "@/lib/accounting/accrual/recognition";
+import type { BankAccountDto, CustomerDto, InvoiceDto, ProductDto, RevenueRecognitionValue, TaxConfigDto } from "@/lib/types";
 import type { CashAccountOptionDto } from "@/lib/finance-types";
 import { MoneyAccountField, accountBlocked, suggestAccount } from "@/components/money-account-field";
 import { FILE_INPUT } from "@/components/ui/styles";
@@ -36,12 +39,17 @@ interface LineState {
   unitPrice: number | null;
   discount: number | null;
   taxConfigId: string | null;
+  /** Periode pelaksanaan program (buku akrual, WP-03); "" = kosong. */
+  programStart: string;
+  programEnd: string;
+  /** Bendera pengakuan produk terpilih (AT_ISSUE = boleh tanpa periode); null bila tidak diketahui / baris bebas. */
+  productRecognition: RevenueRecognitionValue | null;
 }
 
 export interface InvoiceFormProps {
   mode: "create" | "edit";
   invoice?: InvoiceDto;
-  defaults: { paymentMethod: string; paymentTermDays: number; dueDateBasis: "CALENDAR_DAYS" | "BUSINESS_DAYS"; today: string; banks: BankAccountDto[] };
+  defaults: { paymentMethod: string; paymentTermDays: number; dueDateBasis: "CALENDAR_DAYS" | "BUSINESS_DAYS"; today: string; banks: BankAccountDto[]; accrualStartDate: string | null };
   taxes: TaxConfigDto[];
   perms: { override: boolean; discount: boolean; createCustomer: boolean; submit: boolean };
 }
@@ -49,7 +57,7 @@ export interface InvoiceFormProps {
 const PAYMENT_METHODS = ["Transfer", "Tunai", "QRIS", "Virtual Account", "Cek/Giro"];
 let seq = 0;
 const newKey = () => `l${++seq}`;
-const emptyLine = (): LineState => ({ key: newKey(), productId: null, productLabel: "", description: "", programText: null, quantity: "1", unit: "Pax", unitPrice: null, discount: null, taxConfigId: null });
+const emptyLine = (): LineState => ({ key: newKey(), productId: null, productLabel: "", description: "", programText: null, quantity: "1", unit: "Pax", unitPrice: null, discount: null, taxConfigId: null, programStart: "", programEnd: "", productRecognition: null });
 const toRule = (t: TaxConfigDto): TaxRule => ({ key: t.id, code: t.code, name: t.name, rateBps: t.rateBps, dppNumerator: t.dppNumerator, dppDenominator: t.dppDenominator, method: t.method });
 
 export function InvoiceForm({ mode, invoice, defaults, taxes, perms }: InvoiceFormProps) {
@@ -70,6 +78,7 @@ export function InvoiceForm({ mode, invoice, defaults, taxes, perms }: InvoiceFo
       ? invoice.lines.map((l) => ({
           key: newKey(), productId: l.productId, productLabel: l.productCode ?? "", description: l.description, programText: l.programText, quantity: l.quantity,
           unit: l.unit, unitPrice: l.unitPrice, discount: l.discountAmount || null, taxConfigId: l.taxConfigId,
+          programStart: l.programStart ?? "", programEnd: l.programEnd ?? "", productRecognition: l.recognition === "AT_ISSUE" ? "AT_ISSUE" : null,
         }))
       : [emptyLine()],
   );
@@ -151,7 +160,11 @@ export function InvoiceForm({ mode, invoice, defaults, taxes, perms }: InvoiceFo
   const moveLine = (i: number, d: -1 | 1) => setLines((ls) => { const j = i + d; if (j < 0 || j >= ls.length) return ls; const c = [...ls]; [c[i], c[j]] = [c[j]!, c[i]!]; setDirty(true); return c; });
   const removeLine = (key: string) => setLines((ls) => (ls.length > 1 ? ls.filter((l) => l.key !== key) : ls));
   const applyProduct = (key: string, p: ProductDto) =>
-    patchLine(key, { productId: p.id, productLabel: p.code, description: p.description, programText: flattenDescription(p.description), unit: p.unit, unitPrice: p.defaultPrice, taxConfigId: p.taxConfigId && taxById.has(p.taxConfigId) ? p.taxConfigId : null });
+    patchLine(key, { productId: p.id, productLabel: p.code, description: p.description, programText: flattenDescription(p.description), unit: p.unit, unitPrice: p.defaultPrice, taxConfigId: p.taxConfigId && taxById.has(p.taxConfigId) ? p.taxConfigId : null, productRecognition: p.revenueRecognition });
+  // Periode program (WP-03): satu klik menyalin periode baris ini ke semua baris (program yang sama untuk beberapa baris biaya).
+  const applyPeriodToAll = (src: LineState) => { setLines((ls) => ls.map((l) => ({ ...l, programStart: src.programStart, programEnd: src.programEnd }))); setDirty(true); };
+  const periodRequired = programPeriodRequired(invoiceDate, defaults.accrualStartDate);
+  const inclusiveBlocked = inclusiveTaxBlocked(invoiceDate, defaults.accrualStartDate);
 
   const buildPayload = () => ({
     customerId: customer?.id ?? "",
@@ -160,6 +173,7 @@ export function InvoiceForm({ mode, invoice, defaults, taxes, perms }: InvoiceFo
     lines: lines.filter((l) => l.description.trim() || l.productId || l.unitPrice !== null).map((l) => ({
       productId: l.productId, description: l.description, quantity: l.quantity.replace(",", "."), unit: l.unit,
       unitPrice: l.unitPrice ?? 0, discount: l.discount ?? 0, taxConfigId: l.taxConfigId,
+      programStart: l.programStart || null, programEnd: l.programEnd || null,
     })),
     extraDiscount: extraDiscount ?? 0, transport: transport ?? 0, admin: admin ?? 0, downPayment: downPayment ?? 0,
     dpReceivedDate: dpDate || null, dpCashAccountId: dpAccountId || null, dpMethod: dpMethod, dpReference, dpProofFileId: dpProofId,
@@ -173,6 +187,17 @@ export function InvoiceForm({ mode, invoice, defaults, taxes, perms }: InvoiceFo
     if (termNum === null) { setFieldErrors({ paymentTermDays: "Isi jumlah hari (angka bulat)" }); setError("Jangka waktu pembayaran harus berupa angka hari."); return; }
     if (calcError) { setError(calcError); return; }
     if (!calc) { setError("Tambahkan minimal satu baris produk/layanan."); return; }
+    // Periode program: isian harus masuk akal saat disimpan; kelengkapannya wajib saat diajukan (invoice bertanggal ≥ mulai buku akrual). Server tetap memeriksa ulang.
+    const pe: Record<string, string> = {};
+    lines.filter((l) => l.description.trim() || l.productId || l.unitPrice !== null).forEach((l, i) => {
+      const period = { programStart: l.programStart || null, programEnd: l.programEnd || null };
+      for (const [k, m] of Object.entries(programPeriodErrors(period))) pe[`lines.${i}.${k}`] = m;
+      if (after === "submit" && !pe[`lines.${i}.programStart`]) {
+        const missing = programPeriodMissing({ ...period, recognition: lineRecognition(l.productRecognition, period) }, invoiceDate, defaults.accrualStartDate);
+        if (missing) pe[`lines.${i}.programStart`] = missing;
+      }
+    });
+    if (Object.keys(pe).length) { setFieldErrors(pe); setError("Periksa periode pelaksanaan program pada rincian transaksi."); return; }
     setSaving(after === "preview" ? "preview" : after === "submit" ? "submit" : "save");
     try {
       const saved = mode === "create"
@@ -264,7 +289,7 @@ export function InvoiceForm({ mode, invoice, defaults, taxes, perms }: InvoiceFo
                     <Field label="Produk / layanan" className="md:col-span-5" htmlFor={`prod-${l.key}`} error={lineErr(i, "productId")}>
                       <Combobox<ProductDto>
                         ariaLabel={`Produk baris ${i + 1}`} value={l.productLabel} placeholder={perms.override ? "Cari produk atau ketik bebas…" : "Cari produk…"}
-                        onValueChange={(v) => patchLine(l.key, { productLabel: v, ...(l.productId ? { productId: null, programText: null } : {}) })}
+                        onValueChange={(v) => patchLine(l.key, { productLabel: v, ...(l.productId ? { productId: null, programText: null, productRecognition: null } : {}) })}
                         search={(q) => api<ProductDto[]>(`/api/products/search?q=${encodeURIComponent(q)}`)}
                         onSelect={(p) => applyProduct(l.key, p)} itemKey={(p) => p.id}
                         renderItem={(p) => <div><p className="font-medium">{p.name}{p.schemeName ? ` — ${p.schemeName}` : ""}</p><p className="text-xs text-muted">{p.code} · {formatRupiah(p.defaultPrice, "PLAIN")} / {p.unit}</p></div>}
@@ -282,9 +307,11 @@ export function InvoiceForm({ mode, invoice, defaults, taxes, perms }: InvoiceFo
                           <MoneyCell ariaLabel={`Diskon baris ${i + 1}`} value={l.discount} onChange={(v) => patchLine(l.key, { discount: v })} />
                         </Field>
                       )}
-                      <SelectField label="Pajak" value={l.taxConfigId ?? ""} disabled={!perms.override} onChange={(e) => patchLine(l.key, { taxConfigId: e.target.value || null })}>
+                      <SelectField label="Pajak" value={l.taxConfigId ?? ""} disabled={!perms.override} onChange={(e) => patchLine(l.key, { taxConfigId: e.target.value || null })}
+                        error={lineErr(i, "taxConfigId") ?? (inclusiveBlocked && taxes.find((t) => t.id === l.taxConfigId)?.method === "INCLUSIVE" ? INCLUSIVE_TAX_BLOCKED : undefined)}>
                         <option value="">Tanpa pajak</option>
-                        {taxes.map((t) => <option key={t.id} value={t.id}>{t.name}{t.method === "INCLUSIVE" ? " (termasuk)" : ""}</option>)}
+                        {/* K-13 cabang A: pajak "termasuk" tidak dapat dipilih untuk invoice bertanggal ≥ tanggal mulai buku akrual */}
+                        {taxes.map((t) => <option key={t.id} value={t.id} disabled={inclusiveBlocked && t.method === "INCLUSIVE" && t.id !== l.taxConfigId}>{t.name}{t.method === "INCLUSIVE" ? (inclusiveBlocked ? " (termasuk — tidak dapat dipakai)" : " (termasuk)") : ""}</option>)}
                       </SelectField>
                       <div className="md:col-span-2 flex items-baseline justify-between rounded-md bg-canvas px-3 py-2 text-sm">
                         <span className="text-muted">Jumlah bersih</span>
@@ -292,6 +319,9 @@ export function InvoiceForm({ mode, invoice, defaults, taxes, perms }: InvoiceFo
                       </div>
                     </div>
                   </div>
+                  <PeriodFields line={l} index={i} lineCount={lines.length} required={periodRequired} accrualStartDate={defaults.accrualStartDate}
+                    errors={{ start: fieldErrors[`lines.${i}.programStart`], end: fieldErrors[`lines.${i}.programEnd`] }}
+                    onChange={(patch) => patchLine(l.key, patch)} onApplyAll={() => applyPeriodToAll(l)} />
                 </div>
               );
             })}
@@ -423,5 +453,38 @@ function NewCustomerDialog({ open, onClose, onCreated, initialName }: { open: bo
         <TextAreaField label="Alamat" className="sm:col-span-2" rows={2} value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} error={fe.address} />
       </div>
     </Dialog>
+  );
+}
+
+/** Periode pelaksanaan program per baris (buku akrual, WP-03). Tidak tercetak di PDF invoice — hanya untuk pengakuan pendapatan. */
+function PeriodFields({ line, index, lineCount, required, accrualStartDate, errors, onChange, onApplyAll }: {
+  line: LineState; index: number; lineCount: number; required: boolean; accrualStartDate: string | null;
+  errors: { start?: string; end?: string }; onChange: (p: Partial<LineState>) => void; onApplyAll: () => void;
+}) {
+  const atIssue = line.productRecognition === "AT_ISSUE";
+  const days = line.programStart && line.programEnd && line.programStart <= line.programEnd ? daysInclusive(line.programStart, line.programEnd) : null;
+  const hint = atIssue
+    ? "Produk ini diakui saat invoice terbit — periode boleh dikosongkan."
+    : required
+      ? `Wajib diisi untuk invoice bertanggal mulai ${formatDateShort(accrualStartDate!)}: pendapatan diakui per hari selama periode ini.`
+      : accrualStartDate
+        ? `Opsional untuk invoice bertanggal sebelum ${formatDateShort(accrualStartDate)}; isi bila programnya berlangsung mulai tanggal itu.`
+        : "Opsional.";
+  return (
+    <div className="rounded-md border border-dashed border-line p-3" data-testid={`period-${index}`}>
+      <p className="mb-2 text-sm font-medium text-ink-soft">Periode pelaksanaan{required && !atIssue && <span className="text-brand-600" aria-hidden> *</span>}</p>
+      <div className="grid items-start gap-3 md:grid-cols-12">
+        <TextField label="Mulai" type="date" className="md:col-span-3" value={line.programStart} aria-label={`Mulai program baris ${index + 1}`}
+          onChange={(e) => onChange({ programStart: e.target.value })} error={errors.start} />
+        <TextField label="Selesai" type="date" className="md:col-span-3" value={line.programEnd} min={line.programStart || undefined} aria-label={`Selesai program baris ${index + 1}`}
+          onChange={(e) => onChange({ programEnd: e.target.value })} error={errors.end} />
+        <div className="space-y-2 text-xs text-muted md:col-span-6 md:pt-7">
+          <p>{days !== null && <strong className="text-ink">{days} hari · </strong>}{hint}</p>
+          {lineCount > 1 && (line.programStart || line.programEnd) && (
+            <Button size="sm" onClick={onApplyAll} aria-label={`Terapkan periode baris ${index + 1} ke semua baris`}>Terapkan ke semua baris</Button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

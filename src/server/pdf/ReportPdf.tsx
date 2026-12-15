@@ -10,7 +10,7 @@ Font.registerHyphenationCallback((word) => [word]);
 
 export interface ReportPdfData { companyName: string; table: ReportTable; printedBy: string; printedAt: string }
 
-const SAFE: Record<string, string> = { "→": "->", "←": "<-", "✓": "", "−": "-", "≤": "<=", "≥": ">=", "≠": "!=", "×": "x", "…": "...", "⚠": "!" };
+const SAFE: Record<string, string> = { "↔": "<->", "→": "->", "←": "<-", "✓": "", "−": "-", "≤": "<=", "≥": ">=", "≠": "!=", "×": "x", "…": "...", "⚠": "!" };
 /** Ganti simbol yang tidak ada di Helvetica/WinAnsi; karakter lain di luar Latin-1 dibuang agar PDF tidak berisi kotak kosong. */
 export function pdfSafe(text: string): string {
   return text.replace(/[^\u0000-ÿ–—‘’“”•€]/g, (ch) => SAFE[ch] ?? "").replace(/ {2,}/g, " ").trim();

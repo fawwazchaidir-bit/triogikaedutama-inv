@@ -56,7 +56,8 @@ const LABEL_W = 50;
 const COLON_W = 8;
 const VALUE_X = LABEL_W + COLON_W;
 
-const s = StyleSheet.create({
+/** Diekspor untuk dipakai ulang oleh CreditNotePdf (kop, identitas, cap & tanda tangan identik). */
+export const s = StyleSheet.create({
   page: { paddingTop: 30, paddingBottom: 52, paddingHorizontal: 40, fontFamily: "Times-Roman", fontSize: 10.5, color: INK },
   // lineHeight sengaja BUKAN di Page: pada react-pdf, lineHeight tingkat-halaman membuat teks `render` (nomor halaman) berukuran nol.
   content: { lineHeight: "13pt" },
@@ -147,7 +148,7 @@ function spacerHeight(lines: InvoicePdfData["lines"]): number {
 }
 
 /** Satu baris meta (label | ":" | nilai rata kanan). */
-function MetaRow({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
+export function MetaRow({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
   return (
     <View style={s.kv}>
       <Text style={[s.metaLabel, bold ? s.bold : {}]}>{label}</Text>
@@ -157,7 +158,7 @@ function MetaRow({ label, value, bold }: { label: string; value: string; bold?: 
   );
 }
 
-function Pair({ label, value, labelStyle, bold }: { label: string; value: string; labelStyle: Style; bold?: boolean }) {
+export function Pair({ label, value, labelStyle, bold }: { label: string; value: string; labelStyle: Style; bold?: boolean }) {
   return (
     <View style={s.kv}>
       <Text style={[labelStyle, bold ? s.bold : {}]}>{label}</Text>

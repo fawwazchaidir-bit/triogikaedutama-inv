@@ -29,7 +29,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         <FilterField label="Status"><select name="status" defaultValue={f.status ?? "active"} className={filterInput}><option value="active">Aktif</option><option value="archived">Diarsipkan</option><option value="all">Semua</option></select></FilterField>
       </FilterBar>
       <Card>
-        <ProductsManager items={list.items} taxes={taxes} canManage={can(user.role, "product:manage")} />
+        <ProductsManager items={list.items} taxes={taxes} canManage={can(user.role, "product:manage")} canRecognition={can(user.role, "revenue:reschedule")} />
         <Pagination page={list.page} pageCount={list.pageCount} total={list.total} hrefFor={(p) => `/products${buildQuery({ ...f, page: p })}`} />
       </Card>
     </div>

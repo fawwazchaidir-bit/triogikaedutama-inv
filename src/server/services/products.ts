@@ -4,7 +4,7 @@ import type { Prisma, Product } from "@prisma/client";
 import { prisma, transaction } from "../db";
 import { Errors } from "../errors";
 import { parseInput } from "../validate";
-import { assertCan, type Actor } from "../actor";
+import { actorCan, assertCan, type Actor } from "../actor";
 import { diffFields, writeAudit } from "../audit";
 import { optionalText, requiredText, rupiah, uuid } from "@/lib/validation/common";
 import { DEFAULT_DESCRIPTION_TEMPLATE, findUnknownPlaceholders, renderDescription } from "@/lib/finance/description-template";
@@ -19,7 +19,7 @@ export function renderProductDescription(p: Pick<Product, "name" | "code" | "cat
 export const toProductDto = (p: Product): ProductDto => ({
   id: p.id, code: p.code, name: p.name, category: p.category, fieldOfTraining: p.fieldOfTraining, schemeName: p.schemeName,
   descriptionTemplate: p.descriptionTemplate, description: renderProductDescription(p), unit: p.unit,
-  defaultPrice: Number(p.defaultPrice), taxConfigId: p.taxConfigId, isActive: p.isActive,
+  defaultPrice: Number(p.defaultPrice), taxConfigId: p.taxConfigId, revenueRecognition: p.revenueRecognition, isActive: p.isActive,
 });
 
 export const productSchema = z.object({
@@ -33,7 +33,16 @@ export const productSchema = z.object({
   defaultPrice: rupiah("Harga default"),
   taxConfigId: z.preprocess((v) => (v === "" ? null : v ?? null), uuid.nullable()),
   isActive: z.boolean().default(true),
+  /** Buku akrual (WP-03). Tidak dikirim = tetap (produk baru: PROGRAM). Mengubahnya hanya Administrator/Finance Manager (`revenue:reschedule`). */
+  revenueRecognition: z.enum(["PROGRAM", "AT_ISSUE"]).optional(),
 });
+
+/** Bendera "diakui saat terbit" melonggarkan kewajiban periode program pada invoice → keputusan pengakuan pendapatan, bukan sekadar data produk. */
+function assertRecognitionChange(actor: Actor, from: "PROGRAM" | "AT_ISSUE", to: "PROGRAM" | "AT_ISSUE" | undefined) {
+  if (to !== undefined && to !== from && !actorCan(actor, "revenue:reschedule")) {
+    throw Errors.forbidden("Hanya Administrator atau Finance Manager yang dapat mengubah cara pengakuan pendapatan produk.");
+  }
+}
 
 async function validateRefs(tx: Prisma.TransactionClient, input: z.infer<typeof productSchema>) {
   const unknown = findUnknownPlaceholders(input.descriptionTemplate);
@@ -56,6 +65,7 @@ export async function createProduct(actor: Actor, raw: unknown): Promise<Product
     if (await tx.product.findUnique({ where: { code: input.code } })) {
       throw Errors.conflict("Kode produk sudah dipakai.");
     }
+    assertRecognitionChange(actor, "PROGRAM", input.revenueRecognition);
     const p = await tx.product.create({ data: { ...input, defaultPrice: BigInt(input.defaultPrice), archivedAt: input.isActive ? null : new Date() } });
     await writeAudit(tx, actor, { action: "product.create", entityType: "Product", entityId: p.id, summary: `Produk ${p.code} dibuat`, after: toProductDto(p) });
     return toProductDto(p);
@@ -70,6 +80,7 @@ export async function updateProduct(actor: Actor, id: string, raw: unknown): Pro
     const before = await tx.product.findUnique({ where: { id } });
     if (!before) throw Errors.notFound("Produk");
     await validateRefs(tx, input);
+    assertRecognitionChange(actor, before.revenueRecognition, input.revenueRecognition);
     if (input.code !== before.code && (await tx.product.findUnique({ where: { code: input.code } }))) {
       throw Errors.conflict("Kode produk sudah dipakai.");
     }

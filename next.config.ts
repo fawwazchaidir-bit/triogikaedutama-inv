@@ -28,6 +28,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   serverExternalPackages: ["@react-pdf/renderer", "@prisma/client", "exceljs", "sharp", "web-push"],
+  // Upgrade keamanan Next.js berbantuan agen (next upgrade --agent=security): tandai jalur upgrade yang dipakai aplikasi ini.
+  experimental: { agentUpgrade: "security" },
   async headers() {
     return [
       // Service worker notifikasi: selalu ambil versi terbaru (jangan di-cache peramban/proxy).

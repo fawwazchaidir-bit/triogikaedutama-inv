@@ -16,6 +16,15 @@
  *  8. rekonsiliasi bank: rekening koran final — mutasi = selisih saldo, tiap baris cocok penuh, pencocokan sesuai transaksi buku, saldo menyambung,
  *     saldo bank + transaksi beredar = saldo buku
  *     akun lawan entri kas bukan akun kas/bank maupun akun cadangan; PPN per pembayaran ≤ PPN invoice, PPh dipotong ≤ nilai sebelum PPN, pembalikan = cermin (uang, PPh, PPN)
+ * 7b. buku akrual (WP-01, keputusan #68–#75): akun khusus akrual (1-1310, 1-1500, 2-1300, 2-1310, 2-1400, 4-1900) ada & aktif; tidak ada jurnal manual kas
+ *     (ENTRY) maupun entri kas yang memakainya; tidak ada jurnal manual kas (ENTRY) ke 1-1300/2-1100 bertanggal ≥ company_settings.accrualStartDate
+ * 7d. jadwal prabayar (WP-08): hanya pengeluaran ke akun beban, nominal ≤ entri, periode sah (≤ 1.096 hari), urutan tanpa lubang, aturan berlaku
+ *     (urutan 1 = tanggal entri, akhir manfaat > akhir bulan entri dan ≥ mulai buku akrual), tidak sekaligus tertaut tagihan, tidak dicatat setelah dibalik
+ * 7c. nota kredit (WP-05): refund ≥ tanggal mulai buku akrual (dan ≥ tanggal invoice) punya nota kredit (kecuali pengembalian kelebihan bayar yang cerminnya melebihi total/pajak → peringatan); nota kredit refund = cermin refund-nya dan
+ *     batal tepat bersama pembalikan refund-nya; Σ nota kredit terbit ≤ total & Σ PPN-nya ≤ pajak invoice; nomor sesuai status, penghitung tidak tertinggal
+ * 12. buku akrual berjalan (P0-2/P0-4): buku akrual disusun SEKALI sampai hari ini; setiap diagnostik ERROR mesin (data sumber tidak sah) = galat;
+ *     invarian I-1, I-2, I-3, I-6 per akhir bulan S … bulan berjalan + hari ini = galat, I-4/I-5 = peringatan; pembalik jurnal pra-S yang masih
+ *     menyisakan kaki 1-1300/2-1100/laba rugi di buku akrual (R10a, P0-1) = galat
  *  9. tutup buku bulanan: periode tertutup berurutan dari bulan mulai pembukuan tanpa celah, kunci buku = akhir periode tertutup terakhir,
  *     total aset pada foto tiap periode tertutup = hitung ulang SQL murni dari data sumber (mendeteksi perubahan diam-diam pada periode yang sudah ditutup)
  *  PERINGATAN (tidak menggagalkan): akun bersaldo negatif, akun nonaktif bersaldo ≠ 0, pengeluaran menunggu > 14 hari,
@@ -143,7 +152,7 @@ async function main() {
 
   // ───────────── Buku besar & jurnal manual (tahap 2) ─────────────
   add("akun sistem buku besar hilang / nonaktif", await q(`
-    SELECT c."code" AS ref, 'tidak ada atau nonaktif' AS detail FROM (VALUES ('3-2100'), ('4-1100'), ('1-1450')) c("code")
+    SELECT c."code" AS ref, 'tidak ada atau nonaktif' AS detail FROM (VALUES ('3-2100'), ('4-1100'), ('1-1450'), ('1-1310'), ('1-1500'), ('2-1300'), ('2-1310'), ('2-1400'), ('4-1900')) c("code")
       LEFT JOIN coa_accounts a ON a."code" = c."code" WHERE a."id" IS NULL OR NOT a."isActive"`));
   add("jurnal manual tidak seimbang / kurang dari dua baris", await q(`
     SELECT 'JU-' || lpad(j."numberSeq"::text, 6, '0') AS ref, 'debit=' || COALESCE(SUM(l."debit"), 0) || ' kredit=' || COALESCE(SUM(l."credit"), 0) || ' baris=' || COUNT(l."id") AS detail
@@ -175,6 +184,162 @@ async function main() {
     SELECT e."id"::text AS ref, c."code" || ' ' || c."name" AS detail
       FROM cash_entries e JOIN coa_accounts c ON c."id" = e."counterAccountId"
      WHERE c."code" IN ('4-1100', '1-1450', '3-2100') OR EXISTS (SELECT 1 FROM cash_accounts k WHERE k."coaAccountId" = c."id")`));
+
+  // ───────────── Buku akrual: pagar buku kas (WP-01) ─────────────
+  // Akun khusus akrual dikelola sub-buku akrual; 1-1300/2-1100 dikelola sub-buku invoice/tagihan mulai accrualStartDate. Pembalik jurnal lama tidak dihitung
+  // (jurnal lama tidak terpengaruh — sama dengan pagar trigger `trg_journal_lines_check`).
+  add("jurnal manual kas menyentuh akun yang dikelola buku akrual", await q(`
+    SELECT 'JU-' || lpad(j."numberSeq"::text, 6, '0') AS ref, c."code" || ' ' || c."name" || ' tanggal=' || j."journalDate" AS detail
+      FROM journal_lines l JOIN journal_entries j ON j."id" = l."journalId" JOIN coa_accounts c ON c."id" = l."accountId"
+      LEFT JOIN company_settings s ON s."id" = 1
+     WHERE j."entryType" = 'ENTRY'
+       AND (c."code" IN ('1-1310', '1-1500', '2-1300', '2-1310', '2-1400', '4-1900')
+            OR (c."code" IN ('1-1300', '2-1100') AND s."accrualStartDate" IS NOT NULL AND j."journalDate" >= s."accrualStartDate"))`));
+  add("akun lawan entri kas adalah akun khusus buku akrual", await q(`
+    SELECT e."id"::text AS ref, c."code" || ' ' || c."name" AS detail
+      FROM cash_entries e JOIN coa_accounts c ON c."id" = e."counterAccountId"
+     WHERE c."code" IN ('1-1310', '1-1500', '2-1300', '2-1310', '2-1400', '4-1900')`));
+
+  // ───────────── Buku akrual: nota kredit (WP-05) ─────────────
+  add("refund ≥ tanggal mulai buku akrual tanpa nota kredit (jalankan npm run accrual:backfill-credit-notes)", await q(`
+    SELECT p."id"::text AS ref, 'refund ' || p."paymentDate" || ' invoice=' || COALESCE(i."number", i."id"::text) AS detail
+      FROM payments p JOIN invoices i ON i."id" = p."invoiceId" JOIN company_settings s ON s."id" = 1
+     WHERE p."entryType" = 'REFUND' AND s."accrualStartDate" IS NOT NULL AND p."paymentDate" >= s."accrualStartDate" AND p."paymentDate" >= i."invoiceDate"
+       AND NOT EXISTS (SELECT 1 FROM credit_notes c WHERE c."refundPaymentId" = p."id")
+       AND NOT ((SELECT COALESCE(SUM(c."amount"), 0) FROM credit_notes c WHERE c."invoiceId" = i."id" AND c."status" = 'ISSUED') - (p."amount" + p."withholdingAmount") > i."totalAmount"
+            OR (SELECT COALESCE(SUM(x."amount" + x."withholdingAmount"), 0) FROM payments x WHERE x."invoiceId" = i."id")
+               + (SELECT COALESCE(SUM(c."amount"), 0) FROM credit_notes c WHERE c."invoiceId" = i."id" AND c."status" = 'ISSUED') - (p."amount" + p."withholdingAmount") > i."totalAmount"
+            OR (SELECT COALESCE(SUM(c."vatAmount"), 0) FROM credit_notes c WHERE c."invoiceId" = i."id" AND c."status" = 'ISSUED') - p."vatAmount" > i."taxAmount")`));
+  add("nota kredit refund tidak sama dengan refund-nya / status tidak mengikuti pembalikan refund", await q(`
+    SELECT COALESCE(c."number", c."id"::text) AS ref,
+           'nk=' || c."amount" || '/' || c."vatAmount" || ' ' || c."creditNoteDate" || ' ' || c."status" || ' refund=' || -(p."amount" + p."withholdingAmount") || '/' || -p."vatAmount" || ' ' || p."paymentDate"
+           || ' pembalikan=' || COALESCE(r."id"::text, '-') AS detail
+      FROM credit_notes c JOIN payments p ON p."id" = c."refundPaymentId"
+      LEFT JOIN payments r ON r."reversesPaymentId" = p."id" AND r."entryType" = 'REFUND_REVERSAL'
+     WHERE p."entryType" <> 'REFUND' OR c."invoiceId" <> p."invoiceId" OR c."amount" <> -(p."amount" + p."withholdingAmount") OR c."vatAmount" <> -p."vatAmount"
+        OR c."creditNoteDate" <> p."paymentDate" OR c."status" NOT IN ('ISSUED', 'CANCELLED')
+        OR (r."id" IS NULL AND c."status" <> 'ISSUED')
+        OR (r."id" IS NOT NULL AND (c."status" <> 'CANCELLED' OR c."cancelPaymentId" IS DISTINCT FROM r."id" OR c."cancelDate" IS DISTINCT FROM r."paymentDate"))`));
+  add("nota kredit terbit melebihi total/PPN invoice", await q(`
+    SELECT COALESCE(i."number", i."id"::text) AS ref, 'Σ nota kredit=' || SUM(c."amount") || ' total=' || i."totalAmount" || ' Σ PPN=' || SUM(c."vatAmount") || ' pajak=' || i."taxAmount" AS detail
+      FROM credit_notes c JOIN invoices i ON i."id" = c."invoiceId" WHERE c."status" = 'ISSUED'
+     GROUP BY i."id" HAVING SUM(c."amount") > i."totalAmount" OR SUM(c."vatAmount") > i."taxAmount"`));
+  add("nota kredit: nomor tidak sesuai status / penghitung tertinggal", await q(`
+    SELECT COALESCE(c."number", c."id"::text) AS ref, 'status=' || c."status" || ' nomor=' || COALESCE(c."number", '-') AS detail
+      FROM credit_notes c
+     WHERE (c."status" IN ('ISSUED', 'CANCELLED')) <> (c."number" IS NOT NULL)
+    UNION ALL
+    SELECT c."numberScope" AS ref, 'nomor terbesar=' || MAX(c."numberSeq") || ' penghitung berikutnya=' || COALESCE(MAX(q."nextValue"), 0) AS detail
+      FROM credit_notes c LEFT JOIN credit_note_number_sequences q ON q."scopeKey" = c."numberScope"
+     WHERE c."numberSeq" IS NOT NULL GROUP BY c."numberScope" HAVING COALESCE(MAX(q."nextValue"), 0) <= MAX(c."numberSeq")`));
+
+  // ───────────── Buku akrual: jurnal penyesuaian akrual (WP-06) ─────────────
+  add("jurnal akrual tidak seimbang / kurang dari dua baris", await q(`
+    SELECT 'JA-' || lpad(j."numberSeq"::text, 6, '0') AS ref, 'debit=' || COALESCE(SUM(l."debit"), 0) || ' kredit=' || COALESCE(SUM(l."credit"), 0) || ' baris=' || COUNT(l."id") AS detail
+      FROM accrual_journals j LEFT JOIN accrual_journal_lines l ON l."journalId" = j."id"
+     GROUP BY j."id" HAVING COALESCE(SUM(l."debit"), 0) <> COALESCE(SUM(l."credit"), 0) OR COUNT(l."id") < 2`));
+  add("pembalikan jurnal akrual tidak persis kebalikan jurnal asal", await q(`
+    SELECT 'JA-' || lpad(r."numberSeq"::text, 6, '0') AS ref, 'akun ' || COALESCE(x."accountId"::text, '?') AS detail
+      FROM accrual_journals r
+      JOIN LATERAL (
+        SELECT COALESCE(a."accountId", b."accountId") AS "accountId"
+          FROM (SELECT "accountId", SUM("debit") AS d, SUM("credit") AS c FROM accrual_journal_lines WHERE "journalId" = r."id" GROUP BY 1) a
+          FULL JOIN (SELECT "accountId", SUM("debit") AS d, SUM("credit") AS c FROM accrual_journal_lines WHERE "journalId" = r."reversesId" GROUP BY 1) b ON a."accountId" = b."accountId"
+         WHERE COALESCE(a.d, 0) <> COALESCE(b.c, 0) OR COALESCE(a.c, 0) <> COALESCE(b.d, 0)
+      ) x ON true
+     WHERE r."entryType" = 'REVERSAL'`));
+  add("jurnal akrual memakai akun kas/bank atau akun selain akun penyesuaian", await q(`
+    SELECT 'JA-' || lpad(j."numberSeq"::text, 6, '0') AS ref, c."code" || ' ' || c."name" AS detail
+      FROM accrual_journal_lines l JOIN accrual_journals j ON j."id" = l."journalId" JOIN coa_accounts c ON c."id" = l."accountId"
+     WHERE EXISTS (SELECT 1 FROM cash_accounts k WHERE k."coaAccountId" = c."id")
+        OR NOT ((c."type" IN ('PENDAPATAN', 'BEBAN') AND c."code" <> '4-1900') OR c."code" IN ('1-1310', '2-1400'))`));
+  add("jurnal akrual salah tanggal (sebelum tanggal mulai buku akrual / pembuka bukan pada tanggal mulai)", await q(`
+    SELECT 'JA-' || lpad(j."numberSeq"::text, 6, '0') AS ref, 'tanggal=' || j."journalDate" || ' mulai=' || COALESCE(s."accrualStartDate"::text, 'KOSONG') AS detail
+      FROM accrual_journals j LEFT JOIN company_settings s ON s."id" = 1
+     WHERE s."accrualStartDate" IS NULL OR j."journalDate" < s."accrualStartDate" OR (j."kind" = 'OPENING' AND j."journalDate" <> s."accrualStartDate")`));
+  add("pembalikan manual jurnal akrual setelah pembalik otomatisnya berlaku", await q(`
+    SELECT 'JA-' || lpad(r."numberSeq"::text, 6, '0') AS ref, 'asal=' || o."journalDate" || ' pembalikan=' || r."journalDate" AS detail
+      FROM accrual_journals r JOIN accrual_journals o ON o."id" = r."reversesId"
+     WHERE o."kind" <> 'OPENING' AND (r."journalDate" < o."journalDate"
+        OR (o."autoReverse" AND r."journalDate" >= (date_trunc('month', o."journalDate") + interval '1 month')::date))`));
+
+  // ───────────── Buku akrual: tagihan pemasok & tautan pembayaran (WP-07) ─────────────
+  const TP = `'TP-' || lpad(b."numberSeq"::text, 6, '0')`;
+  add("tagihan pemasok: Σ baris + PPN ≠ total / tanpa baris", await q(`
+    SELECT ${TP} AS ref, 'baris=' || COALESCE(SUM(l."amount"), 0) || ' ppn=' || b."vatAmount" || ' total=' || b."total" || ' jumlah baris=' || COUNT(l."id") AS detail
+      FROM vendor_bills b LEFT JOIN vendor_bill_lines l ON l."billId" = b."id"
+     GROUP BY b."id" HAVING COUNT(l."id") = 0 OR COALESCE(SUM(l."amount"), 0) + b."vatAmount" <> b."total"`));
+  add("tagihan pemasok: baris memakai akun selain beban / akun kas-bank", await q(`
+    SELECT ${TP} AS ref, c."code" || ' ' || c."name" AS detail
+      FROM vendor_bill_lines l JOIN vendor_bills b ON b."id" = l."billId" JOIN coa_accounts c ON c."id" = l."coaAccountId"
+     WHERE c."type" <> 'BEBAN' OR EXISTS (SELECT 1 FROM cash_accounts k WHERE k."coaAccountId" = c."id")`));
+  add("tagihan pemasok: tanda pembuka tidak sesuai tanggal mulai buku akrual", await q(`
+    SELECT ${TP} AS ref, 'tanggal=' || b."billDate" || ' pembuka=' || b."isOpening" || ' mulai=' || COALESCE(s."accrualStartDate"::text, 'KOSONG') AS detail
+      FROM vendor_bills b LEFT JOIN company_settings s ON s."id" = 1
+     WHERE s."accrualStartDate" IS NULL OR b."isOpening" <> (b."billDate" < s."accrualStartDate")`));
+  add("tagihan pemasok: disetujui oleh pencatatnya sendiri padahal sempat menunggu persetujuan (maker = checker)", await q(`
+    SELECT ${TP} AS ref, 'disetujui lewat jalur persetujuan oleh pencatatnya sendiri' AS detail
+      FROM vendor_bills b WHERE b."approvedById" = b."createdById"
+       AND EXISTS (SELECT 1 FROM audit_logs a WHERE a."entityType" = 'VendorBill' AND a."entityId" = b."id"::text AND a."action" = 'vendorbill.approve')`));
+  add("tagihan pemasok di atas Rp1.000.000 tanpa bukti", await q(`
+    SELECT ${TP} AS ref, 'total=' || b."total" AS detail FROM vendor_bills b WHERE b."total" > 1000000 AND b."proofFileId" IS NULL`));
+  add("tautan pembayaran tagihan tidak sah (entri bukan pengeluaran / akun lawan bukan akun baris / tanggal sebelum tagihan / tagihan belum disetujui)", await q(`
+    SELECT ${TP} AS ref, 'entri ' || e."id" || ' ' || e."entryType" || '/' || e."direction" || ' ' || e."entryDate" || ' tautan=' || p."amount" AS detail
+      FROM vendor_bill_payments p JOIN vendor_bills b ON b."id" = p."billId" JOIN cash_entries e ON e."id" = p."cashEntryId"
+     WHERE e."entryType" <> 'ENTRY' OR e."direction" <> 'OUT' OR b."approvedById" IS NULL
+        OR NOT EXISTS (SELECT 1 FROM vendor_bill_lines l WHERE l."billId" = b."id" AND l."coaAccountId" = e."counterAccountId")
+        OR (NOT b."isOpening" AND e."entryDate" < b."billDate")`));
+  add("tautan pembayaran melebihi nominal entri kas", await q(`
+    SELECT p."cashEntryId"::text AS ref, 'tertaut=' || SUM(p."amount") || ' nominal=' || e."amount" AS detail
+      FROM vendor_bill_payments p JOIN cash_entries e ON e."id" = p."cashEntryId" GROUP BY p."cashEntryId", e."amount" HAVING SUM(p."amount") > e."amount"`));
+  add("tagihan pemasok: pembayaran hidup (entri menunggu/disetujui, belum dibalik) melebihi total", await q(`
+    SELECT ${TP} AS ref, 'dibayar=' || SUM(p."amount") || ' total=' || b."total" AS detail
+      FROM vendor_bill_payments p JOIN vendor_bills b ON b."id" = p."billId" JOIN cash_entries e ON e."id" = p."cashEntryId"
+     WHERE e."status" IN ('PENDING', 'APPROVED') AND NOT EXISTS (SELECT 1 FROM cash_entries r WHERE r."reversesEntryId" = e."id")
+     GROUP BY b."id", b."numberSeq", b."total" HAVING SUM(p."amount") > b."total"`));
+  // Σ tautan BERLAKU pada setiap tanggal entri tertaut (termasuk tautan yang entrinya dibalik kemudian, selama [tanggal entri, tanggal pembalikan))
+  // tidak boleh melebihi total — bila melebihi, mesin akrual menolak membangun buku (entri bertanggal mundur ke rentang tautan yang sudah dibalik).
+  add("tagihan pemasok: Σ pembayaran tertaut yang berlaku pada suatu tanggal melebihi total", await q(`
+    WITH l AS (
+      SELECT p."billId", p."amount", e."entryDate" AS d, (SELECT MIN(r."entryDate") FROM cash_entries r WHERE r."reversesEntryId" = e."id") AS rd
+        FROM vendor_bill_payments p JOIN cash_entries e ON e."id" = p."cashEntryId" WHERE e."status" IN ('PENDING', 'APPROVED'))
+    SELECT ${TP} AS ref, 'tanggal=' || t.d || ' berlaku=' || SUM(l."amount") || ' total=' || b."total" AS detail
+      FROM (SELECT DISTINCT "billId", d FROM l) t JOIN l ON l."billId" = t."billId" AND l.d <= t.d AND (l.rd IS NULL OR l.rd > t.d)
+      JOIN vendor_bills b ON b."id" = t."billId"
+     GROUP BY b."id", b."numberSeq", b."total", t.d HAVING SUM(l."amount") > b."total"`));
+  add("tagihan pemasok dibatalkan/ditolak/menunggu tetapi masih punya pembayaran hidup", await q(`
+    SELECT ${TP} AS ref, b."status" || ' dibayar=' || SUM(p."amount") AS detail
+      FROM vendor_bill_payments p JOIN vendor_bills b ON b."id" = p."billId" JOIN cash_entries e ON e."id" = p."cashEntryId"
+     WHERE b."status" <> 'APPROVED' AND e."status" IN ('PENDING', 'APPROVED') AND NOT EXISTS (SELECT 1 FROM cash_entries r WHERE r."reversesEntryId" = e."id")
+     GROUP BY b."id", b."numberSeq", b."status"`));
+
+  // ───────────── Buku akrual: jadwal beban dibayar di muka (WP-08) ─────────────
+  const PB = `'entri ' || e."entryDate" || ' ' || e."id"`;
+  add("jadwal prabayar pada entri yang bukan pengeluaran ke akun beban", await q(`
+    SELECT ${PB} AS ref, e."entryType" || '/' || e."direction" || ' akun ' || c."code" || ' (' || c."type" || ')' AS detail
+      FROM prepaid_schedules p JOIN cash_entries e ON e."id" = p."cashEntryId" JOIN coa_accounts c ON c."id" = e."counterAccountId"
+     WHERE e."entryType" <> 'ENTRY' OR e."direction" <> 'OUT' OR c."type" <> 'BEBAN' GROUP BY e."id", e."entryDate", e."entryType", e."direction", c."code", c."type"`));
+  add("jadwal prabayar: nominal melebihi nominal entri / periode tidak sah / lebih dari 1.096 hari", await q(`
+    SELECT ${PB} AS ref, 'urutan ' || p."seq" || ' nominal=' || p."amount" || ' entri=' || e."amount" || ' manfaat ' || p."coverageStart" || '..' || p."coverageEnd" AS detail
+      FROM prepaid_schedules p JOIN cash_entries e ON e."id" = p."cashEntryId"
+     WHERE p."amount" <= 0 OR p."amount" > e."amount" OR p."coverageStart" > p."coverageEnd" OR p."coverageEnd" - p."coverageStart" > 1095`));
+  add("jadwal prabayar: urutan berlubang", await q(`
+    SELECT p."cashEntryId"::text AS ref, 'jumlah=' || COUNT(*) || ' urutan terbesar=' || MAX(p."seq") AS detail
+      FROM prepaid_schedules p GROUP BY p."cashEntryId" HAVING MAX(p."seq") <> COUNT(*) OR MIN(p."seq") <> 1`));
+  add("jadwal prabayar: berlaku tidak sesuai aturan (urutan 1 ≠ tanggal entri / akhir manfaat ≤ akhir bulan entri / berakhir sebelum mulai buku akrual; perubahan sebelum tanggal entri)", await q(`
+    SELECT ${PB} AS ref, 'urutan ' || p."seq" || ' berlaku ' || p."effectiveFrom" || ' manfaat ' || p."coverageStart" || '..' || p."coverageEnd" || ' mulai buku akrual ' || COALESCE(s."accrualStartDate"::text, 'KOSONG') AS detail
+      FROM prepaid_schedules p JOIN cash_entries e ON e."id" = p."cashEntryId" LEFT JOIN company_settings s ON s."id" = 1
+     WHERE (p."seq" = 1 AND (p."effectiveFrom" <> e."entryDate" OR p."coverageEnd" <= (date_trunc('month', e."entryDate") + interval '1 month - 1 day')::date
+                             OR s."accrualStartDate" IS NULL OR p."coverageEnd" < s."accrualStartDate"))
+        OR (p."seq" > 1 AND (p."effectiveFrom" < e."entryDate" OR p."reason" IS NULL OR length(btrim(p."reason")) < 5))`));
+  add("entri kas tertaut tagihan pemasok sekaligus berjadwal prabayar", await q(`
+    SELECT ${PB} AS ref, 'tautan tagihan=' || (SELECT COUNT(*) FROM vendor_bill_payments v WHERE v."cashEntryId" = e."id") AS detail
+      FROM cash_entries e WHERE EXISTS (SELECT 1 FROM prepaid_schedules p WHERE p."cashEntryId" = e."id")
+       AND EXISTS (SELECT 1 FROM vendor_bill_payments v WHERE v."cashEntryId" = e."id")`));
+  add("jadwal prabayar dicatat setelah entrinya dibalik", await q(`
+    SELECT ${PB} AS ref, 'urutan ' || p."seq" || ' dicatat ' || p."createdAt" || ' dibalik ' || r."createdAt" AS detail
+      FROM prepaid_schedules p JOIN cash_entries e ON e."id" = p."cashEntryId" JOIN cash_entries r ON r."reversesEntryId" = e."id"
+     WHERE p."createdAt" > r."createdAt"`));
 
   // ───────────── Pembalikan atas pembayaran pra-saldo-awal ─────────────
   add("pembalikan salah catat (dilewati buku) tetapi sudah dicocokkan dengan mutasi bank — uang bergerak nyata, bukan salah catat", await q(`
@@ -266,6 +431,103 @@ async function main() {
         )::bigint AS assets) o
      WHERE ap."status" = 'CLOSED' AND (ap."snapshot"->'balanceSheet'->>'assets')::bigint <> o.assets`));
 
+  // ───── 10. Saldo awal akrual terkunci (WP-09) ─────
+  add("saldo awal akrual: kunci aktif tidak sesuai tanggal mulai / foto kas Desember", await q(`
+    SELECT o."id"::text AS ref, 'mulai=' || COALESCE(s."accrualStartDate"::text, 'KOSONG') || ' kunci=' || o."startDate"
+           || ' periode S−1=' || COALESCE(ap."status"::text, 'TIDAK ADA') || ' hash kas foto=' || left(COALESCE(o."snapshot"->>'cashTbHash', '-'), 12)
+           || ' hash tutup buku=' || left(COALESCE(ap."snapshotHash", '-'), 12) AS detail
+      FROM accrual_openings o JOIN company_settings s ON s."id" = 1
+      LEFT JOIN accounting_periods ap ON ap."year" = EXTRACT(YEAR FROM o."startDate" - 1)::int AND ap."month" = EXTRACT(MONTH FROM o."startDate" - 1)::int
+     WHERE o."reopenedAt" IS NULL
+       AND (s."accrualStartDate" IS DISTINCT FROM o."startDate" OR ap."status" IS DISTINCT FROM 'CLOSED'
+            OR ap."snapshotHash" IS DISTINCT FROM o."snapshot"->>'cashTbHash')`));
+  add("saldo awal akrual: utang usaha pada foto ≠ Σ sisa tagihan pembuka (hitung ulang SQL)", await q(`
+    SELECT o."id"::text AS ref, 'foto=' || (o."snapshot"->'totals'->>'payable') || ' SQL=' || COALESCE(x.rem, 0) AS detail
+      FROM accrual_openings o
+      CROSS JOIN LATERAL (
+        SELECT SUM(GREATEST(b."total" - COALESCE((
+                 SELECT SUM(v."amount") FROM vendor_bill_payments v JOIN cash_entries e ON e."id" = v."cashEntryId"
+                  WHERE v."billId" = b."id" AND e."status" = 'APPROVED' AND e."entryDate" < o."startDate"
+                    AND NOT EXISTS (SELECT 1 FROM cash_entries r WHERE r."reversesEntryId" = e."id" AND r."entryDate" < o."startDate")), 0), 0)) AS rem
+          FROM vendor_bills b
+         WHERE b."isOpening" AND b."approvedById" IS NOT NULL AND b."billDate" < o."startDate"
+           AND (b."cancelDate" IS NULL OR b."cancelDate" >= o."startDate")) x
+     WHERE o."reopenedAt" IS NULL AND (o."snapshot"->'totals'->>'payable')::bigint <> COALESCE(x.rem, 0)`));
+  {
+    // Hitung ulang penuh dengan mesin aplikasi (foto + hash). Pemeriksaan SQL di atas tetap independen dari kode aplikasi.
+    const { verifyAccrualOpening } = await import("../src/server/services/accrual-opening");
+    const v = await verifyAccrualOpening().catch((e: unknown) => ({ ok: false, message: `buku akrual tidak dapat dihitung ulang: ${e instanceof Error ? e.message : String(e)}` }));
+    if (v && !v.ok) problems.push({ check: "saldo awal akrual: foto ≠ hitung ulang mesin akrual", ref: "accrual_openings", detail: v.message });
+    if (v?.ok) console.log(`Saldo awal akrual terkunci: ${v.message}.`);
+  }
+
+  // ───── 11. Foto buku akrual per bulan (WP-10) ─────
+  add("buku akrual: foto aktif tanpa periode kas tertutup", await q(`
+    SELECT s."year" || '-' || lpad(s."month"::text, 2, '0') AS ref, 'periode kas=' || COALESCE(ap."status"::text, 'TIDAK ADA') AS detail
+      FROM accounting_period_accrual_snapshots s
+      LEFT JOIN accounting_periods ap ON ap."year" = s."year" AND ap."month" = s."month"
+     WHERE s."supersededAt" IS NULL AND ap."status" IS DISTINCT FROM 'CLOSED'`));
+  add("buku akrual: foto aktif tidak berurutan dari bulan mulai buku akrual / sebelum bulan mulai", await q(`
+    WITH f AS (
+      SELECT s."year", s."month", make_date(s."year", s."month", 1) AS m,
+             row_number() OVER (ORDER BY s."year", s."month") AS n
+        FROM accounting_period_accrual_snapshots s WHERE s."supersededAt" IS NULL)
+    SELECT f."year" || '-' || lpad(f."month"::text, 2, '0') AS ref,
+           'mulai=' || COALESCE(cs."accrualStartDate"::text, 'KOSONG') || ' urutan=' || f.n AS detail
+      FROM f JOIN company_settings cs ON cs."id" = 1
+     WHERE cs."accrualStartDate" IS NULL
+        OR f.m <> (date_trunc('month', cs."accrualStartDate") + (f.n - 1) * interval '1 month')::date`));
+  add("buku akrual: foto aktif tanpa kunci saldo awal akrual yang berlaku", await q(`
+    SELECT s."year" || '-' || lpad(s."month"::text, 2, '0') AS ref, 'kunci foto=' || s."openingId" || ' kunci aktif=' || COALESCE(o."id"::text, 'TIDAK ADA') AS detail
+      FROM accounting_period_accrual_snapshots s
+      LEFT JOIN accrual_openings o ON o."reopenedAt" IS NULL
+     WHERE s."supersededAt" IS NULL AND (o."id" IS NULL OR o."id" <> s."openingId")`));
+  // Bulan kas tertutup tanpa foto akrual SAH bila ditutup SEBELUM saldo awal akrual dikunci (keputusan 8 Des 2026: kas boleh ditutup dulu, buku akrual
+  // dibekukan menyusul; halaman Tutup Buku menampilkannya "Belum dibekukan"). Ditutup SETELAH kunci yang berlaku tanpa foto = melewati trigger
+  // `accounting_periods_zz_accrual_required`.
+  add("buku akrual: bulan ≥ mulai buku akrual ditutup setelah saldo awal dikunci tanpa foto akrual", await q(`
+    SELECT ap."year" || '-' || lpad(ap."month"::text, 2, '0') AS ref, 'ditutup ' || ap."closedAt" || ', saldo awal dikunci ' || o."lockedAt" AS detail
+      FROM accounting_periods ap JOIN company_settings cs ON cs."id" = 1
+      JOIN accrual_openings o ON o."reopenedAt" IS NULL
+     WHERE ap."status" = 'CLOSED' AND cs."accrualStartDate" IS NOT NULL
+       AND make_date(ap."year", ap."month", 1) >= date_trunc('month', cs."accrualStartDate")::date
+       AND ap."closedAt" > o."lockedAt" + interval '5 minutes' -- toleransi selisih jam aplikasi (closedAt) vs database (lockedAt)
+       AND NOT EXISTS (SELECT 1 FROM accounting_period_accrual_snapshots s WHERE s."supersededAt" IS NULL AND s."year" = ap."year" AND s."month" = ap."month")`));
+  {
+    // Hitung ulang penuh dengan mesin aplikasi: isi foto ↔ hash, dan buku akrual sekarang ↔ hash.
+    const { verifyAccrualSnapshots } = await import("../src/server/services/accrual-periods");
+    const v = await verifyAccrualSnapshots().catch((e: unknown) => {
+      problems.push({ check: "buku akrual: foto tidak dapat diverifikasi (buku akrual gagal dihitung ulang)", ref: "accounting_period_accrual_snapshots", detail: e instanceof Error ? e.message : String(e) });
+      return null;
+    });
+    for (const r of v ?? []) {
+      if (!r.stored) problems.push({ check: "buku akrual: isi foto tidak cocok dengan hash-nya", ref: r.key, detail: "neraca saldo tersimpan ≠ snapshotHash" });
+      if (!r.recomputed) problems.push({ check: "buku akrual: foto ≠ hitung ulang mesin akrual (angka periode beku berubah)", ref: r.key, detail: "hash neraca saldo akrual berubah" });
+    }
+    if (v?.length) console.log(`Buku akrual dibekukan: ${v.length} bulan (${v.filter((r) => r.ok).length} foto cocok).`);
+  }
+
+  // ───── 12. Buku akrual berjalan (P0-2 diagnostik mesin; P0-4 invarian I-1…I-6 per akhir bulan S … bulan berjalan + hari ini; P0-1 R10a) ─────
+  const accrualWarnings: string[] = [];
+  {
+    const { checkRunningAccrualBook } = await import("../src/server/services/accrual-integrity");
+    const { describeDiagnostic } = await import("../src/lib/accounting/accrual/types");
+    const r = await checkRunningAccrualBook().catch((e: unknown) => {
+      problems.push({ check: "buku akrual berjalan: tidak dapat disusun", ref: "buku akrual", detail: e instanceof Error ? e.message : String(e) });
+      return null;
+    });
+    for (const d of r?.diagnostics ?? []) problems.push({ check: `buku akrual berjalan: data tidak sah (${d.code})`, ref: d.sourceId, detail: describeDiagnostic(d) });
+    for (const v of r?.errors ?? []) problems.push({ check: `buku akrual berjalan: invarian ${v.code} gagal`, ref: v.date, detail: v.message });
+    for (const m of r?.r10aLeaks ?? []) problems.push({ check: "buku akrual berjalan: pembalik jurnal sebelum tanggal mulai tidak dialihkan ke 3-2100 (R10a)", ref: "journal_entries", detail: m });
+    for (const v of r?.warnings ?? []) accrualWarnings.push(`buku akrual berjalan: ${v.code} per ${v.date} — ${v.message}`);
+    if (!r) {
+      const { runningAccrualSkipReason } = await import("../src/server/services/accrual-integrity");
+      const why = await runningAccrualSkipReason().catch(() => null);
+      if (why) console.log(`12. Buku akrual berjalan: dilewati — ${why}`);
+    }
+    if (r) console.log(`Buku akrual berjalan per ${r.asOf}: ${r.dates.length} tanggal diperiksa (akhir bulan ${r.startDate.slice(0, 7)} … ${r.asOf.slice(0, 7)} + hari ini), ${r.diagnostics.length} diagnostik galat, ${r.errors.length} galat invarian, ${r.warnings.length} peringatan (${r.ms} ms).`);
+  }
+
   // Saldo per akun dihitung ulang di SQL murni (independen dari kode aplikasi).
   const balances = await q<{ name: string; isActive: boolean; bal: bigint }>(`
     SELECT a."name", a."isActive", a."openingBalance"
@@ -274,7 +536,7 @@ async function main() {
       + COALESCE((SELECT SUM(t."amount") FROM cash_transfers t WHERE t."toAccountId" = a."id" AND t."transferDate" >= a."openingDate"), 0)
       - COALESCE((SELECT SUM(t."amount") FROM cash_transfers t WHERE t."fromAccountId" = a."id" AND t."transferDate" >= a."openingDate"), 0) AS bal
       FROM cash_accounts a ORDER BY a."name"`);
-  const warnings: string[] = [];
+  const warnings: string[] = [...accrualWarnings];
   for (const b of balances) {
     if (b.bal < 0n) warnings.push(`saldo NEGATIF pada ${b.name}: ${b.bal}`);
     if (!b.isActive && b.bal !== 0n) warnings.push(`akun nonaktif ${b.name} masih bersaldo ${b.bal}`);
@@ -293,6 +555,22 @@ async function main() {
      WHERE r."entryType" = 'REVERSAL' AND o."cashAccountId" = r."cashAccountId" AND o."paymentDate" < a."openingDate" AND r."paymentDate" >= a."openingDate"
        AND NOT EXISTS (SELECT 1 FROM payment_reversal_reviews v WHERE v."reversalPaymentId" = r."id")`);
   if (unrev[0] && unrev[0].n > 0n) warnings.push(`${unrev[0].n} pembalikan atas pembayaran bertanggal sebelum saldo awal akunnya BELUM diklasifikasikan (salah catat atau uang nyata; sementara tetap dihitung, nilai ${unrev[0].total}) — periksa di Kas & Bank → Pembalikan perlu klasifikasi`);
+  const overCredit = await q<{ ref: string; detail: string }>(`
+    SELECT COALESCE(i."number", i."id"::text) AS ref, 'dibayar=' || i."paidAmount" || ' nota kredit=' || SUM(c."amount") || ' total=' || i."totalAmount" AS detail
+      FROM invoices i JOIN credit_notes c ON c."invoiceId" = i."id" AND c."status" = 'ISSUED'
+     WHERE i."status" = 'ISSUED' GROUP BY i."id" HAVING i."paidAmount" + SUM(c."amount") > i."totalAmount"`);
+  const overRefund = await q<{ ref: string; detail: string }>(`
+    SELECT p."id"::text AS ref, 'refund ' || p."paymentDate" || ' ' || -(p."amount" + p."withholdingAmount") || ' invoice=' || COALESCE(i."number", i."id"::text) AS detail
+      FROM payments p JOIN invoices i ON i."id" = p."invoiceId" JOIN company_settings s ON s."id" = 1
+     WHERE p."entryType" = 'REFUND' AND s."accrualStartDate" IS NOT NULL AND p."paymentDate" >= s."accrualStartDate" AND p."paymentDate" >= i."invoiceDate"
+       AND NOT EXISTS (SELECT 1 FROM credit_notes c WHERE c."refundPaymentId" = p."id")
+       AND NOT EXISTS (SELECT 1 FROM payments r WHERE r."reversesPaymentId" = p."id" AND r."entryType" = 'REFUND_REVERSAL') -- sudah dibalik: tanpa dampak
+       AND ((SELECT COALESCE(SUM(c."amount"), 0) FROM credit_notes c WHERE c."invoiceId" = i."id" AND c."status" = 'ISSUED') - (p."amount" + p."withholdingAmount") > i."totalAmount"
+            OR (SELECT COALESCE(SUM(x."amount" + x."withholdingAmount"), 0) FROM payments x WHERE x."invoiceId" = i."id")
+               + (SELECT COALESCE(SUM(c."amount"), 0) FROM credit_notes c WHERE c."invoiceId" = i."id" AND c."status" = 'ISSUED') - (p."amount" + p."withholdingAmount") > i."totalAmount"
+            OR (SELECT COALESCE(SUM(c."vatAmount"), 0) FROM credit_notes c WHERE c."invoiceId" = i."id" AND c."status" = 'ISSUED') - p."vatAmount" > i."taxAmount")`);
+  for (const g of overRefund) warnings.push(`refund ${g.ref} (${g.detail}) tanpa nota kredit: cerminnya akan membuat dibayar bersih + nota kredit melebihi total/pajak invoice — dibayar ulang setelah refund / kelebihan bayar (data sebelum WP-05); tinjau bersama akuntan`);
+  for (const g of overCredit) warnings.push(`invoice ${g.ref}: pembayaran bersih + nota kredit melebihi total (${g.detail}) — data sebelum WP-05 (dibayar ulang setelah refund); tinjau bersama akuntan`);
   const stale = await q<{ n: bigint }>(`SELECT COUNT(*) AS n FROM cash_entries WHERE "status" = 'PENDING' AND "createdAt" < now() - interval '14 days'`);
   if (stale[0] && stale[0].n > 0n) warnings.push(`${stale[0].n} pengeluaran menunggu persetujuan lebih dari 14 hari`);
   if (balances.length) console.log(`Saldo kas/bank (hitung ulang SQL): ${balances.map((b) => `${b.name}=${b.bal}`).join("; ")}`);

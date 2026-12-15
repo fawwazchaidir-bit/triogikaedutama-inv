@@ -13,14 +13,14 @@ import { useToast } from "@/components/ui/toast";
 import { api, ApiClientError, errorMessage } from "@/lib/api-client";
 import { DEFAULT_DESCRIPTION_TEMPLATE, findUnknownPlaceholders, renderDescription } from "@/lib/finance/description-template";
 import { formatRupiah } from "@/lib/finance/money";
-import type { ProductDto, TaxConfigDto } from "@/lib/types";
+import type { ProductDto, RevenueRecognitionValue, TaxConfigDto } from "@/lib/types";
 
-type Form = { code: string; name: string; category: string; fieldOfTraining: string; schemeName: string; descriptionTemplate: string; unit: string; defaultPrice: number | null; taxConfigId: string; isActive: boolean };
-const blank: Form = { code: "", name: "", category: "", fieldOfTraining: "", schemeName: "", descriptionTemplate: DEFAULT_DESCRIPTION_TEMPLATE, unit: "Pax", defaultPrice: null, taxConfigId: "", isActive: true };
-const fromDto = (p: ProductDto): Form => ({ code: p.code, name: p.name, category: p.category ?? "", fieldOfTraining: p.fieldOfTraining ?? "", schemeName: p.schemeName ?? "", descriptionTemplate: p.descriptionTemplate, unit: p.unit, defaultPrice: p.defaultPrice, taxConfigId: p.taxConfigId ?? "", isActive: p.isActive });
+type Form = { code: string; name: string; category: string; fieldOfTraining: string; schemeName: string; descriptionTemplate: string; unit: string; defaultPrice: number | null; taxConfigId: string; isActive: boolean; revenueRecognition: RevenueRecognitionValue };
+const blank: Form = { code: "", name: "", category: "", fieldOfTraining: "", schemeName: "", descriptionTemplate: DEFAULT_DESCRIPTION_TEMPLATE, unit: "Pax", defaultPrice: null, taxConfigId: "", isActive: true, revenueRecognition: "PROGRAM" };
+const fromDto = (p: ProductDto): Form => ({ code: p.code, name: p.name, category: p.category ?? "", fieldOfTraining: p.fieldOfTraining ?? "", schemeName: p.schemeName ?? "", descriptionTemplate: p.descriptionTemplate, unit: p.unit, defaultPrice: p.defaultPrice, taxConfigId: p.taxConfigId ?? "", isActive: p.isActive, revenueRecognition: p.revenueRecognition });
 const UNITS = ["Pax", "Orang", "Paket", "Hari", "Unit", "Sesi", "Jam"];
 
-export function ProductsManager({ items, taxes, canManage }: { items: ProductDto[]; taxes: TaxConfigDto[]; canManage: boolean }) {
+export function ProductsManager({ items, taxes, canManage, canRecognition }: { items: ProductDto[]; taxes: TaxConfigDto[]; canManage: boolean; canRecognition: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [editing, setEditing] = useState<null | { id: string | null; form: Form }>(null);
@@ -38,7 +38,9 @@ export function ProductsManager({ items, taxes, canManage }: { items: ProductDto
     if (!editing) return;
     setBusy(true); setError(null); setFe({});
     try {
-      const body = { ...editing.form, defaultPrice: editing.form.defaultPrice ?? 0, taxConfigId: editing.form.taxConfigId || null };
+      // Bendera pengakuan pendapatan hanya dikirim oleh yang berwenang mengubahnya (selain itu server mempertahankan nilai tersimpan).
+      const { revenueRecognition, ...rest } = editing.form;
+      const body = { ...rest, defaultPrice: rest.defaultPrice ?? 0, taxConfigId: rest.taxConfigId || null, ...(canRecognition ? { revenueRecognition } : {}) };
       if (editing.id) await api(`/api/products/${editing.id}`, { method: "PUT", body }); else await api("/api/products", { body });
       toast.success(editing.id ? "Produk diperbarui. Invoice lama tidak berubah." : "Produk ditambahkan.");
       setEditing(null); router.refresh();
@@ -59,7 +61,7 @@ export function ProductsManager({ items, taxes, canManage }: { items: ProductDto
                 <Td><span className="font-medium">{p.name}</span>{p.category && <span className="block text-xs text-muted">{p.category}</span>}</Td>
                 <Td>{[p.fieldOfTraining, p.schemeName].filter(Boolean).join(" · ") || "—"}</Td>
                 <Td>{p.unit}</Td><Td align="right">{formatRupiah(p.defaultPrice, "PLAIN")}</Td><Td>{taxName(p.taxConfigId)}</Td>
-                <Td>{p.isActive ? <Badge tone="green">Aktif</Badge> : <Badge>Diarsipkan</Badge>}</Td>
+                <Td>{p.isActive ? <Badge tone="green">Aktif</Badge> : <Badge>Diarsipkan</Badge>}{p.revenueRecognition === "AT_ISSUE" && <Badge tone="blue" className="ml-1">Diakui saat terbit</Badge>}</Td>
                 {canManage && <Td align="right"><Button size="sm" onClick={() => { setError(null); setFe({}); setEditing({ id: p.id, form: fromDto(p) }); }}>Edit</Button></Td>}
               </tr>
             ))}
@@ -87,6 +89,12 @@ export function ProductsManager({ items, taxes, canManage }: { items: ProductDto
               <option value="">Tanpa pajak</option>{taxes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </SelectField>
             <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={f.isActive} onChange={(e) => set({ isActive: e.target.checked })} />Produk aktif</label>
+            <SelectField label="Pengakuan pendapatan (buku akrual)" className="sm:col-span-2" value={f.revenueRecognition} disabled={!canRecognition}
+              onChange={(e) => set({ revenueRecognition: e.target.value as RevenueRecognitionValue })} error={fe.revenueRecognition}
+              hint={canRecognition ? "Program pelatihan: wajib berperiode pelaksanaan di invoice dan diakui per hari selama program. \"Diakui saat terbit\" hanya untuk barang/jasa bukan program (mis. penjualan modul/buku)." : "Hanya Administrator atau Finance Manager yang dapat mengubah pengaturan ini."}>
+              <option value="PROGRAM">Program pelatihan — diakui selama pelaksanaan</option>
+              <option value="AT_ISSUE">Bukan program — diakui saat invoice terbit</option>
+            </SelectField>
             <TextAreaField label="Template deskripsi invoice" className="sm:col-span-2" rows={3} value={f.descriptionTemplate} onChange={(e) => set({ descriptionTemplate: e.target.value })} error={fe.descriptionTemplate}
               hint="Placeholder: {name} {code} {category} {field} {scheme} {unit}. Baris yang placeholder-nya kosong otomatis dibuang." />
             <div className="sm:col-span-2 rounded-md border border-line bg-canvas p-3">

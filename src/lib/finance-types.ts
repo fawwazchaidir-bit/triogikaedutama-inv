@@ -31,6 +31,10 @@ export interface CashEntryDto {
   rejectedByName: string | null; rejectedAt: string | null; rejectionReason: string | null;
   /** Bagian dari pasangan KOREKSI (pembalik/pengganti): tidak ada uang yang bergerak. */
   isCorrection: boolean;
+  /** Jadwal prabayar berlaku (seq terbesar, WP-08); null = tidak berjadwal. */
+  prepaid: { seq: number; coverageStart: string; coverageEnd: string; amount: number } | null;
+  /** Entri tertaut tagihan pemasok (WP-07) — tidak dapat diberi jadwal prabayar. */
+  billLinked: boolean;
 }
 
 export interface CashTransferDto {

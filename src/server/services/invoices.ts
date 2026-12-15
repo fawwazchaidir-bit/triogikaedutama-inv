@@ -9,6 +9,7 @@ import { actorCan, assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso, isoToDate, toJson } from "../json";
 import { lockInvoice } from "./invoice-lock";
+import { creditNoteColumns, creditSettledInvoiceIds } from "./credit-notes";
 import { findSimilarReceipts, lockReceiptDup, type SimilarReceiptDto } from "./receipt-dup";
 import { requireMoneyAccount } from "./cash-accounts";
 import { applyLedger } from "./payments";
@@ -26,6 +27,9 @@ import { cancelSchema, invoiceInputSchema, issueSchema, rejectSchema, type Invoi
 import { resolveRemark } from "@/lib/finance/remark";
 import { flattenDescription } from "@/lib/finance/description-template";
 import { renderProductDescription } from "./products";
+import { getAccrualStartDate } from "./accrual-settings";
+import { lineRecognition, programPeriodErrors, programPeriodMissing } from "@/lib/accounting/accrual/program-period";
+import { INCLUSIVE_TAX_BLOCKED, inclusiveTaxBlocked } from "@/lib/accounting/accrual/accounts";
 import type {
   InvoiceAmountsDto, InvoiceDto, InvoiceLineDto, InvoiceListItemDto, InvoiceTaxGroupDto, Paged,
 } from "@/lib/types";
@@ -63,8 +67,10 @@ function canEditDraft(actor: Actor, inv: { createdById: string }): boolean {
   return actor.role !== "STAFF" || inv.createdById === actor.userId;
 }
 
-const isOverdue = (status: string, balance: bigint | number, dueDate: string, today: string) =>
-  status === "ISSUED" && Number(balance) > 0 && dueDate < today;
+/** Jatuh tempo: terbit, masih ada sisa tagihan SETELAH nota kredit (WP-05), dan lewat jatuh tempo. */
+const isOverdue = (status: string, balance: bigint | number, dueDate: string, today: string, credited = 0) =>
+  status === "ISSUED" && Number(balance) > 0 && Number(balance) - credited > 0 && dueDate < today;
+const creditedOf = (r: { creditNotes: { amount: bigint }[] }) => r.creditNotes.reduce((a, c) => a + Number(c.amount), 0);
 
 // ───────────────────────────── Resolusi input → data tersimpan ─────────────────────────────
 
@@ -178,11 +184,26 @@ async function resolveInput(tx: Tx, actor: Actor, input: InvoiceInput, existing:
     dpReceivedDate: null, dpCashAccountId: null, dpMethod: null, dpReference: null, dpProofFileId: null, dpWithholdingAmount: 0n, dpWithholdingRef: null, dpOpeningConfirmed: false,
   };
 
+  // Periode pelaksanaan program (buku akrual, WP-03): isian yang ada harus masuk akal (keduanya/tidak sama sekali, mulai ≤ selesai, ≤ 366 hari);
+  // kelengkapannya baru diwajibkan saat diajukan/diterbitkan (assertProgramPeriods) — draft boleh belum lengkap.
+  const periodErrors: Record<string, string> = {};
+  input.lines.forEach((l, i) => {
+    for (const [k, msg] of Object.entries(programPeriodErrors(l))) periodErrors[`lines.${i}.${k}`] = msg;
+  });
+  const firstPeriodError = Object.entries(periodErrors)[0];
+  if (firstPeriodError) {
+    throw Errors.validation(`Baris ${Number(firstPeriodError[0].split(".")[1]) + 1}: ${firstPeriodError[1]}.`, periodErrors);
+  }
+
   const lineRows = input.lines.map((l, i): Prisma.InvoiceItemCreateWithoutInvoiceInput => {
     const cl = calc.lines[i]!;
     const product = l.productId ? products.get(l.productId) : undefined;
     const rule = rules[i];
     return {
+      programStart: l.programStart ? isoToDate(l.programStart) : null,
+      programEnd: l.programEnd ? isoToDate(l.programEnd) : null,
+      // Ditetapkan server dari bendera produk SAAT INI: tanpa periode hanya untuk produk bertanda AT_ISSUE.
+      recognition: lineRecognition(product?.revenueRecognition ?? null, l),
       lineNo: i + 1,
       ...(product ? { product: { connect: { id: product.id } } } : {}),
       productCode: product?.code ?? null,
@@ -234,6 +255,7 @@ const detailInclude = {
   replaces: { select: { id: true, number: true } },
   replacedBy: { select: { id: true, number: true, status: true } },
   duplicatedFrom: { select: { id: true, number: true } },
+  creditNotes: { where: { status: "ISSUED" }, select: { amount: true } },
 } satisfies Prisma.InvoiceInclude;
 
 type InvoiceRow = Prisma.InvoiceGetPayload<{ include: typeof detailInclude }>;
@@ -245,6 +267,7 @@ function toLineDto(it: InvoiceRow["items"][number]): InvoiceLineDto {
     quantity: it.quantity.toString(), unit: it.unit, unitPrice: Number(it.unitPrice), discountAmount: Number(it.discountAmount),
     grossAmount: Number(it.grossAmount), netAmount: Number(it.netAmount), taxConfigId: it.taxConfigId,
     taxCode: snap?.code ?? null, taxName: snap?.name ?? null, taxRateBps: snap?.rateBps ?? null,
+    programStart: it.programStart ? dateToIso(it.programStart) : null, programEnd: it.programEnd ? dateToIso(it.programEnd) : null, recognition: it.recognition,
   };
 }
 
@@ -264,9 +287,11 @@ export function toInvoiceDto(r: InvoiceRow, today: string): InvoiceDto {
     total, downPayment: Number(r.downPaymentAmount), paid, balance,
   };
   const dueDate = dateToIso(r.dueDate);
+  const credited = creditedOf(r);
   return {
     id: r.id, number: r.number, status: r.status, paymentStatus: r.paymentStatus,
-    isOverdue: isOverdue(r.status, r.balanceAmount, dueDate, today),
+    isOverdue: isOverdue(r.status, r.balanceAmount, dueDate, today, credited),
+    ...creditNoteColumns(r.status, Number(r.balanceAmount), credited),
     invoiceDate: dateToIso(r.invoiceDate), paymentMethod: r.paymentMethod, paymentTermDays: r.paymentTermDays,
     dueDateBasis: r.dueDateBasis, dueDate, reference: r.reference, remark: r.remark, internalNote: r.internalNote, paymentNote: r.paymentNote,
     downPaymentDetail: Number(r.downPaymentAmount) > 0 ? {
@@ -327,7 +352,10 @@ const auditView = (header: Record<string, unknown>, input: InvoiceInput) => ({
   paymentTermDays: input.paymentTermDays, dueDateBasis: input.dueDateBasis, reference: input.reference,
   totalAmount: Number(header.totalAmount), extraDiscount: input.extraDiscount, transport: input.transport,
   admin: input.admin, downPayment: input.downPayment,
-  lines: input.lines.map((l) => ({ productId: l.productId, description: l.description, quantity: l.quantity, unit: l.unit, unitPrice: l.unitPrice, discount: l.discount, taxConfigId: l.taxConfigId })),
+  lines: input.lines.map((l) => ({
+    productId: l.productId, description: l.description, quantity: l.quantity, unit: l.unit, unitPrice: l.unitPrice, discount: l.discount, taxConfigId: l.taxConfigId,
+    programStart: l.programStart, programEnd: l.programEnd,
+  })),
 });
 
 export async function updateDraft(actor: Actor, id: string, raw: unknown): Promise<InvoiceDto> {
@@ -472,6 +500,63 @@ async function assertDpDetails(tx: Tx, inv: StoredInvoice, today: string): Promi
 /** Item penerimaan yang mirip dengan DP (entri kas masuk atau pembayaran invoice lain) — pencari bersama di `receipt-dup.ts` (semua pintu uang masuk memakainya). */
 export type SimilarDpItemDto = SimilarReceiptDto;
 
+// ───────────────────────────── Periode pelaksanaan program (buku akrual, WP-03) ─────────────────────────────
+
+/**
+ * Kelengkapan periode program saat DIAJUKAN/DITERBITKAN: untuk invoice bertanggal ≥ accrualStartDate setiap baris PROGRAM wajib berperiode (K-3);
+ * baris tanpa periode (AT_ISSUE) hanya sah bila produknya MASIH bertanda AT_ISSUE. Pagar akhirnya trigger `invoices_recognition_plans` saat COMMIT.
+ * `frozen` = isi sudah dikunci (SUBMITTED): kekurangan berarti invoice harus dikembalikan ke staf (konflik), bukan galat isian.
+ */
+async function assertProgramPeriods(tx: Tx, inv: StoredInvoice, forWhat: string, frozen = false): Promise<void> {
+  const start = await getAccrualStartDate(tx);
+  const invoiceDate = dateToIso(inv.invoiceDate);
+  const atIssueProducts = inv.items.filter((it) => it.recognition === "AT_ISSUE").map((it) => it.productId).filter((v): v is string => !!v);
+  const flags = new Map((await tx.product.findMany({ where: { id: { in: atIssueProducts } }, select: { id: true, revenueRecognition: true } })).map((p) => [p.id, p.revenueRecognition]));
+  const fe: Record<string, string> = {};
+  for (const [i, it] of inv.items.entries()) {
+    const period = { programStart: it.programStart ? dateToIso(it.programStart) : null, programEnd: it.programEnd ? dateToIso(it.programEnd) : null };
+    const missing = programPeriodMissing({ ...period, recognition: it.recognition }, invoiceDate, start);
+    if (missing) fe[`lines.${i}.programStart`] = missing;
+    if (it.recognition === "AT_ISSUE" && (!it.productId || flags.get(it.productId) !== "AT_ISSUE")) {
+      fe[`lines.${i}.programStart`] = "Produk ini tidak lagi bertanda \"diakui saat terbit\": isi periode pelaksanaan program";
+    }
+  }
+  const keys = Object.keys(fe);
+  if (keys.length === 0) return;
+  const rows = keys.map((k) => Number(k.split(".")[1]) + 1).join(", ");
+  if (frozen) {
+    throw Errors.conflict(`Periode pelaksanaan program baris ${rows} belum lengkap/berlaku untuk invoice bertanggal mulai ${start}. Kembalikan ke staf untuk dilengkapi sebelum ${forWhat}.`);
+  }
+  throw Errors.validation(`Periode pelaksanaan program wajib diisi sebelum invoice ${forWhat} (baris ${rows}).`, fe);
+}
+
+/**
+ * K-13 cabang A: invoice bertanggal ≥ accrualStartDate tidak boleh memakai pajak bermetode INCLUSIVE (porsi PPN-nya tidak masuk 2-1210 di buku
+ * akrual). Diperiksa saat DIAJUKAN/DITERBITKAN; pagar akhirnya trigger `invoices_zz_inclusive_tax`. `frozen` seperti assertProgramPeriods.
+ */
+async function assertNoInclusiveTax(tx: Tx, inv: StoredInvoice, rules: ({ method: string } | null)[], forWhat: string, frozen = false): Promise<void> {
+  if (!inclusiveTaxBlocked(dateToIso(inv.invoiceDate), await getAccrualStartDate(tx))) return;
+  const fe: Record<string, string> = {};
+  rules.forEach((r, i) => { if (r?.method === "INCLUSIVE") fe[`lines.${i}.taxConfigId`] = INCLUSIVE_TAX_BLOCKED; });
+  const keys = Object.keys(fe);
+  if (keys.length === 0) return;
+  const rows = keys.map((k) => Number(k.split(".")[1]) + 1).join(", ");
+  if (frozen) throw Errors.conflict(`${INCLUSIVE_TAX_BLOCKED} (baris ${rows}). Kembalikan ke staf untuk diganti sebelum ${forWhat}.`);
+  throw Errors.validation(`${INCLUSIVE_TAX_BLOCKED} (baris ${rows})`, fe);
+}
+
+/** Rencana pengakuan seq 1 dari isian draft — dalam transaksi penerbitan (dipanggil SETELAH status ISSUED; trigger memeriksanya saat COMMIT). */
+async function createInitialPlans(tx: Tx, actor: Actor, inv: StoredInvoice): Promise<number> {
+  const rows = inv.items
+    .filter((it) => it.recognition === "AT_ISSUE" || it.programStart)
+    .map((it) => ({
+      invoiceItemId: it.id, seq: 1, recognition: it.recognition, programStart: it.programStart, programEnd: it.programEnd,
+      effectiveFrom: inv.invoiceDate, reason: null, createdById: actor.userId,
+    }));
+  for (const data of rows) await tx.revenueRecognitionPlan.create({ data }); // satu per satu: trigger memeriksa urutan seq per baris
+  return rows.length;
+}
+
 export async function submitInvoice(actor: Actor, id: string): Promise<InvoiceDto> {
   assertCan(actor, "invoice:submit");
   await transaction(async (tx) => {
@@ -483,6 +568,8 @@ export async function submitInvoice(actor: Actor, id: string): Promise<InvoiceDt
     if (!inv.customer.isActive) throw Errors.conflict("Pelanggan sudah diarsipkan; aktifkan kembali atau ganti pelanggan.");
 
     const { calc, rules } = await evaluateStored(tx, inv, "diajukan");
+    await assertNoInclusiveTax(tx, inv, rules, "diajukan");
+    await assertProgramPeriods(tx, inv, "diajukan");
     if (calc.downPaymentAmount > 0) await assertDpDetails(tx, inv, todayIso(env().APP_TIMEZONE)); // rincian DP diterima harus lengkap sebelum Finance memeriksanya
     await freezeLines(tx, inv, calc, rules);
     await tx.invoice.update({
@@ -577,6 +664,8 @@ export async function issueInvoice(actor: Actor, id: string, raw: unknown = {}):
     if (!inv.customer.isActive) throw Errors.conflict("Pelanggan sudah diarsipkan; aktifkan kembali atau ganti pelanggan.");
 
     const { calc, rules } = await evaluateStored(tx, inv, "diterbitkan");
+    await assertNoInclusiveTax(tx, inv, rules, "diterbitkan", wasStatus === "SUBMITTED");
+    await assertProgramPeriods(tx, inv, "diterbitkan", wasStatus === "SUBMITTED");
     // DP diterima: rincian (tanggal, akun, metode) divalidasi SEBELUM nomor dialokasikan; seluruh penerbitan + pembukuan DP satu transaksi (berhasil bersama / batal bersama).
     const dpInfo = calc.downPaymentAmount > 0 ? await assertDpDetails(tx, inv, todayIso(env().APP_TIMEZONE)) : null;
     if (expectedTotalAmount !== undefined && expectedTotalAmount !== calc.totalAmount) {
@@ -629,6 +718,7 @@ export async function issueInvoice(actor: Actor, id: string, raw: unknown = {}):
         version: { increment: 1 },
       },
     });
+    const plans = await createInitialPlans(tx, actor, inv);
 
     // DP yang DITERIMA dicatat SEKALI sebagai baris ledger dari rincian di draft (tanggal uang diterima, akun penerima, metode, referensi, bukti, PPh) —
     // bukan lagi tanggal invoice + akun default. Penerimaan lain yang mirip pada akun itu → ditahan sampai Finance memastikan bukan duplikat (dengan alasan).
@@ -662,7 +752,7 @@ export async function issueInvoice(actor: Actor, id: string, raw: unknown = {}):
       before: { status: wasStatus, number: null, submittedById: inv.submittedById },
       after: {
         status: "ISSUED", number, totalAmount: calc.totalAmount, taxAmount: calc.taxAmount, downPayment: calc.downPaymentAmount,
-        dueDate, customerName: inv.customer.name, scope: scopeKey, seq, approvedBy: actor.email,
+        dueDate, customerName: inv.customer.name, scope: scopeKey, seq, approvedBy: actor.email, recognitionPlans: plans,
       },
     });
     await queueNotification(tx, {
@@ -737,6 +827,7 @@ async function duplicateTx(tx: Tx, actor: Actor, src: DupSource, opts: { replace
           lineNo: i.lineNo, productId: i.productId, productCode: i.productCode, programText: i.programText, description: i.description, quantity: i.quantity,
           unit: i.unit, unitPrice: i.unitPrice, grossAmount: i.grossAmount, discountAmount: i.discountAmount, netAmount: i.netAmount,
           taxConfigId: i.taxConfigId, taxSnapshot: i.taxSnapshot ?? Prisma.DbNull,
+          programStart: i.programStart, programEnd: i.programEnd, recognition: i.recognition, // periode ikut disalin; periksa kembali sebelum diajukan
         })),
       },
     },
@@ -777,7 +868,11 @@ export interface InvoiceListQuery {
   pageSize?: number;
 }
 
-export function buildInvoiceWhere(actor: Actor, f: InvoiceListQuery, today: string): Prisma.InvoiceWhereInput {
+/**
+ * `creditSettled`: ID invoice yang sisa tagihannya habis oleh nota kredit (lihat `creditSettledInvoiceIds`) — dikeluarkan dari filter OVERDUE (WP-05).
+ * Pemanggil yang memakai filter OVERDUE wajib mengisinya (`listInvoices`/ekspor melakukannya).
+ */
+export function buildInvoiceWhere(actor: Actor, f: InvoiceListQuery, today: string, creditSettled: string[] = []): Prisma.InvoiceWhereInput {
   const and: Prisma.InvoiceWhereInput[] = [visibilityWhere(actor)];
   const q = f.q?.trim();
   if (q) and.push({ OR: [{ number: { contains: q, mode: "insensitive" } }, { customerNameSnapshot: { contains: q, mode: "insensitive" } }, { reference: { contains: q, mode: "insensitive" } }] });
@@ -786,7 +881,7 @@ export function buildInvoiceWhere(actor: Actor, f: InvoiceListQuery, today: stri
   if (f.customerId) and.push({ customerId: f.customerId });
   if (f.createdById) and.push({ createdById: f.createdById });
   if (f.status) and.push({ status: f.status });
-  if (f.paymentStatus === "OVERDUE") and.push({ status: "ISSUED", balanceAmount: { gt: 0 }, dueDate: { lt: isoToDate(today) } });
+  if (f.paymentStatus === "OVERDUE") and.push({ status: "ISSUED", balanceAmount: { gt: 0 }, dueDate: { lt: isoToDate(today) }, ...(creditSettled.length ? { id: { notIn: creditSettled } } : {}) });
   else if (f.paymentStatus) and.push({ status: "ISSUED", paymentStatus: f.paymentStatus });
   return { AND: and };
 }
@@ -801,12 +896,14 @@ function orderBy(f: InvoiceListQuery): Prisma.InvoiceOrderByWithRelationInput[] 
   }
 }
 
-const listInclude = { createdBy: { select: { name: true } } } satisfies Prisma.InvoiceInclude;
+const listInclude = { createdBy: { select: { name: true } }, creditNotes: { where: { status: "ISSUED" }, select: { amount: true } } } satisfies Prisma.InvoiceInclude;
 
 export function toListItem(r: Prisma.InvoiceGetPayload<{ include: typeof listInclude }>, today: string): InvoiceListItemDto {
   const dueDate = dateToIso(r.dueDate);
+  const credited = creditedOf(r);
   return {
-    id: r.id, number: r.number, status: r.status, paymentStatus: r.paymentStatus, isOverdue: isOverdue(r.status, r.balanceAmount, dueDate, today),
+    id: r.id, number: r.number, status: r.status, paymentStatus: r.paymentStatus, isOverdue: isOverdue(r.status, r.balanceAmount, dueDate, today, credited),
+    ...creditNoteColumns(r.status, Number(r.balanceAmount), credited),
     invoiceDate: dateToIso(r.invoiceDate), dueDate, customerId: r.customerId, customerName: r.customerNameSnapshot,
     totalAmount: Number(r.totalAmount), paidAmount: Number(r.paidAmount),
     balanceAmount: r.status === "ISSUED" ? Number(r.balanceAmount) : 0,
@@ -816,7 +913,7 @@ export function toListItem(r: Prisma.InvoiceGetPayload<{ include: typeof listInc
 
 export async function listInvoices(actor: Actor, f: InvoiceListQuery = {}): Promise<Paged<InvoiceListItemDto>> {
   const today = todayIso(env().APP_TIMEZONE);
-  const where = buildInvoiceWhere(actor, f, today);
+  const where = buildInvoiceWhere(actor, f, today, f.paymentStatus === "OVERDUE" ? await creditSettledInvoiceIds() : []);
   const pageSize = Math.min(Math.max(f.pageSize ?? 20, 1), 200);
   const page = Math.max(f.page ?? 1, 1);
   const [total, rows] = await Promise.all([
@@ -829,6 +926,6 @@ export async function listInvoices(actor: Actor, f: InvoiceListQuery = {}): Prom
 /** Untuk ekspor: seluruh hasil filter (maks 20.000 baris), tanpa paginasi. */
 export async function listInvoicesForExport(actor: Actor, f: InvoiceListQuery = {}): Promise<InvoiceListItemDto[]> {
   const today = todayIso(env().APP_TIMEZONE);
-  const rows = await prisma.invoice.findMany({ where: buildInvoiceWhere(actor, f, today), include: listInclude, orderBy: orderBy(f), take: 20_000 });
+  const rows = await prisma.invoice.findMany({ where: buildInvoiceWhere(actor, f, today, f.paymentStatus === "OVERDUE" ? await creditSettledInvoiceIds() : []), include: listInclude, orderBy: orderBy(f), take: 20_000 });
   return rows.map((r) => toListItem(r, today));
 }
