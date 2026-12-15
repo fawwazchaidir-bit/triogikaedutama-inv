@@ -33,6 +33,9 @@
 
 Baris ringkasan yang normal: `Saldo awal akrual terkunci: …`, `Buku akrual dibekukan: N bulan (N foto cocok)`, `Buku akrual berjalan per …: … 0 diagnostik galat, 0 galat invarian …`.
 
+**Sampai 31 Des 2026** butir 12 belum berjalan; keluaran normalnya: `12. Buku akrual berjalan: dilewati — hari ini (2026-12-…) sebelum tanggal mulai buku akrual (2027-01-01)`.
+Artinya rekonsiliasi saat deploy **belum** memeriksa buku akrual — karena itu di **staging** tanggal mulai dimundurkan dulu (runbook `DEPLOYMENT.md` §7.4 langkah 4a, **jangan di produksi**).
+
 ## 3. Buka kunci saldo awal akrual
 
 - Yang berhak: pemegang izin **`accrual:open`** = **Administrator** dan **Finance Manager** (Staf hanya melihat).

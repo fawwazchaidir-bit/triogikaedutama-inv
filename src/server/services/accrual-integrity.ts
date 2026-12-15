@@ -56,3 +56,14 @@ export async function checkRunningAccrualBook(today: string = todayIso(env().APP
     ms: Math.round(performance.now() - t0),
   };
 }
+
+/**
+ * PA-2 (audit P0, P-02): alasan butir 12 dilewati — dicetak `db:reconcile` agar "bersih" tidak disangka sudah memeriksa buku akrual.
+ * `null` = butir 12 berjalan.
+ */
+export async function runningAccrualSkipReason(today: string = todayIso(env().APP_TIMEZONE)): Promise<string | null> {
+  const S = await getAccrualStartDate();
+  if (!S) return "tanggal mulai buku akrual belum diisi";
+  if (today < S) return `hari ini (${today}) sebelum tanggal mulai buku akrual (${S})`;
+  return null;
+}

@@ -89,3 +89,31 @@ describe("db:reconcile butir 12: invarian buku akrual berjalan", () => {
     expect(await checkRunningAccrualBook()).toBeNull();
   });
 });
+
+describe("PA-2 (audit P0, P-02): butir 12 tidak boleh diam", () => {
+  it("S kosong / hari ini < S → baris 'dilewati' dengan alasannya tercetak, kode keluar 0", async () => {
+    vi.useRealTimers();
+    await prisma.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: null } });
+    const a = reconcile();
+    expect(a.code, a.text).toBe(0);
+    expect(a.text).toMatch(/12\. Buku akrual berjalan: dilewati — tanggal mulai buku akrual belum diisi/);
+    await prisma.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: new Date("2099-01-01T00:00:00.000Z") } });
+    const b = reconcile();
+    expect(b.code, b.text).toBe(0);
+    expect(b.text).toMatch(/12\. Buku akrual berjalan: dilewati — hari ini \(\d{4}-\d{2}-\d{2}\) sebelum tanggal mulai buku akrual \(2099-01-01\)/);
+  }, 120_000);
+
+  // Merusak 2-1310 hanya mungkin lewat jurnal kas mentah, yang juga (benar) ditangkap butir 7b sebagai galat → kode keluar 1 karena 7b.
+  // Yang dibuktikan di sini: butir 12 menyumbang PERINGATAN saja (tidak satu pun galat "buku akrual berjalan").
+  it("I-4 (uang muka 2-1310 dirusak lewat SQL) → butir 12 hanya PERINGATAN, bukan galat", async () => {
+    vi.useRealTimers();
+    await rawJournal("2026-11-10", "1-2100", "2-1310", 300_000);
+    const r = (await checkRunningAccrualBook())!;
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.map((v) => v.code)).toContain("I-4");
+    const out = reconcile();
+    expect(out.text).toMatch(/⚠ PERINGATAN: buku akrual berjalan: I-4 per 2026-11-30 — uang muka 2-1310/);
+    expect(out.text).not.toMatch(/\[buku akrual berjalan:/); // tidak ada galat butir 12
+    expect(out.text).toMatch(/✘ Ditemukan 1 masalah:\n\s+- \[jurnal manual kas menyentuh akun yang dikelola buku akrual\]/); // satu-satunya galat: butir 7b
+  }, 120_000);
+});

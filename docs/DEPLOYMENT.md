@@ -232,7 +232,15 @@ Laporan audit menyebut "13 migrasi akrual"; daftar aktual adalah **12 migrasi ak
    - **11 — foto buku akrual per bulan (WP-10):** foto aktif berurutan dari bulan `S`, setiap foto punya periode kas tertutup, isi = hash, dan = hitung ulang mesin.
    - **12 — buku akrual berjalan (P0-2/P0-4):** buku akrual disusun sampai hari ini; diagnostik ERROR mesin (data sumber tidak sah), invarian I-1/I-2/I-3/I-6
      per akhir bulan `S` … bulan berjalan + hari ini, dan pembalik jurnal pra-`S` yang tidak dialihkan ke 3-2100 (R10a) = **galat**; I-4/I-5 = **peringatan**.
-     Selama hari ini < `S`, butir ini praktis kosong.
+     Selama hari ini < `S` butir ini **dilewati** dan mencetak `12. Buku akrual berjalan: dilewati — hari ini (…) sebelum tanggal mulai buku akrual (…)`
+     (PA-2) — artinya rekonsiliasi di staging 16 Des dan produksi 22 Des **tidak** memeriksa buku akrual. Karena itu langkah 4a wajib di staging.
+
+4a. **Hanya di STAGING (salinan data produksi) — periksa buku akrual atas data nyata sebelum 1 Jan 2027 (PA-2, audit P0 P-02):**
+    `UPDATE company_settings SET "accrualStartDate" = date_trunc('month', current_date) - interval '2 month' WHERE id = 1;`
+    (**hanya staging, jangan pernah di produksi**) → `npm run db:reconcile` → butir 12 harus tercetak (`Buku akrual berjalan per …`) dan bersih
+    (0 diagnostik galat, 0 galat invarian). Catat hasilnya di catatan rilis. Ini satu-satunya cara menjalankan mesin akrual atas data nyata sebelum
+    1 Jan 2027. Bila trigger pembekuan menolak perubahan tanggal mulai, lakukan langkah ini **sebelum** saldo awal akrual dikunci di staging.
+    Staging dipakai ulang untuk UAT dengan tanggal mulai yang dimundurkan ini (INSTRUKSI-P0 §5).
 
    Baris `⚠ PERINGATAN` **tidak menggagalkan** rekonsiliasi. Pada data produksi peringatan lama dapat muncul (saldo 1-1450 belum dialokasikan, pembayaran
    sebelum saldo awal akun, selisih PPN pembulatan, pengeluaran menunggu > 14 hari, refund "dibayar ulang setelah refund" dari 7.3) — catat di catatan

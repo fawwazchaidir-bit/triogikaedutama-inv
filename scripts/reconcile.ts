@@ -520,6 +520,11 @@ async function main() {
     for (const v of r?.errors ?? []) problems.push({ check: `buku akrual berjalan: invarian ${v.code} gagal`, ref: v.date, detail: v.message });
     for (const m of r?.r10aLeaks ?? []) problems.push({ check: "buku akrual berjalan: pembalik jurnal sebelum tanggal mulai tidak dialihkan ke 3-2100 (R10a)", ref: "journal_entries", detail: m });
     for (const v of r?.warnings ?? []) accrualWarnings.push(`buku akrual berjalan: ${v.code} per ${v.date} — ${v.message}`);
+    if (!r) {
+      const { runningAccrualSkipReason } = await import("../src/server/services/accrual-integrity");
+      const why = await runningAccrualSkipReason().catch(() => null);
+      if (why) console.log(`12. Buku akrual berjalan: dilewati — ${why}`);
+    }
     if (r) console.log(`Buku akrual berjalan per ${r.asOf}: ${r.dates.length} tanggal diperiksa (akhir bulan ${r.startDate.slice(0, 7)} … ${r.asOf.slice(0, 7)} + hari ini), ${r.diagnostics.length} diagnostik galat, ${r.errors.length} galat invarian, ${r.warnings.length} peringatan (${r.ms} ms).`);
   }
 
