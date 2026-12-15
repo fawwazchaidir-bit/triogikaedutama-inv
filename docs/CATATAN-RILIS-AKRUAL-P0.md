@@ -20,7 +20,7 @@
 ## 2. P0-6 langkah 0 — pemeriksaan PPN inklusif (K-13)
 
 Pemeriksaan hanya-baca: **`npm run db:audit-ppn-inklusif`** (mencetak keputusan cabang A/B; kode keluar 0 = A, 3 = B) atau `scripts/sql/audit-ppn-inklusif.sql`.
-**Tindakan (disetujui CEO 15 Des 2026): Administrator menjalankannya pada produksi SEBELUM staging 16 Des; Finance Manager membaca hasilnya.**
+Tindakan: **Administrator menjalankan `npm run db:audit-ppn-inklusif` pada produksi paling lambat 16 Des 2026 pagi; Finance Manager membaca dan mencatat hasilnya.** Tenggat awal 12 Des 2026 **terlewat** (dicatat apa adanya). (Keputusan #84.)
 Cabang B → laporkan ke CEO hari itu juga. Konfigurasi pajak INCLUSIVE yang masih aktif → nonaktifkan di Pengaturan → Pajak.
 
 | Database | Invoice terbit berpajak INCLUSIVE | Konfigurasi pajak INCLUSIVE | Dijalankan |
@@ -34,7 +34,7 @@ Manager (tenggat K-13: 12 Des 2026) — bila ternyata ada invoice 2026 berpajak 
 
 ## 3. Pengecualian aturan main yang dicatat
 
-- **§2.4 (test lama diubah) — disetujui CEO 15 Des 2026; persetujuan teknis oleh reviewer PR #5** — dua assertion integrasi yang menegaskan buku akrual *gagal disusun* pada data rusak lewat SQL diubah ke perilaku
+- **§2.4 (test lama diubah) — keputusan #82 (15 Des 2026); persetujuan teknis oleh reviewer PR #5** — dua assertion integrasi yang menegaskan buku akrual *gagal disusun* pada data rusak lewat SQL diubah ke perilaku
   P0-2 (buku tersusun + diagnostik): `report-accrual-round1.test.ts` dan `accrual-period-round1.test.ts`. Rincian di RENCANA §2. Assertion `toThrow`
   mesin di test unit lama **tidak** diubah (mode bawaan mesin tetap melempar dengan pesan yang sama; produksi memakai mode diagnostik).
 - **K-12 (trigger baru pada tabel lama)** — `invoices_zz_inclusive_tax` (P0-6) ditambahkan ke daftar pengecualian RENCANA §2. Trigger P0-2/P0-3 berada
@@ -42,7 +42,7 @@ Manager (tenggat K-13: 12 Des 2026) — bila ternyata ada invoice 2026 berpajak 
 
 ## 4. Catatan untuk pimpinan / akuntan
 
-1. **P0-1, angka 3-2100 pada skenario lampiran A — keputusan: perilaku K-9 dipertahankan (disetujui CEO 15 Des 2026; menunggu pengesahan akuntan).**
+1. **P0-1, angka 3-2100 pada skenario lampiran A — keputusan #83: perilaku K-9 dipertahankan; menunggu pengesahan akuntan.**
    Kalimat instruksi "3-2100 bertambah 500.000" diralat menjadi "Db 500.000 & Kr 500.000, bersih 0". Alasannya — saldo awal akrual (R0) sudah
    menetralkan jurnal keliru 2026, sehingga pembaliknya di 2027 harus berdampak nol:
 

@@ -45,7 +45,8 @@ async function main() {
   console.log("");
   if (branchB) {
     console.log(`KEPUTUSAN K-13: CABANG B — ${y2026.length} invoice 2026 memakai PPN inklusif. Laporkan ke CEO hari ini; P1 (pemisahan PPN inklusif ke 2-1210)`);
-    console.log("  wajib selesai sebelum tutup buku Januari 2027; rekap PPN inklusif buku kas 2026 ditinjau konsultan pajak. Cabang A (P0-6) tetap berlaku untuk 2027.");
+    console.log("  wajib selesai sebelum tutup buku Januari 2027; rekap PPN inklusif buku kas 2026 ditinjau konsultan pajak.");
+    console.log("  Keputusan #85: blokir PPN inklusif (P0-6) tetap berlaku untuk invoice 2027; harga yang sudah termasuk PPN dicatat dengan pajak eksklusif, DPP = harga ÷ 1,11.");
   } else {
     console.log("KEPUTUSAN K-13: CABANG A — tidak ada invoice 2026 berpajak INCLUSIVE. P0-6 sudah cukup.");
   }

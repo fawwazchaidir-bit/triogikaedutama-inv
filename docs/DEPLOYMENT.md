@@ -262,7 +262,7 @@ Ringkasan [INSTRUKSI-P0-AUDIT-AKRUAL.md §5](INSTRUKSI-P0-AUDIT-AKRUAL.md) — t
 
 | Tanggal | Langkah |
 |---|---|
-| ≤ 12 Des | Pemeriksaan PPN inklusif (langkah 0) — Finance Manager |
+| ~~≤ 12 Des~~ **≤ 16 Des pagi** | Pemeriksaan PPN inklusif (langkah 0): Administrator menjalankan `npm run db:audit-ppn-inklusif` pada produksi; Finance Manager membaca & mencatat (keputusan #84; tenggat 12 Des terlewat) |
 | 15 Des | Kode P0 selesai, semua test hijau |
 | 16 Des | Deploy **staging dengan salinan data produksi** (backup terbaru dipulihkan); migrasi + backfill; `db:reconcile` bersih |
 | 16–17 Des | UAT ringkas di staging; daftar periksa ditandatangani Finance Manager dan Administrator. Skenario 2027: majukan jam sistem atau mundurkan `accrualStartDate` **hanya di staging** |

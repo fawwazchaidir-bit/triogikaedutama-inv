@@ -70,7 +70,7 @@ Kaki akun neraca lainnya tetap di akunnya. Debit/kredit dan nominal tidak beruba
 **Test & kriteria selesai:**
 
 - **Unit (hitung tangan),** di `tests/unit/accrual-round1-recording.test.ts` atau file baru:
-  - skenario lampiran A → 1-1300 = 1.000.000, laba rugi Jan 2027 = 0, 3-2100 menerima Db 500.000 & Kr 500.000 (bersih 0 — saldo awal R0 sudah menetralkan jurnal lama; diralat 15 Des 2026, lihat CATATAN-RILIS-AKRUAL-P0 §4), I-1…I-6 lulus;
+  - skenario lampiran A → 1-1300 = 1.000.000, laba rugi Jan 2027 = 0, ~~3-2100 bertambah 500.000~~ → Db 500.000 & Kr 500.000, bersih 0 (koreksi: laporan audit P0 §3; keputusan #83), I-1…I-6 lulus;
   - varian untuk 2-1100;
   - varian dengan kaki aset tetap (1-2100) yang tetap di akunnya;
   - pembalik atas jurnal ≥ `S` **tidak** dialihkan.
@@ -176,7 +176,7 @@ Notifikasi **push** `creditnote.submitted` tetap di WP-11.
 
 ### P0-6 · PPN inklusif (K-13)
 
-**Langkah 0 (Finance Manager, paling lambat Sabtu 12 Des 2026):** periksa apakah ada invoice 2026 yang memakai konfigurasi pajak bermetode `INCLUSIVE`. Developer menyiapkan kueri hanya-baca: invoice terbit yang snapshot pajaknya bermetode `INCLUSIVE`, ditambah daftar `tax_configurations` aktif bermetode itu. Hasilnya ditulis di catatan rilis.
+**Langkah 0 (~~Finance Manager, paling lambat Sabtu 12 Des 2026~~ → Administrator menjalankan `npm run db:audit-ppn-inklusif` pada produksi paling lambat 16 Des 2026 pagi; Finance Manager membaca & mencatat — keputusan #84; tenggat awal terlewat):** periksa apakah ada invoice 2026 yang memakai konfigurasi pajak bermetode `INCLUSIVE`. Developer menyiapkan kueri hanya-baca: invoice terbit yang snapshot pajaknya bermetode `INCLUSIVE`, ditambah daftar `tax_configurations` aktif bermetode itu. Hasilnya ditulis di catatan rilis.
 
 - **Cabang A — tidak dipakai (dikerjakan di P0):**
   - Service `submitInvoice`/`issueInvoice` menolak invoice bertanggal ≥ `S` yang memakai pajak `INCLUSIVE`, dengan galat per kolom: *"Pajak 'harga sudah termasuk PPN' tidak dapat dipakai mulai 1 Januari 2027 (keputusan #80). Gunakan pajak eksklusif."*
@@ -230,7 +230,7 @@ Notifikasi **push** `creditnote.submitted` tetap di WP-11.
 
 | Tanggal | Langkah | Penanggung jawab | Bukti |
 |---|---|---|---|
-| ≤ 12 Des | Pemeriksaan PPN inklusif (P0-6 langkah 0) | Finance Manager | catatan hasil kueri |
+| ~~≤ 12 Des~~ **≤ 16 Des pagi** | Pemeriksaan PPN inklusif (P0-6 langkah 0) — ~~Finance Manager~~ **Administrator menjalankan `npm run db:audit-ppn-inklusif` pada produksi; Finance Manager membaca & mencatat** (keputusan #84; tenggat 12 Des terlewat, dicatat apa adanya) | ~~Finance Manager~~ Administrator + Finance Manager | catatan hasil kueri |
 | 15 Des | Kode P0 selesai, semua test hijau | Developer | ringkasan hasil test |
 | 16 Des | Deploy ke staging dengan **salinan data produksi** (backup terbaru, dipulihkan); migrasi + backfill; `db:reconcile` bersih | Administrator | log migrasi & reconcile |
 | 16–17 Des | **UAT ringkas** di staging, minimal skenario: (1) invoice baru bertanggal Jan 2027 dengan periode program → ajukan → terbit → panel jadwal pengakuan; (2) refund ≥ `S` → nota kredit otomatis; (3) nota kredit manual → lonceng FM → terbit; (4) tagihan pemasok staf → setujui FM → bayar; (5) pengeluaran ≥ Rp500.000 berjadwal prabayar; (6) wizard saldo awal dalam mode pratinjau; (7) laporan neraca & laba rugi basis akrual tampil; pemeriksaan silang ✓. Untuk skenario bertanggal 2027, gunakan staging dengan jam sistem dimajukan atau `accrualStartDate` staging dimundurkan (**hanya di staging**) | Finance Manager + Staf | daftar periksa UAT ditandatangani **Finance Manager** dan **Administrator** |

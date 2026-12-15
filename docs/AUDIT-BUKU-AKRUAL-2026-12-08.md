@@ -104,7 +104,7 @@ Skala keparahan:
   1. **Segera (pengaman):** setelah saldo awal akrual dikunci, tolak pembalikan jurnal manual kas bertanggal < S yang menyentuh 1-1300/2-1100 (service **dan** trigger), dengan pesan yang mengarahkan ke prosedur koreksi.
   2. **Permanen (perlu keputusan akuntan):** di R10, perlakukan kaki 1-1300/2-1100 dari jurnal MANUAL ≥ S sebagai koreksi saldo awal (lawan 3-2100, analog R3c), dan putuskan apakah kaki laba-ruginya juga diarahkan ke 3-2100 (koreksi periode lalu) agar laba rugi 2027 tidak tercemar.
   3. Tambahkan test integrasi skenario di atas (sebelum & sesudah kunci saldo awal) + baris di `db:reconcile`.
-- **Status:** ditutup (P0-1, keputusan K-9: R10a — pembalik jurnal manual kas pra-S = koreksi saldo awal, lawan 3-2100).
+- **Status:** ~~ditutup~~ **ditutup (kode, P0-1); menunggu pengesahan akuntan saat UAT 16–17 Des 2026** (koreksi: laporan audit P0, G-04) — keputusan K-9: R10a, pembalik jurnal manual kas pra-S = koreksi saldo awal, lawan 3-2100; angka 3-2100 bersih 0 (keputusan #83).
 
 #### A-02 · Kesiapan rilis: seluruh WP belum di-merge, sementara tanggal mulai (S) tinggal 24 hari
 
