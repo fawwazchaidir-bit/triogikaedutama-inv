@@ -44,3 +44,8 @@ export function cashJournalAccountBlock(code: string, journalDate: string, accru
 export function cashEntryCounterBlock(code: string): string | null {
   return ACCRUAL_ONLY_CODES.includes(code) ? `Akun ${code} khusus buku akrual dan tidak dapat dipakai sebagai kategori entri kas.` : null;
 }
+
+/** K-13 cabang A (P0-6, keputusan #80): pajak "harga sudah termasuk PPN" (INCLUSIVE) ditolak pada invoice bertanggal ≥ accrualStartDate. */
+export const INCLUSIVE_TAX_BLOCKED = "Pajak 'harga sudah termasuk PPN' tidak dapat dipakai mulai 1 Januari 2027 (keputusan #80). Gunakan pajak eksklusif.";
+/** Pajak INCLUSIVE ditolak untuk tanggal invoice ini? (`accrualStartDate` kosong = buku akrual belum aktif → tidak ditolak). */
+export const inclusiveTaxBlocked = (invoiceDate: string, accrualStartDate: string | null): boolean => !!accrualStartDate && !!invoiceDate && invoiceDate >= accrualStartDate;

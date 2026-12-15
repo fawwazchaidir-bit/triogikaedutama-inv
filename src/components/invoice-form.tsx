@@ -19,6 +19,7 @@ import { resolveRemark } from "@/lib/finance/remark";
 import { flattenDescription } from "@/lib/finance/description-template";
 import { formatDateShort } from "@/lib/format";
 import { lineRecognition, programPeriodErrors, programPeriodMissing, programPeriodRequired } from "@/lib/accounting/accrual/program-period";
+import { INCLUSIVE_TAX_BLOCKED, inclusiveTaxBlocked } from "@/lib/accounting/accrual/accounts";
 import { daysInclusive } from "@/lib/accounting/accrual/recognition";
 import type { BankAccountDto, CustomerDto, InvoiceDto, ProductDto, RevenueRecognitionValue, TaxConfigDto } from "@/lib/types";
 import type { CashAccountOptionDto } from "@/lib/finance-types";
@@ -163,6 +164,7 @@ export function InvoiceForm({ mode, invoice, defaults, taxes, perms }: InvoiceFo
   // Periode program (WP-03): satu klik menyalin periode baris ini ke semua baris (program yang sama untuk beberapa baris biaya).
   const applyPeriodToAll = (src: LineState) => { setLines((ls) => ls.map((l) => ({ ...l, programStart: src.programStart, programEnd: src.programEnd }))); setDirty(true); };
   const periodRequired = programPeriodRequired(invoiceDate, defaults.accrualStartDate);
+  const inclusiveBlocked = inclusiveTaxBlocked(invoiceDate, defaults.accrualStartDate);
 
   const buildPayload = () => ({
     customerId: customer?.id ?? "",
@@ -305,9 +307,11 @@ export function InvoiceForm({ mode, invoice, defaults, taxes, perms }: InvoiceFo
                           <MoneyCell ariaLabel={`Diskon baris ${i + 1}`} value={l.discount} onChange={(v) => patchLine(l.key, { discount: v })} />
                         </Field>
                       )}
-                      <SelectField label="Pajak" value={l.taxConfigId ?? ""} disabled={!perms.override} onChange={(e) => patchLine(l.key, { taxConfigId: e.target.value || null })}>
+                      <SelectField label="Pajak" value={l.taxConfigId ?? ""} disabled={!perms.override} onChange={(e) => patchLine(l.key, { taxConfigId: e.target.value || null })}
+                        error={lineErr(i, "taxConfigId") ?? (inclusiveBlocked && taxes.find((t) => t.id === l.taxConfigId)?.method === "INCLUSIVE" ? INCLUSIVE_TAX_BLOCKED : undefined)}>
                         <option value="">Tanpa pajak</option>
-                        {taxes.map((t) => <option key={t.id} value={t.id}>{t.name}{t.method === "INCLUSIVE" ? " (termasuk)" : ""}</option>)}
+                        {/* K-13 cabang A: pajak "termasuk" tidak dapat dipilih untuk invoice bertanggal ≥ tanggal mulai buku akrual */}
+                        {taxes.map((t) => <option key={t.id} value={t.id} disabled={inclusiveBlocked && t.method === "INCLUSIVE" && t.id !== l.taxConfigId}>{t.name}{t.method === "INCLUSIVE" ? (inclusiveBlocked ? " (termasuk — tidak dapat dipakai)" : " (termasuk)") : ""}</option>)}
                       </SelectField>
                       <div className="md:col-span-2 flex items-baseline justify-between rounded-md bg-canvas px-3 py-2 text-sm">
                         <span className="text-muted">Jumlah bersih</span>

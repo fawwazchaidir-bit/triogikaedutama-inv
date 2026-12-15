@@ -29,6 +29,7 @@ import { flattenDescription } from "@/lib/finance/description-template";
 import { renderProductDescription } from "./products";
 import { getAccrualStartDate } from "./accrual-settings";
 import { lineRecognition, programPeriodErrors, programPeriodMissing } from "@/lib/accounting/accrual/program-period";
+import { INCLUSIVE_TAX_BLOCKED, inclusiveTaxBlocked } from "@/lib/accounting/accrual/accounts";
 import type {
   InvoiceAmountsDto, InvoiceDto, InvoiceLineDto, InvoiceListItemDto, InvoiceTaxGroupDto, Paged,
 } from "@/lib/types";
@@ -529,6 +530,21 @@ async function assertProgramPeriods(tx: Tx, inv: StoredInvoice, forWhat: string,
   throw Errors.validation(`Periode pelaksanaan program wajib diisi sebelum invoice ${forWhat} (baris ${rows}).`, fe);
 }
 
+/**
+ * K-13 cabang A: invoice bertanggal ≥ accrualStartDate tidak boleh memakai pajak bermetode INCLUSIVE (porsi PPN-nya tidak masuk 2-1210 di buku
+ * akrual). Diperiksa saat DIAJUKAN/DITERBITKAN; pagar akhirnya trigger `invoices_zz_inclusive_tax`. `frozen` seperti assertProgramPeriods.
+ */
+async function assertNoInclusiveTax(tx: Tx, inv: StoredInvoice, rules: ({ method: string } | null)[], forWhat: string, frozen = false): Promise<void> {
+  if (!inclusiveTaxBlocked(dateToIso(inv.invoiceDate), await getAccrualStartDate(tx))) return;
+  const fe: Record<string, string> = {};
+  rules.forEach((r, i) => { if (r?.method === "INCLUSIVE") fe[`lines.${i}.taxConfigId`] = INCLUSIVE_TAX_BLOCKED; });
+  const keys = Object.keys(fe);
+  if (keys.length === 0) return;
+  const rows = keys.map((k) => Number(k.split(".")[1]) + 1).join(", ");
+  if (frozen) throw Errors.conflict(`${INCLUSIVE_TAX_BLOCKED} (baris ${rows}). Kembalikan ke staf untuk diganti sebelum ${forWhat}.`);
+  throw Errors.validation(`${INCLUSIVE_TAX_BLOCKED} (baris ${rows})`, fe);
+}
+
 /** Rencana pengakuan seq 1 dari isian draft — dalam transaksi penerbitan (dipanggil SETELAH status ISSUED; trigger memeriksanya saat COMMIT). */
 async function createInitialPlans(tx: Tx, actor: Actor, inv: StoredInvoice): Promise<number> {
   const rows = inv.items
@@ -552,6 +568,7 @@ export async function submitInvoice(actor: Actor, id: string): Promise<InvoiceDt
     if (!inv.customer.isActive) throw Errors.conflict("Pelanggan sudah diarsipkan; aktifkan kembali atau ganti pelanggan.");
 
     const { calc, rules } = await evaluateStored(tx, inv, "diajukan");
+    await assertNoInclusiveTax(tx, inv, rules, "diajukan");
     await assertProgramPeriods(tx, inv, "diajukan");
     if (calc.downPaymentAmount > 0) await assertDpDetails(tx, inv, todayIso(env().APP_TIMEZONE)); // rincian DP diterima harus lengkap sebelum Finance memeriksanya
     await freezeLines(tx, inv, calc, rules);
@@ -647,6 +664,7 @@ export async function issueInvoice(actor: Actor, id: string, raw: unknown = {}):
     if (!inv.customer.isActive) throw Errors.conflict("Pelanggan sudah diarsipkan; aktifkan kembali atau ganti pelanggan.");
 
     const { calc, rules } = await evaluateStored(tx, inv, "diterbitkan");
+    await assertNoInclusiveTax(tx, inv, rules, "diterbitkan", wasStatus === "SUBMITTED");
     await assertProgramPeriods(tx, inv, "diterbitkan", wasStatus === "SUBMITTED");
     // DP diterima: rincian (tanggal, akun, metode) divalidasi SEBELUM nomor dialokasikan; seluruh penerbitan + pembukuan DP satu transaksi (berhasil bersama / batal bersama).
     const dpInfo = calc.downPaymentAmount > 0 ? await assertDpDetails(tx, inv, todayIso(env().APP_TIMEZONE)) : null;

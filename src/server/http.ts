@@ -93,6 +93,9 @@ export function errorResponse(err: unknown): NextResponse {
   // Pagar pembekuan buku akrual (trigger *_yy_accrual_period → accrual_freeze_guard, WP-10): kalah balapan dengan tutup buku/pembekuan → 422 seperti kunci buku kas.
   const accrualLocked = /Buku akrual sudah ditutup sampai \d{4}-\d{2}-\d{2}: [^\n"]*/.exec(msg)?.[0];
   if (accrualLocked) return NextResponse.json({ error: { code: "VALIDATION", message: accrualLocked } }, { status: 422 });
+  // P0-6 (K-13 cabang A): pajak INCLUSIVE pada invoice ≥ S (trigger invoices_zz_inclusive_tax) — galat isian, seperti service.
+  const inclusive = /Pajak 'harga sudah termasuk PPN' tidak dapat dipakai[^\n"]*/.exec(msg)?.[0];
+  if (inclusive) return NextResponse.json({ error: { code: "VALIDATION", message: inclusive } }, { status: 422 });
   // P0-2: dua aturan service yang kini juga di trigger — galat per kolom (422) dengan kunci yang sama seperti galat service.
   const prepaidBelow = /Jadwal prabayar: nominal baru [^\n"]*/.exec(msg)?.[0];
   if (prepaidBelow) return NextResponse.json({ error: { code: "VALIDATION", message: prepaidBelow, fieldErrors: { prepaidAmount: prepaidBelow } } }, { status: 422 });
