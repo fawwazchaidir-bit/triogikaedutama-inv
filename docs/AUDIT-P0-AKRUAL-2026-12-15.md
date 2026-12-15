@@ -164,6 +164,8 @@ Ada dua hal di laporan/instruksi saya yang ternyata keliru. Developer benar meng
 
 ## 8. Rencana tindak lanjut sampai merge
 
+> Instruksi pengerjaan untuk developer: [`INSTRUKSI-PERBAIKAN-AUDIT-P0.md`](INSTRUKSI-PERBAIKAN-AUDIT-P0.md) (bagian A wajib sebelum merge, bagian B setelah keputusan CEO, bagian C ikut P1).
+
 | Tanggal | Langkah | Penanggung jawab |
 |---|---|---|
 | 15–16 Des | P-01, P-02, P-03, P-04 + perbaikan dokumen G-03/G-04 (±1 hari) | Developer |
