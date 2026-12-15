@@ -87,6 +87,9 @@ describe("B-08 hash saldo awal dihitung ulang saat tutup buku", () => {
     setDay("2026-11-02");
     const list = await getPeriodChecklist(fx.finance, { year: 2026, month: 10 });
     expect(hashCheck(list.checks)).toMatchObject({ ok: true, severity: "HARD", detail: expect.stringMatching(/^Dihitung ulang: cocok/) });
+    // B-07 (keputusan #88): I-4, I-5, I-7 tampil sebagai PERINGATAN dan cocok pada data sah (R3c/pelunasan sesudah S, batal, ubah jadwal, tagihan)
+    for (const id of ["accrual-i4-advances", "accrual-i5-deferred", "accrual-i7-bridge"]) expect(list.checks.find((x) => x.id === id), id).toMatchObject({ severity: "SOFT", ok: true });
+    expect(list.checks.find((x) => x.id === "accrual-i7-bridge")!.detail).toMatch(/^Selisih laba .* terjelaskan seluruhnya; koreksi saldo awal 3-2100 /);
     await close(10);
     setDay("2026-12-02");
     await close(11);

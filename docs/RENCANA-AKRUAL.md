@@ -218,10 +218,10 @@ src/server/services/
 | I-1 | Pada setiap tanggal ≥ S, saldo **setiap akun kas/bank** di buku akrual = buku kas | test fuzz, daftar periksa tutup buku (WAJIB), `db:reconcile` |
 | I-2 | Neraca saldo akrual seimbang; Aset = Liabilitas + Ekuitas | test, tutup buku (WAJIB) |
 | I-3 | Saldo **1-1300** = Σ per invoice terbit ≤ d dan tidak batal ≤ d dari (`total − Σ s` baris ≤ d − Σ nota kredit ≤ d) | test, tutup buku (WAJIB), pemeriksaan silang di neraca dan syarat kunci saldo awal (B-06: satu pemeriksa `checkCrossInvariants` untuk ketiganya) |
-| I-4 | Saldo **2-1310** = Σ `s` baris ≤ d pada invoice yang `invoiceDate > d` | test |
-| I-5 | Untuk setiap baris invoice: diakui + sisa ditangguhkan + nota kredit ke 2-1300 + pembatalan = `d_i` (kekekalan) | test fuzz |
+| I-4 | Saldo **2-1310** = Σ `s` baris ≤ d pada invoice yang `invoiceDate > d` | test, tutup buku (PERINGATAN, #88), `db:reconcile` |
+| I-5 | Untuk setiap baris invoice: diakui + sisa ditangguhkan + nota kredit ke 2-1300 + pembatalan = `d_i` (kekekalan) | test fuzz, tutup buku (PERINGATAN, #88), `db:reconcile` |
 | I-6 | Saldo **2-1100** = Σ sisa tagihan pemasok disetujui; saldo **1-1500** = Σ sisa jadwal prabayar (per entri, tanpa baris liar, tidak negatif) | test, tutup buku (WAJIB), pemeriksaan silang di neraca & syarat kunci saldo awal (B-06) |
-| I-7 | **Jembatan laba**: laba akrual − laba kas (rentang sama, ≥ S) = Δ1-1300 + Δ1-1310 + Δ1-1500 − Δ2-1300 − Δ2-1310 − Δ2-1100 − Δ2-1400 ± Δ2-1210/1-1400/1-1410 (selisih pengakuan PPN) ± koreksi R3c. Selisih yang tidak terjelaskan = 0. Ember 3-2100 juga memuat pembatalan tagihan pemasok pembuka (bills.ts); sejak B-07 ember 3-2100 dan pajak dirinci per sumber di laporan. Pemeriksa `checkProfitBridge` (B-07): selisih tak terjelaskan 0, tak ada akun neraca lain yang berbeda, R3c = Σ pembayaran yang tidak dibukukan buku kas, R10a = kaki pembalik di buku kas. | laporan Rekonsiliasi Laba (WP-04), test, benchmark B-09 (data volume) — di tutup buku menunggu keputusan (B-07 langkah 5) |
+| I-7 | **Jembatan laba**: laba akrual − laba kas (rentang sama, ≥ S) = Δ1-1300 + Δ1-1310 + Δ1-1500 − Δ2-1300 − Δ2-1310 − Δ2-1100 − Δ2-1400 ± Δ2-1210/1-1400/1-1410 (selisih pengakuan PPN) ± koreksi R3c. Selisih yang tidak terjelaskan = 0. Ember 3-2100 juga memuat pembatalan tagihan pemasok pembuka (bills.ts); sejak B-07 ember 3-2100 dan pajak dirinci per sumber di laporan. Pemeriksa `checkProfitBridge` (B-07): selisih tak terjelaskan 0, tak ada akun neraca lain yang berbeda, R3c = Σ pembayaran yang tidak dibukukan buku kas, R10a = kaki pembalik di buku kas. | laporan Rekonsiliasi Laba (WP-04), test, benchmark B-09 (data volume), tutup buku (PERINGATAN `accrual-i7-bridge`, bulan itu, #88) |
 
 Pola pengujian per WP mengikuti seri `ledger-round1..5`:
 - `accrual-round1-recording`: skenario hitung tangan.
@@ -469,7 +469,9 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
     - program dengan tanggal pelaksanaan di bulan itu: *"terlaksana sesuai jadwal? Bila tertunda, ubah jadwal sebelum menutup"*;
     - templat beban akrual belum dicatat;
     - *"tidak ada program terlaksana ≥ Rp500.000 yang belum diinvoice (atau sudah dicatat sebagai pendapatan masih harus diterima)"*;
-    - tagihan jatuh tempo belum dibayar.
+    - tagihan jatuh tempo belum dibayar;
+    - I-4 uang muka pelanggan, I-5 kekekalan pendapatan, I-7 jembatan laba bulan itu (keputusan #88, B-07).
+  - WAJIB tambahan (B-08): saldo awal akrual dihitung ulang masih sama dengan hash saat dikunci.
 - **Test:** `accrual-period-round1..3` (pola `period-round*`), balapan tutup vs pencatatan, uji mutasi.
 - **Bergantung pada:** WP-04, WP-09. WP-05–WP-08 menambah pemeriksaan bila sudah ada.
 - **Keputusan pimpinan (8 Des 2026, saat WP-10 dikerjakan):**

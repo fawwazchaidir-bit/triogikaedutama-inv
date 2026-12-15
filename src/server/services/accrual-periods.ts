@@ -13,7 +13,8 @@ import { accrualTemplatesNotRecorded } from "./accrual-journals";
 import { recomputeOpeningHash } from "./accrual-opening";
 import { hashTb } from "./period-hash";
 import { balanceSheet, glIncome, trialBalance } from "@/lib/accounting/ledger";
-import { checkCrossInvariants, crossViolations } from "@/lib/accounting/accrual/invariants";
+import { checkConservation, checkCrossInvariants, checkProfitBridge, checkSubledgers, crossViolations, type InvariantViolation } from "@/lib/accounting/accrual/invariants";
+import { profitBridge } from "@/lib/accounting/accrual/bridge";
 import { dppPerLine } from "@/lib/accounting/accrual/allocation";
 import { billRemainingAt } from "@/lib/accounting/accrual/bills";
 import { ACCRUAL_MATERIALITY } from "@/lib/accounting/limits";
@@ -136,6 +137,22 @@ export async function computeAccrualChecks(db: Tx | Client, year: number, month:
   const violations = crossViolations(checkCrossInvariants(gl.input, gl.result, [end])); // B-06: pemeriksa yang sama dengan neraca & kunci saldo awal
   add("invariants", "Pemeriksaan silang buku akrual cocok (kas I-1, seimbang I-2, piutang I-3, utang usaha & prabayar I-6)", "HARD", violations.length === 0,
     violations.length === 0 ? `Cocok per ${formatDateLong(end)}` : violations.slice(0, 3).map((v) => `${v.code}: ${v.message}`).join("; ") + (violations.length > 3 ? ` (+${violations.length - 3} lainnya)` : ""));
+
+  // B-07 (keputusan #88): I-4, I-5, I-7 sebagai PERINGATAN (diakui + catatan, tersimpan di foto akrual). I-7 untuk bulan ini (≥ S); bulan sebelumnya
+  // sudah dijaga foto beku.
+  const detail = (vs: InvariantViolation[], hint: string) => `${vs.slice(0, 3).map((v) => `${v.code}: ${v.message}`).join("; ")}${vs.length > 3 ? ` (+${vs.length - 3} lainnya)` : ""} — ${hint}`;
+  const i4 = checkSubledgers(gl.input, gl.result, [end]).filter((v) => v.code === "I-4");
+  add("i4-advances", "Uang muka pelanggan cocok dengan sub-buku pembayaran (I-4)", "SOFT", i4.length === 0,
+    i4.length === 0 ? `Cocok per ${formatDateLong(end)}` : detail(i4, "periksa pembayaran yang diterima sebelum tanggal invoice; hubungi Administrator bila tidak jelas"));
+  const i5 = checkConservation(gl.input, gl.result, [end]);
+  add("i5-deferred", "Kekekalan pendapatan per baris invoice (I-5): diakui + ditangguhkan + nota kredit + batal = DPP", "SOFT", i5.length === 0,
+    i5.length === 0 ? `Cocok per ${formatDateLong(end)}` : detail(i5, "hubungi Administrator"));
+  const bridgeFrom = start < gl.startDate ? gl.startDate : start;
+  const br = profitBridge({ coa: gl.coa, cashLines: gl.result.cashLines, accrualLines: gl.result.lines, from: bridgeFrom, to: end, payments: gl.input.payments, ...(gl.input.preStartReversalIds ? { preStartReversalIds: gl.input.preStartReversalIds } : {}) });
+  const i7 = checkProfitBridge(gl.input, gl.result, bridgeFrom, end, br);
+  const equityRow = br.rows.find((r) => r.key === "r3c")?.amount ?? 0;
+  add("i7-bridge", "Rekonsiliasi laba kas ↔ akrual bulan ini terjelaskan (I-7)", "SOFT", i7.length === 0,
+    i7.length === 0 ? `Selisih laba ${R(br.difference)} terjelaskan seluruhnya; koreksi saldo awal 3-2100 ${R(equityRow)}` : detail(i7, "lihat laporan Rekonsiliasi Laba Kas ↔ Akrual"));
 
   // P0-2: data sumber yang tidak dapat dibukukan apa adanya (diagnostik ERROR bertanggal ≤ akhir bulan) — buku memakai perlakuan aman sementara.
   const errs = errorDiagnostics(gl.result.diagnostics, end);
