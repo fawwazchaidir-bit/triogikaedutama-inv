@@ -11,7 +11,7 @@
 
 ## Daftar isi
 
-1. Keputusan pimpinan (final) · 1b. Keputusan pimpinan hasil audit
+1. Keputusan pimpinan (final) · 1b. Keputusan pimpinan hasil audit · 1c. Keputusan CEO atas audit P0
 2. Aturan main yang tidak boleh dilanggar
 3. Arsitektur: dua buku, satu sumber data
 4. Bagan akun tambahan
@@ -51,6 +51,17 @@ Diambil atas rekomendasi laporan audit [`AUDIT-BUKU-AKRUAL-2026-12-08.md`](AUDIT
 | **K-12** | **Trigger baru pada tabel lama disahkan** sebagai pengecualian §2.2/§2.3 (daftar di §2), dengan syarat: hanya **menolak** (tidak mengubah data lama), hanya untuk tanggal ≥ `S` atau data akrual, dan setiap trigger punya test. Trigger baru berikutnya pada tabel lama boleh ditambahkan dengan catatan keputusan + test. | Aturan §2 direvisi. Temuan audit B-02. |
 | **K-13** | **PPN inklusif:** Finance Manager memeriksa paling lambat **12 Des 2026** apakah ada invoice 2026 dengan pajak "harga sudah termasuk PPN". **Tidak dipakai** → pajak `INCLUSIVE` ditolak untuk invoice bertanggal ≥ `S`. **Dipakai** → mesin akrual wajib memisahkan PPN inklusif ke 2-1210 (R1/R4/R5) **sebelum tutup buku Januari 2027**; rekap PPN inklusif buku kas 2026 ditinjau konsultan pajak. | Cabang A di P0, cabang B di P1 (tenggat keras). Temuan audit B-10. |
 | **K-14** | **Hak baca jurnal:** Staf **boleh membaca** jurnal manual dan jurnal penyesuaian akrual (Buku Jurnal), **tidak boleh mencatat**. **Pemasok:** Staf boleh menambah pemasok dan mengubah kontak; mengubah **nama/NPWP** pemasok yang sudah punya tagihan disetujui hanya Finance Manager/Administrator; nama & NPWP pemasok **disalin ke tagihan saat disetujui** (snapshot, seperti invoice). | §7 dan keputusan #38 direvisi (perilaku baca sudah sesuai). Snapshot & pembatasan pemasok dikerjakan di P1. Temuan audit B-14, B-15. |
+
+### 1c. Keputusan CEO atas laporan audit P0 (final, 15 Desember 2026)
+
+Diambil atas rekomendasi [`AUDIT-P0-AKRUAL-2026-12-15.md`](AUDIT-P0-AKRUAL-2026-12-15.md) §6 dan dikonfirmasi langsung oleh CEO di sesi audit. Rincian: [`BUSINESS-DECISIONS.md`](BUSINESS-DECISIONS.md) #82–#87.
+
+| Kode | Keputusan | Konsekuensi teknis |
+|---|---|---|
+| **K-15** | Tiga persetujuan 15 Des 2026 disahkan: (a) pengecualian §2.4 untuk dua assertion test akrual P0-2 (#82); (b) ralat kriteria P0-1 — pembalik jurnal 2026 membuat 3-2100 Db & Kr sama besar, **bersih 0** (#83); (c) pemeriksaan PPN inklusif produksi dijalankan **Administrator ≤ 16 Des 2026 pagi**, hasil dicatat Finance Manager; tenggat 12 Des terlewat (#84). | Teks "menunggu konfirmasi CEO" diganti rujukan #82–#84. Pengesahan akuntan atas angka P0-1 tetap dilakukan saat UAT. Temuan audit G-02, G-03, G-04. |
+| **K-16** | Bila hasil cek = cabang B, **blokir PPN inklusif untuk invoice ≥ 1 Jan 2027 tetap berlaku**; SOP: pajak eksklusif dengan DPP = harga ÷ 1,11 (selisih pembulatan ≤ Rp1 disesuaikan pada baris) (#85). | P0-6 dipertahankan; SOP di lembar Staf & FM dan pesan galat. Pemisahan PPN inklusif invoice 2026 di saldo awal tetap P1. |
+| **K-17** | Merge PR #5 **boleh** tanpa CI GitHub bila billing belum pulih, berdasarkan run lokal developer + run audit; CI GitHub wajib dijalankan ulang segera setelah billing pulih dan hasilnya dilampirkan di PR (#86). | Temuan audit G-01. |
+| **K-18** | Lonceng "nota kredit menunggu persetujuan" **ikut menghitung ajuan pengguna sendiri** (nota kredit tanpa maker ≠ checker) (#87). | P0-5 diubah; lonceng tagihan pemasok tetap mengecualikan milik sendiri. Temuan audit P-07. |
 
 ---
 

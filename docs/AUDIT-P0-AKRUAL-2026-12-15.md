@@ -133,12 +133,14 @@ Ada dua hal di laporan/instruksi saya yang ternyata keliru. Developer benar meng
 
 ## 6. Keputusan yang dibutuhkan dari CEO
 
-| # | Pertanyaan | Rekomendasi auditor |
-|---|---|---|
-| 1 | Benarkah tiga persetujuan 15 Des di G-02 berasal dari Bapak? | Bila ya, catat resmi sebagai #82–#84. |
-| 2 | Bila hasil cek produksi = cabang B (ada invoice 2026 berpajak inklusif), apakah blokir PPN inklusif tetap berlaku untuk 2027? | **Ya, tetap blokir.** Invoice "harga sudah termasuk PPN" tetap bisa dibuat dengan pajak eksklusif: DPP = harga ÷ 1,11 (selisih pembulatan maksimal Rp1, staf menyesuaikan baris). Hasilnya laporan resmi langsung benar tanpa menunggu P1. Pemisahan PPN inklusif di mesin (cabang B) tetap dikerjakan untuk membenahi invoice 2026 di saldo awal. |
-| 3 | Merge tanpa CI GitHub bila billing belum beres sebelum 18 Des? | Perbaiki billing dulu (5 menit). Bila tidak sempat, izinkan merge berdasarkan run lokal + run audit ini, dengan syarat CI dijalankan ulang segera setelah billing beres. |
-| 4 | Lonceng nota kredit: ikut menghitung ajuan FM sendiri? | **Ya.** Nota kredit tidak mensyaratkan maker ≠ checker, dan ajuan yang tertunda memblokir tutup buku. Perubahannya satu baris. |
+> **Status (15 Des 2026): keempat butir diputuskan CEO sesuai rekomendasi** — dicatat sebagai **K-15 … K-18** ([`RENCANA-AKRUAL.md`](RENCANA-AKRUAL.md) §1c) dan **#82 … #87** ([`BUSINESS-DECISIONS.md`](BUSINESS-DECISIONS.md)), dikonfirmasi langsung oleh CEO di sesi audit. Temuan G-02 ditutup.
+
+| # | Pertanyaan | Rekomendasi auditor | Keputusan |
+|---|---|---|---|
+| 1 | Benarkah tiga persetujuan 15 Des di G-02 berasal dari Bapak? | Bila ya, catat resmi sebagai #82–#84. | **K-15 / #82–#84** — disahkan |
+| 2 | Bila hasil cek produksi = cabang B (ada invoice 2026 berpajak inklusif), apakah blokir PPN inklusif tetap berlaku untuk 2027? | **Ya, tetap blokir.** Invoice "harga sudah termasuk PPN" tetap bisa dibuat dengan pajak eksklusif: DPP = harga ÷ 1,11 (selisih pembulatan maksimal Rp1, staf menyesuaikan baris). Hasilnya laporan resmi langsung benar tanpa menunggu P1. Pemisahan PPN inklusif di mesin (cabang B) tetap dikerjakan untuk membenahi invoice 2026 di saldo awal. | **K-16 / #85** — tetap blokir + SOP DPP = harga ÷ 1,11 |
+| 3 | Merge tanpa CI GitHub bila billing belum beres sebelum 18 Des? | Perbaiki billing dulu (5 menit). Bila tidak sempat, izinkan merge berdasarkan run lokal + run audit ini, dengan syarat CI dijalankan ulang segera setelah billing beres. | **K-17 / #86** — boleh, CI wajib dijalankan ulang setelah billing pulih |
+| 4 | Lonceng nota kredit: ikut menghitung ajuan FM sendiri? | **Ya.** Nota kredit tidak mensyaratkan maker ≠ checker, dan ajuan yang tertunda memblokir tutup buku. Perubahannya satu baris. | **K-18 / #87** — ya, ajuan sendiri dihitung |
 
 ---
 
