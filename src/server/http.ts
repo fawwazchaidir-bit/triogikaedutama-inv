@@ -116,6 +116,19 @@ export function errorResponse(err: unknown): NextResponse {
   // Pagar saldo awal akrual (trigger accrual_opening_* / *_zz_accrual_opening, WP-09).
   const opening = /(?:Saldo awal akrual|Foto saldo awal akrual|Kunci saldo awal akrual|Tanggal saldo awal akrual|Periode kas sampai \S+ belum ditutup: saldo awal|Masih ada (?:tagihan pemasok pembuka|pengeluaran sebelum))[^\n"]*/.exec(msg)?.[0];
   if (opening) return NextResponse.json({ error: { code: "CONFLICT", message: opening } }, { status: 409 });
+  // B-16: pagar akrual & bagan akun yang dapat tercapai lewat aplikasi (kalah balapan dengan pemeriksaan service) — pesan trigger utuh, tidak peka huruf besar.
+  const coaFrozen = /(?:Akun \S+ sudah dipakai (?:transaksi\/jurnal|tagihan pemasok|jurnal\/templat penyesuaian akrual)|Akun sistem \S+ tidak boleh diubah kode\/jenisnya|Akun \S+ dipetakan ke akun kas\/bank|Penanda akun sistem)[^\n"`]*/i.exec(msg)?.[0];
+  if (coaFrozen) return NextResponse.json({ error: { code: "CONFLICT", message: coaFrozen } }, { status: 409 });
+  const cashMap = /(?:Akun bagan akun ini sudah|Akun kas\/bank harus dipetakan|Akun sistem \S+ tidak dapat dipetakan|Akun \S+ dapat dipilih pada entri kas manual)[^\n"`]*/i.exec(msg)?.[0];
+  if (cashMap) return NextResponse.json({ error: { code: "VALIDATION", message: cashMap, fieldErrors: { coaAccountId: cashMap } } }, { status: 422 });
+  const cashMoved = /(?:Akun sudah memiliki mutasi:|Sudah ada jurnal manual: tanggal mulai pembukuan)[^\n"`]*/i.exec(msg)?.[0];
+  if (cashMoved) return NextResponse.json({ error: { code: "CONFLICT", message: cashMoved } }, { status: 409 });
+  const template = /(?:Akun templat tidak aktif|Templat (?:beban|pendapatan) akrual harus)[^\n"`]*/i.exec(msg)?.[0];
+  if (template) return NextResponse.json({ error: { code: "VALIDATION", message: template, fieldErrors: { accountId: template } } }, { status: 422 });
+  const templateLocked = /Jenis dan pembuat templat jurnal akrual tidak dapat diubah[^\n"`]*/i.exec(msg)?.[0];
+  if (templateLocked) return NextResponse.json({ error: { code: "CONFLICT", message: templateLocked } }, { status: 409 });
+  const plan = /(?:Urutan rencana pengakuan harus|Rencana pengakuan pendapatan hanya untuk invoice terbit|Perubahan jadwal tidak boleh berlaku sebelum buku akrual dimulai)[^\n"`]*/i.exec(msg)?.[0];
+  if (plan) return NextResponse.json({ error: { code: "CONFLICT", message: plan } }, { status: 409 });
   if (/restrict_violation|bersifat append-only|sudah terbit|tidak boleh dihapus|hanya dapat diubah saat invoice/i.test(msg)) {
     const readable = /(Invoice [^\n]*|Rincian invoice[^\n]*|\w+ bersifat append-only[^\n]*)/.exec(msg)?.[1];
     return NextResponse.json(
