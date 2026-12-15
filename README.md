@@ -79,6 +79,7 @@ Panduan lengkap: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 | `npm run db:seed` · `db:seed:dev` | Seed produksi · seed demo (lokal saja) |
 | `npm run db:backup` · `db:restore` | Backup/restore PostgreSQL (lihat DEPLOYMENT) |
 | `npm run db:audit-payments` | **Hanya-baca:** daftar pembayaran lama tanpa akun kas/bank beserta penanda penahan (sebelum saldo awal, rekonsiliasi FINAL terdampak, periode ditutup, mirip entri kas) — dijalankan sebelum go-live pada data riil |
+| `npm run db:audit-ppn-inklusif` | **Hanya-baca (K-13, P0-6 langkah 0):** invoice berpajak "harga sudah termasuk PPN" per tahun, rincian 2026, konfigurasi pajak INCLUSIVE; mencetak keputusan cabang A/B (kode keluar 0 = A, 3 = B) |
 | `npm run db:reconcile` | Rekonsiliasi integritas (cache pembayaran = ledger, identitas total, nomor, kas, jurnal seimbang & akun cadangan, dst.) |
 | `npm run accrual:backfill-credit-notes` | Backfill nota kredit refund buku akrual (idempoten, aman diulang): membuat nota kredit TERBIT untuk refund bertanggal ≥ tanggal mulai buku akrual yang belum punya (refund yang sudah dibalik → nota kreditnya langsung dibatalkan); memanggil fungsi SQL `backfill_refund_credit_notes()`. Tanpa tanggal mulai buku akrual tidak ada yang dibuat |
 | `npm run user:create` | Buat akun dari CLI (password lewat env `NEW_USER_PASSWORD`) |

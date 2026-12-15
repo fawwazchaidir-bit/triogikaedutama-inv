@@ -19,7 +19,9 @@
 
 ## 2. P0-6 langkah 0 — pemeriksaan PPN inklusif (K-13)
 
-Kueri hanya-baca: `scripts/sql/audit-ppn-inklusif.sql` (cara menjalankan: lihat runbook).
+Pemeriksaan hanya-baca: **`npm run db:audit-ppn-inklusif`** (mencetak keputusan cabang A/B; kode keluar 0 = A, 3 = B) atau `scripts/sql/audit-ppn-inklusif.sql`.
+**Tindakan (disetujui CEO 15 Des 2026): Administrator menjalankannya pada produksi SEBELUM staging 16 Des; Finance Manager membaca hasilnya.**
+Cabang B → laporkan ke CEO hari itu juga. Konfigurasi pajak INCLUSIVE yang masih aktif → nonaktifkan di Pengaturan → Pajak.
 
 | Database | Invoice terbit berpajak INCLUSIVE | Konfigurasi pajak INCLUSIVE | Dijalankan |
 |---|---|---|---|
@@ -32,7 +34,7 @@ Manager (tenggat K-13: 12 Des 2026) — bila ternyata ada invoice 2026 berpajak 
 
 ## 3. Pengecualian aturan main yang dicatat
 
-- **§2.4 (test lama diubah)** — dua assertion integrasi yang menegaskan buku akrual *gagal disusun* pada data rusak lewat SQL diubah ke perilaku
+- **§2.4 (test lama diubah) — disetujui CEO 15 Des 2026; persetujuan teknis oleh reviewer PR #5** — dua assertion integrasi yang menegaskan buku akrual *gagal disusun* pada data rusak lewat SQL diubah ke perilaku
   P0-2 (buku tersusun + diagnostik): `report-accrual-round1.test.ts` dan `accrual-period-round1.test.ts`. Rincian di RENCANA §2. Assertion `toThrow`
   mesin di test unit lama **tidak** diubah (mode bawaan mesin tetap melempar dengan pesan yang sama; produksi memakai mode diagnostik).
 - **K-12 (trigger baru pada tabel lama)** — `invoices_zz_inclusive_tax` (P0-6) ditambahkan ke daftar pengecualian RENCANA §2. Trigger P0-2/P0-3 berada
@@ -40,10 +42,23 @@ Manager (tenggat K-13: 12 Des 2026) — bila ternyata ada invoice 2026 berpajak 
 
 ## 4. Catatan untuk pimpinan / akuntan
 
-1. **P0-1, angka 3-2100 pada skenario lampiran A.** Instruksi P0-1 menulis "3-2100 bertambah 500.000". Menurut aturan K-9 kedua kaki pembalik
-   (Cr 1-1300 500.000 dan Dr 4-2100 500.000) sama-sama dialihkan ke 3-2100, sehingga 3-2100 menerima **Kr 500.000 dan Db 500.000 (bersih 0)**.
-   Implementasi dan test mengikuti aturan K-9 (1-1300 = 1.000.000 dan laba Januari = 0 sesuai kriteria). Mohon konfirmasi akuntan bahwa ini yang
-   dimaksud; bila yang diinginkan berbeda, aturannya yang perlu diputuskan ulang (bukan kodenya).
+1. **P0-1, angka 3-2100 pada skenario lampiran A — keputusan: perilaku K-9 dipertahankan (disetujui CEO 15 Des 2026; menunggu pengesahan akuntan).**
+   Kalimat instruksi "3-2100 bertambah 500.000" diralat menjadi "Db 500.000 & Kr 500.000, bersih 0". Alasannya — saldo awal akrual (R0) sudah
+   menetralkan jurnal keliru 2026, sehingga pembaliknya di 2027 harus berdampak nol:
+
+   | | Tanpa jurnal keliru | Dengan jurnal keliru 2026 (Dr 1-1300 / Kr 4-2100 500.000) |
+   |---|---|---|
+   | Laba 2026 yang masuk 3-2100 | 0 | +500.000 |
+   | Reset 1-1300 ke sub-buku invoice (Rp1.000.000) lawan 3-2100 | +1.000.000 | +500.000 (dari 500.000 ke 1.000.000) |
+   | **3-2100 per 1 Jan 2027** | **+1.000.000** | **+1.000.000** |
+   | Pembalik 10 Jan 2027 di buku akrual (K-9) | — | Db 3-2100 500.000 (ex 4-2100) & Kr 3-2100 500.000 (ex 1-1300) = **0** |
+
+   Menaikkan 3-2100 sebesar 500.000 justru menghitung koreksi dua kali. Hasil akhir yang dibuktikan test: 1-1300 = 1.000.000 (= sub-buku), laba
+   Januari 2027 = 0, I-1…I-6 lulus (`tests/unit/accrual-prestart-reversal.test.ts`, `tests/integration/accrual-prestart-reversal.test.ts`).
+
+   **Pengesahan akuntan (diisi saat UAT 16–17 Des 2026):**  ☐ setuju  ☐ tidak setuju — catatan: ______________________
+   Nama: ______________________  Tanggal: ____________  Paraf: ________
+
 2. **Migrasi akrual = 12** (laporan audit menyebut 13) + 4 migrasi P0 = 16 migrasi untuk rilis ini.
 3. Aturan buku akrual aktif **otomatis** 1 Januari 2027 00.00 WIB (`accrualStartDate` diisi migrasi); `APP_TIMEZONE` wajib `Asia/Jakarta`.
 

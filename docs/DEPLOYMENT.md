@@ -218,7 +218,7 @@ Laporan audit menyebut "13 migrasi akrual"; daftar aktual adalah **12 migrasi ak
 
 ### 7.4 Langkah rilis
 
-0. **P0-6 langkah 0 — pemeriksaan PPN inklusif** (hanya-baca; salinan data produksi atau produksi): `psql "<DATABASE_URL tanpa ?schema=…>" -f scripts/sql/audit-ppn-inklusif.sql`
+0. **P0-6 langkah 0 — pemeriksaan PPN inklusif** (hanya-baca; salinan data produksi atau produksi): `npm run db:audit-ppn-inklusif` (mencetak keputusan; kode keluar 0 = cabang A, 3 = cabang B) — atau `psql "<DATABASE_URL tanpa ?schema=…>" -f scripts/sql/audit-ppn-inklusif.sql`
    (`psql` tidak menerima parameter `?schema=` milik Prisma). Catat hasil keempat bagiannya di catatan rilis. **Ada invoice 2026** di bagian 1/2 →
    K-13 cabang B (P1, tenggat sebelum tutup buku Januari 2027) dan laporkan ke CEO; draft di bagian 4 bertanggal ≥ `S` akan ditolak saat diajukan (422); yang sudah diajukan ditolak saat diterbitkan (409) — kembalikan ke staf untuk mengganti pajaknya.
 1. **Periksa environment:** `APP_TIMEZONE` kosong atau `Asia/Jakarta` (7.1).

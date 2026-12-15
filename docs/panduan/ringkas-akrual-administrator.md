@@ -5,6 +5,7 @@
 
 ## 1. Deploy (ringkas — ikuti runbook)
 
+0. **Sebelum staging 16 Des — pemeriksaan PPN inklusif (K-13)**: `npm run db:audit-ppn-inklusif` pada data produksi (hanya-baca). Kirim keluarannya ke Finance Manager; "CABANG B" (kode keluar 3) → lapor CEO hari itu juga.
 1. **Backup dulu**: `BACKUP_DIR=/var/backups/trilogika npm run db:backup`. Simpan salinannya di luar server.
 2. `git pull` → `npm ci` → `npm run build` → `npm run db:migrate` (hanya menjalankan migrasi baru) → restart → cek `GET /api/health`.
 3. Migrasi berjalan berurutan: 12 migrasi akrual (`20261206000000_accrual_foundation` … `20261214000100_accrual_period_close_hardening`) lalu 4 migrasi P0 (`20261215000000_p0_prepaid_bill_link_guards`, `20261215000100_p0_credit_note_backfill_gate`, `20261215000200_p0_inclusive_tax_block`, `20261215000300_p0_credit_note_backfill_subxact`).

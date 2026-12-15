@@ -70,7 +70,7 @@ Kaki akun neraca lainnya tetap di akunnya. Debit/kredit dan nominal tidak beruba
 **Test & kriteria selesai:**
 
 - **Unit (hitung tangan),** di `tests/unit/accrual-round1-recording.test.ts` atau file baru:
-  - skenario lampiran A → 1-1300 = 1.000.000, laba rugi Jan 2027 = 0, 3-2100 bertambah 500.000, I-1…I-6 lulus;
+  - skenario lampiran A → 1-1300 = 1.000.000, laba rugi Jan 2027 = 0, 3-2100 menerima Db 500.000 & Kr 500.000 (bersih 0 — saldo awal R0 sudah menetralkan jurnal lama; diralat 15 Des 2026, lihat CATATAN-RILIS-AKRUAL-P0 §4), I-1…I-6 lulus;
   - varian untuk 2-1100;
   - varian dengan kaki aset tetap (1-2100) yang tetap di akunnya;
   - pembalik atas jurnal ≥ `S` **tidak** dialihkan.
