@@ -4,6 +4,8 @@
 > Buku akrual mulai **1 Januari 2027**. Laporan resmi (bank, mitra, tender) = basis akrual; laporan kas tetap ada sebagai laporan manajemen internal.
 > Rujukan: `docs/RENCANA-AKRUAL.md` §1, §1b, §7, §10.
 
+**SOP harga sudah termasuk PPN (keputusan #85):** pakai pajak **eksklusif** dengan DPP = harga ÷ 1,11 (contoh: harga Rp1.110.000 termasuk PPN → harga satuan Rp1.000.000 + PPN 11% Rp110.000); selisih pembulatan (maksimal Rp1) disesuaikan pada baris. Pastikan staf memakainya untuk invoice bertanggal ≥ 1 Jan 2027.
+
 ## 1. Lonceng persetujuan
 
 - **"nota kredit menunggu persetujuan"** → `/credit-notes?status=SUBMITTED` (ajuan Anda sendiri tidak dihitung).

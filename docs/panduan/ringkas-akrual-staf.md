@@ -21,9 +21,11 @@
 |---|---|
 | "Periode pelaksanaan program wajib diisi" | Isi Mulai & Selesai pada baris itu, lalu ajukan lagi. |
 | "Periksa periode pelaksanaan program pada rincian transaksi." | Ada baris yang periodenya belum lengkap/tidak masuk akal; lihat pesan merah di bawah kolom. |
-| "Pajak 'harga sudah termasuk PPN' tidak dapat dipakai mulai 1 Januari 2027 …" | Ganti pajak baris itu ke pajak eksklusif (PPN ditambahkan di atas harga). |
+| "Pajak 'harga sudah termasuk PPN' tidak dapat dipakai mulai 1 Januari 2027 …" | Ganti pajak baris itu ke pajak eksklusif (PPN ditambahkan di atas harga). Harga dari pelanggan sudah termasuk PPN → DPP = harga ÷ 1,11 (lihat SOP di bawah tabel). |
 | "Nominal melebihi sisa tagihan setelah nota kredit (Rp…)" atau "Sisa tagihan invoice ini sudah habis oleh nota kredit" | Jangan catat ulang. Ikuti SOP K-11: sampaikan ke Finance Manager. Nota kredit keliru → FM membatalkannya, lalu pembayaran dicatat. Nota kredit benar → kelebihan transfer dikembalikan ke pelanggan. |
 | "Data perlu ditinjau: N masalah …" (spanduk laporan) | Bukan kesalahan Anda; laporkan ke Finance Manager/Administrator. |
+
+**SOP harga sudah termasuk PPN (keputusan #85):** pakai pajak **eksklusif** dengan DPP = harga ÷ 1,11 (contoh: harga Rp1.110.000 termasuk PPN → harga satuan Rp1.000.000 + PPN 11% Rp110.000); selisih pembulatan (maksimal Rp1) disesuaikan pada baris.
 
 ## 3. Mengajukan nota kredit (pengurangan tagihan tanpa uang keluar)
 
