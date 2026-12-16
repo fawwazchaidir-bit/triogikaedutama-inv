@@ -27,6 +27,8 @@ export interface ReportTable {
   summary?: ReportSummary | null;
   /** Spanduk peringatan di layar (P0-2: "Data perlu ditinjau"); ringkasannya juga diawalkan ke `disclaimer` agar ikut CSV/Excel/PDF. */
   alert?: string;
+  /** Neraca saldo: total debit = total kredit (status "Seimbang ✓" di layar, sama dengan neraca saldo basis kas). */
+  balanced?: boolean;
 }
 
 /**

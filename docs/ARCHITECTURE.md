@@ -672,7 +672,7 @@ trigger), `tests/unit/accrual-accounts.test.ts`, `tests/integration/cash-golden.
   dijalankan job `test`. Penyesuaian spesifikasi lama hanya aktif di mode ini (pengecualian §2.4 tercatat): `withProgramPeriod` (periode program 1 hari =
   tanggal invoice, setara fixture integrasi, WP-03), jawaban "Tidak" pada pertanyaan prabayar (WP-08), `cashBasisUrl` (laporan default berbasis akrual
   sesudah S, WP-04 — spesifikasi buku kas meminta `basis=cash`). Temuan saat pertama dijalankan: kontras saklar basis aktif di tema gelap 1,14 (diperbaiki,
-  `text-surface`); neraca saldo basis akrual belum menampilkan status "Seimbang" seperti basis kas (kosmetik, total tetap diperiksa).
+  `text-surface`); neraca saldo basis akrual belum menampilkan status "Seimbang" seperti basis kas — diperbaiki 16 Des 2026 (`ReportTable.balanced`, `tb-balance-status`).
 * **Cakupan (B-18):** `npm run test:coverage` (CI) mengukur `src/lib/accounting/accrual/**` dengan ambang sebagai penjaga regresi
   (statements 99 / cabang 98 / fungsi 99 / baris 99). Terukur 16 Des 2026 (unit + integrasi): statements 99,9%, **cabang 99,7%** (1007/1010), fungsi
   99,7% — target WP-02 cabang ≥ 95% **tercapai** (tes `tests/unit/b18-branches-*.test.ts`: diagnostik `bills.ts`/`prepaid.ts`/`opening.ts`, jalur langka

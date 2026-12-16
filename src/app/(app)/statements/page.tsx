@@ -118,6 +118,9 @@ function ReportTableView({ table }: { table: ReportTable }) {
           </tbody>
         </table>
       )}
+      {table.balanced !== undefined && table.rows.length > 0 && (
+        <p className={cn("mt-3 border-t border-line pt-3 text-sm", table.balanced ? "text-emerald-700" : "font-semibold text-brand-700")} role="status" data-testid="tb-balance-status">{table.balanced ? "Seimbang ✓" : "TIDAK SEIMBANG — hubungi Administrator"}</p>
+      )}
       {table.summary && (
         <div className="mt-4 max-w-2xl border-t border-ink/30 pt-3 text-sm" data-testid="report-summary">
           <p className="mb-1 font-semibold">{table.summary.heading}</p>

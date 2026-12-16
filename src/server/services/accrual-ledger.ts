@@ -229,8 +229,9 @@ async function buildAccrual(type: AccrualStatementType, p: { from: string; to: s
     };
   }
   if (type === "trial-balance") {
-    const t = trialBalanceTable(trialBalance(g.lines, g.coa, to));
-    return { type, title: "Neraca Saldo (Basis Akrual)", description: "Saldo seluruh akun buku akrual; total debit harus sama dengan total kredit.", ...t, ...base(asOf), totals: t.totals };
+    const tb = trialBalance(g.lines, g.coa, to);
+    const t = trialBalanceTable(tb);
+    return { type, title: "Neraca Saldo (Basis Akrual)", description: "Saldo seluruh akun buku akrual; total debit harus sama dengan total kredit.", ...t, ...base(asOf), totals: t.totals, balanced: tb.balanced };
   }
   if (type === "general-ledger") {
     if (!accountId) throw Errors.validation("Pilih akun untuk buku besar.", { accountId: "Wajib dipilih" });
