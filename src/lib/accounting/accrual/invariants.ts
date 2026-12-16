@@ -245,8 +245,22 @@ export function checkProfitBridge(input: AccrualInput, result: AccrualResult, fr
   const equity = idOf(input.coa, CODE_OPENING_EQUITY);
   const inRange = (d: string) => d >= f && d <= to;
   const booked = new Set(result.cashLines.filter((l) => l.source === "INVOICE_PAYMENT").map((l) => l.sourceId));
+  // #89 (B-11 cabang B): pembalik salah catat ≥ S atas pembayaran < S invoice < S membawa kaki PPN 2-1210 → bagian 3-2100 = s − PPN. Dihitung dari
+  // masukan (akun dibuka ≤ S, ditandai salah catat), tidak dari klasifikasi mesin.
+  const S0 = input.startDate;
+  const openingOf = new Map(input.accounts.map((a) => [a.id, a.openingDate]));
+  const invalid = new Set(result.diagnostics.filter((x) => x.code === "INVOICE_INVALID").map((x) => x.sourceId));
+  const invById = new Map(input.invoices.map((i) => [i.id, i]));
+  const legVat = (p: AccrualInput["payments"][number]) => {
+    const inv = invById.get(p.invoiceId);
+    if (!inv || inv.invoiceDate >= S0 || invalid.has(inv.id)) return 0;
+    const c = effectiveCancelDate(inv);
+    if (c !== null && c < S0) return 0;
+    const open = p.accountId ? openingOf.get(p.accountId) : undefined;
+    return p.excluded && open !== undefined && open <= S0 ? p.vat : 0;
+  };
   let r3cExpected = 0;
-  for (const p of input.payments) if (inRange(p.date) && p.amount + p.withholding !== 0 && !booked.has(p.id)) r3cExpected += p.amount + p.withholding;
+  for (const p of input.payments) if (inRange(p.date) && p.amount + p.withholding !== 0 && !booked.has(p.id)) r3cExpected += p.amount + p.withholding - legVat(p);
   let r3cBook = 0, r10aBook = 0;
   const reversals = new Set(input.preStartReversalIds ?? []);
   for (const l of result.lines) {
@@ -254,7 +268,7 @@ export function checkProfitBridge(input: AccrualInput, result: AccrualResult, fr
     if (l.source === "INVOICE_PAYMENT") r3cBook += l.debit - l.credit;
     else if (l.source === "MANUAL" && reversals.has(l.sourceId)) r10aBook += l.debit - l.credit;
   }
-  if (r3cBook !== r3cExpected) out.push({ code: "I-7", date: to, message: `koreksi saldo awal R3c 3-2100 ${range}: buku akrual ${r3cBook} ≠ Σ pembayaran yang tidak dibukukan buku kas ${r3cExpected}` });
+  if (r3cBook !== r3cExpected) out.push({ code: "I-7", date: to, message: `koreksi saldo awal R3c 3-2100 ${range}: buku akrual ${r3cBook} ≠ Σ pembayaran yang tidak dibukukan buku kas ${r3cExpected} (− PPN kaki R3c, #89)` });
   if (reversals.size) {
     const moved = new Set([...input.coa.filter((a) => a.type === "PENDAPATAN" || a.type === "BEBAN").map((a) => a.id), idOf(input.coa, CODE_RECEIVABLE), idOf(input.coa, CODE_PAYABLE), equity]);
     let r10aExpected = 0;

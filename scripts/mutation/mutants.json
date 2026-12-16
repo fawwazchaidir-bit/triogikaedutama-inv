@@ -1,23 +1,123 @@
 [
-  { "id": "P0-1-r10a", "why": "R10a: kaki pembalik jurnal pra-S tidak lagi dialihkan ke 3-2100",
-    "file": "src/lib/accounting/accrual/derive.ts", "find": "l.source === \"MANUAL\" && preStart.has(l.sourceId) && redirect(l.accountId)", "replace": "false && preStart.has(l.sourceId) && redirect(l.accountId)",
-    "targets": [{ "project": "unit", "file": "tests/unit/accrual-prestart-reversal.test.ts" }] },
-  { "id": "PA-1-balance", "why": "jurnal akrual tidak seimbang tidak lagi menjadi diagnostik",
-    "file": "src/lib/accounting/accrual/adjustments.ts", "find": "if (dr !== cr) return { date: j.date,", "replace": "if (false) return { date: j.date,",
-    "targets": [{ "project": "unit", "file": "tests/unit/accrual-diagnostics.test.ts" }] },
-  { "id": "B-06-prepaid", "why": "status prabayar neraca kembali hanya membandingkan total (pemeriksaan per entri diabaikan)",
-    "file": "src/server/services/accrual-ledger.ts", "find": "ok: prepaid === expectedPre && v.prepaid.length === 0 }", "replace": "ok: prepaid === expectedPre }",
-    "targets": [{ "project": "integration", "file": "tests/integration/accrual-crosscheck-single.test.ts" }] },
-  { "id": "B-08-opening-hash", "why": "butir WAJIB saldo awal selalu lolos (hash tidak dihitung ulang)",
-    "file": "src/server/services/accrual-periods.ts", "find": "add(\"opening-hash\", \"Saldo awal akrual masih sama dengan saat dikunci\", \"HARD\", opening.ok,", "replace": "add(\"opening-hash\", \"Saldo awal akrual masih sama dengan saat dikunci\", \"HARD\", true,",
-    "targets": [{ "project": "integration", "file": "tests/integration/accrual-opening-hash-close.test.ts" }] },
-  { "id": "P-05-sql-list", "why": "pemeriksaan kebocoran R10a kembali memakai daftar pemuat (bukan SQL independen)",
-    "file": "src/server/services/accrual-integrity.ts", "find": "preStartReversalLeaks({ ...gl.input, preStartReversalIds: sqlIds }, gl.result)", "replace": "preStartReversalLeaks(gl.input, gl.result)",
-    "targets": [{ "project": "integration", "file": "tests/integration/p05-r10a-independent.test.ts" }] },
-  { "id": "K-14-vendor-lock", "why": "Staf dapat mengubah nama/NPWP pemasok bertagihan disetujui",
-    "file": "src/server/services/vendor-bills.ts", "find": "if (identityChanged && !actorCan(actor, \"bill:approve\")) {", "replace": "if (false) {",
-    "targets": [{ "project": "integration", "file": "tests/integration/vendor-snapshot-k14.test.ts" }] },
-  { "id": "B-17-startup", "why": "server menyala dengan zona waktu selain Asia/Jakarta",
-    "file": "src/instrumentation.ts", "find": "if (tz && tz !== \"Asia/Jakarta\") throw", "replace": "if (false) throw",
-    "targets": [{ "project": "unit", "file": "tests/unit/b17-env-timezone.test.ts" }] }
+  {
+    "id": "P0-1-r10a",
+    "why": "R10a: kaki pembalik jurnal pra-S tidak lagi dialihkan ke 3-2100",
+    "file": "src/lib/accounting/accrual/derive.ts",
+    "find": "l.source === \"MANUAL\" && preStart.has(l.sourceId) && redirect(l.accountId)",
+    "replace": "false && preStart.has(l.sourceId) && redirect(l.accountId)",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/accrual-prestart-reversal.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "PA-1-balance",
+    "why": "jurnal akrual tidak seimbang tidak lagi menjadi diagnostik",
+    "file": "src/lib/accounting/accrual/adjustments.ts",
+    "find": "if (dr !== cr) return { date: j.date,",
+    "replace": "if (false) return { date: j.date,",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/accrual-diagnostics.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "B-06-prepaid",
+    "why": "status prabayar neraca kembali hanya membandingkan total (pemeriksaan per entri diabaikan)",
+    "file": "src/server/services/accrual-ledger.ts",
+    "find": "ok: prepaid === expectedPre && v.prepaid.length === 0 }",
+    "replace": "ok: prepaid === expectedPre }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/accrual-crosscheck-single.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "B-08-opening-hash",
+    "why": "butir WAJIB saldo awal selalu lolos (hash tidak dihitung ulang)",
+    "file": "src/server/services/accrual-periods.ts",
+    "find": "add(\"opening-hash\", \"Saldo awal akrual masih sama dengan saat dikunci\", \"HARD\", opening.ok,",
+    "replace": "add(\"opening-hash\", \"Saldo awal akrual masih sama dengan saat dikunci\", \"HARD\", true,",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/accrual-opening-hash-close.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "P-05-sql-list",
+    "why": "pemeriksaan kebocoran R10a kembali memakai daftar pemuat (bukan SQL independen)",
+    "file": "src/server/services/accrual-integrity.ts",
+    "find": "preStartReversalLeaks({ ...gl.input, preStartReversalIds: sqlIds }, gl.result)",
+    "replace": "preStartReversalLeaks(gl.input, gl.result)",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/p05-r10a-independent.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "K-14-vendor-lock",
+    "why": "Staf dapat mengubah nama/NPWP pemasok bertagihan disetujui",
+    "file": "src/server/services/vendor-bills.ts",
+    "find": "if (identityChanged && !actorCan(actor, \"bill:approve\")) {",
+    "replace": "if (false) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/vendor-snapshot-k14.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "B-17-startup",
+    "why": "server menyala dengan zona waktu selain Asia/Jakarta",
+    "file": "src/instrumentation.ts",
+    "find": "if (tz && tz !== \"Asia/Jakarta\") throw",
+    "replace": "if (false) throw",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/b17-env-timezone.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "B-11-R5",
+    "why": "pembatalan kembali membalik PPN yang sudah selesai di saldo awal (residu 2-1210)",
+    "file": "src/lib/accounting/accrual/derive.ts",
+    "find": "const vatRemaining = inv.tax - noted.reduce((s, n) => s + n.vat, 0) - settledOutside;",
+    "replace": "const vatRemaining = inv.tax - noted.reduce((s, n) => s + n.vat, 0) - 0 * settledOutside;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/accrual-b11-branch-b.test.ts"
+      },
+      {
+        "project": "unit",
+        "file": "tests/unit/accrual-engine-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "B-11-R3c",
+    "why": "pembalik salah catat tidak memulihkan utang PPN (tanpa kaki 2-1210)",
+    "file": "src/lib/accounting/accrual/derive.ts",
+    "find": "inv && bookedIds.has(inv.id) && vatSettledInOpening(p, inv) ? p.vat : 0;",
+    "replace": "inv && bookedIds.has(inv.id) && vatSettledInOpening(p, inv) ? 0 : 0;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/accrual-b11-branch-b.test.ts"
+      }
+    ]
+  }
 ]
