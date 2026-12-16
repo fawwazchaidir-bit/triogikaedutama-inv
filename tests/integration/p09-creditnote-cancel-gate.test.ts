@@ -23,7 +23,6 @@ let tick = 0;
 const setDay = (day: string) => vi.setSystemTime(new Date(Date.parse(`${day}T05:00:00.000Z`) + (tick++) * 1000));
 const msgOf = async (p: Promise<unknown>) => { try { await p; return ""; } catch (e) { return e instanceof Error ? e.message : String(e); } };
 const ackAll = (checks: { id: string; ok: boolean; severity: string }[]) => checks.filter((x) => !x.ok && x.severity === "SOFT").map((x) => x.id);
-const LOCKED = /Buku sudah ditutup sampai 2026-10-31: nota kredit bertanggal 2026-10-\d\d tidak dapat diterbitkan/;
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
