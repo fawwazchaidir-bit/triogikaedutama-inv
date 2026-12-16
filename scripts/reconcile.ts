@@ -522,6 +522,7 @@ async function main() {
     for (const d of r?.diagnostics ?? []) problems.push({ check: `buku akrual berjalan: data tidak sah (${d.code})`, ref: d.sourceId, detail: describeDiagnostic(d) });
     for (const v of r?.errors ?? []) problems.push({ check: `buku akrual berjalan: invarian ${v.code} gagal`, ref: v.date, detail: v.message });
     for (const m of r?.r10aLeaks ?? []) problems.push({ check: "buku akrual berjalan: pembalik jurnal sebelum tanggal mulai tidak dialihkan ke 3-2100 (R10a)", ref: "journal_entries", detail: m });
+    for (const m of r?.r10aListMismatch ?? []) problems.push({ check: "buku akrual berjalan: daftar pembalik jurnal sebelum tanggal mulai berbeda antara pemuat dan SQL independen (P-05)", ref: "journal_entries", detail: m });
     for (const v of r?.warnings ?? []) accrualWarnings.push(`buku akrual berjalan: ${v.code} per ${v.date} — ${v.message}`);
     if (!r) {
       const { runningAccrualSkipReason } = await import("../src/server/services/accrual-integrity");

@@ -1,5 +1,6 @@
 import "server-only";
 import { env } from "../env";
+import { prisma } from "../db";
 import { getAccrualStartDate } from "./accrual-settings";
 import { loadAccrualGl } from "./accrual-ledger";
 import { errorDiagnostics, type AccrualDiagnostic } from "@/lib/accounting/accrual/types";
@@ -24,6 +25,8 @@ export interface RunningAccrualCheck {
   warnings: InvariantViolation[];
   /** P0-1/P0-4: kaki 1-1300/2-1100/laba rugi pembalik jurnal pra-S yang lolos ke buku akrual (galat). */
   r10aLeaks: string[];
+  /** P-05: perbedaan daftar pembalik jurnal pra-S antara pemuat buku akrual dan SQL independen (galat). */
+  r10aListMismatch: string[];
   /** Lama menyusun & memeriksa buku (ms). */
   ms: number;
 }
@@ -49,10 +52,20 @@ export async function checkRunningAccrualBook(today: string = todayIso(env().APP
   const gl = await loadAccrualGl(today);
   const dates = monthEndsThrough(S, today);
   const violations = checkAccrualInvariants(gl.input, gl.result, dates);
+  // P-05 (audit P0): daftar pembalik jurnal pra-S diambil ULANG lewat SQL yang ditulis dari teks K-9 (jurnal manual pembalik bertanggal S…hari ini
+  // atas jurnal bertanggal < S), tidak dari pemuat. Pemeriksaan kebocoran memakai daftar SQL ini, sehingga jurnal yang terlewat pemuat tetap tertangkap.
+  const sqlIds = (await prisma.$queryRaw<{ id: string }[]>`
+    SELECT r."id" FROM "journal_entries" r JOIN "journal_entries" o ON o."id" = r."reversesJournalId"
+     WHERE r."entryType" = 'REVERSAL' AND r."journalDate" >= ${S}::date AND r."journalDate" <= ${today}::date AND o."journalDate" < ${S}::date`).map((r) => r.id);
+  const loaderIds = new Set(gl.input.preStartReversalIds ?? []), sqlSet = new Set(sqlIds);
+  const r10aListMismatch = [
+    ...sqlIds.filter((id) => !loaderIds.has(id)).map((id) => `jurnal pembalik ${id} (pra-S) tidak dimuat buku akrual`),
+    ...[...loaderIds].filter((id) => !sqlSet.has(id)).map((id) => `jurnal ${id} dimuat sebagai pembalik pra-S padahal bukan menurut SQL`),
+  ];
   return {
     asOf: today, startDate: S, dates, diagnostics: errorDiagnostics(gl.result.diagnostics),
     errors: violations.filter((v) => ERROR_CODES.has(v.code)), warnings: violations.filter((v) => !ERROR_CODES.has(v.code)),
-    r10aLeaks: preStartReversalLeaks(gl.input, gl.result),
+    r10aLeaks: preStartReversalLeaks({ ...gl.input, preStartReversalIds: sqlIds }, gl.result), r10aListMismatch,
     ms: Math.round(performance.now() - t0),
   };
 }
