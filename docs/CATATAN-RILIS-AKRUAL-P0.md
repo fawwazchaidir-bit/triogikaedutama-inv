@@ -96,6 +96,8 @@ Manager (tenggat K-13: 12 Des 2026) — bila ternyata ada invoice 2026 berpajak 
 | `derive.ts:375` | entri tertaut tagihan sekaligus berjadwal | (b) — hanya cabang mode ketat; mode diagnostik menyaring → `PREPAID_AND_BILL_LINKED` |
 | `recognition.ts:39, 107` | segmen / urutan segmen pengakuan tidak valid | (a) asersi internal urutan mesin |
 
+**P-11 (P1):** uji mutasi kini dapat diulang: `npm run test:mutation` (`scripts/mutation/mutants.json` + `run.ts`; garis dasar target harus lulus, setiap mutan harus membuat targetnya gagal, berkas selalu dipulihkan). Hasil 16 Des 2026: 7/7 mutan mati (P0-1 R10a, PA-1, B-06, B-08, P-05, K-14, B-17).
+
 Uji mutasi PA-1 (pemeriksaan keseimbangan di `invalidAccrualJournal` dimatikan) → **gagal**: `accrual-diagnostics.test.ts` (unit) "Dr 5-1100 100 / Cr 2-1400 90 …" dan "fuzz 600 jurnal acak …", serta (integrasi) "laporan tetap tampil dengan spanduk, tutup buku gagal pada accrual-diagnostics, db:reconcile keluar 1".
 
 Belum dilakukan di sini (gerbang K-10): `db:reconcile` pada **salinan data produksi** di staging, UAT, persetujuan CEO.

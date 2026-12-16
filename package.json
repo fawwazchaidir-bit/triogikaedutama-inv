@@ -33,7 +33,8 @@
     "user:create": "tsx --conditions=react-server scripts/create-user.ts",
     "bench:accrual": "bash scripts/bench-accrual.sh",
     "test:prod-config": "bash scripts/test-prod-config.sh",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "test:mutation": "tsx scripts/mutation/run.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
