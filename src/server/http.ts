@@ -127,7 +127,7 @@ export function errorResponse(err: unknown): NextResponse {
   if (template) return NextResponse.json({ error: { code: "VALIDATION", message: template, fieldErrors: { accountId: template } } }, { status: 422 });
   const templateLocked = /Jenis dan pembuat templat jurnal akrual tidak dapat diubah[^\n"`]*/i.exec(msg)?.[0];
   if (templateLocked) return NextResponse.json({ error: { code: "CONFLICT", message: templateLocked } }, { status: 409 });
-  const plan = /(?:Urutan rencana pengakuan harus|Rencana pengakuan pendapatan hanya untuk invoice terbit|Perubahan jadwal tidak boleh berlaku sebelum buku akrual dimulai)[^\n"`]*/i.exec(msg)?.[0];
+  const plan = /(?:Urutan rencana pengakuan harus|Rencana pengakuan pendapatan hanya untuk invoice terbit|Perubahan jadwal tidak boleh berlaku sebelum buku akrual dimulai|Rencana pengakuan pertama harus berlaku sejak tanggal invoice)[^\n"`]*/i.exec(msg)?.[0];
   if (plan) return NextResponse.json({ error: { code: "CONFLICT", message: plan } }, { status: 409 });
   if (/restrict_violation|bersifat append-only|sudah terbit|tidak boleh dihapus|hanya dapat diubah saat invoice/i.test(msg)) {
     const readable = /(Invoice [^\n]*|Rincian invoice[^\n]*|\w+ bersifat append-only[^\n]*)/.exec(msg)?.[1];
