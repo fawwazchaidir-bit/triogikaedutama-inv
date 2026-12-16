@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
-import { E2E_PASSWORD } from "./global-setup";
+import { E2E_PASSWORD, e2eAccrualStart } from "./global-setup";
 
 export const USERS = { admin: "admin@trilogika.test", finance: "finance@trilogika.test", staff: "staff@trilogika.test" } as const;
 
@@ -69,7 +69,9 @@ export async function purgePrepaidSchedules() {
 export async function setAccrualStartDate(iso: string | null) {
   const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
   try {
-    await prisma.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: iso ? new Date(`${iso}T00:00:00.000Z`) : null } });
+    // `null` = kembali ke keadaan dasar: kosong (mode biasa) atau S mode konfigurasi produksi (B-18).
+    const v = iso ?? e2eAccrualStart();
+    await prisma.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: v ? new Date(`${v}T00:00:00.000Z`) : null } });
   } finally {
     await prisma.$disconnect();
   }
