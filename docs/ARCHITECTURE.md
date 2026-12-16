@@ -666,10 +666,21 @@ trigger), `tests/unit/accrual-accounts.test.ts`, `tests/integration/cash-golden.
 * **Konfigurasi produksi (B-18):** `npm run test:prod-config` (job CI `test-prod-config`) menjalankan suite integrasi lama dengan
   `TEST_ACCRUAL_START` (fixture mengisi `accrualStartDate` dan periode program baris invoice), sehingga semua transaksi uji ≥ S. File yang dikecualikan
   beserta keputusan yang mendasarinya tercantum di `scripts/test-prod-config.sh` (WP-10 keputusan 1, K-5/#72, K-11, K-9/K-10, WP-03; golden test kas
-  tetap dijaga job biasa). E2E lama belum dijalankan dengan S aktif (form invoice lama tidak mengisi periode program) — tindak lanjut.
-* **Cakupan (B-18):** `npm run test:coverage` (CI) mengukur `src/lib/accounting/accrual/**` dengan ambang = baseline terukur sebagai penjaga regresi.
-  Terukur 15 Des 2026 (unit + integrasi): statements 97,0%, **cabang 94,0%**, fungsi 98,8%, baris 99,8%. Target WP-02 cabang ≥ 95% **belum tercapai**
-  (celah utama: jalur diagnostik `bills.ts`, teks diagnostik `types.ts`, `accounts.ts`).
+  tetap dijaga job biasa). **E2E lama dengan S aktif:** `npm run test:e2e:prod-config` (langkah di job `test-prod-config`) — `E2E_ACCRUAL_START`
+  (bawaan `today` = hari ini WIB) membuat global-setup mengisi `accrualStartDate` sehingga data demo seed menjadi riwayat pra-S dan transaksi uji ≥ S.
+  Spesifikasi buku akrual yang mengatur S sendiri (`accrual-*`, nota kredit, prabayar, tagihan) dilewati di mode ini (`playwright.config.ts`) dan tetap
+  dijalankan job `test`. Penyesuaian spesifikasi lama hanya aktif di mode ini (pengecualian §2.4 tercatat): `withProgramPeriod` (periode program 1 hari =
+  tanggal invoice, setara fixture integrasi, WP-03), jawaban "Tidak" pada pertanyaan prabayar (WP-08), `cashBasisUrl` (laporan default berbasis akrual
+  sesudah S, WP-04 — spesifikasi buku kas meminta `basis=cash`). Temuan saat pertama dijalankan: kontras saklar basis aktif di tema gelap 1,14 (diperbaiki,
+  `text-surface`); neraca saldo basis akrual belum menampilkan status "Seimbang" seperti basis kas (kosmetik, total tetap diperiksa).
+* **Cakupan (B-18):** `npm run test:coverage` (CI) mengukur `src/lib/accounting/accrual/**` dengan ambang sebagai penjaga regresi
+  (statements 99 / cabang 98 / fungsi 99 / baris 99). Terukur 16 Des 2026 (unit + integrasi): statements 99,9%, **cabang 99,7%** (1007/1010), fungsi
+  99,7% — target WP-02 cabang ≥ 95% **tercapai** (tes `tests/unit/b18-branches-*.test.ts`: diagnostik `bills.ts`/`prepaid.ts`/`opening.ts`, jalur langka
+  `derive.ts`/`invariants.ts`). Tiga cabang sisa adalah kode defensif yang tidak terjangkau dari masukan sah: `bills.ts` `linksOf.get(b.id) ?? []`
+  (setiap tagihan selalu diisi), `derive.ts` `e?.date ?? S` pada diagnostik PREPAID_AND_BILL_LINKED (kunci `linkedByEntry` hanya dari entri yang ada di buku), `prepaid.ts` `if (!e) continue` (jadwal tanpa
+  entri sudah ditolak validasi).
+* **Uji mutasi (B-18b):** `npm run test:mutation` — 27 mutan (`scripts/mutation/mutants.json`), termasuk 18 untuk mesin/layanan nota kredit,
+  tagihan pemasok, dan prabayar; semua mati.
 
 ## 11. Risiko teknis & mitigasi
 

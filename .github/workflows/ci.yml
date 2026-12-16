@@ -8,7 +8,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16
@@ -49,7 +49,7 @@ jobs:
   # Pengecualian (perilaku sesudah S yang ditetapkan keputusan) tercantum beserta alasannya di scripts/test-prod-config.sh.
   test-prod-config:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16
@@ -63,6 +63,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://trilogika:ci_password@localhost:5432/trilogika_test?schema=public
       TEST_DATABASE_URL: postgresql://trilogika:ci_password@localhost:5432/trilogika_test?schema=public
+      APP_URL: http://127.0.0.1:3100
       CI: "true"
     steps:
       - uses: actions/checkout@v4
@@ -74,3 +75,8 @@ jobs:
       - run: npx prisma migrate deploy
       - name: Suite integrasi lama — tanggal mulai buku akrual aktif (TEST_ACCRUAL_START=2026-01-01)
         run: npm run test:prod-config
+      - name: Browser untuk E2E
+        run: npx playwright install --with-deps chromium
+      # Spesifikasi E2E lama dengan S = hari ini (WIB); spesifikasi buku akrual yang mengatur S sendiri dijalankan di job `test` (playwright.config.ts).
+      - name: E2E lama — tanggal mulai buku akrual aktif (E2E_ACCRUAL_START=today)
+        run: npm run test:e2e:prod-config
