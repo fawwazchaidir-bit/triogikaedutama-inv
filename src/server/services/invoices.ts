@@ -534,6 +534,11 @@ async function assertProgramPeriods(tx: Tx, inv: StoredInvoice, forWhat: string,
  * K-13 cabang A: invoice bertanggal ≥ accrualStartDate tidak boleh memakai pajak bermetode INCLUSIVE (porsi PPN-nya tidak masuk 2-1210 di buku
  * akrual). Diperiksa saat DIAJUKAN/DITERBITKAN; pagar akhirnya trigger `invoices_zz_inclusive_tax`. `frozen` seperti assertProgramPeriods.
  */
+/**
+ * P0-6 / P-06: tolak pajak "harga sudah termasuk PPN" pada invoice ≥ S. `rules` = konfigurasi pajak baris yang SAMA dengan yang dibekukan ke snapshot
+ * baris (freezeLines) sebelum status berubah; trigger invoices_zz_inclusive_tax memeriksa konfigurasi ATAU snapshot saat status berubah — karena urutan
+ * bekukan → ubah status, keduanya melihat metode yang sama. Baris invoice non-DRAFT tidak dapat diubah/ditambah (invoice_items_guard).
+ */
 async function assertNoInclusiveTax(tx: Tx, inv: StoredInvoice, rules: ({ method: string } | null)[], forWhat: string, frozen = false): Promise<void> {
   if (!inclusiveTaxBlocked(dateToIso(inv.invoiceDate), await getAccrualStartDate(tx))) return;
   const fe: Record<string, string> = {};
