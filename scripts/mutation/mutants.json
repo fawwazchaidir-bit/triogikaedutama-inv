@@ -119,5 +119,254 @@
         "file": "tests/unit/accrual-b11-branch-b.test.ts"
       }
     ]
+  },
+  {
+    "id": "B-18-NK-1",
+    "why": "R5 batal invoice ikut mengurangi nota kredit yang SUDAH dibatalkan: piutang/PPN/ditangguhkan yang dibalik kurang (NK batal dianggap masih berlaku)",
+    "file": "src/lib/accounting/accrual/derive.ts",
+    "find": "const noted = notes.slice(0, noteIdx).filter((n) => n.cancelDate == null || n.cancelDate > day);",
+    "replace": "const noted = notes.slice(0, noteIdx);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/creditnote-engine.test.ts",
+        "t": "batal invoice setelah NK"
+      }
+    ]
+  },
+  {
+    "id": "B-18-NK-2",
+    "why": "pembatalan NK setelah program selesai tidak lagi mengakui porsi 2-1300 yang kembali pada tanggal batal (pendapatan hilang, 2-1300 tersisa)",
+    "file": "src/lib/accounting/accrual/derive.ts",
+    "find": "lineState.forEach((st, k) => { if (split.toDeferred[k]! > 0) flushed.push({ st, amount: 0 }); });",
+    "replace": "lineState.forEach((st, k) => { if (false) flushed.push({ st, amount: 0 }); });",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/creditnote-engine.test.ts",
+        "t": "dibatalkan SETELAH program selesai"
+      }
+    ]
+  },
+  {
+    "id": "B-18-NK-3",
+    "why": "DPP nota kredit tidak lagi mengurangi pendapatan ditangguhkan 2-1300; seluruhnya langsung ke kontra-pendapatan 4-1900 walau program belum berjalan",
+    "file": "src/lib/accounting/accrual/allocation.ts",
+    "find": "const take = BigInt(dpp) < available ? BigInt(dpp) : available;",
+    "replace": "const take = 0n;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/creditnote-engine.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "B-18-NK-4",
+    "why": "PPN nota kredit kumulatif mengabaikan nota kredit terbit lain sebagai 'sudah terlunasi' (PPN NK salah, Σ PPN bisa melebihi pajak invoice)",
+    "file": "src/lib/accounting/credit-note.ts",
+    "find": "settledBefore: s.paid + s.credited,",
+    "replace": "settledBefore: s.paid,",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/creditnote-engine.test.ts",
+        "t": "fungsi murni nota kredit"
+      }
+    ]
+  },
+  {
+    "id": "B-18-NK-5",
+    "why": "service tidak lagi menolak nota kredit manual yang melebihi sisa tagihan setelah nota kredit (draft/pratinjau lolos)",
+    "file": "src/server/services/credit-notes.ts",
+    "find": "if (amount > room) throw",
+    "replace": "if (false) throw",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/creditnote-round1.test.ts",
+        "t": "batas nota kredit = sisa tagihan setelah nota kredit"
+      }
+    ]
+  },
+  {
+    "id": "B-18-NK-6",
+    "why": "nota kredit otomatis dari refund dapat dibatalkan langsung oleh service (tanpa pembalikan refund); pagar layanan CREDIT_NOTE_FROM_REFUND hilang",
+    "file": "src/server/services/credit-notes.ts",
+    "find": "if (cur.refundPaymentId) throw",
+    "replace": "if (false) throw",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/creditnote-round1.test.ts",
+        "t": "refund penuh membuat NK terbit"
+      }
+    ]
+  },
+  {
+    "id": "B-18-WP07-capacity",
+    "why": "kapasitas tautan hanya memperhitungkan tautan hidup: entri bertanggal mundur ke rentang tautan yang sudah dibalik diterima, sehingga tagihan terbayar dua kali pada tanggal lampau. Trigger SQL hanya memeriksa tautan yang masih hidup, jadi tidak menangkapnya",
+    "file": "src/server/services/vendor-bills.ts",
+    "find": "return total - Math.max(peak, live);",
+    "replace": "return total - live;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/vendor-bills.test.ts",
+        "t": "entri bertanggal mundur ke rentang tautan yang sudah dibalik ditolak"
+      }
+    ]
+  },
+  {
+    "id": "B-18-WP07-cancel-date",
+    "why": "tanggal batal tagihan memakai tanggal tagihan (paling awal), bukan hari ini, sehingga pembatalan menulis ulang masa lalu: utang dan beban hilang sejak tanggal tagihan",
+    "file": "src/server/services/vendor-bills.ts",
+    "find": "const date = [today(), dateToIso(b.billDate)].sort().at(-1)!;\n    await assertAccrualPeriodOpen",
+    "replace": "const date = [today(), dateToIso(b.billDate)].sort().at(0)!;\n    await assertAccrualPeriodOpen",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/vendor-bills.test.ts",
+        "t": "entri pembayaran dibalik"
+      }
+    ]
+  },
+  {
+    "id": "B-18-WP07-overlinked",
+    "why": "R8/ENTRY_OVERLINKED: bila Σ tautan per entri melebihi nominal entri, tautan tidak lagi dibatasi, sehingga 2-1100 dikurangi melebihi kas yang benar-benar keluar",
+    "file": "src/lib/accounting/accrual/bills.ts",
+    "find": "const take = Math.min(p.amount, left);",
+    "replace": "const take = p.amount;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/accrual-diagnostics.test.ts",
+        "t": "ENTRY_OVERLINKED"
+      }
+    ]
+  },
+  {
+    "id": "B-18-WP07-R8-reversal",
+    "why": "R8: pembalikan entri kas yang tertaut tidak lagi mencerminkan kaki 2-1100 (Cr beban, bukan Cr 2-1100), sehingga tagihan tidak terbuka lagi di buku akrual",
+    "file": "src/lib/accounting/accrual/bills.ts",
+    "find": "if (p.reversal) linkedByEntry.set(p.reversal.entryId",
+    "replace": "if (false) linkedByEntry.set(p.reversal.entryId",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/accrual-bills.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "B-18-WP07-link-active",
+    "why": "tautan dianggap masih berlaku pada hari pembalikannya (< alih-alih <=), sehingga sub-buku utang (expectedPayable / I-6) tidak membuka tagihan pada tanggal pembalikan",
+    "file": "src/lib/accounting/accrual/bills.ts",
+    "find": "entryDate <= d && !(p.reversal && p.reversal.date <= d);",
+    "replace": "entryDate <= d && !(p.reversal && p.reversal.date < d);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/accrual-bills.test.ts",
+        "t": "hitung tangan R7/R8"
+      }
+    ]
+  },
+  {
+    "id": "B-18-WP07-opening-vat",
+    "why": "R0: PPN masukan pro-rata atas sisa tagihan pembuka memakai bagian DPP (indeks 0), bukan bagian PPN, sehingga saldo awal 1-1410 dan 3-2100 salah",
+    "file": "src/lib/accounting/accrual/bills.ts",
+    "find": "return Number(allocateProRata(BigInt(remaining), [BigInt(total - vat), BigInt(vat)])[1]);",
+    "replace": "return Number(allocateProRata(BigInt(remaining), [BigInt(total - vat), BigInt(vat)])[0]);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/accrual-bills.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "B-18-PP-1",
+    "why": "R9: pada tanggal entri seluruh nominal jadwal dipindah ke 1-1500 (catch-up hari manfaat <= tanggal entri tidak lagi tetap beban) -> 1-1500 dan beban pada tanggal entri salah",
+    "file": "src/lib/accounting/accrual/prepaid.ts",
+    "find": "atEntry.set(e.id, base - catchUp);",
+    "replace": "atEntry.set(e.id, base);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/accrual-prepaid.test.ts",
+        "t": "hitung tangan R9"
+      }
+    ]
+  },
+  {
+    "id": "B-18-PP-2",
+    "why": "R9 pembalikan: kaki Cr beban baris pembalik tidak lagi dipecah menjadi Cr 1-1500 sisa -> 1-1500 entri yang dibalik tidak kembali nol, laba rugi entri + pembalik tidak nol",
+    "file": "src/lib/accounting/accrual/prepaid.ts",
+    "find": "atEntry.set(r.entryId, rem);",
+    "replace": "atEntry.set(r.entryId, 0);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/accrual-prepaid.test.ts",
+        "t": "hitung tangan R9"
+      }
+    ]
+  },
+  {
+    "id": "B-18-PP-3",
+    "why": "perubahan jadwal dengan nominal baru di bawah bagian yang sudah diamortisasi tidak lagi dideteksi (PREPAID_BELOW_AMORTIZED hilang, 1-1500 bisa negatif; pagar WP-10 checkChangeAmount ikut lumpuh)",
+    "file": "src/lib/accounting/accrual/prepaid.ts",
+    "find": "if (rec.deferred + delta < 0) {",
+    "replace": "if (rec.deferred + delta < -Number.MAX_SAFE_INTEGER) {",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/accrual-prepaid.test.ts",
+        "t": "menolak masukan yang tidak mungkin"
+      }
+    ]
+  },
+  {
+    "id": "B-18-PP-4",
+    "why": "keputusan 7 Des 2026 (nominal jadwal <= nominal entri) tidak lagi ditegakkan mesin: jadwal melebihi nominal entri diterima dan menimbulkan 1-1500 lebih besar dari kas keluar",
+    "file": "src/lib/accounting/accrual/prepaid.ts",
+    "find": "v.amount <= 0 || v.amount > e.amount)",
+    "replace": "v.amount <= 0 || v.amount > e.amount * 2)",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/accrual-prepaid.test.ts",
+        "t": "menolak masukan yang tidak mungkin"
+      }
+    ]
+  },
+  {
+    "id": "B-18-PP-5",
+    "why": "hak akses §7: staf dapat mengubah jadwal prabayar entri miliknya yang SUDAH disetujui (syarat status PENDING hilang), melewati persetujuan Admin/FM",
+    "file": "src/server/services/prepaid.ts",
+    "find": "(e.createdById === actor.userId && e.status === \"PENDING\")",
+    "replace": "(e.createdById === actor.userId)",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/prepaid.test.ts",
+        "t": "staf: jadwal ikut menunggu"
+      }
+    ]
+  },
+  {
+    "id": "B-18-PP-6",
+    "why": "jadwal pertama dengan akhir manfaat tepat pada akhir bulan pembayaran tidak lagi ditolak di service (manfaat yang habis di bulan bayar bukan beban dibayar di muka); galat kolom coverageEnd hilang",
+    "file": "src/server/services/prepaid.ts",
+    "find": "if (p.coverageEnd <= me) {",
+    "replace": "if (p.coverageEnd < me) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/prepaid.test.ts",
+        "t": "aturan isian"
+      }
+    ]
   }
 ]
