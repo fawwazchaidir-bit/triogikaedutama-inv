@@ -138,6 +138,8 @@ export interface AccrualInput extends GlInput {
  *            WAJIB `accrual-diagnostics`, dan `db:reconcile` mencetaknya sebagai galat.
  *     INVOICE_INVALID              invoice tanpa baris / DPP negatif / diskon tambahan di luar rentang → R1/R2/R4/R5 invoice itu dilewati
  *     PAYMENT_ORPHAN               pembayaran atas invoice yang tidak terbit → sisi kas tetap (I-1), lawannya 1-1300
+ *     PAYMENT_AFTER_CANCEL         pembayaran/refund/pembalik ≥ S bertanggal setelah tanggal batal efektif invoicenya (P2 C-14) → posting tidak
+ *                                  berubah (sisi kas I-1, lawan 1-1300); I-3 menyimpang sebesar nilainya
  *     CREDIT_NOTE_INVALID          nota kredit tidak sah (tanggal/nilai/urutan batal) → dilewati
  *     ACCRUAL_JOURNAL_INVALID      jurnal penyesuaian akrual tidak sah (tanggal/pembalikan, baris, Σ debit ≠ Σ kredit, akun kas/bank atau akun
  *                                  di luar akun penyesuaian — aturan service yang sama; PA-1) → jurnal (beserta pembaliknya) dilewati
@@ -154,7 +156,7 @@ export interface AccrualInput extends GlInput {
  */
 export type AccrualDiagnosticCode =
   | "PLAN_MISSING" | "PLAN_INVALID"
-  | "INVOICE_INVALID" | "PAYMENT_ORPHAN" | "CREDIT_NOTE_INVALID" | "ACCRUAL_JOURNAL_INVALID"
+  | "INVOICE_INVALID" | "PAYMENT_ORPHAN" | "PAYMENT_AFTER_CANCEL" | "CREDIT_NOTE_INVALID" | "ACCRUAL_JOURNAL_INVALID"
   | "BILL_INVALID" | "BILL_LINK_INVALID" | "ENTRY_OVERLINKED" | "BILL_OVERPAID_ON_DATE" | "BILL_CANCELLED_WITH_PAYMENTS"
   | "PREPAID_INVALID" | "PREPAID_AND_BILL_LINKED" | "PREPAID_BELOW_AMORTIZED";
 export type AccrualDiagnosticSeverity = "ERROR" | "WARNING";

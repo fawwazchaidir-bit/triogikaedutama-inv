@@ -101,6 +101,12 @@ export function deriveAccrual(input: AccrualInput, opts: DeriveOptions = {}): Ac
       issue({ code: "PAYMENT_ORPHAN", source: "INVOICE_PAYMENT", sourceId: p.id, label: p.label, date: p.date, message: `Pembayaran ${p.id} merujuk invoice yang tidak terbit (${p.invoiceId})` });
       continue;
     }
+    // P2 C-14: pembayaran/refund/pembalik ≥ S bertanggal SETELAH tanggal batal efektif invoicenya (hanya lewat SQL/restore — service mewajibkan ISSUED)
+    // → diagnostik; posting TIDAK berubah (sisi kas tetap I-1, lawan 1-1300 seperti biasa), I-3 menyimpang sebesar nilainya.
+    const cancelled = effectiveCancelDate(invoices.get(p.invoiceId)!);
+    if (p.date >= S && cancelled !== null && p.date > cancelled) {
+      issue({ code: "PAYMENT_AFTER_CANCEL", source: "INVOICE_PAYMENT", sourceId: p.id, label: p.label, date: p.date, message: `Pembayaran ${p.label} bertanggal ${p.date} setelah invoicenya dibatalkan (${cancelled})` });
+    }
     (paymentsOf.get(p.invoiceId) ?? paymentsOf.set(p.invoiceId, []).get(p.invoiceId)!).push(p);
   }
   const notesOf = new Map<string, AccrualCreditNote[]>();

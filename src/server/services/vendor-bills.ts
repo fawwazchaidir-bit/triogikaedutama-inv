@@ -14,7 +14,7 @@ import { createEntryTx, findSimilarEntry, getEntryDtoById, parseEntryInput, type
 import { ACCRUAL_MATERIALITY, CASH_AMOUNT_MAX, PROOF_REQUIRED_ABOVE } from "@/lib/accounting/limits";
 import { cashEntryCounterBlock } from "@/lib/accounting/accrual/accounts";
 import type { AccrualBillPayment, AccrualVendorBill } from "@/lib/accounting/accrual/types";
-import { isValidIsoDate } from "@/lib/finance/due-date";
+import { isPastDue, isValidIsoDate } from "@/lib/finance/due-date";
 import { refKey } from "@/lib/finance/reference";
 import { formatRupiah } from "@/lib/finance/money";
 import { formatDateLong, todayIso } from "@/lib/format";
@@ -324,7 +324,7 @@ export function toVendorBillDto(b: BillRow, asOf = today()): VendorBillDto {
     total, vatAmount: vat, subtotal: total - vat,
     lines: b.lines.map((l) => ({ lineNo: l.lineNo, accountId: l.coaAccountId, code: l.account.code, name: l.account.name, amount: Number(l.amount), description: l.description })),
     payments, paid, pendingPayment, remaining, available: Math.max(remaining - pendingPayment, 0),
-    overdue: b.status === "APPROVED" && remaining > 0 && dueDate < asOf, belowMateriality: total < ACCRUAL_MATERIALITY,
+    overdue: b.status === "APPROVED" && remaining > 0 && isPastDue(dueDate, asOf), belowMateriality: total < ACCRUAL_MATERIALITY,
     createdById: b.createdById, createdByName: b.createdBy.name, createdAt: b.createdAt.toISOString(),
     approvedByName: b.approvedBy?.name ?? null, approvedAt: b.approvedAt?.toISOString() ?? null, approvedDirectly: b.approvedById !== null && b.approvedById === b.createdById,
     rejectedByName: b.rejectedBy?.name ?? null, rejectedAt: b.rejectedAt?.toISOString() ?? null, rejectionReason: b.rejectionReason,

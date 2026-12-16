@@ -20,7 +20,7 @@ import { allocateInvoiceNumber } from "./numbering";
 import { loadSettingsRow } from "./settings";
 import { toTaxRule } from "./tax";
 import { calculateInvoice, CalcError, type CalcResult, type TaxRule } from "@/lib/finance/calculate";
-import { computeDueDate } from "@/lib/finance/due-date";
+import { isPastDue, computeDueDate } from "@/lib/finance/due-date";
 import { formatRupiah } from "@/lib/finance/money";
 import { todayIso } from "@/lib/format";
 import { cancelSchema, invoiceInputSchema, issueSchema, rejectSchema, type InvoiceInput } from "@/lib/validation/invoice";
@@ -69,7 +69,7 @@ function canEditDraft(actor: Actor, inv: { createdById: string }): boolean {
 
 /** Jatuh tempo: terbit, masih ada sisa tagihan SETELAH nota kredit (WP-05), dan lewat jatuh tempo. */
 const isOverdue = (status: string, balance: bigint | number, dueDate: string, today: string, credited = 0) =>
-  status === "ISSUED" && Number(balance) > 0 && Number(balance) - credited > 0 && dueDate < today;
+  status === "ISSUED" && Number(balance) > 0 && Number(balance) - credited > 0 && isPastDue(dueDate, today);
 const creditedOf = (r: { creditNotes: { amount: bigint }[] }) => r.creditNotes.reduce((a, c) => a + Number(c.amount), 0);
 
 // ───────────────────────────── Resolusi input → data tersimpan ─────────────────────────────

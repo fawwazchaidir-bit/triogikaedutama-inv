@@ -368,5 +368,31 @@
         "t": "aturan isian"
       }
     ]
+  },
+  {
+    "id": "P2-C14-after-cancel",
+    "why": "pembayaran setelah tanggal batal invoice tidak lagi menjadi diagnostik",
+    "file": "src/lib/accounting/accrual/derive.ts",
+    "find": "if (p.date >= S && cancelled !== null && p.date > cancelled) {",
+    "replace": "if (false && cancelled !== null && p.date > cancelled) {",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/p2-c14-payment-after-cancel.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "P2-C09-materiality",
+    "why": "butir tagihan lewat jatuh tempo kembali menandai tagihan di bawah batas materialitas",
+    "file": "src/server/services/accrual-periods.ts",
+    "find": "const overdue = due.filter((b) => b.total >= ACCRUAL_MATERIALITY);",
+    "replace": "const overdue = due.filter((b) => b.total >= 0);",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/p2-c09-c10-closing.test.ts"
+      }
+    ]
   }
 ]
