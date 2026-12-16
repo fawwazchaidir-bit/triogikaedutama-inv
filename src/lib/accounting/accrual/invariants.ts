@@ -11,10 +11,9 @@
  *        BUKU BESAR (kaki lawan entri & pembaliknya, amortisasi, bagian saldo awal), tidak pernah negatif, nol setelah manfaat berakhir / entri dibalik
  */
 import { balanceSheet, CODE_REVENUE, groupJournals, trialBalance, type GlAccount } from "../ledger";
-import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PREPAID_EXPENSE } from "./accounts";
+import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PAYABLE, CODE_PREPAID_EXPENSE, CODE_RECEIVABLE } from "./accounts";
 import { expectedPrepaid, prepaidRemainingAt } from "./prepaid";
 import { expectedPayable } from "./bills";
-import { CODE_PAYABLE, CODE_RECEIVABLE } from "./opening";
 import { effectiveCancelDate, type AccrualResult } from "./derive";
 import { asGlLines, deferredDelta, type AccrualInput, type AccrualLine } from "./types";
 import { profitBridge, type ProfitBridge } from "./bridge";

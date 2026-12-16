@@ -6,9 +6,8 @@
 import type { CoaType, GlAccount } from "../ledger";
 import { CODE_OPENING_EQUITY, CODE_REVENUE, CODE_UNALLOCATED } from "../ledger";
 import { CODE_PPH_CREDIT, CODE_VAT_OUT } from "../tax";
-import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_REVENUE_CONTRA } from "./accounts";
+import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PAYABLE, CODE_RECEIVABLE, CODE_REVENUE_CONTRA } from "./accounts";
 import { deriveAccrual } from "./derive";
-import { CODE_PAYABLE, CODE_RECEIVABLE } from "./opening";
 import type { AccrualCreditNote, AccrualDiagnostic, AccrualInvoice, ItemMovementKind } from "./types";
 
 const ACCOUNTS: [string, CoaType][] = [

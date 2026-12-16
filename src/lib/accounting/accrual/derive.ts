@@ -27,13 +27,12 @@ import { deriveLines, CODE_OPENING_EQUITY, CODE_REVENUE, CODE_UNALLOCATED, type 
 import { CODE_PPH_CREDIT, CODE_VAT_OUT } from "../tax";
 import { classifyPaymentForBook } from "../payment-cash";
 import { DEFAULT_TIMEZONE, todayIso } from "@/lib/format";
-import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PREPAID_EXPENSE, CODE_REVENUE_CONTRA } from "./accounts";
+import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PAYABLE, CODE_PREPAID_EXPENSE, CODE_RECEIVABLE, CODE_REVENUE_CONTRA, CODE_VAT_IN } from "./accounts";
 import { creditNoteSplit, dppPerLine } from "./allocation";
 import { adjustmentPostings, invalidAccrualJournal } from "./adjustments";
 import { planBills, replaceLinkedEntryLines } from "./bills";
-import { CODE_VAT_IN } from "./bridge";
 import { planPrepaid, type PrepaidTrack } from "./prepaid";
-import { buildAccrualOpening, CODE_PAYABLE, CODE_RECEIVABLE, type AccrualOpening } from "./opening";
+import { buildAccrualOpening, type AccrualOpening } from "./opening";
 import { isValidProgram, LineRecognizer, planTimeline, prevDay, type RecognitionPlan } from "./recognition";
 import type {
   AccrualCreditNote, AccrualDiagnostic, AccrualInput, AccrualInvoice, AccrualLine, AccrualPayment, AccrualSource, ItemMovementKind, ItemTrack,

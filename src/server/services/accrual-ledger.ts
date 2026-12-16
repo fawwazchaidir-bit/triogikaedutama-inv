@@ -25,7 +25,7 @@ import { comparativeRange, type CompareMode } from "@/lib/accounting/compare";
 import { deriveAccrual, type AccrualResult } from "@/lib/accounting/accrual/derive";
 import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PREPAID_EXPENSE, CODE_REVENUE_CONTRA } from "@/lib/accounting/accrual/accounts";
 import { expectedPrepaid, prepaidRemainingAt } from "@/lib/accounting/accrual/prepaid";
-import { CODE_PAYABLE, CODE_RECEIVABLE } from "@/lib/accounting/accrual/opening";
+import { CODE_PAYABLE, CODE_RECEIVABLE } from "@/lib/accounting/accrual/accounts";
 import { checkCrossInvariants, expectedAdvances, expectedReceivable, netBalance } from "@/lib/accounting/accrual/invariants";
 import { profitBridge } from "@/lib/accounting/accrual/bridge";
 import { billRemainingAt, expectedPayable } from "@/lib/accounting/accrual/bills";

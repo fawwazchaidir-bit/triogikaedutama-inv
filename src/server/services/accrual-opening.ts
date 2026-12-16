@@ -22,7 +22,7 @@ import { balanceSheet, trialBalance, CODE_OPENING_EQUITY, type GlAccount, type G
 import { parseCsv, CSV_MAX_CHARS, CSV_MAX_ROWS } from "@/lib/accounting/bank-csv";
 import { programPeriodErrors } from "@/lib/accounting/accrual/program-period";
 import { prevDay } from "@/lib/accounting/accrual/recognition";
-import { CODE_ACCRUED_EXPENSE } from "@/lib/accounting/accrual/accounts";
+import { CODE_ACCRUED_EXPENSE, CODE_RECEIVABLE } from "@/lib/accounting/accrual/accounts";
 import { asGlLines, describeDiagnostic, errorDiagnostics } from "@/lib/accounting/accrual/types";
 import { periodLabel } from "@/lib/accounting/periods";
 import type { CheckItem } from "@/lib/accounting/periods";
@@ -194,7 +194,7 @@ function subledgerJournals(gl: AccrualGl): SubledgerJournalDto[] {
   for (const r of gl.result.opening.subledgerJournals) {
     const j = byId.get(r.sourceId) ?? byId.set(r.sourceId, { sourceId: r.sourceId, label: r.label, date: r.date, lines: [], receivableNet: 0, payableNet: 0 }).get(r.sourceId)!;
     j.lines.push({ code: r.code, debit: r.debit, credit: r.credit });
-    if (r.code === "1-1300") j.receivableNet += r.debit - r.credit; else j.payableNet += r.debit - r.credit;
+    if (r.code === CODE_RECEIVABLE) j.receivableNet += r.debit - r.credit; else j.payableNet += r.debit - r.credit;
   }
   return [...byId.values()].sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label));
 }

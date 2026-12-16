@@ -15,17 +15,13 @@
  * tersembunyi di dalam satu angka: 3-2100 = R3c pembayaran sebelum saldo awal akun kas + R3c pembalikan salah catat + pembatalan tagihan pemasok
  * pembuka + sisa koreksi periode lalu (harus 0) + sumber lain (harus 0). Pemeriksa invariannya: `checkProfitBridge` (invariants.ts).
  */
-import { glIncome, type GlAccount, type GlLine } from "../ledger";
+import { CODE_OPENING_EQUITY, glIncome, type GlAccount, type GlLine } from "../ledger";
 import { CODE_PPH_CREDIT, CODE_VAT_OUT } from "../tax";
-import {
-  CODE_ACCRUED_EXPENSE, CODE_ACCRUED_REVENUE, CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PREPAID_EXPENSE,
-} from "./accounts";
-import { CODE_PAYABLE, CODE_RECEIVABLE } from "./opening";
+import { CODE_ACCRUED_EXPENSE, CODE_ACCRUED_REVENUE, CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PAYABLE, CODE_PREPAID_EXPENSE, CODE_RECEIVABLE, CODE_VAT_IN } from "./accounts";
 import { asGlLines, type AccrualLine } from "./types";
 
 /** PPN masukan (dipakai tagihan pemasok, WP-07). */
-export const CODE_VAT_IN = "1-1410";
-const CODE_OPENING_EQUITY = "3-2100";
+export { CODE_VAT_IN }; // kompatibilitas (P2 C-07: sumbernya accounts.ts)
 
 export interface BridgeRow {
   key: string;
