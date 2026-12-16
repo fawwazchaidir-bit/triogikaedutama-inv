@@ -60,7 +60,7 @@ export default async function JournalsPage({ searchParams }: { searchParams: Pro
   const href = (p: number) => `/journals${buildQuery({ ...f, source, basis: accrual ? "accrual" : undefined, page: p })}`;
   const basisLink = (b: "cash" | "accrual", label: string) => (
     <Link href={`/journals${buildQuery({ from: f.from, to: f.to, basis: b === "accrual" ? "accrual" : undefined })}`} aria-current={accrual === (b === "accrual") ? "page" : undefined}
-      className={cn("rounded-md px-3 py-1.5 text-sm font-medium", accrual === (b === "accrual") ? "bg-ink text-white" : "text-ink-soft hover:bg-hover")}>{label}</Link>
+      className={cn("rounded-md px-3 py-1.5 text-sm font-medium", accrual === (b === "accrual") ? "bg-ink text-surface" : "text-ink-soft hover:bg-hover")}>{label}</Link>
   );
   return (
     <div>

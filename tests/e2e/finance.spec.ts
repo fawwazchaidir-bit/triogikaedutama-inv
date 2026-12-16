@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { login } from "./helpers";
+import { e2eAccrualStart } from "./global-setup";
 
 const ORIGIN = { Origin: "http://127.0.0.1:3100" };
 test.describe.configure({ mode: "serial" });
@@ -127,6 +128,8 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     await expect(dlg.getByText("Bukti (opsional)")).toBeVisible();
     await dlg.getByLabel("Nominal").fill("1500000"); // di atas batas → label berubah jadi wajib
     await expect(dlg.getByText("Bukti transaksi")).toBeVisible();
+    // B-18 mode konfigurasi produksi: sesudah S, pengeluaran ≥ batas materialitas wajib menjawab pertanyaan prabayar (WP-08).
+    if (e2eAccrualStart()) await dlg.getByRole("radio", { name: "Tidak" }).check();
     await dlg.getByRole("button", { name: "Simpan" }).click();
     await expect(dlg.getByRole("alert").filter({ hasText: /Bukti wajib untuk pengeluaran di atas Rp 1\.000\.000/ })).toBeVisible();
     await expect(page.getByRole("row", { name: /Honor besar E2E/ })).toHaveCount(0);

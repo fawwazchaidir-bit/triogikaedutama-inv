@@ -76,3 +76,13 @@ export async function setAccrualStartDate(iso: string | null) {
     await prisma.$disconnect();
   }
 }
+
+/**
+ * B-18 (P1), mode E2E konfigurasi produksi: invoice ≥ S wajib berperiode program (WP-03). Sama seperti fixture integrasi, baris tanpa periode diisi
+ * periode 1 hari = tanggal invoice. Mode biasa: badan permintaan dikembalikan apa adanya (perilaku lama tidak berubah).
+ */
+export function withProgramPeriod<T extends { invoiceDate?: unknown; lines?: unknown }>(body: T): T {
+  if (!e2eAccrualStart() || !Array.isArray(body.lines)) return body;
+  const d = body.invoiceDate as string;
+  return { ...body, lines: (body.lines as Record<string, unknown>[]).map((l) => (l.programStart === undefined && l.programEnd === undefined ? { ...l, programStart: d, programEnd: d } : l)) };
+}

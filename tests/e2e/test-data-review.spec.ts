@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { login, moneyAccounts } from "./helpers";
+import { login, moneyAccounts, withProgramPeriod } from "./helpers";
 
 /**
  * PENANDAAN "DATA UJI — SUDAH DIPERIKSA" pada build produksi (kasus invoice 00434): tombol hanya pada transaksi yang memenuhi syarat; dialog menampilkan fakta + syarat + pernyataan;
@@ -28,7 +28,7 @@ async function build(page: Page, note: string, o: { cancel?: boolean } = {}): Pr
   const bank = (await moneyAccounts(page)).bank;
   const cust = (await (await page.request.get("/api/customers/search?q=Bima")).json()).data[0].id as string;
   const prod = (await (await page.request.get("/api/products/search?q=Demi")).json()).data[0].id as string;
-  const draft = await page.request.post("/api/invoices", { headers: ORIGIN, data: { customerId: cust, invoiceDate: wib(), paymentMethod: "Transfer", paymentTermDays: 7, dueDateBasis: "CALENDAR_DAYS", lines: [{ productId: prod, description: note, quantity: 1, unit: "Pax", unitPrice: 2_000_000, discount: 0, taxConfigId: null }] } });
+  const draft = await page.request.post("/api/invoices", { headers: ORIGIN, data: withProgramPeriod({ customerId: cust, invoiceDate: wib(), paymentMethod: "Transfer", paymentTermDays: 7, dueDateBasis: "CALENDAR_DAYS", lines: [{ productId: prod, description: note, quantity: 1, unit: "Pax", unitPrice: 2_000_000, discount: 0, taxConfigId: null }] }) });
   expect(draft.status(), await draft.text()).toBe(201);
   const id = (await draft.json()).data.id as string;
   const issued = await page.request.post(`/api/invoices/${id}/issue`, { headers: ORIGIN, data: {} });

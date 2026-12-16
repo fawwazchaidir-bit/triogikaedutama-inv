@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { login, moneyAccounts } from "./helpers";
+import { login, moneyAccounts, withProgramPeriod } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 const ORIGIN = { Origin: "http://127.0.0.1:3100" };
@@ -10,10 +10,10 @@ const wib = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10
 async function newInvoice(page: Page, note: string): Promise<{ id: string; number: string }> {
   const cust = (await (await page.request.get("/api/customers/search?q=Bima")).json()).data[0].id as string;
   const prod = (await (await page.request.get("/api/products/search?q=Demi")).json()).data[0].id as string;
-  const draft = await page.request.post("/api/invoices", { headers: ORIGIN, data: {
+  const draft = await page.request.post("/api/invoices", { headers: ORIGIN, data: withProgramPeriod({
     customerId: cust, invoiceDate: wib(), paymentMethod: "Transfer", paymentTermDays: 7, dueDateBasis: "CALENDAR_DAYS",
     lines: [{ productId: prod, description: note, quantity: 1, unit: "Pax", unitPrice: 10_000_000, discount: 0, taxConfigId: null }],
-  } });
+  }) });
   const id = (await draft.json()).data.id as string;
   const issued = await page.request.post(`/api/invoices/${id}/issue`, { headers: ORIGIN, data: {} });
   expect(issued.status()).toBe(200);

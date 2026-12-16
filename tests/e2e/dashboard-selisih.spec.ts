@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { login, moneyAccounts } from "./helpers";
+import { login, moneyAccounts, withProgramPeriod } from "./helpers";
 
 /**
  * Dashboard → tile "Pembayaran Invoice": rincian kuning yang panjang diganti tautan "Lihat selisih". HITUNGAN TIDAK BERUBAH (sama dengan API), rincian per transaksi tetap di Rekap Pembayaran,
@@ -18,7 +18,7 @@ test("selisih riwayat vs buku tampil sebagai tautan 'Lihat selisih' (bukan teks 
   const { bank } = await moneyAccounts(page);
   const cust = (await (await page.request.get("/api/customers/search?q=Bima")).json()).data[0].id as string;
   const prod = (await (await page.request.get("/api/products/search?q=Demi")).json()).data[0].id as string;
-  const d = await page.request.post("/api/invoices", { headers: ORIGIN, data: { customerId: cust, invoiceDate: wib(), paymentMethod: "Transfer", paymentTermDays: 7, dueDateBasis: "CALENDAR_DAYS", lines: [{ productId: prod, description: "E2E selisih dashboard", quantity: 1, unit: "Pax", unitPrice: 3_000_000, discount: 0, taxConfigId: null }] } });
+  const d = await page.request.post("/api/invoices", { headers: ORIGIN, data: withProgramPeriod({ customerId: cust, invoiceDate: wib(), paymentMethod: "Transfer", paymentTermDays: 7, dueDateBasis: "CALENDAR_DAYS", lines: [{ productId: prod, description: "E2E selisih dashboard", quantity: 1, unit: "Pax", unitPrice: 3_000_000, discount: 0, taxConfigId: null }] }) });
   expect(d.status(), await d.text()).toBe(201);
   const id = (await d.json()).data.id as string;
   expect((await page.request.post(`/api/invoices/${id}/issue`, { headers: ORIGIN, data: {} })).status()).toBe(200);

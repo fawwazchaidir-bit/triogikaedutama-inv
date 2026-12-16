@@ -185,7 +185,7 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
   const tabs: ReportType[] = accrual ? [...CASH_TYPES, ...ACCRUAL_ONLY] : [...CASH_TYPES];
   const basisLink = (b: "cash" | "accrual", label: string) => (
     <Link href={link({ type: b === "cash" && (ACCRUAL_ONLY as readonly string[]).includes(type) ? "income-statement" : type, basis: b })} aria-current={basis === b ? "page" : undefined}
-      className={cn("rounded-md px-3 py-1.5 text-sm font-medium", basis === b ? "bg-ink text-white" : "text-ink-soft hover:bg-hover")}>{label}</Link>
+      className={cn("rounded-md px-3 py-1.5 text-sm font-medium", basis === b ? "bg-ink text-surface" : "text-ink-soft hover:bg-hover")}>{label}</Link>
   );
   const exportable = !error && (type !== "general-ledger" || f.accountId);
   return (
