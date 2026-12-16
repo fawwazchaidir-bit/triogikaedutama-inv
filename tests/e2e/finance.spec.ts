@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { login } from "./helpers";
+import { login, withProgramPeriod, cashBasisUrl } from "./helpers";
 import { e2eAccrualStart } from "./global-setup";
 
 const ORIGIN = { Origin: "http://127.0.0.1:3100" };
@@ -195,7 +195,8 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     await sctx.close();
 
     // Laba rugi memuat ATK yang disetujui, tanpa bensin yang ditolak
-    await page.goto("/statements?type=income-statement");
+    // B-18 mode konfigurasi produksi: sesudah S laporan default berbasis akrual (WP-04) — spesifikasi ini memeriksa basis kas.
+    await page.goto(cashBasisUrl("/statements?type=income-statement"));
     await expect(page.getByRole("heading", { name: "Laporan Laba Rugi (Basis Kas)" })).toBeVisible();
     await expect(page.getByText("6-1600 ATK & Perlengkapan Kantor")).toBeVisible();
     await expect(page.getByText("6-1500")).toHaveCount(0);
@@ -258,10 +259,10 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     await login(page, "finance");
     const cust = (await (await page.request.get("/api/customers/search?q=Bima")).json()).data[0].id as string;
     const prod = (await (await page.request.get("/api/products/search?q=Demi")).json()).data[0].id as string;
-    const draft = await page.request.post("/api/invoices", { headers: ORIGIN, data: {
+    const draft = await page.request.post("/api/invoices", { headers: ORIGIN, data: withProgramPeriod({
       customerId: cust, invoiceDate: wib(), paymentMethod: "Transfer", paymentTermDays: 7, dueDateBasis: "CALENDAR_DAYS",
       lines: [{ productId: prod, description: "Diklat E2E kas", quantity: 1, unit: "Pax", unitPrice: 2_000_000, discount: 0, taxConfigId: null }],
-    } });
+    }) });
     expect(draft.status()).toBe(201);
     const id = (await draft.json()).data.id as string;
     const issued = await page.request.post(`/api/invoices/${id}/issue`, { headers: ORIGIN, data: {} });
@@ -355,22 +356,22 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     await expect(page.getByTestId("journal-item")).toHaveCount(3);
 
     // neraca saldo & neraca seimbang; laba rugi memuat beban penyusutan; buku besar akun
-    await page.goto("/statements?type=trial-balance");
+    await page.goto(cashBasisUrl("/statements?type=trial-balance"));
     await expect(page.getByRole("status").filter({ hasText: "Seimbang" })).toBeVisible();
     await expect(page.getByRole("row", { name: /6-2000.*Beban Penyusutan/ })).toContainText("90.000");
-    await page.goto("/statements?type=balance-sheet");
+    await page.goto(cashBasisUrl("/statements?type=balance-sheet"));
     await expect(page.getByText("Neraca seimbang")).toBeVisible();
     await expect(page.getByText("1-2900 Akumulasi Penyusutan")).toBeVisible();
-    await page.goto("/statements?type=income-statement");
+    await page.goto(cashBasisUrl("/statements?type=income-statement"));
     await expect(page.getByText("6-2000 Beban Penyusutan")).toBeVisible();
-    await page.goto("/statements?type=general-ledger");
+    await page.goto(cashBasisUrl("/statements?type=general-ledger"));
     await expect(page.getByText("Pilih akun untuk melihat buku besarnya.")).toBeVisible();
     await page.locator('select[name="accountId"]').selectOption({ label: "6-2000 — Beban Penyusutan" });
     await page.getByRole("button", { name: "Terapkan" }).click();
     await expect(page.getByRole("heading", { name: /Buku Besar — 6-2000/ })).toBeVisible();
     await expect(page.getByRole("row", { name: /Total & saldo akhir/ })).toContainText("90.000");
     // neraca per akhir tahun lalu (tanggal akhir saja) tidak error
-    await page.goto(`/statements?type=balance-sheet&to=${wib().slice(0, 4)}-01-01`);
+    await page.goto(cashBasisUrl(`/statements?type=balance-sheet&to=${wib().slice(0, 4)}-01-01`));
     await expect(page.getByText(/Neraca seimbang|NERACA TIDAK SEIMBANG/)).toBeVisible();
     await expect(page.getByText("Tanggal awal tidak boleh setelah tanggal akhir")).toHaveCount(0);
 
@@ -404,10 +405,10 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     const prod = (await (await page.request.get("/api/products/search?q=Demi")).json()).data[0].id as string;
     const taxes = (await (await page.request.get("/api/tax")).json()).data as { id: string; code: string }[];
     const ppn = taxes.find((t) => t.code === "PPN11")!.id;
-    const draft = await page.request.post("/api/invoices", { headers: ORIGIN, data: {
+    const draft = await page.request.post("/api/invoices", { headers: ORIGIN, data: withProgramPeriod({
       customerId: cust, invoiceDate: wib(), paymentMethod: "Transfer", paymentTermDays: 7, dueDateBasis: "CALENDAR_DAYS",
       lines: [{ productId: prod, description: "Diklat E2E pajak", quantity: 1, unit: "Pax", unitPrice: 2_000_000, discount: 0, taxConfigId: ppn }],
-    } });
+    }) });
     expect(draft.status()).toBe(201);
     const id = (await draft.json()).data.id as string;
     expect((await page.request.post(`/api/invoices/${id}/issue`, { headers: ORIGIN, data: {} })).status()).toBe(200);
@@ -467,7 +468,7 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     await fp.getByRole("button", { name: "Ya, catat jurnal" }).click();
     await expect(fp.getByText("Jurnal PPh dicatat.")).toBeVisible();
     await expect(fp.getByText("Pembukuan PPh sudah sesuai dengan estimasi.")).toBeVisible();
-    await fp.goto("/statements?type=trial-balance");
+    await fp.goto(cashBasisUrl("/statements?type=trial-balance"));
     await expect(fp.getByRole("row", { name: /7-1100|Beban Pajak Penghasilan/ }).first()).toBeVisible();
 
     await fctx.close();
@@ -489,10 +490,10 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     const bca = accts.find((a) => a.name === "Bank E2E BCA")!;
     const cust = (await (await page.request.get("/api/customers/search?q=Bima")).json()).data[0].id as string;
     const prod = (await (await page.request.get("/api/products/search?q=Demi")).json()).data[0].id as string;
-    const draft = await page.request.post("/api/invoices", { headers: ORIGIN, data: {
+    const draft = await page.request.post("/api/invoices", { headers: ORIGIN, data: withProgramPeriod({
       customerId: cust, invoiceDate: wib(), paymentMethod: "Transfer", paymentTermDays: 7, dueDateBasis: "CALENDAR_DAYS",
       lines: [{ productId: prod, description: "Diklat E2E bank", quantity: 1, unit: "Pax", unitPrice: 2_000_000, discount: 0, taxConfigId: null }],
-    } });
+    }) });
     const iid = (await draft.json()).data.id as string;
     expect((await page.request.post(`/api/invoices/${iid}/issue`, { headers: ORIGIN, data: {} })).status()).toBe(200);
     expect((await page.request.post("/api/payments", { headers: ORIGIN, data: { invoiceId: iid, paymentDate: wib(), amount: 100_000, method: "Transfer", reference: "BANK-E2E-REC", cashAccountId: bca.id, requestKey: randomUUID() } })).status()).toBe(409); // tepat pada tanggal saldo awal akun → wajib konfirmasi
@@ -668,7 +669,7 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
 
   test("Laporan keuangan: pembanding periode, pemeriksaan silang kas, unduhan PDF (laporan, pajak, rekonsiliasi); staf boleh melihat", async ({ page, browser }) => {
     await login(page, "finance");
-    await page.goto("/statements?type=income-statement");
+    await page.goto(cashBasisUrl("/statements?type=income-statement"));
     await expect(page.getByRole("heading", { name: "Laporan Keuangan", exact: true, level: 1 })).toBeVisible();
     // pembanding: periode sebelumnya → tabel 5 kolom
     await page.locator('select[name="compare"]').selectOption("previous");
@@ -688,7 +689,7 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
 
     // neraca & arus kas: kas akhir = kas buku besar
     for (const type of ["balance-sheet", "cash-flow"]) {
-      await page.goto(`/statements?type=${type}`);
+      await page.goto(cashBasisUrl(`/statements?type=${type}`));
       await expect(page.getByTestId("cash-tie-out")).toContainText("Kas akhir menurut arus kas = kas pada neraca");
       const pdf = await page.request.get(`/api/finance/statements/${type}?format=pdf`);
       expect(pdf.status(), type).toBe(200);

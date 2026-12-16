@@ -86,3 +86,9 @@ export function withProgramPeriod<T extends { invoiceDate?: unknown; lines?: unk
   const d = body.invoiceDate as string;
   return { ...body, lines: (body.lines as Record<string, unknown>[]).map((l) => (l.programStart === undefined && l.programEnd === undefined ? { ...l, programStart: d, programEnd: d } : l)) };
 }
+
+/**
+ * B-18 (P1), mode E2E konfigurasi produksi: sesudah S laporan keuangan default berbasis akrual (WP-04). Spesifikasi lama yang memeriksa buku KAS
+ * menambahkan `basis=cash` lewat helper ini; mode biasa: URL tidak berubah.
+ */
+export const cashBasisUrl = (url: string) => (e2eAccrualStart() ? `${url}${url.includes("?") ? "&" : "?"}basis=cash` : url);
