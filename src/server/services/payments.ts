@@ -37,13 +37,13 @@ import type { Paged, PaymentDto } from "@/lib/types";
  *  • Pembayaran melebihi sisa tagihan DITOLAK (tidak ada mekanisme kelebihan bayar tanpa otorisasi khusus).
  */
 
+/** SOP K-11 (8 Des 2026): pelanggan mentransfer melebihi sisa tagihan setelah nota kredit. */
+const K11_SOP = "Bila pelanggan sudah mentransfer lebih: nota kredit keliru → minta Finance Manager membatalkannya lalu catat pembayarannya; nota kredit benar → kelebihan dikembalikan ke pelanggan.";
+
 /**
  * PPN untuk pembayaran baru pada invoice ini (dipanggil di dalam transaksi, SETELAH lockInvoice).
  * Memakai total/PPN invoice dan Σ pembayaran sebelumnya; hasilnya dibekukan pada baris pembayaran.
  */
-/** SOP K-11 (8 Des 2026): pelanggan mentransfer melebihi sisa tagihan setelah nota kredit. */
-const K11_SOP = "Bila pelanggan sudah mentransfer lebih: nota kredit keliru → minta Finance Manager membatalkannya lalu catat pembayarannya; nota kredit benar → kelebihan dikembalikan ke pelanggan.";
-
 export async function vatForNewPayment(tx: Tx, invoiceId: string, settled: number): Promise<number> {
   const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { totalAmount: true, taxAmount: true } });
   if (Number(inv.taxAmount) <= 0) return 0;

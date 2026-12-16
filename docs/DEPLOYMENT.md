@@ -290,6 +290,18 @@ Ringkasan [INSTRUKSI-P0-AUDIT-AKRUAL.md §5](INSTRUKSI-P0-AUDIT-AKRUAL.md) — t
   catat ulang transaksi yang hilang dari bukti sumber. Sebelum 1 Jan 2027 aturan akrual belum mengikat transaksi harian, sehingga deploy-ulang setelah
   perbaikan tetap mungkin selama masa pembekuan (dengan persetujuan FM + Admin).
 
+### 7.7 SQL ad-hoc di produksi (P-10)
+
+Semua aturan integritas buku (kunci buku, buku akrual, nota kredit, tagihan pemasok, jejak audit) dijaga trigger database. **Role pemilik tabel**
+(role yang menjalankan migrasi; di Jalur B juga superuser `trilogika` di dalam kontainer `db`) dapat mematikan trigger (`ALTER TABLE … DISABLE TRIGGER`)
+di transaksinya sendiri, sehingga pagar-pagar itu tidak melindungi apa pun terhadap SQL yang dijalankan dengan role tersebut. Karena itu:
+
+* SQL ad-hoc di produksi — termasuk skrip hanya-baca `scripts/sql/*.sql` dan `npm run db:audit-*` — **jangan** dijalankan dengan role pemilik tabel.
+  Gunakan role terpisah yang hanya memiliki hak `SELECT` (bukan pemilik tabel, bukan superuser).
+* Di Jalur B, siapa pun yang dapat menjalankan `docker compose exec db psql` adalah superuser: akses ke host/docker produksi sama dengan akses pemilik.
+* Pengecualian yang sudah terdokumentasi (mis. reset 2FA Administrator tunggal di `SECURITY.md`) tetap mengikuti prosedurnya masing-masing.
+* Pembuatan role baca-saja dan pemegang kredensialnya adalah keputusan Administrator (belum diputuskan; lihat catatan rilis P1).
+
 ## 8. Monitoring
 
 `GET /api/health` (database terjangkau) untuk load balancer/uptime monitor; log aplikasi ke stdout/journald (tidak memuat password/token); jejak tindakan di menu **Audit Log**;

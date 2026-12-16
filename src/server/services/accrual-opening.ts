@@ -59,7 +59,7 @@ function canonical(v: unknown): string {
  * sebelum S; pembalikan sesudah S dicatat buku akrual sebagai koreksi saldo awal (R10a). S = 2027-01-01 → "Desember 2026" / "1 Januari 2027".
  */
 export const k9SopText = (S: string): string =>
-  `Koreksi atas jurnal ini sebaiknya diselesaikan sebelum tutup buku ${monthLabel(prevDay(S).slice(0, 7))}. Pembalikan sesudah ${formatDateLong(S)} dicatat sebagai koreksi saldo awal di buku akrual.`;
+  `Koreksi atas jurnal ini sebaiknya diselesaikan sebelum tutup buku ${monthLabel(prevDay(S).slice(0, 7))}. Pembalikan pada atau sesudah ${formatDateLong(S)} dicatat sebagai koreksi saldo awal di buku akrual.`;
 
 export const OPENING_PARTS = ["transfer", "receivable", "deferred", "advance", "payable", "prepaid", "accrued"] as const;
 export type OpeningPart = (typeof OPENING_PARTS)[number];
