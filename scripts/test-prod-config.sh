@@ -22,6 +22,7 @@ EXCLUDE=(
   tests/integration/payment-refund-reversal.test.ts
   tests/integration/dp-money-account.test.ts
   tests/integration/creditnote-backfill-gate.test.ts
+  tests/integration/p09-creditnote-cancel-gate.test.ts  # skenario sama: refund dicatat SEBELUM buku akrual aktif lalu di-backfill
   # WP-03: SQL langsung yang mematikan trigger invoice lalu menerbitkan tanpa rencana pengakuan (trigger rencana tertunda tetap berlaku sesudah S).
   tests/integration/invoice-flow.test.ts
   # Fixture fuzz bersemi tetap: sesudah S sebagian operasi acak ditolak aturan buku akrual (K-9/K-10 jurnal piutang/utang), sehingga himpunan transaksi
