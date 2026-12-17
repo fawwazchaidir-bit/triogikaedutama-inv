@@ -16,7 +16,7 @@ describe("C-08 sourceId per fase", () => {
     let suffixed = 0;
     for (const seed of SEEDS) {
       const r = deriveAccrual(scenario(seed), { diagnose: true });
-      const lines = asGlLines(r.lines).filter((l) => l.source === "REVENUE_RECOGNITION" || l.source === "PREPAID_AMORTIZATION");
+      const lines = asGlLines(r.lines.filter((l) => l.source === "REVENUE_RECOGNITION" || l.source === "PREPAID_AMORTIZATION"));
       for (const j of groupJournals(lines)) {
         const own = lines.filter((l) => l.source === j.source && l.sourceId === j.sourceId);
         expect(new Set(own.map((l) => l.description)).size, `${seed} ${j.key}`).toBe(1);

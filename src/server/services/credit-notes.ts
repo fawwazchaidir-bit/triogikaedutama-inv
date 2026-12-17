@@ -1,4 +1,5 @@
 import "server-only";
+import { queueNotification } from "./push";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
@@ -334,6 +335,12 @@ export async function submitCreditNote(actor: Actor, id: string): Promise<Credit
       action: "creditnote.submit", entityType: "CreditNote", entityId: id,
       summary: `Nota kredit ${formatRupiah(Number(cur.amount), "PLAIN")} untuk invoice ${cur.invoice.number ?? ""} diajukan untuk persetujuan`,
       before: { status: "DRAFT" }, after: { status: "SUBMITTED", amount: Number(cur.amount), vatPreview: vat },
+    });
+    // B-12 (P2): notifikasi desktop untuk penyetuju — ikut transaksi (batal bersama pengajuan); tanpa nominal di isi push.
+    await queueNotification(tx, {
+      category: "creditnote.submitted", exceptUserId: actor.userId, title: "Nota kredit menunggu persetujuan",
+      body: `Invoice ${cur.invoice.number ?? ""} — diajukan oleh ${actor.name}`, url: "/credit-notes?status=SUBMITTED", tag: `creditnote-${id}`,
+      dedupeKey: `creditnote.submitted:${id}:${cur.version}`,
     });
     return toCreditNoteDto(row);
   });
