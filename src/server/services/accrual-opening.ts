@@ -17,7 +17,7 @@ import { backfillRefundCreditNotes } from "./credit-notes";
 import { createAccrualJournalTx } from "./accrual-journals";
 import { checkVendorDuplicates, createVendorBillTx, vendorSchema } from "./vendor-bills";
 import { createPrepaidScheduleTx } from "./prepaid";
-import { hashTb } from "./period-hash";
+import { byCode, hashTb } from "./period-hash";
 import { balanceSheet, trialBalance, CODE_OPENING_EQUITY, type GlAccount, type GlLine } from "@/lib/accounting/ledger";
 import { parseCsv, CSV_MAX_CHARS, CSV_MAX_ROWS } from "@/lib/accounting/bank-csv";
 import { programPeriodErrors } from "@/lib/accounting/accrual/program-period";
@@ -98,7 +98,7 @@ function buildSnapshot(gl: AccrualGl): OpeningSnapshot {
       receivable: o.receivable.total, vatUnpaid: o.receivable.vatUnpaid, deferred: o.deferred.total, advances: o.advances.total, advancesVat: o.advances.vatBooked,
       payable: o.payables.target, payableVat: o.payableBills.vat, prepaid: o.prepaid.total, accrued: o.accruedExpenses.total,
     },
-    rows: tb.rows.filter((r) => r.net !== 0).map((r): [string, number] => [r.code, r.net]).sort((a, b) => a[0].localeCompare(b[0])),
+    rows: tb.rows.filter((r) => r.net !== 0).map((r): [string, number] => [r.code, r.net]).sort((a, b) => byCode(a[0], b[0])),
   };
 }
 const snapshotHash = (s: OpeningSnapshot) => sha256(canonical(s));
