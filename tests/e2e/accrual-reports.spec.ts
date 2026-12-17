@@ -123,3 +123,20 @@ test("neraca saldo basis akrual: status Seimbang tampil seperti basis kas (total
   await expect(page.getByTestId("tb-balance-status")).toHaveText("Seimbang ✓");
   await expect(page.getByRole("status").filter({ hasText: "Seimbang" })).toBeVisible();
 });
+
+test("halaman Jurnal: bawaan buku akrual untuk rentang ≥ S (keputusan #92), pengalih Akrual dulu, pemberitahuan jurnal sebelum S + tautan buku kas", async ({ page }) => {
+  await login(page, "finance");
+  await page.goto("/journals");
+  const sw = page.getByTestId("basis-switch");
+  await expect(sw.getByRole("link", { name: "Akrual (resmi)" })).toHaveAttribute("aria-current", "page");
+  expect(await sw.getByRole("link").allInnerTexts()).toEqual(["Akrual (resmi)", "Kas (internal)"]);
+  const notice = page.getByTestId("pre-start-notice");
+  await expect(notice).toContainText("Buku akrual dimulai");
+  await notice.getByRole("link", { name: "Kas (internal)" }).click();
+  await expect(page).toHaveURL(/basis=cash/);
+  await expect(sw.getByRole("link", { name: "Kas (internal)" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("pre-start-notice")).toHaveCount(0);
+  // rentang sebelum S tetap buku kas
+  await page.goto(`/journals?to=${Number(S.slice(0, 4)) - 1}-12-31`);
+  await expect(sw.getByRole("link", { name: "Kas (internal)" })).toHaveAttribute("aria-current", "page");
+});

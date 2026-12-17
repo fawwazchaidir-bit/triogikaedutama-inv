@@ -550,6 +550,16 @@ async function main() {
       FROM invoices i JOIN payments p ON p."invoiceId" = i."id"
      WHERE i."paymentStatus" = 'PAID' AND i."taxAmount" > 0 GROUP BY i."id" HAVING SUM(p."vatAmount") <> i."taxAmount"`);
   for (const g of vatGap) warnings.push(`invoice lunas ${g.ref}: ${g.detail} (selisih pembulatan/pembayaran lama; tinjau di rekap PPN)`);
+  // Keputusan #91 (C-13, opsi A) — INFORMASI (bukan galat/peringatan): invoice lunas dengan nota kredit terbit yang Σ PPN pembayaran + Σ PPN nota
+  // kredit ≠ pajak invoice (pelunasan terakhir berupa pembayaran setelah nota kredit, ≤ Rp1/invoice). Buku kas tidak diubah; SQL independen.
+  const vatResidual = await q<{ ref: string; residual: bigint }>(`
+    SELECT COALESCE(i."number", i."id"::text) AS ref, i."taxAmount" - COALESCE(p.vat, 0) - n.vat AS residual
+      FROM invoices i
+      JOIN (SELECT "invoiceId", SUM(amount) AS amount, SUM("vatAmount") AS vat FROM credit_notes WHERE status = 'ISSUED' GROUP BY "invoiceId") n ON n."invoiceId" = i."id"
+      LEFT JOIN (SELECT "invoiceId", SUM(amount + "withholdingAmount") AS settled, SUM("vatAmount") AS vat FROM payments GROUP BY "invoiceId") p ON p."invoiceId" = i."id"
+     WHERE i.status = 'ISSUED' AND i."taxAmount" > 0 AND COALESCE(p.settled, 0) + n.amount >= i."totalAmount"
+       AND i."taxAmount" - COALESCE(p.vat, 0) - n.vat <> 0`);
+  if (vatResidual.length) console.log(`ℹ INFO (keputusan #91): ${vatResidual.length} invoice lunas dengan selisih pembulatan PPN setelah nota kredit (buku kas tidak diubah): ${vatResidual.slice(0, 10).map((r) => `${r.ref}=${r.residual}`).join(", ")}${vatResidual.length > 10 ? ", …" : ""}`);
   const unalloc = await q<{ n: bigint; total: bigint | null }>(`SELECT COUNT(*) AS n, SUM("amount") AS total FROM payments WHERE "cashAccountId" IS NULL`);
   if (unalloc[0] && unalloc[0].n > 0n) warnings.push(`${unalloc[0].n} baris pembayaran invoice belum dialokasikan ke akun kas/bank (saldo penampung 1-1450 = ${unalloc[0].total})`);
   const preOpen = await q<{ n: bigint }>(`SELECT COUNT(*) AS n FROM payments p JOIN cash_accounts a ON a."id" = p."cashAccountId" WHERE p."paymentDate" < a."openingDate"`);

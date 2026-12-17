@@ -1,0 +1,37 @@
+/**
+ * Keputusan #91 (audit C-13, opsi A) — fungsi MURNI. Bila pelunasan terakhir invoice berupa PEMBAYARAN setelah nota kredit, PPN pembayaran
+ * (buku kas, `vatForNewPayment`, tidak memperhitungkan nota kredit) dibulatkan ke bawah sehingga Σ PPN pembayaran + Σ PPN nota kredit dapat kurang
+ * ≤ Rp1 dari pajak invoice. Buku kas dan aturan jurnal TIDAK diubah; selisih ini hanya DIBERI LABEL (Rekonsiliasi Laba) dan dilaporkan
+ * `db:reconcile` sebagai informasi. Pelunasan terakhir berupa nota kredit selalu tepat (PPN nota kredit memperhitungkan pembayaran).
+ */
+import type { AccrualInput } from "./types";
+
+export interface VatRoundingResidual { invoiceId: string; label: string; tax: number; paymentVat: number; creditNoteVat: number; residual: number }
+
+/** Invoice yang LUNAS per `upTo` (pembayaran bersih + nota kredit terbit = total), punya nota kredit terbit, dan Σ PPN-nya ≠ pajak invoice. */
+export function vatRoundingResiduals(input: Pick<AccrualInput, "invoices" | "payments" | "creditNotes">, upTo: string): VatRoundingResidual[] {
+  const out: VatRoundingResidual[] = [];
+  const pays = new Map<string, { settled: number; vat: number }>();
+  for (const p of input.payments) {
+    if (p.excluded || p.date > upTo) continue;
+    const a = pays.get(p.invoiceId) ?? { settled: 0, vat: 0 };
+    a.settled += p.amount + p.withholding; a.vat += p.vat;
+    pays.set(p.invoiceId, a);
+  }
+  const notes = new Map<string, { amount: number; vat: number }>();
+  for (const n of input.creditNotes) {
+    if (n.date > upTo || (n.cancelDate != null && n.cancelDate <= upTo)) continue;
+    const a = notes.get(n.invoiceId) ?? { amount: 0, vat: 0 };
+    a.amount += n.amount; a.vat += n.vat;
+    notes.set(n.invoiceId, a);
+  }
+  for (const inv of input.invoices) {
+    const cn = notes.get(inv.id);
+    if (!cn || inv.tax <= 0 || inv.invoiceDate > upTo || (inv.cancelDate != null && inv.cancelDate <= upTo)) continue;
+    const p = pays.get(inv.id) ?? { settled: 0, vat: 0 };
+    if (p.settled + cn.amount < inv.total) continue; // belum lunas: selisih belum final
+    const residual = inv.tax - p.vat - cn.vat;
+    if (residual !== 0) out.push({ invoiceId: inv.id, label: inv.label, tax: inv.tax, paymentVat: p.vat, creditNoteVat: cn.vat, residual });
+  }
+  return out;
+}

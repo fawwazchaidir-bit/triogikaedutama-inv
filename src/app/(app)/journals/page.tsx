@@ -19,9 +19,10 @@ import { JournalCreate, JournalReverseButton } from "@/components/journal-forms"
 import { can } from "@/lib/permissions";
 import { buildQuery } from "@/lib/invoice-can";
 import { formatRupiah } from "@/lib/finance/money";
-import { formatDateShort } from "@/lib/format";
+import { formatDateShort, todayIso } from "@/lib/format";
 import { isoDate } from "@/lib/validation/common";
 import { cn } from "@/lib/cn";
+import { env } from "@/server/env";
 
 export const metadata: Metadata = { title: "Jurnal" };
 export const dynamic = "force-dynamic";
@@ -43,7 +44,11 @@ export default async function JournalsPage({ searchParams }: { searchParams: Pro
   const canRecord = can(user.role, "journal:record");
   const canVoid = can(user.role, "expense:void");
   const accrualStart = await getAccrualStartDate();
-  const accrual = f.basis === "accrual" && accrualStart !== null;
+  // Keputusan #92 (C-11, K-2): sama dengan Laporan Keuangan — buku akrual (resmi) menjadi bawaan untuk rentang ≥ tanggal mulai buku akrual.
+  const today = todayIso(env().APP_TIMEZONE);
+  const basis: "cash" | "accrual" = f.basis ?? (accrualStart && (f.to ?? today) >= accrualStart ? "accrual" : "cash");
+  const accrual = basis === "accrual" && accrualStart !== null;
+  const basisParam = accrualStart ? (accrual ? "accrual" : "cash") : undefined; // tautan membawa basis eksplisit agar bawaan tidak berpindah
   const source = !accrual && f.source && !(f.source in CASH_SOURCE_LABEL) ? undefined : f.source;
   const empty: JournalBookPage = { items: [], total: 0, page: 1, pageSize: 25, pageCount: 1 };
   const [loaded, manual, coa, cash, start, lock] = await Promise.all([
@@ -57,9 +62,9 @@ export default async function JournalsPage({ searchParams }: { searchParams: Pro
   const flags = new Map(manual.items.map((j) => [j.id, j]));
   const cashCoa = new Set(cash.map((c) => c.coaAccountId));
   const pickable = coa.filter((a) => !cashCoa.has(a.id) && !RESERVED_JOURNAL_CODES.includes(a.code));
-  const href = (p: number) => `/journals${buildQuery({ ...f, source, basis: accrual ? "accrual" : undefined, page: p })}`;
+  const href = (p: number) => `/journals${buildQuery({ ...f, source, basis: basisParam, page: p })}`;
   const basisLink = (b: "cash" | "accrual", label: string) => (
-    <Link href={`/journals${buildQuery({ from: f.from, to: f.to, basis: b === "accrual" ? "accrual" : undefined })}`} aria-current={accrual === (b === "accrual") ? "page" : undefined}
+    <Link href={`/journals${buildQuery({ from: f.from, to: f.to, basis: b })}`} aria-current={accrual === (b === "accrual") ? "page" : undefined}
       className={cn("rounded-md px-3 py-1.5 text-sm font-medium", accrual === (b === "accrual") ? "bg-ink text-surface" : "text-ink-soft hover:bg-hover")}>{label}</Link>
   );
   return (
@@ -72,13 +77,16 @@ export default async function JournalsPage({ searchParams }: { searchParams: Pro
       {accrualStart && (
         <nav aria-label="Basis buku jurnal" className="mb-3 flex flex-wrap items-center gap-2" data-testid="basis-switch">
           <span className="text-xs font-medium uppercase tracking-wide text-muted">Buku</span>
-          {basisLink("cash", "Kas (internal)")}{basisLink("accrual", "Akrual (resmi)")}
+          {basisLink("accrual", "Akrual (resmi)")}{basisLink("cash", "Kas (internal)")}
         </nav>
+      )}
+      {accrual && accrualStart && (!f.from || f.from < accrualStart) && (
+        <div className="mb-4" data-testid="pre-start-notice"><Notice tone="warn">Buku akrual dimulai {formatDateShort(accrualStart)}. Jurnal bertanggal sebelumnya (jurnal manual, jurnal saldo awal, transaksi kas) ada di buku <Link className="underline" href={`/journals${buildQuery({ from: f.from, to: f.to, basis: "cash" })}`}>Kas (internal)</Link>{canRecord ? " — jurnal manual yang dicatat dengan tanggal sebelum itu juga hanya tampil di sana" : ""}.</Notice></div>
       )}
       {accrual && <div className="mb-4"><Notice tone="info">Jurnal buku akrual diturunkan otomatis (saldo awal akrual, invoice terbit, pengakuan pendapatan, pembayaran, dan seluruh jurnal kas lain). Tidak dapat diubah langsung — perubahan dilakukan pada sumbernya.{canRecord ? <> Jurnal penyesuaian akrual (beban/pendapatan masih harus dibayar/diterima) dicatat di <Link className="underline" href="/accruals">Jurnal Penyesuaian Akrual</Link>.</> : null} Tagihan pemasok (utang usaha) dicatat di <Link className="underline" href="/bills">Tagihan Pemasok</Link>.</Notice></div>}
       {bookError && <div className="mb-4"><Notice tone="danger">{bookError}</Notice></div>}
-      <FilterBar action="/journals" resetHref={accrual ? "/journals?basis=accrual" : "/journals"}>
-        {accrual && <input type="hidden" name="basis" value="accrual" />}
+      <FilterBar action="/journals" resetHref={basisParam ? `/journals?basis=${basisParam}` : "/journals"}>
+        {basisParam && <input type="hidden" name="basis" value={basisParam} />}
         <FilterField label="Dari tanggal"><input type="date" name="from" defaultValue={f.from} className={filterInput} /></FilterField>
         <FilterField label="Sampai tanggal"><input type="date" name="to" defaultValue={f.to} className={filterInput} /></FilterField>
         <FilterField label="Sumber"><select name="source" defaultValue={source ?? ""} className={filterInput}><option value="">Semua</option>{Object.entries(sourceLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></FilterField>
