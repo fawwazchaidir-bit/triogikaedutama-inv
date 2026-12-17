@@ -48,7 +48,8 @@ export default async function JournalsPage({ searchParams }: { searchParams: Pro
   const today = todayIso(env().APP_TIMEZONE);
   const basis: "cash" | "accrual" = f.basis ?? (accrualStart && (f.to ?? today) >= accrualStart ? "accrual" : "cash");
   const accrual = basis === "accrual" && accrualStart !== null;
-  const basisParam = accrualStart ? (accrual ? "accrual" : "cash") : undefined; // tautan membawa basis eksplisit agar bawaan tidak berpindah
+  // Basis hanya dibawa bila PENGGUNA memilihnya (tautan pengalih); bawaan dihitung ulang dari rentang tiap kali (rentang < S → buku kas).
+  const basisParam = accrualStart && f.basis ? basis : undefined;
   const source = !accrual && f.source && !(f.source in CASH_SOURCE_LABEL) ? undefined : f.source;
   const empty: JournalBookPage = { items: [], total: 0, page: 1, pageSize: 25, pageCount: 1 };
   const [loaded, manual, coa, cash, start, lock] = await Promise.all([

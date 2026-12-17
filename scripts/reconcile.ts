@@ -559,6 +559,12 @@ async function main() {
       LEFT JOIN (SELECT "invoiceId", SUM(amount + "withholdingAmount") AS settled, SUM("vatAmount") AS vat FROM payments GROUP BY "invoiceId") p ON p."invoiceId" = i."id"
      WHERE i.status = 'ISSUED' AND i."taxAmount" > 0 AND COALESCE(p.settled, 0) + n.amount >= i."totalAmount"
        AND i."taxAmount" - COALESCE(p.vat, 0) - n.vat <> 0`);
+  // C-04: alasan nota kredit manual < 5 karakter (data lama lewat SQL/restore) — CHECK `credit_notes_reason_min5` dibiarkan NOT VALID; baris itu
+  // tidak dapat diajukan/diterbitkan/dibatalkan sampai alasannya dilengkapi.
+  const shortReason = await q<{ ref: string }>(`
+    SELECT COALESCE("number", "id"::text) AS ref FROM credit_notes
+     WHERE "refundPaymentId" IS NULL AND (length(btrim("reason")) < 5 OR ("cancelReason" IS NOT NULL AND length(btrim("cancelReason")) < 5))`);
+  if (shortReason.length) warnings.push(`${shortReason.length} nota kredit manual beralasan < 5 karakter (${shortReason.slice(0, 10).map((r) => r.ref).join(", ")}) — constraint credit_notes_reason_min5 belum tervalidasi; lengkapi alasannya lewat Administrator`);
   if (vatResidual.length) console.log(`ℹ INFO (keputusan #91): ${vatResidual.length} invoice lunas dengan selisih pembulatan PPN setelah nota kredit (buku kas tidak diubah): ${vatResidual.slice(0, 10).map((r) => `${r.ref}=${r.residual}`).join(", ")}${vatResidual.length > 10 ? ", …" : ""}`);
   const unalloc = await q<{ n: bigint; total: bigint | null }>(`SELECT COUNT(*) AS n, SUM("amount") AS total FROM payments WHERE "cashAccountId" IS NULL`);
   if (unalloc[0] && unalloc[0].n > 0n) warnings.push(`${unalloc[0].n} baris pembayaran invoice belum dialokasikan ke akun kas/bank (saldo penampung 1-1450 = ${unalloc[0].total})`);

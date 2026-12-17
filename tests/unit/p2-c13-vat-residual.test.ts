@@ -31,4 +31,22 @@ describe("C-13 selisih pembulatan PPN setelah nota kredit", () => {
     // NK dibatalkan → bukan NK terbit
     expect(vatRoundingResiduals({ invoices: [inv], payments: [pay], creditNotes: [{ ...nk, cancelDate: "2027-01-25" }] }, "2027-01-31")).toEqual([]);
   });
+
+  it("review P2: pembayaran pra-saldo-awal + pembalikan salah catat (excluded) saling meniadakan — residual tidak membengkak", () => {
+    const big = { ...invoice({ id: "i7", date: "2027-01-05", lines: [{ net: 10_000_000, plans: [atIssue()] }] }), total: 11_100_000, tax: 1_100_000, label: "INV-7" };
+    const p1 = payment("i7", "2027-01-06", 11_100_000, { id: "p1", vat: 1_100_000 });
+    const rev = payment("i7", "2027-01-07", -11_100_000, { id: "r1", vat: -1_100_000, excluded: true, kind: "REVERSAL" });
+    const nk = { ...creditNote("i7", "2027-01-10", 1_110_000, 110_000), id: "cn7" };
+    const p2 = payment("i7", "2027-01-20", 9_990_000, { id: "p2", vat: 990_000 });
+    expect(vatRoundingResiduals({ invoices: [big], payments: [p1, rev, p2], creditNotes: [nk] }, "2027-01-31")).toEqual([]);
+  });
+
+  it("review P2: per periode — hanya invoice yang lunas di periode itu (settledFrom)", () => {
+    const nk = { ...creditNote("i1", "2027-01-10", 50, 4), id: "cn1" };
+    const pay = payment("i1", "2027-01-20", 61, { vat: 6 });
+    const all = { invoices: [inv], payments: [pay], creditNotes: [nk] };
+    expect(vatRoundingResiduals(all, "2027-01-31", "2027-01-01").map((r) => r.residual)).toEqual([1]);
+    expect(vatRoundingResiduals(all, "2027-03-31", "2027-03-01")).toEqual([]); // lunas Januari → tidak muncul di Maret
+    expect(vatRoundingResiduals(all, "2027-03-31").map((r) => r.residual)).toEqual([1]); // kumulatif (db:reconcile)
+  });
 });

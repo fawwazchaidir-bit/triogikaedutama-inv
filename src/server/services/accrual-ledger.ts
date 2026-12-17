@@ -258,10 +258,11 @@ async function buildAccrual(type: AccrualStatementType, p: { from: string; to: s
       // B-07: rincian informatif (tidak ikut dijumlah) — ember 3-2100 dan pajak per sumber baris.
       ...(b.equityBySource.length ? [head("Rincian koreksi saldo awal 3-2100 menurut sumber"), ...b.equityBySource.map((r) => line(`      · ${r.label}`, r.amount))] : []),
       ...(b.taxBySource.length ? [head("Rincian selisih pengakuan pajak menurut sumber"), ...b.taxBySource.map((r) => line(`      · ${r.label}`, r.amount))] : []),
-      // Keputusan #91 (C-13): selisih pembulatan PPN setelah nota kredit (≤ Rp1/invoice) — buku kas tidak diubah; diberi label, tidak dijumlah.
+      // Keputusan #91 (C-13): selisih pembulatan PPN setelah nota kredit (≤ Rp1/invoice) pada invoice yang LUNAS di periode ini — buku kas tidak
+      // diubah; diberi label, tidak dijumlah (informasi).
       ...(() => {
-        const v = vatRoundingResiduals(g.input, to);
-        return v.length ? [line(`      Termasuk selisih pembulatan PPN nota kredit per ${formatDateLong(to)} (${v.length} invoice: ${v.slice(0, 5).map((x) => x.label).join(", ")}${v.length > 5 ? ", …" : ""}; keputusan #91 — buku kas tidak diubah)`, v.reduce((s, x) => s + x.residual, 0))] : [];
+        const v = vatRoundingResiduals(g.input, to, from);
+        return v.length ? [line(`      Informasi: selisih pembulatan PPN nota kredit pada invoice yang lunas di periode ini (${v.length} invoice: ${v.slice(0, 5).map((x) => x.label).join(", ")}${v.length > 5 ? ", …" : ""}; keputusan #91 — buku kas tidak diubah)`, v.reduce((s, x) => s + x.residual, 0))] : [];
       })(),
       ...(b.otherAccounts.length ? [head("Akun neraca lain yang berbeda antara kedua buku (seharusnya tidak ada)"), ...itemLines(b.otherAccounts)] : []),
       line(ok(b.unexplained === 0, "Selisih tidak terjelaskan"), b.unexplained),

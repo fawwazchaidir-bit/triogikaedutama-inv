@@ -140,7 +140,9 @@ export async function allocateCreditNoteNumber(tx: Tx, date: string): Promise<{ 
 
 // ───────────────────────────── validasi ─────────────────────────────
 
-const reasonText = z.string().trim().min(5, "Alasan nota kredit wajib diisi (minimal 5 karakter)").max(500, "Alasan maksimal 500 karakter");
+// Minimal 5 karakter dihitung per code point — sama dengan CHECK database `length(btrim(…)) >= 5` (C-04): emoji dihitung 1, bukan 2.
+const min5 = (s: string) => [...s].length >= 5;
+const reasonText = z.string().trim().refine(min5, "Alasan nota kredit wajib diisi (minimal 5 karakter)").pipe(z.string().max(500, "Alasan maksimal 500 karakter"));
 export const creditNoteInputSchema = z.object({
   invoiceId: uuid,
   creditNoteDate: isoDate.refine(isValidIsoDate, "Tanggal nota kredit tidak valid"),
@@ -151,7 +153,7 @@ export const creditNoteInputSchema = z.object({
 export const creditNoteUpdateSchema = creditNoteInputSchema.omit({ invoiceId: true, requestKey: true }).extend({
   expectedVersion: z.number().int().positive().optional(),
 });
-const reasonSchema = z.object({ reason: z.string().trim().min(5, "Alasan wajib diisi (minimal 5 karakter)").max(300) });
+const reasonSchema = z.object({ reason: z.string().trim().refine(min5, "Alasan wajib diisi (minimal 5 karakter)").pipe(z.string().max(300)) });
 
 const cnHash = (i: z.infer<typeof creditNoteInputSchema>) =>
   createHash("sha256").update(JSON.stringify([i.invoiceId, i.creditNoteDate, i.amount, i.reason.replace(/\s+/g, " ")])).digest("hex");
@@ -322,7 +324,7 @@ export async function deleteCreditNote(actor: Actor, id: string): Promise<void> 
     if (cur.status !== "DRAFT") throw Errors.conflict("Hanya draft nota kredit yang dapat dihapus (yang terbit hanya dapat dibatalkan).");
     await tx.creditNote.delete({ where: { id } });
     if (cur.requestKey) { // P2 C-03: jejak ID permintaan (kirim ulang → REQUEST_CANCELLED, bukan draft baru)
-      await tx.requestTombstone.create({ data: { requestKey: cur.requestKey, scope: "CREDIT_NOTE", actorId: actor.userId, requestHash: cur.requestHash, outcome: "CANCELLED", summary: `Draft nota kredit ${formatRupiah(Number(cur.amount), "PLAIN")} dihapus`.slice(0, 300) } });
+      await tx.requestTombstone.create({ data: { requestKey: cur.requestKey, scope: "CREDIT_NOTE", actorId: cur.createdById, /* pemilik ID permintaan; penghapus tercatat di audit */ requestHash: cur.requestHash, outcome: "CANCELLED", summary: `Draft nota kredit ${formatRupiah(Number(cur.amount), "PLAIN")} dihapus`.slice(0, 300) } });
     }
     await writeAudit(tx, actor, {
       action: "creditnote.delete", entityType: "CreditNote", entityId: id, summary: `Draft nota kredit ${formatRupiah(Number(cur.amount), "PLAIN")} dihapus`,

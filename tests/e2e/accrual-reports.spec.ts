@@ -136,7 +136,10 @@ test("halaman Jurnal: bawaan buku akrual untuk rentang ≥ S (keputusan #92), pe
   await expect(page).toHaveURL(/basis=cash/);
   await expect(sw.getByRole("link", { name: "Kas (internal)" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("pre-start-notice")).toHaveCount(0);
-  // rentang sebelum S tetap buku kas
-  await page.goto(`/journals?to=${Number(S.slice(0, 4)) - 1}-12-31`);
+  // rentang sebelum S tetap buku kas — juga lewat filter dari tampilan bawaan (basis tidak "terkunci" ke akrual)
+  await page.goto("/journals");
+  await page.getByLabel("Sampai tanggal").fill(`${Number(S.slice(0, 4)) - 1}-12-31`);
+  await page.getByRole("button", { name: "Terapkan" }).click();
+  await expect(page).not.toHaveURL(/basis=accrual/);
   await expect(sw.getByRole("link", { name: "Kas (internal)" })).toHaveAttribute("aria-current", "page");
 });

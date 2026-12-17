@@ -8,12 +8,27 @@ import type { AccrualInput } from "./types";
 
 export interface VatRoundingResidual { invoiceId: string; label: string; tax: number; paymentVat: number; creditNoteVat: number; residual: number }
 
-/** Invoice yang LUNAS per `upTo` (pembayaran bersih + nota kredit terbit = total), punya nota kredit terbit, dan Σ PPN-nya ≠ pajak invoice. */
-export function vatRoundingResiduals(input: Pick<AccrualInput, "invoices" | "payments" | "creditNotes">, upTo: string): VatRoundingResidual[] {
+/**
+ * Invoice yang LUNAS per `upTo` (pembayaran bersih + nota kredit terbit = total), punya nota kredit terbit, dan Σ PPN-nya ≠ pajak invoice.
+ * `settledFrom` (opsional, laporan per periode): hanya invoice yang BELUM lunas sehari sebelumnya — selisihnya terjadi di periode itu.
+ * Semua baris pembayaran dihitung (termasuk pembayaran pra-saldo-awal dan pembalikan salah catatnya: keduanya saling meniadakan) — sama dengan
+ * pemeriksaan SQL `db:reconcile`.
+ */
+export function vatRoundingResiduals(input: Pick<AccrualInput, "invoices" | "payments" | "creditNotes">, upTo: string, settledFrom?: string): VatRoundingResidual[] {
+  const now = residualsAt(input, upTo);
+  if (!settledFrom) return now;
+  const before = new Set(residualsAt(input, prevDay(settledFrom), true).map((r) => r.invoiceId));
+  return now.filter((r) => !before.has(r.invoiceId));
+}
+
+const prevDay = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+/** `settledOnly`: kembalikan SEMUA invoice ber-NK yang sudah lunas (residual 0 pun) — dipakai untuk menyaring yang lunas sebelum periode. */
+function residualsAt(input: Pick<AccrualInput, "invoices" | "payments" | "creditNotes">, upTo: string, settledOnly = false): VatRoundingResidual[] {
   const out: VatRoundingResidual[] = [];
   const pays = new Map<string, { settled: number; vat: number }>();
   for (const p of input.payments) {
-    if (p.excluded || p.date > upTo) continue;
+    if (p.date > upTo) continue;
     const a = pays.get(p.invoiceId) ?? { settled: 0, vat: 0 };
     a.settled += p.amount + p.withholding; a.vat += p.vat;
     pays.set(p.invoiceId, a);
@@ -31,7 +46,7 @@ export function vatRoundingResiduals(input: Pick<AccrualInput, "invoices" | "pay
     const p = pays.get(inv.id) ?? { settled: 0, vat: 0 };
     if (p.settled + cn.amount < inv.total) continue; // belum lunas: selisih belum final
     const residual = inv.tax - p.vat - cn.vat;
-    if (residual !== 0) out.push({ invoiceId: inv.id, label: inv.label, tax: inv.tax, paymentVat: p.vat, creditNoteVat: cn.vat, residual });
+    if (residual !== 0 || settledOnly) out.push({ invoiceId: inv.id, label: inv.label, tax: inv.tax, paymentVat: p.vat, creditNoteVat: cn.vat, residual });
   }
   return out;
 }

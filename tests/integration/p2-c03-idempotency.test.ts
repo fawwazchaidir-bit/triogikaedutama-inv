@@ -72,6 +72,17 @@ describe("C-03 idempotensi nota kredit", () => {
       VALUES (gen_random_uuid(), '${inv1}', '2027-01-12', 1000, 0, 'langsung lewat SQL', 'DRAFT', '${fx.staff.userId}', now(), '${key}')`)).toMatch(/23505|sudah dipakai untuk pengajuan yang dibatalkan/); // trigger (unique_violation)
   });
 
+  it("review P2: draft staf dihapus FM → kirim ulang oleh staf = REQUEST_CANCELLED (jejak milik pembuat); alasan emoji dihitung per karakter", async () => {
+    const key = randomUUID();
+    const d = await createCreditNote(fx.staff, body(inv1, key));
+    await deleteCreditNote(fx.finance, d.id);
+    expect((await prisma.requestTombstone.findUniqueOrThrow({ where: { requestKey: key } })).actorId).toBe(fx.staff.userId);
+    expect((await err(createCreditNote(fx.staff, body(inv1, key))))?.extra).toMatchObject({ reason: "REQUEST_CANCELLED" });
+    const emoji = await err(createCreditNote(fx.staff, { ...body(inv1, randomUUID()), reason: "👍👍👍" }));
+    expect([emoji?.code, emoji?.fieldErrors?.reason]).toEqual(["VALIDATION", "Alasan nota kredit wajib diisi (minimal 5 karakter)"]);
+    expect((await createCreditNote(fx.staff, { ...body(inv1, randomUUID()), reason: "👍👍👍👍👍" })).reason).toBe("👍👍👍👍👍");
+  });
+
   it("regresi: jejak entri kas (scope CASH_ENTRY) tetap berlaku", async () => {
     const key = randomUUID();
     const e = await createEntry(fx.staff, { requestKey: key, entryDate: "2027-01-12", cashAccountId: fx.bankAcctId, counterAccountId: fx.coa["6-1300"]!, direction: "OUT", amount: 50_000, description: "Uji jejak kas" }, { requireKey: true });
