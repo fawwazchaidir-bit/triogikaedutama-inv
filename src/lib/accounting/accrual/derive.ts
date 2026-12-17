@@ -195,11 +195,19 @@ export function deriveAccrual(input: AccrualInput, opts: DeriveOptions = {}): Ac
     });
     const move = (st: (typeof lineState)[number], date: string, kind: ItemMovementKind, amount: number) => { if (amount !== 0) st.track.movements.push({ date, kind, amount }); };
 
+    // P2 C-08: posting pengakuan pertama hari itu = `${invoice}@${hari}` (tetap); posting berikutnya pada hari yang sama (fase lain) diberi
+    // akhiran fase agar Buku Jurnal menampilkannya sebagai jurnal terpisah dengan deskripsinya sendiri. Total tidak berubah.
+    const usedRec = new Set<string>();
+    const PHASE_TAG: Record<string, string> = { "1-3": "jadwal", "1-4y": "nk-batal", "1-6": "segmen" };
     const postRecognition = (day: string, phase: string, recs: { st: (typeof lineState)[number]; amount: number }[], text: string) => {
       const legs = recs.flatMap(({ st, amount }) => [
         { accountId: ids.deferred, amount, invoiceItemId: st.item.id }, { accountId: ids.revenue, amount: -amount, invoiceItemId: st.item.id },
       ]);
-      if (legs.some((l) => l.amount !== 0)) post(day, `${phase}-${inv.id}`, "REVENUE_RECOGNITION", `${inv.id}@${day}`, inv.label, `${text} ${inv.label}`, legs);
+      if (!legs.some((l) => l.amount !== 0)) return;
+      const base = `${inv.id}@${day}`;
+      const sid = usedRec.has(base) ? `${base}#${PHASE_TAG[phase] ?? phase}` : base;
+      usedRec.add(base);
+      post(day, `${phase}-${inv.id}`, "REVENUE_RECOGNITION", sid, inv.label, `${text} ${inv.label}`, legs);
     };
 
     // ── R1 + R1b pada tanggal invoice ──
