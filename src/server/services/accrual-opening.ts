@@ -205,13 +205,14 @@ function inventoryLines(gl: AccrualGl, editable: { pre: boolean; post: boolean }
   const out: InventoryLineDto[] = [];
   for (const inv of gl.input.invoices) {
     const pre = inv.invoiceDate < S;
-    if (pre ? inv.cancelDate !== null && inv.cancelDate < S : inv.cancelDate !== null) continue;
     const info = gl.invoices.get(inv.id)!;
+    const cancelDate = info.cancelDate; // P2 C-12: tanggal batal nyata (masukan mesin menyembunyikan pembatalan setelah upTo = S)
+    if (pre ? cancelDate !== null && cancelDate < S : cancelDate !== null) continue;
     for (const it of inv.items) {
       if (!pre && it.plans.length > 0) continue;
       const last = it.plans[it.plans.length - 1] ?? null;
       out.push({
-        itemId: it.id, invoiceId: inv.id, invoiceNumber: info.number, customer: info.customer, invoiceDate: inv.invoiceDate, cancelDate: inv.cancelDate,
+        itemId: it.id, invoiceId: inv.id, invoiceNumber: info.number, customer: info.customer, invoiceDate: inv.invoiceDate, cancelDate,
         lineNo: it.lineNo, description: info.items.get(it.id)?.description ?? "", dpp: it.netAmount,
         plan: last ? { seq: last.seq, recognition: last.recognition, programStart: last.programStart, programEnd: last.programEnd, effectiveFrom: last.effectiveFrom } : null,
         deferredAtStart: deferred.get(it.id) ?? 0, group: pre ? "PRE" : "POST_MISSING", editable: pre ? editable.pre : editable.post,

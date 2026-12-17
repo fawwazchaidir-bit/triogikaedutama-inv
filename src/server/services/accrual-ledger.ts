@@ -53,7 +53,8 @@ export const ACCRUAL_DISCLAIMER = "Laporan Keuangan — Basis Akrual (SAK EMKM).
 /** Akun sistem yang dibutuhkan buku akrual (selain akun buku kas yang sudah diperiksa loadGl). */
 const ACCRUAL_SYSTEM_CODES = [CODE_RECEIVABLE, CODE_PAYABLE, CODE_DEFERRED_REVENUE, CODE_CUSTOMER_ADVANCE, CODE_REVENUE_CONTRA, CODE_REVENUE, CODE_VAT_OUT, CODE_PPH_CREDIT, CODE_OPENING_EQUITY, CODE_UNALLOCATED];
 
-export interface AccrualInvoiceInfo { number: string; customer: string; invoiceDate: string; total: number; items: Map<string, { lineNo: number; description: string }> }
+/** `cancelDate` = tanggal batal NYATA (tanpa saring upTo; tampilan & inventaris saldo awal) — masukan mesin menyembunyikan pembatalan > upTo (C-12). */
+export interface AccrualInvoiceInfo { number: string; customer: string; invoiceDate: string; cancelDate: string | null; total: number; items: Map<string, { lineNo: number; description: string }> }
 
 export interface AccrualGl {
   startDate: string;
@@ -117,7 +118,7 @@ export async function loadAccrualGlTx(tx: Prisma.TransactionClient, upTo: string
     const accrualInput: AccrualInput = {
       ...input, startDate,
       payments: input.payments.map((p) => ({ ...p, invoiceId: invoiceOf.get(p.id)! })),
-      invoices: rows.map((i) => toAccrualInvoice(i, tz)),
+      invoices: rows.map((i) => toAccrualInvoice(i, tz, upTo)),
       creditNotes, accrualJournals, vendorBills: bills.vendorBills, billPayments: bills.billPayments, prepaidSchedules: prepaid.prepaidSchedules,
       preStartReversalIds: preStart.map((j) => j.id),
     };
@@ -129,7 +130,7 @@ export async function loadAccrualGlTx(tx: Prisma.TransactionClient, upTo: string
       throw Errors.conflict(`Buku akrual tidak dapat disusun: ${e instanceof Error ? e.message : String(e)}. Hubungi Administrator.`);
     }
     const invoices = new Map(rows.map((i): [string, AccrualInvoiceInfo] => [i.id, {
-      number: i.number ?? "—", customer: i.customerNameSnapshot, invoiceDate: dateToIso(i.invoiceDate), total: Number(i.totalAmount),
+      number: i.number ?? "—", customer: i.customerNameSnapshot, invoiceDate: dateToIso(i.invoiceDate), cancelDate: toAccrualInvoice(i, tz).cancelDate, total: Number(i.totalAmount),
       items: new Map(i.items.map((it) => [it.id, { lineNo: it.lineNo, description: it.description }])),
     }]));
     return { startDate, upTo, coa, input: accrualInput, result, lines: asGlLines(result.lines), invoices, bills: bills.info, prepaid: prepaid.info };
