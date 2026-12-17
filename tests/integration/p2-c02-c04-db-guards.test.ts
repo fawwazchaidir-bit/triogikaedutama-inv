@@ -14,6 +14,8 @@ const S = "2027-01-01";
 let fx: Fixtures;
 const sql = (q: string) => prisma.$executeRawUnsafe(q);
 const sqlErr = async (q: string) => ((await sql(q).then(() => null, (e: Error) => e)) as Error | null)?.message ?? "";
+// Baris tanpa periode program (invoice < S): `null` eksplisit agar helper mode konfigurasi produksi (TEST_ACCRUAL_START) tidak mengisinya.
+const NO_PERIOD = () => ({ productId: fx.productId, description: "Diklat", quantity: 1, unit: "Pax", unitPrice: 2_000_000, discount: 0, taxConfigId: null, programStart: null, programEnd: null });
 const setDay = (day: string) => vi.setSystemTime(new Date(`${day}T05:00:00.000Z`));
 
 beforeEach(async () => {
@@ -37,7 +39,7 @@ describe("C-02 urutan kunci trigger rencana pengakuan", () => {
   });
 
   it("INSERT rencana lewat SQL langsung memegang books_lock (ShareLock advisory) di dalam transaksinya", async () => {
-    const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-11-10" }))).id);
+    const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-11-10", lines: [NO_PERIOD()] }))).id);
     const item = (await prisma.invoiceItem.findFirstOrThrow({ where: { invoiceId: inv.id } })).id;
     const held = await prisma.$transaction(async (tx) => {
       const before = await tx.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*) AS n FROM pg_locks WHERE locktype = 'advisory' AND mode = 'ShareLock' AND pid = pg_backend_pid() AND objid = (hashtext('books_lock')::bigint & 4294967295)::oid`);
@@ -52,7 +54,7 @@ describe("C-02 urutan kunci trigger rencana pengakuan", () => {
 
 describe("C-04 pagar database", () => {
   it("rencana seq 1 dengan effectiveFrom ≠ tanggal invoice ditolak; = tanggal invoice diterima", async () => {
-    const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-11-10" }))).id); // < S, tanpa periode → tanpa rencana
+    const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-11-10", lines: [NO_PERIOD()] }))).id); // < S, tanpa periode → tanpa rencana
     const item = (await prisma.invoiceItem.findFirstOrThrow({ where: { invoiceId: inv.id } })).id;
     expect(await prisma.revenueRecognitionPlan.count({ where: { invoiceItemId: item } })).toBe(0);
     const ins = (eff: string) => sql(`INSERT INTO revenue_recognition_plans (id, "invoiceItemId", seq, recognition, "programStart", "programEnd", "effectiveFrom", reason, "createdById")
