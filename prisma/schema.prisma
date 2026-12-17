@@ -26,7 +26,7 @@ enum Role {
 }
 
 /// Status nota kredit (buku akrual WP-05). DRAFT → SUBMITTED (diajukan) → ISSUED (terbit, bernomor) → CANCELLED (hanya dari ISSUED, tanpa refund aktif).
-/// Isi beku sejak SUBMITTED; ISSUED tidak dapat dihapus (trigger `credit_notes_guard`).
+/// Isi beku sejak SUBMITTED; ISSUED tidak dapat dihapus (trigger `credit_notes_check` dan `credit_notes_delete_guard`).
 enum CreditNoteStatus {
   DRAFT
   SUBMITTED
@@ -805,7 +805,7 @@ model RevenueRecognitionPlan {
 ///  • Refund bertanggal ≥ tanggal mulai buku akrual DAN ≥ tanggal invoice: dibuat TERBIT otomatis dalam transaksi refund
 ///    (`amount = −(amount + withholding)`, `vat = −vat` baris refund); pembalikan refund membatalkannya otomatis.
 ///  • PPN: kumulatif proporsional seperti PPN pembayaran (pembayaran bersih + nota kredit dianggap "terlunasi").
-/// Pagar akhir: trigger `credit_notes_guard`, `credit_notes_check`, dan `payments_credit_notes` (diperiksa saat COMMIT).
+/// Pagar akhir: trigger `credit_notes_check`, `credit_notes_delete_guard`, `credit_notes_yy_accrual_period` (WP-10), `credit_notes_request_key_tombstone` (C-03), dan `payments_credit_notes` (diperiksa saat COMMIT).
 model CreditNote {
   id String @id @default(uuid()) @db.Uuid
 

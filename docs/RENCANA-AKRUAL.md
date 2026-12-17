@@ -1,7 +1,8 @@
 # Instruksi Pengerjaan — Buku Basis Akrual (berdampingan dengan Basis Kas)
 
-> **Status (8 Desember 2026):** keputusan pimpinan **sudah final** (§1, §1b). WP-00 … WP-10 **selesai** di branch pengembangan (belum di-merge ke `main`);
-> WP-11 … WP-12 belum. Hasil audit: [`AUDIT-BUKU-AKRUAL-2026-12-08.md`](AUDIT-BUKU-AKRUAL-2026-12-08.md); perbaikan wajib sebelum rilis:
+> **Status (17 Desember 2026):** keputusan pimpinan **sudah final** (§1, §1b). WP-00 … WP-10 **selesai** di branch pengembangan; perbaikan audit
+> P0 selesai 15 Des, P1 selesai 16 Des, P2 (C-01 … C-19, push B-12) dikerjakan 17 Des (keputusan #90–#93); WP-11 … WP-12 belum. ~~Status 8 Des 2026:
+> WP-00 … WP-10 selesai, belum di-merge.~~ Hasil audit: [`AUDIT-BUKU-AKRUAL-2026-12-08.md`](AUDIT-BUKU-AKRUAL-2026-12-08.md); perbaikan wajib sebelum rilis:
 > [`INSTRUKSI-P0-AUDIT-AKRUAL.md`](INSTRUKSI-P0-AUDIT-AKRUAL.md). Setiap paket kerja (WP) dapat dikerjakan di sesi terpisah dengan perintah
 > *"Baca `docs/RENCANA-AKRUAL.md` lalu kerjakan WP-xx"*.
 >
@@ -83,8 +84,11 @@ Ini **syarat penerimaan setiap WP**. Pull request yang melanggar salah satunya d
      `coa_zz_accrual_journal_freeze`, `coa_zz_vendor_bill_freeze`, `coa_zz_prepaid_freeze`, `cash_accounts_zz_accrual_journal` (WP-06…08),
      `invoices_zz_inclusive_tax` (K-13 cabang A, P0-6: transisi ke SUBMITTED/ISSUED invoice ≥ `S` berpajak INCLUSIVE ditolak).
      Trigger baru berikutnya pada tabel lama: wajib catatan keputusan + test, dan ditambahkan ke daftar ini.
-   - Pengecualian §2.4 yang disahkan: dua assertion test lama diubah — daftar izin di `tests/unit/finance-misc.test.ts` (izin baru §7) dan kode akun uji 1-1500 → 1-1600 di `tests/integration/ledger-round2-adversarial.test.ts` (1-1500 dicadangkan buku akrual).
+   - Pengecualian §2.4 yang disahkan (keputusan #90, audit C-17): dua assertion test lama diubah — daftar izin di `tests/unit/finance-misc.test.ts` (izin baru §7) dan kode akun uji 1-1500 → 1-1600 di `tests/integration/ledger-round2-adversarial.test.ts` (1-1500 dicadangkan buku akrual).
    - Pengecualian §2.4 P0-2 (audit B-04, INSTRUKSI-P0 §3 P0-2 "mesin tidak `throw` atas data bisnis"): dua assertion test lama yang menegaskan buku akrual **gagal disusun** pada data rusak lewat SQL diubah menjadi "buku tersusun + diagnostik": `tests/integration/report-accrual-round1.test.ts` (pembayaran merujuk invoice tidak terbit: dulu 409 & kartu pajak galat → kini spanduk "Data perlu ditinjau") dan `tests/integration/accrual-period-round1.test.ts` (jadwal prabayar di bawah amortisasi: dulu `verifyAccrualSnapshots` melempar → kini diagnostik `PREPAID_BELOW_AMORTIZED` dilaporkan `db:reconcile`). Assertion `toThrow` mesin di test unit lama TIDAK diubah: mode bawaan mesin (ketat) tetap melempar dengan pesan yang sama; produksi memakai mode `diagnose`.
+   - Pengecualian §2.4 B-11 cabang B (keputusan #89): model bayangan `tests/unit/accrual-engine-fuzz.test.ts` (R5 dan kaki PPN R3c) — model lama mengenkode residu 2-1210 yang dihapus #89.
+   - Pengecualian §2.4 B-18 (keputusan #90): penyesuaian berbatas mode (`E2E_ACCRUAL_START` / `TEST_ACCRUAL_START`) di 8 spesifikasi E2E lama (`dashboard-selisih`, `dp-details`, `finance`, `invoice-flow`, `payment-dup`, `payment-refund`, `receipt-dup`, `test-data-review`) beserta `tests/e2e/global-setup.ts`, `tests/e2e/helpers.ts`, `tests/helpers/db.ts`; di mode biasa masukan & assertion identik. Perluasan 17 Des (keputusan #92, C-11): `finance.spec` membuka `/journals` dengan basis kas di mode produksi.
+   - Pengecualian §2.4 C-03 (keputusan #93): `tests/integration/accrual-opening.test.ts` — kode galat kirim ulang impor saldo awal `REQUEST_KEY_REUSED` → `REQUEST_KEY_MISMATCH`.
 3. **Data akrual-saja disimpan di tabel baru**: rencana pengakuan, nota kredit, tagihan pemasok, tautan pembayaran tagihan, jadwal prabayar, jurnal penyesuaian akrual, dan foto periode akrual. Tabel `invoices`, `payments`, `cash_entries`, `journal_entries`, dan `accounting_periods` beserta kolomnya **tidak diubah**. Satu-satunya pengecualian adalah kolom input baru pada `invoice_items` (WP-03).
 4. **Semua pagar regresi berikut wajib lulus di CI:**
    - Seluruh test yang ada lulus **tanpa diubah**.
@@ -320,7 +324,7 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
 - **Skema:**
   - `invoice_items.programStart DATE NULL`, `invoice_items.programEnd DATE NULL`, `invoice_items.recognition` enum `PROGRAM | AT_ISSUE` (bawaan `PROGRAM`).
   - Hanya dapat diubah selagi induk `DRAFT`; trigger `invoice_items` yang ada sudah menjamin ini, verifikasi dengan test SQL.
-  - `products.revenueRecognition` enum `PROGRAM | AT_ISSUE` (bawaan `PROGRAM`). Hanya produk berbendera `AT_ISSUE` yang boleh dipilih tanpa periode (mis. penjualan modul/buku). Kelola produk = Admin, seperti sekarang.
+  - `products.revenueRecognition` enum `PROGRAM | AT_ISSUE` (bawaan `PROGRAM`). Hanya produk berbendera `AT_ISSUE` yang boleh dipilih tanpa periode (mis. penjualan modul/buku). ~~Kelola produk = Admin, seperti sekarang.~~ Kelola produk = `product:manage` (Administrator, Finance Manager, Staf Administrasi Keuangan); mengisi/mengubah bendera selain bawaan `PROGRAM` butuh `revenue:reschedule` (Administrator/Finance Manager) — menyalin perilaku kode (`lib/permissions.ts`, API.md), audit C-19.
   - Tabel **append-only** `revenue_recognition_plans`: `id, invoiceItemId, seq, programStart, programEnd, recognition, effectiveFrom, reason, createdById, createdAt`. Unik `(invoiceItemId, seq)`; trigger menolak UPDATE/DELETE.
   - `issueInvoice` membuat `seq = 1` dari kolom draft **di dalam transaksi penerbitan yang sama**.
 - **Aturan:**
@@ -495,6 +499,8 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
 - **P0 (gerbang rilis, sebelum merge ≤ 18 Des 2026):** [`docs/INSTRUKSI-P0-AUDIT-AKRUAL.md`](INSTRUKSI-P0-AUDIT-AKRUAL.md).
 - **Status P0:** paket P0-1 … P0-8 dikerjakan 15 Des 2026 menurut [`INSTRUKSI-P0-AUDIT-AKRUAL.md`](INSTRUKSI-P0-AUDIT-AKRUAL.md); status penutupan per temuan ada di kolom/penanda "Status" laporan audit §5. Gerbang rilis K-10 (staging, UAT, merge, deploy) masih berjalan.
 - **P1 (sebelum tutup buku Januari 2027) & P2 (bersama WP-11/WP-12):** daftar di laporan audit §8 dan INSTRUKSI-P0 §6.
+- **Status P1:** B-06 … B-18 dan B-11 cabang B (#89) selesai 16 Des 2026. **Status P2:** C-01 … C-19 dan push nota kredit (B-12) dikerjakan 17 Des 2026
+  (keputusan #90–#93); B-10 cabang B tetap menunggu hasil audit PPN inklusif produksi (K-13). Rincian per temuan: kolom "Status" laporan audit.
 
 ### WP-11 — Dashboard & lonceng · 2 hari
 

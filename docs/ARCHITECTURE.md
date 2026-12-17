@@ -411,7 +411,7 @@ Tujuan: Finance Manager/Administrator tahu ada pekerjaan menunggu (invoice diaju
 
 * **Alur:** aksi bisnis memanggil `queueNotification(tx, …)` (`services/push.ts`) **di dalam transaksinya** → satu baris `notification_outbox` per penerima (kunci unik `(userId, dedupeKey)`; rollback ⇒ tidak ada notifikasi hantu). `startPushDispatcher` (`server/push-dispatcher.ts`, dipanggil dari `instrumentation.ts`) memproses antrean tiap 10 dtk (+ dorongan ±1 dtk setelah antrean baru): klaim `UPDATE … FOR UPDATE SKIP LOCKED` dengan **sewa** 3 menit (aman untuk banyak proses; proses mati ⇒ baris tersedia lagi), enkripsi RFC 8291 + VAPID lewat pustaka `web-push`, kirim ke tiap perangkat; 404/410 ⇒ langganan dihapus; gangguan sementara ⇒ coba ulang dengan jeda 30 dtk·2ⁿ (maks 15 menit, 5 percobaan ⇒ `FAILED`). Riwayat selesai dibuang setelah 14 hari.
 * **Prinsip:** (1) kegagalan push **tidak pernah** menggagalkan aksi bisnis (antrean hanya `INSERT` sederhana; pengiriman di luar transaksi); (2) **penerima = izin** kategori (`lib/notification-catalog.ts`, mis. `invoice:approve`) + pilihan pengguna + ≥ 1 perangkat — bukan nama peran, sehingga perubahan matriks izin otomatis mengikuti; (3) isi ringkas tanpa nominal/alasan; tautan wajib lokal; (4) tanpa kunci VAPID fitur nonaktif total (tidak ada yang diantrekan); (5) endpoint hanya layanan push resmi (anti-SSRF, lihat SECURITY.md).
-* **Kategori & pemicu:** `invoice.submitted` (submitInvoice → penyetuju), `invoice.returned`/`invoice.issued` (rejectInvoice/issueInvoice → pembuat & pengaju, kecuali pelaku), `entry.pending` (createEntryTx status PENDING → penyetuju kecuali pengaju), `entry.decided` (approveEntry/rejectEntry → pencatat), `security.lockout` (beginLogin/verifyLoginChallenge saat batas gagal tercapai → pemegang `user:manage`; akun tak dikenal tidak memicu), `overdue.digest` (ringkasan harian hari kerja setelah `PUSH_DIGEST_HOUR`, satu kali per hari lewat kunci unik).
+* **Kategori & pemicu:** `invoice.submitted` (submitInvoice → penyetuju), `invoice.returned`/`invoice.issued` (rejectInvoice/issueInvoice → pembuat & pengaju, kecuali pelaku), `entry.pending` (createEntryTx status PENDING → penyetuju kecuali pengaju), `creditnote.submitted` (submitCreditNote → pemegang `creditnote:approve` kecuali pengaju; tautan `/credit-notes?status=SUBMITTED`, tanpa nominal — B-12, P2), `entry.decided` (approveEntry/rejectEntry → pencatat), `security.lockout` (beginLogin/verifyLoginChallenge saat batas gagal tercapai → pemegang `user:manage`; akun tak dikenal tidak memicu), `overdue.digest` (ringkasan harian hari kerja setelah `PUSH_DIGEST_HOUR`, satu kali per hari lewat kunci unik).
 * **Sisi peramban:** `public/sw.js` (hanya `push` + `notificationclick`; tanpa cache; tautan non-lokal dinetralkan ke `/`), `components/push-settings.tsx` + halaman `/notifications` (izin, `pushManager.subscribe({ userVisibleOnly })`, perangkat — dikenali lewat sidik jari SHA-256 endpoint sehingga server tidak mengembalikan endpoint/kunci —, pilihan kategori per peran, uji kirim). Header `Cache-Control: no-cache` untuk `/sw.js`.
 * **Data:** `push_subscriptions` (endpoint unik, kunci p256dh/auth, label perangkat; CHECK https), `notification_preferences` (hanya kategori yang dimatikan/diubah), `notification_outbox`. Maks 10 perangkat per pengguna; endpoint yang sama didaftarkan pengguna lain ⇒ kepemilikan pindah (komputer bersama).
 * **Batas yang jujur:** pengiriman *best-effort* lewat layanan Google/Mozilla/Microsoft/Apple (peramban harus berjalan; Safari/macOS dan Edge/Windows mengikuti pengaturan "Jangan ganggu"/Fokus OS). Yang dapat diuji otomatis: enkripsi/dekripsi muatan, antrean, penerima, retry, serentak, service worker (sandbox & CDP). Yang **tidak** dapat diuji tanpa peramban + internet sungguhan: penyampaian oleh layanan push — wajib dicoba di staging (UAT bagian N).
@@ -528,7 +528,8 @@ Uji: `tests/integration/accrual-round1-program-period.test.ts` (validasi, alur a
 | Terbit | Penyetuju mengirim `expectedVersion` (versi yang dilihat) → draft yang diubah pembuatnya sesudahnya ditolak `VERSION_MISMATCH` |
 | PDF | `CreditNotePdf.tsx` memakai kop/identitas/cap/tanda tangan invoice (companySnapshot); draft → watermark DRAFT tanpa nomor/cap/tanda tangan; batal → DIBATALKAN |
 | Notifikasi | Lonceng `creditnote-submitted` (P0-5, audit B-12): pemegang `creditnote:approve`, SEMUA nota kredit DIAJUKAN termasuk ajuan pengguna itu sendiri (keputusan #87; nota kredit tidak mensyaratkan maker ≠ checker), href `/credit-notes?status=SUBMITTED`, tone amber (pola `bill-pending`) |
-| Belum | Notifikasi push `creditnote.submitted` (WP-11); tidak ada menu navigasi baru (tautan dari halaman Invoice) |
+| Push | `creditnote.submitted` (P2, B-12): submitCreditNote mengantrekan push di transaksinya untuk pemegang `creditnote:approve` kecuali pengaju |
+| Belum | ~~Notifikasi push `creditnote.submitted` (WP-11)~~ (selesai P2); tidak ada menu navigasi baru (tautan dari halaman Invoice) |
 
 Uji: `tests/unit/creditnote-engine.test.ts` (hitung tangan pembatalan), `tests/integration/creditnote-round1.test.ts` (alur, batas, refund, SQL langsung, balapan, peran, PDF, I-1…I-5), `tests/integration/creditnote-round2.test.ts` (perbaikan review: pembalikan refund, PPN invoice sangat besar, expectedVersion, backfill data lama, partisi dashboard), `tests/e2e/credit-notes.spec.ts`.
 
@@ -669,7 +670,7 @@ trigger), `tests/unit/accrual-accounts.test.ts`, `tests/integration/cash-golden.
   tetap dijaga job biasa). **E2E lama dengan S aktif:** `npm run test:e2e:prod-config` (langkah di job `test-prod-config`) — `E2E_ACCRUAL_START`
   (bawaan `today` = hari ini WIB) membuat global-setup mengisi `accrualStartDate` sehingga data demo seed menjadi riwayat pra-S dan transaksi uji ≥ S.
   Spesifikasi buku akrual yang mengatur S sendiri (`accrual-*`, nota kredit, prabayar, tagihan) dilewati di mode ini (`playwright.config.ts`) dan tetap
-  dijalankan job `test`. Penyesuaian spesifikasi lama hanya aktif di mode ini (pengecualian §2.4 tercatat): `withProgramPeriod` (periode program 1 hari =
+  dijalankan job `test`. Penyesuaian spesifikasi lama hanya aktif di mode ini (pengecualian §2.4 tercatat — RENCANA §2, keputusan #90): `withProgramPeriod` (periode program 1 hari =
   tanggal invoice, setara fixture integrasi, WP-03), jawaban "Tidak" pada pertanyaan prabayar (WP-08), `cashBasisUrl` (laporan default berbasis akrual
   sesudah S, WP-04 — spesifikasi buku kas meminta `basis=cash`). Temuan saat pertama dijalankan: kontras saklar basis aktif di tema gelap 1,14 (diperbaiki,
   `text-surface`); neraca saldo basis akrual belum menampilkan status "Seimbang" seperti basis kas — diperbaiki 16 Des 2026 (`ReportTable.balanced`, `tb-balance-status`).
@@ -681,6 +682,25 @@ trigger), `tests/unit/accrual-accounts.test.ts`, `tests/integration/cash-golden.
   entri sudah ditolak validasi).
 * **Uji mutasi (B-18b):** `npm run test:mutation` — 27 mutan (`scripts/mutation/mutants.json`), termasuk 18 untuk mesin/layanan nota kredit,
   tagihan pemasok, dan prabayar; semua mati.
+
+### 10m-3. Paket P2 audit (17 Des 2026, keputusan #90–#93)
+
+**Status HTTP data beku (C-01, keputusan #93 — didokumentasikan, tidak diubah):**
+
+| Penolakan | Status | Arti bagi pengguna |
+|---|---|---|
+| Buku KAS ditutup sampai tanggal itu (`books_lock`) | `422 VALIDATION` | Pilih tanggal lain |
+| Buku AKRUAL bulan itu sudah dibekukan (`accrual_freeze_guard`, `assertAccrualPeriodOpen`) | `422 VALIDATION` + `fieldErrors` | Pilih tanggal lain / buka kembali periodenya |
+| Saldo awal akrual sudah dikunci (`accrual_opening_frozen`, `assertAccrualOpeningOpen`) | `409 CONFLICT` | Keadaan — tidak ada kolom yang dapat diperbaiki; buka kunci saldo awal dulu |
+| Syarat proses akrual (foto saldo awal / urutan tutup buku, "Saldo awal akrual masih sama…") | `409 CONFLICT` | Keadaan |
+
+**Ringkasan perubahan P2:** C-02 kunci `books_lock` paling awal di trigger rencana pengakuan; C-03 idempotensi nota kredit (`requestKey` wajib di API,
+kunci advisory per ID, jejak `request_tombstones` scope `CREDIT_NOTE`, satu kode `REQUEST_KEY_MISMATCH`); C-04 pagar DB seq 1 = tanggal invoice dan alasan
+nota kredit manual ≥ 5 karakter (tanggal masa depan tetap aturan service); C-05 route memakai `readOptionalJson`; C-07 kode akun di `accrual/accounts.ts`;
+C-08 akhiran fase `sourceId`; C-09/C-10 materialitas & `isPastDue`; C-11 `/journals` berbawaan akrual (#92); C-12 pembatalan > upTo tidak terlihat;
+C-13 label selisih PPN ≤ Rp1 (#91, `accrual/vat-residual.ts`); C-14 diagnostik `PAYMENT_AFTER_CANCEL`; C-15 matriks peran nota kredit; C-16 daftar
+periksa hanya-baca untuk Staf; C-18 urutan hash tanpa locale. Skrip pra-deploy hanya-baca: `scripts/sql/pra-deploy-c14-bayar-setelah-batal.sql`,
+`scripts/sql/pra-deploy-c18-kode-akun.sql`.
 
 ## 11. Risiko teknis & mitigasi
 
