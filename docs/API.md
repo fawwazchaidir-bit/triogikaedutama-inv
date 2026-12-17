@@ -200,7 +200,7 @@ Pembayaran **berakun** yang bertanggal **sebelum saldo awal akunnya** dilewati b
 | `POST /api/finance/accrual-opening/reopen` | `accrual:open` | `{ reason }` (≥ 5) → buka kunci |
 | `POST /api/finance/accrual-opening/inventory` | `revenue:reschedule` | `{ lines[{ itemId, programStart, programEnd, reason? }], reason? }` — isi/koreksi periode program invoice < `S` (koreksi butuh alasan; setelah kunci → `409`) |
 | `POST /api/finance/accrual-opening/import/preview` | G0-1 `revenue:reschedule`; lainnya `accrual:open` | `{ kind: programs\|bills\|accrued\|prepaid, csv, proofFileId?, confirmNewVendors?, picks?, reason? }` → baris + galat, tanpa menulis |
-| `POST /api/finance/accrual-opening/import` | sama | Isi pratinjau + `requestKey` → `201` (kirim ulang `200`, hasil sama); baris belum valid → `422`; `409 REQUEST_KEY_REUSED` |
+| `POST /api/finance/accrual-opening/import` | sama | Isi pratinjau + `requestKey` → `201` (kirim ulang `200`, hasil sama); baris belum valid → `422`; `409 REQUEST_KEY_MISMATCH` (keputusan #93; dulu `REQUEST_KEY_REUSED`) |
 | `GET/POST /api/finance/accrual-templates` · `PATCH /api/finance/accrual-templates/:id` | `journal:record` | Templat berulang `{ kind (ACCRUED_EXPENSE\|ACCRUED_REVENUE), name, accountId, estimatedAmount, description? }`; ubah `{ expectedVersion, name?, accountId?, estimatedAmount?, description?, active? }` (`409 VERSION_MISMATCH`). Tidak dapat dihapus |
 | `GET /api/finance/accrual-templates/pending?month=YYYY-MM` | `journal:record` | Templat aktif yang belum dicatat pada bulan itu |
 

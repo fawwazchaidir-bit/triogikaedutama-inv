@@ -243,12 +243,22 @@ export async function createCreditNote(actor: Actor, raw: unknown): Promise<Cred
   const today = todayIso(env().APP_TIMEZONE);
   const hash = cnHash(input);
   return transaction(async (tx) => {
+    // P2 C-03: kunci per ID permintaan SEBELUM kunci invoice — ID yang sama dikirim serentak untuk dua invoice berbeda berakhir di
+    // REQUEST_KEY_MISMATCH (bukan galat unik generik).
+    if (input.requestKey) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`creditnote-request:${input.requestKey}`}, 0))`;
     await lockInvoice(tx, input.invoiceId);
     if (input.requestKey) {
+      const mismatch = () => Errors.conflict("ID permintaan ini sudah dipakai untuk nota kredit lain. Muat ulang halaman lalu periksa daftar nota kredit.", { reason: "REQUEST_KEY_MISMATCH" });
       const prev = await tx.creditNote.findUnique({ where: { requestKey: input.requestKey }, include: cnInclude });
       if (prev) {
-        if (prev.createdById !== actor.userId || prev.requestHash !== hash) throw Errors.conflict("ID permintaan ini sudah dipakai untuk nota kredit lain. Muat ulang halaman lalu periksa daftar nota kredit.", { reason: "REQUEST_KEY_MISMATCH" });
+        if (prev.createdById !== actor.userId || prev.requestHash !== hash) throw mismatch();
         return { ...toCreditNoteDto(prev), replayed: true };
+      }
+      // Draft yang sudah dihapus pencatatnya (jejak request_tombstones): kirim ulang tidak membuat draft baru (keputusan #93).
+      const gone = await tx.requestTombstone.findUnique({ where: { requestKey: input.requestKey } });
+      if (gone) {
+        if (gone.actorId !== actor.userId || (gone.requestHash && gone.requestHash !== hash)) throw mismatch();
+        throw Errors.conflict("Draft nota kredit ini sudah dihapus. Buat nota kredit baru bila masih diperlukan.", { reason: "REQUEST_CANCELLED" });
       }
     }
     const { vat, number } = await checkManual(tx, input.invoiceId, input.creditNoteDate, input.amount, undefined, today);
@@ -311,6 +321,9 @@ export async function deleteCreditNote(actor: Actor, id: string): Promise<void> 
     if (!canEdit(actor, cur)) throw notFound();
     if (cur.status !== "DRAFT") throw Errors.conflict("Hanya draft nota kredit yang dapat dihapus (yang terbit hanya dapat dibatalkan).");
     await tx.creditNote.delete({ where: { id } });
+    if (cur.requestKey) { // P2 C-03: jejak ID permintaan (kirim ulang → REQUEST_CANCELLED, bukan draft baru)
+      await tx.requestTombstone.create({ data: { requestKey: cur.requestKey, scope: "CREDIT_NOTE", actorId: actor.userId, requestHash: cur.requestHash, outcome: "CANCELLED", summary: `Draft nota kredit ${formatRupiah(Number(cur.amount), "PLAIN")} dihapus`.slice(0, 300) } });
+    }
     await writeAudit(tx, actor, {
       action: "creditnote.delete", entityType: "CreditNote", entityId: id, summary: `Draft nota kredit ${formatRupiah(Number(cur.amount), "PLAIN")} dihapus`,
       before: { invoiceId: cur.invoiceId, amount: Number(cur.amount), reason: cur.reason },

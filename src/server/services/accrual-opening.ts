@@ -769,7 +769,7 @@ export async function commitOpeningImport(actor: Actor, raw: unknown): Promise<{
       assertCan(actor, PERM[input.kind]);
       const a = prev.after as { kind?: string; hash?: string; result?: Record<string, number> } | null;
       const hash = inputHash(input);
-      if (prev.actorId !== actor.userId || a?.kind !== input.kind || a?.hash !== hash) throw Errors.conflict("ID permintaan ini sudah dipakai untuk impor lain.", { reason: "REQUEST_KEY_REUSED" });
+      if (prev.actorId !== actor.userId || a?.kind !== input.kind || a?.hash !== hash) throw Errors.conflict("ID permintaan ini sudah dipakai untuk impor lain.", { reason: "REQUEST_KEY_MISMATCH" });
       return { preview: { kind: input.kind, rows: [], errors: 0, ready: true, hash }, result: a.result ?? {}, replayed: true };
     }
     const plan = await planImport(tx, actor, input);
