@@ -41,6 +41,9 @@ async function cleanup(page: Page) {
   await db.notificationOutbox.deleteMany();
 }
 
+/** Id kategori notifikasi yang ditawarkan SERVER kepada pengguna yang sedang masuk (menurut izin perannya). */
+const categoryIds = async (page: Page) => ((await (await page.request.get("/api/account/notifications")).json()).data.categories as { id: string }[]).map((c) => c.id);
+
 const toast = (page: Page, re: RegExp) => expect(page.locator("[aria-live=polite]").getByText(re)).toBeVisible();
 
 test("Finance Manager: menu pengguna → halaman; izin diberikan → perangkat terdaftar; kategori sesuai peran; matikan satu kategori", async ({ browser }) => {
@@ -63,6 +66,7 @@ test("Finance Manager: menu pengguna → halaman; izin diberikan → perangkat t
   await expect(page.getByTestId("pref-entry.pending")).toBeChecked();
   await expect(page.getByTestId("pref-overdue.digest")).toBeChecked();
   await expect(page.getByTestId("pref-integration.exception")).toBeChecked(); // pengecualian integrasi: Finance Manager & Administrator
+  expect(await categoryIds(page)).toContain("integration.exception"); // sama di server (bukan hanya tampilan)
   await expect(page.getByTestId("pref-invoice.returned")).toHaveCount(0);
   await expect(page.getByTestId("pref-security.lockout")).toHaveCount(0);
 
@@ -175,9 +179,13 @@ test("Staf: hanya kategori hasil keputusan atas pekerjaannya; tidak dapat memili
   await expect(page.getByTestId("pref-entry.pending")).toHaveCount(0);
   await expect(page.getByTestId("pref-security.lockout")).toHaveCount(0);
   await expect(page.getByTestId("pref-integration.exception")).toHaveCount(0);
+  expect(await categoryIds(page)).not.toContain("integration.exception");
 
   const bad = await page.request.patch("/api/account/notifications/preferences", { headers: ORIGIN, data: { category: "invoice.submitted", enabled: false } });
   expect(bad.status()).toBe(403);
+  // kategori pengecualian integrasi hanya untuk Finance Manager & Administrator: Staf tidak dapat memilihnya (ditolak, bukan diam-diam disimpan)
+  const badException = await page.request.patch("/api/account/notifications/preferences", { headers: ORIGIN, data: { category: "integration.exception", enabled: false } });
+  expect(badException.status()).toBe(403);
 });
 
 test("Administrator: semua kategori termasuk peringatan keamanan; endpoint selain layanan push resmi ditolak server (anti-SSRF)", async ({ page }) => {
@@ -186,6 +194,7 @@ test("Administrator: semua kategori termasuk peringatan keamanan; endpoint selai
   await expect(page.getByTestId("pref-security.lockout")).toBeChecked();
   await expect(page.getByTestId("pref-integration.exception")).toBeChecked();
   await expect(page.getByTestId("pref-invoice.submitted")).toBeChecked();
+  expect(await categoryIds(page)).toContain("integration.exception");
 
   for (const endpoint of ["http://127.0.0.1:9/x", "https://169.254.169.254/latest", "https://evil.example/push"]) {
     const r = await page.request.post("/api/account/notifications/subscriptions", { headers: ORIGIN, data: { endpoint, keys: KEYS } });

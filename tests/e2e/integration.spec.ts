@@ -84,7 +84,9 @@ test.describe("integrasi mesin-ke-mesin (UI admin + API bertanda tangan)", () =>
     await row.getByRole("button", { name: "Ubah" }).click();
     const recv = page.getByRole("dialog", { name: "Ubah kredensial" });
     await recv.getByRole("checkbox", { name: /participant-payments:write/ }).check();
-    await recv.getByLabel("Akun penerima pembayaran").selectOption({ index: 1 }); // opsi 0 = "Belum dipilih"
+    // akun dipilih menurut nama (bukan urutan): spesifikasi lain membuat akun bersaldo-awal HARI INI yang ditolak aturan "saldo awal < go-live"; Bank Mandiri IDR bersaldo awal 90 hari lalu
+    const accountSelect = recv.getByLabel("Akun penerima pembayaran");
+    await accountSelect.selectOption(await accountSelect.locator("option", { hasText: "Bank Mandiri IDR" }).getAttribute("value"));
     await recv.getByLabel("Tanggal go-live").fill(new Date().toISOString().slice(0, 10));
     await recv.getByRole("button", { name: "Simpan" }).click();
     await expect(row).toContainText("Akun penerima:");
@@ -93,6 +95,18 @@ test.describe("integrasi mesin-ke-mesin (UI admin + API bertanda tangan)", () =>
     await expect(ready).toContainText("Kesiapan penerimaan pembayaran");
     await expect(ready.locator('[data-check="account"]')).toHaveAttribute("data-ok", "true");
     await expect(ready.locator('[data-check="goLive"]')).toHaveAttribute("data-ok", "true");
+    await expect(ready.locator('[data-check="numbering"]')).toHaveAttribute("data-ok", "true"); // penomoran invoice dikonfirmasi pada data demo
+    await expect(ready.locator('[data-check="books"]')).toHaveAttribute("data-ok", "true"); // buku belum ditutup sejak go-live
+
+    // go-live yang tidak SESUDAH saldo awal akun penerima ditolak dengan penjelasan; nilai yang tersimpan tidak berubah
+    const goLiveToday = new Date().toISOString().slice(0, 10);
+    await row.getByRole("button", { name: "Ubah" }).click();
+    const bad = page.getByRole("dialog", { name: "Ubah kredensial" });
+    await bad.getByLabel("Tanggal go-live").fill("2000-01-01");
+    await bad.getByRole("button", { name: "Simpan" }).click();
+    await expect(bad.getByRole("alert").first()).toContainText("harus SEBELUM tanggal go-live");
+    await bad.getByRole("button", { name: "Batal" }).click();
+    await expect(row).toContainText(`Go-live: ${goLiveToday}`);
 
     // pencabutan: alasan wajib; setelah dicabut langsung ditolak & tombol aksi hilang
     await row.getByRole("button", { name: "Cabut" }).click();
