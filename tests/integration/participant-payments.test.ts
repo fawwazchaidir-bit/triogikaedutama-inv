@@ -60,6 +60,7 @@ import { createEntry } from "@/server/services/cash-entries";
 import { getGeneralLedger, getTrialBalance } from "@/server/services/finance-ledger";
 import { listCashAccounts } from "@/server/services/cash-accounts";
 import { participantPaymentSchema, processParticipantPayment } from "@/server/services/participant-payments";
+import { recordIntegrationException } from "@/server/services/integration-events";
 import type { MachinePrincipal } from "@/server/integration/machine-route";
 import { todayIso } from "@/lib/format";
 import { AppError } from "@/server/errors";
@@ -355,6 +356,8 @@ describe("jenis pembayaran (D8) dan pembayaran berikutnya untuk pesanan yang sam
     const q = next(p, { payment: { kind: "penuh", amount: 2_250_000, serviceFee: 0, grossAmount: 2_250_000 } });
     const r = await expectRejected(q, { status: 422, code: "VALIDATION", reason: "KIND_MISMATCH", inbox: true });
     expect(r.body.error?.fieldErrors).toHaveProperty(["payment.kind"]);
+    // sebabnya yang BENAR (sudah ada pembayaran), bukan "harus sama dengan total" yang menyesatkan karena nominalnya memang sebesar sisa
+    expect(r.body.error?.message).toContain("hanya untuk pembayaran pertama");
     expect((await orderRow(orderOf(p))).paidAmount).toBe(1_000_000n);
   });
 
@@ -564,6 +567,17 @@ describe("katalog error: tiap reason → status/kode/reason benar, tidak ada yan
     await expectRejected(payload(), { status: 409, code: "CONFLICT", reason: "NUMBERING_NOT_CONFIRMED", inbox: true });
   });
 
+  it("NUMBERING_NOT_CONFIRMED berlaku untuk SEMUA event (pra-cek D9) — juga pembayaran berikutnya pada invoice yang sudah ada — dan didahulukan atas BOOKS_CLOSED", async () => {
+    const p = payload();
+    expect((await post(p)).status).toBe(201);
+    await prisma.companySettings.update({ where: { id: 1 }, data: { invoiceNumberConfirmedAt: null } });
+    // event kedua tidak membutuhkan nomor baru, tetapi aturan kontrak (langkah 7) tetap menolak selama penomoran belum dikonfirmasi
+    await expectRejected(next(p), { status: 409, code: "CONFLICT", reason: "NUMBERING_NOT_CONFIRMED", inbox: true });
+    // dua pelanggaran sekaligus pada pesanan baru (penomoran + buku tertutup): yang dijawab adalah penomoran (urutan pra-cek)
+    await lockBooksThrough(D(2));
+    await expectRejected(payload(), { status: 409, code: "CONFLICT", reason: "NUMBERING_NOT_CONFIRMED", inbox: true });
+  });
+
   it("BOOKS_CLOSED (409): tanggal pembayaran ≤ tanggal kunci buku; sehari sesudah kunci diterima", async () => {
     await lockBooksThrough(D(2));
     const r = await expectRejected(payload(), { status: 409, code: "CONFLICT", reason: "BOOKS_CLOSED", inbox: true });
@@ -589,6 +603,18 @@ describe("katalog error: tiap reason → status/kode/reason benar, tidak ada yan
     await expectRejected(payload(), { status: 409, code: "CONFLICT", reason: "ACCOUNT_OPENING_DATE", inbox: true }); // sebelum
     await prisma.cashAccount.update({ where: { id: midtransAcct }, data: { openingDate: new Date(`${D(3)}T00:00:00.000Z`) } });
     expect((await post(payload())).status).toBe(201); // saldo awal sehari sebelum pembayaran → sah
+  });
+
+  it("urutan pra-cek D9: BUKU TERTUTUP diperiksa sebelum saldo awal akun — tanggal yang melanggar keduanya → BOOKS_CLOSED, dengan pesan pra-cek eksplisit (bukan terjemahan galat trigger)", async () => {
+    // Tanpa pra-cek eksplisit, pelanggaran buku tetap tertangkap trigger DB (terjemahan → BOOKS_CLOSED juga) — tetapi baru SESUDAH pra-cek saldo awal,
+    // sehingga tanggal yang melanggar keduanya salah dijawab ACCOUNT_OPENING_DATE. Pesan pra-cek memuat tanggal kunci dalam format ISO.
+    await prisma.cashAccount.update({ where: { id: midtransAcct }, data: { openingDate: new Date(`${D(2)}T00:00:00.000Z`) } });
+    await lockBooksThrough(D(2));
+    const r = await expectRejected(payload(), { status: 409, code: "CONFLICT", reason: "BOOKS_CLOSED", inbox: true });
+    expect(r.body.error?.message).toContain(`Buku sudah ditutup sampai ${D(2)}`);
+    // Buku dibuka lagi → penolakan berikutnya barulah soal saldo awal (urutan terjaga di kedua arah).
+    await lockBooksThrough(null);
+    await expectRejected(payload(), { status: 409, code: "CONFLICT", reason: "ACCOUNT_OPENING_DATE", inbox: true });
   });
 
   it("PRICE_MISMATCH (422): totalBill ≠ harga − diskon (masuk pengecualian); baris tak terhitung dari web diperlakukan sama", async () => {
@@ -922,6 +948,40 @@ describe("pencatatan pengecualian integrasi (D12)", () => {
       await prisma.$executeRawUnsafe(`ALTER TABLE integration_events_x RENAME TO integration_events`);
     }
     expect(await prisma.integrationEvent.count()).toBe(0);
+  });
+
+  it("dua penolakan PERTAMA bersamaan untuk externalId yang sama: yang kalah balapan (P2002 pada upsert) mengulang sebagai PEMBARUAN — satu baris OPEN, attempts 2; galat DB lain tidak diulang dan tidak melempar", async () => {
+    const p = payload();
+    const input = { clientId: creds.id, requestId: null, externalId: extIdOf(p), orderId: orderOf(p), requestBody: p, notify: false };
+    const rejection = () => new AppError("CONFLICT", "Buku sudah ditutup", undefined, { reason: "BOOKS_CLOSED" });
+    // Pemenang balapan menulis barisnya tepat saat upsert milik yang kalah gagal P2002 (INSERT bentrok pada unik (kredensial, externalId)).
+    let raced = false;
+    const racing = new Proxy(prisma, {
+      get: (t, k) => k === "integrationEvent"
+        ? {
+          upsert: async (a: Prisma.IntegrationEventUpsertArgs) => {
+            if (raced) return prisma.integrationEvent.upsert(a);
+            raced = true;
+            await prisma.integrationEvent.upsert(a);
+            throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "6.19.3", meta: {} });
+          },
+        }
+        : Reflect.get(t, k),
+    });
+    const r = await recordIntegrationException(racing as unknown as typeof prisma, { ...input, error: rejection() });
+    expect(r).toMatchObject({ attempts: 2, reason: "BOOKS_CLOSED" });
+    expect(await eventsOf(extIdOf(p))).toMatchObject([{ status: "OPEN", reason: "BOOKS_CLOSED", attempts: 2 }]);
+
+    // galat DB lain (bukan P2002): tidak diulang, tidak melempar (galat asli ke web tak boleh tertutup), dan tak ada baris
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let calls = 0;
+    const failing = new Proxy(prisma, {
+      get: (t, k) => k === "integrationEvent" ? { upsert: async () => { calls++; throw new Error("koneksi putus"); } } : Reflect.get(t, k),
+    });
+    expect(await recordIntegrationException(failing as unknown as typeof prisma, { ...input, externalId: "midtrans:lain", error: rejection() })).toBeNull();
+    expect(calls).toBe(1);
+    expect(spy).toHaveBeenCalledWith("[integration] gagal mencatat pengecualian:", expect.anything());
+    expect(await eventsOf("midtrans:lain")).toHaveLength(0);
   });
 });
 
@@ -1430,7 +1490,7 @@ describe("tidak merusak jalur manusia", () => {
 
 // ───────────────────────────── Kunci penasihat (serialisasi) ─────────────────────────────
 
-describe("kunci penasihat: pemrosesan MENUNGGU kunci yang sedang dipegang pihak lain (D4, D5, D9)", () => {
+describe("kunci penasihat: pemrosesan MENUNGGU kunci yang sedang dipegang pihak lain (D4, D5, D7, D9)", () => {
   /** Tahan kunci penasihat transaksi `key`, jalankan permintaan, pastikan permintaan benar-benar MENUNGGU, lepaskan, dan pastikan akhirnya berhasil. */
   async function blockedUntilReleased(key: string, p: Json): Promise<void> {
     let release!: () => void;
@@ -1461,6 +1521,61 @@ describe("kunci penasihat: pemrosesan MENUNGGU kunci yang sedang dipegang pihak 
   });
   it("kunci per-produk web-product:<id program> (satu produk per program)", async () => {
     await blockedUntilReleased("web-product:17", payload());
+  });
+  it("kunci lintas-modul receipt-dup:<akun penerima>:<nominal> (D7): kunci yang SAMA dengan DP invoice, pembayaran invoice, dan penerimaan lain — pemeriksaan 'penerimaan serupa' tidak dapat dilewati balapan", async () => {
+    await blockedUntilReleased(`receipt-dup:${midtransAcct}:1000000`, payload());
+  });
+
+  it("akun penerima dinonaktifkan Finance DI SELA (transaksinya belum commit): pemrosesan menunggu kunci akun lalu ditolak ACCOUNT_NOT_CONFIGURED (409 + masuk pengecualian), bukan galat 422 tanpa reason dari lapisan keuangan (D9)", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    let held!: () => void;
+    const holding = new Promise<void>((r) => { held = r; });
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.cashAccount.update({ where: { id: midtransAcct }, data: { isActive: false } }); // belum commit: baris akun terkunci
+      held();
+      await gate;
+    }, { timeout: 30_000 });
+    await holding;
+    const p = payload();
+    const pending = post(p);
+    await waitForBlockedQuery();
+    expect(await prisma.invoice.count(), "belum ada yang tersimpan selama akun dikunci pihak lain").toBe(0);
+    release();
+    await holder;
+    const r = await pending;
+    // Pra-cek mengunci akun (FOR SHARE) SEBELUM membaca status aktif, sehingga yang terbaca adalah keadaan SESUDAH nonaktivasi; tanpa kunci itu, pra-cek
+    // membaca "aktif" dan baru tertahan di pencatatan kas — yang lalu menolak tanpa reason (bukan penolakan bisnis yang tampil di kotak pengecualian).
+    expect(r.status, JSON.stringify(r.body)).toBe(409);
+    expect(r.body.error).toMatchObject({ code: "CONFLICT", reason: "ACCOUNT_NOT_CONFIGURED" });
+    expect(await eventsOf(extIdOf(p))).toMatchObject([{ status: "OPEN", reason: "ACCOUNT_NOT_CONFIGURED" }]);
+    expect(await counts()).toMatchObject({ invoices: 0, payments: 0 });
+  });
+
+  it("pesanan yang SUDAH punya invoice: pemrosesan menunggu kunci baris invoice (lockInvoice) agar serial dengan pembayaran manual Finance (D7)", async () => {
+    const p = payload();
+    const first = await post(p);
+    expect(first.status).toBe(201);
+    const invoiceId = dataOf(first).invoice.id;
+    // FOR KEY SHARE hanya bertabrakan dengan FOR UPDATE milik lockInvoice — pembaruan baris biasa (applyLedger) dan pemeriksaan FK tidak ikut tertahan,
+    // sehingga permintaan yang menunggu di sini membuktikan kunci itu diambil secara eksplisit (bukan kebetulan tertahan oleh UPDATE belakangan).
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    let held!: () => void;
+    const holding = new Promise<void>((r) => { held = r; });
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM invoices WHERE id = ${invoiceId}::uuid FOR KEY SHARE`;
+      held();
+      await gate;
+    }, { timeout: 30_000 });
+    await holding;
+    const pending = post(next(p));
+    await waitForBlockedQuery();
+    expect(await prisma.payment.count(), "belum ada pembayaran baru selama kunci baris ditahan").toBe(1);
+    release();
+    await holder;
+    expect((await pending).status).toBe(201);
+    expect(await prisma.payment.count()).toBe(2);
   });
 
   it("dua pesanan bersamaan untuk program yang sama tetapi email BERBEDA → satu produk, dua pelanggan, keduanya 201", async () => {

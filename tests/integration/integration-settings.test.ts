@@ -28,6 +28,15 @@ const WRITE = ["participant-payments:write", "participant-payments:read"] as con
 const mk = (over: Record<string, unknown> = {}) => createApiClient(fx.admin, { name: "Web utama — pembayaran peserta", scopes: [...WRITE], ...over });
 const row = (id: string) => prisma.apiClient.findUniqueOrThrow({ where: { id } });
 const audit = (action: string, entityId: string) => prisma.auditLog.findFirstOrThrow({ where: { action, entityId }, orderBy: { createdAt: "desc" } });
+/** Tunggu sampai ada kueri yang BENAR-BENAR menunggu kunci (bukan menebak dengan tidur): untuk menyusun balapan secara deterministik. */
+async function waitForBlockedQuery(): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    const r = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*)::bigint AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND state = 'active'`;
+    if (Number(r[0]!.n) > 0) return;
+    await new Promise((res) => setTimeout(res, 25));
+  }
+  throw new Error("tidak ada kueri yang menunggu kunci");
+}
 /** Kredensial "lama": dibuat sebelum fitur ini (tanpa pengguna sistem, tanpa pengaturan penerimaan). */
 const legacyClient = (over: Record<string, unknown> = {}) =>
   prisma.apiClient.create({ data: { keyId: newKeyId(), name: "Klien lama", scopes: [...WRITE], createdById: fx.admin.userId, ...over } });
@@ -144,6 +153,42 @@ describe("pembaruan: field baru", () => {
     // UI selalu mengirim formulir lengkap: akun tidak berubah → tidak dipersoalkan di sini (kesiapan yang menandainya)
     const out = await updateApiClient(fx.admin, client.id, { receivingCashAccountId: midtransId, rateLimitPerMinute: 60 });
     expect(out).toMatchObject({ rateLimitPerMinute: 60, receivingCashAccountId: midtransId });
+  });
+
+  it("suntingan yang TIDAK menyentuh akun/go-live tidak divalidasi ulang: saldo awal akun yang kemudian dimundurkan melewati go-live tidak menghalangi mengubah batas laju atau nama (kesiapan yang menandainya); mengubah go-live tetap diperiksa", async () => {
+    const { client } = await mk({ receivingCashAccountId: midtransId, goLiveDate: "2026-12-20" });
+    await prisma.cashAccount.update({ where: { id: midtransId }, data: { openingDate: day("2026-12-25") } }); // keadaan basi: saldo awal ≥ go-live
+    // formulir lengkap (akun & go-live sama dengan yang tersimpan) + batas laju baru → sah
+    expect(await updateApiClient(fx.admin, client.id, { receivingCashAccountId: midtransId, goLiveDate: "2026-12-20", rateLimitPerMinute: 60 })).toMatchObject({ rateLimitPerMinute: 60 });
+    expect(await updateApiClient(fx.admin, client.id, { name: "Nama baru klien web" })).toMatchObject({ name: "Nama baru klien web" });
+    // go-live DIUBAH → pasangan dengan akun tersimpan diperiksa lagi: 2026-12-21 masih ≤ saldo awal 2026-12-25 → ditolak
+    const e = await err(updateApiClient(fx.admin, client.id, { goLiveDate: "2026-12-21" }));
+    expect(e).toMatchObject({ code: "VALIDATION" });
+    expect(Object.keys(e.fieldErrors ?? {})).toContain("goLiveDate");
+    expect(await updateApiClient(fx.admin, client.id, { goLiveDate: "2026-12-26" })).toMatchObject({ goLiveDate: "2026-12-26" });
+  });
+
+  it("akun yang baru dipilih dikunci FOR SHARE selama validasi: pemilihan MENUNGGU pihak yang sedang mengubah akun itu (nonaktivasi bersamaan tidak lolos)", async () => {
+    const { client } = await mk({ goLiveDate: "2026-12-20" });
+    // FOR NO KEY UPDATE bertabrakan dengan FOR SHARE milik shareLockCashAccount, tetapi TIDAK dengan FOR KEY SHARE milik pemeriksaan FK saat menyimpan —
+    // jadi menunggu di sini membuktikan kunci akun diambil secara eksplisit, bukan kebetulan tertahan di langkah lain.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    let held!: () => void;
+    const holding = new Promise<void>((r) => { held = r; });
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM cash_accounts WHERE id = ${midtransId}::uuid FOR NO KEY UPDATE`;
+      held();
+      await gate;
+    }, { timeout: 30_000 });
+    await holding;
+    const pending = updateApiClient(fx.admin, client.id, { receivingCashAccountId: midtransId });
+    await waitForBlockedQuery();
+    expect((await row(client.id)).receivingCashAccountId, "belum tersimpan selama akun dikunci pihak lain").toBeNull();
+    release();
+    await holder;
+    expect(await pending).toMatchObject({ receivingCashAccountId: midtransId });
+    expect((await row(client.id)).receivingCashAccountId).toBe(midtransId);
   });
 
   it("kredensial yang sudah dicabut tidak dapat diubah (termasuk pengaturan penerimaan)", async () => {
