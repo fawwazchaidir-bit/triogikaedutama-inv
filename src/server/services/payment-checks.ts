@@ -82,7 +82,8 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
       where: { amount: { in: amounts }, statement: { status: { in: ["DRAFT", "FINALIZED"] } } },
       select: { txDate: true, amount: true, description: true, matches: { select: { amount: true } }, statement: { select: { cashAccountId: true, cashAccount: { select: { name: true } } } } },
     }),
-    db.payment.findMany({ where: { invoiceId: { in: [...new Set(pays.map((p) => p.invoiceId))] }, entryType: "PAYMENT", cashAccountId: { not: null } }, select: { invoiceId: true, cashAccountId: true, cashAccount: { select: { name: true } } } }),
+    // Pembayaran asal integrasi (gerbang pembayaran) tidak dihitung sebagai "akun berbeda": DP via Midtrans lalu pelunasan manual ke bank lain adalah alur yang wajar, bukan petunjuk salah rekening.
+    db.payment.findMany({ where: { invoiceId: { in: [...new Set(pays.map((p) => p.invoiceId))] }, entryType: "PAYMENT", cashAccountId: { not: null }, externalSource: null }, select: { invoiceId: true, cashAccountId: true, cashAccount: { select: { name: true } } } }),
   ]);
   const matchBy = new Map(matches.map((m) => [m.sourceId, m.statement]));
 
@@ -156,9 +157,10 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
       if (!has("CONFIRM_NOT_DUPLICATE")) open.push("DUPLICATE");
     }
     // 2. akun mungkin salah
-    let proof: "BANK_MATCHED" | "CONFIRMED" | "NONE" | "N/A" = "N/A";
+    let proof: "BANK_MATCHED" | "CONFIRMED" | "EXTERNAL" | "NONE" | "N/A" = "N/A";
     if (acct) {
-      proof = ms ? "BANK_MATCHED" : has("CONFIRM_ACCOUNT", acct.id) ? "CONFIRMED" : "NONE";
+      // Pembayaran asal integrasi: akun penerimanya terbukti oleh transaksi gerbang pembayaran yang sudah diverifikasi web (bukan dugaan Finance) → tak pernah "belum terbukti".
+      proof = p.externalSource ? "EXTERNAL" : ms ? "BANK_MATCHED" : has("CONFIRM_ACCOUNT", acct.id) ? "CONFIRMED" : "NONE";
       if (proof === "NONE") {
         const red: string[] = [];
         const m = p.method.trim().toLowerCase();

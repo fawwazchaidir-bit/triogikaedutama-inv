@@ -110,7 +110,7 @@ export default async function PaymentChecksPage({ searchParams }: { searchParams
                     {canAct && it.open.includes("DUPLICATE") && <ConfirmCheckButton paymentId={it.paymentId} kind="CONFIRM_NOT_DUPLICATE" />}
                   </div>
                 </div>
-                <p className="text-xs text-muted">Akun: {it.accountName ?? "— (belum berakun)"} · bukti rekening: {it.accountProof === "BANK_MATCHED" ? "tercocok mutasi bank" : it.accountProof === "CONFIRMED" ? "dikonfirmasi Finance" : it.accountProof === "NONE" ? "belum terbukti" : "—"}</p>
+                <p className="text-xs text-muted">Akun: {it.accountName ?? "— (belum berakun)"} · bukti rekening: {it.accountProof === "BANK_MATCHED" ? "tercocok mutasi bank" : it.accountProof === "CONFIRMED" ? "dikonfirmasi Finance" : it.accountProof === "EXTERNAL" ? "terbukti transaksi gerbang pembayaran (web utama)" : it.accountProof === "NONE" ? "belum terbukti" : "—"}</p>
                 <ul className="list-disc pl-5 text-xs">{it.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
                 {it.testData.current && (
                   <p className="rounded-md border border-line bg-canvas p-2 text-xs" data-testid="test-data-current">

@@ -77,7 +77,8 @@ export interface PaymentCheckItemDto {
   accountId: string | null; accountName: string | null; accountKind: "KAS" | "BANK" | null; accountOpeningDate: string | null; accountActive: boolean | null;
   flags: PaymentCheckFlag[];
   /** Bukti rekening: tercocok mutasi bank, dikonfirmasi Finance, belum terbukti (NONE), atau belum berakun (N/A). */
-  accountProof: "BANK_MATCHED" | "CONFIRMED" | "NONE" | "N/A";
+  /** EXTERNAL = pembayaran asal integrasi (transaksi gerbang pembayaran terverifikasi di web utama). */
+  accountProof: "BANK_MATCHED" | "CONFIRMED" | "EXTERNAL" | "NONE" | "N/A";
   /** Kelompok yang masih perlu tindakan (bendera tanpa konfirmasi/alokasi yang memenuhi). Kosong = tidak ada yang perlu dikerjakan. */
   open: PaymentCheckCategory[];
   /** Penjelasan per bendera (bahasa awam, memuat bukti). */

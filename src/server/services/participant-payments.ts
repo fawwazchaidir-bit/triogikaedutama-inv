@@ -51,14 +51,23 @@ const PHONE_PATTERN = /^[0-9+()\-\s./]{5,30}$/;
 // ───────────────────────────── Skema permintaan (kontrak §5.1) ─────────────────────────────
 
 const NUL = /\u0000/; // Postgres menolak NUL pada teks/JSONB → akan menjadi 500; tolak di muka sebagai galat bentuk
-const checkNul = (_label: string) => (v: string) => !NUL.test(v);
+/**
+ * Surrogate TUNGGAL (separuh pasangan emoji yang terpotong, mis. JSON "\ud83d"): lolos JSON.parse tetapi bukan teks UTF-8 yang sah — driver Prisma menolaknya
+ * saat menulis (galat tak terduga → 500 yang diulang web tanpa akhir). Pasangan surrogate yang utuh (emoji) tidak terpengaruh.
+ */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const LONE_SURROGATE_ALL = new RegExp(LONE_SURROGATE.source, "g");
+const validChars = (v: string) => !NUL.test(v) && !LONE_SURROGATE.test(v);
 const text = (min: number, max: number, label: string) =>
   z.string({ error: `${label} wajib diisi` }).trim().min(min, `${label} wajib diisi${min > 1 ? ` (minimal ${min} karakter)` : ""}`).max(max, `${label} maksimal ${max} karakter`)
-    .refine(checkNul(label), { message: `${label} memuat karakter tidak valid` });
-/** Teks opsional bebas bentuk: kosong/spasi/null → null. Tidak pernah menggagalkan pesanan berbayar karena isinya aneh (hanya batas panjang & NUL). */
+    .refine(validChars, { message: `${label} memuat karakter tidak valid` });
+/**
+ * Teks opsional bebas bentuk: kosong/spasi/null → null. Tidak pernah menggagalkan pesanan berbayar karena isinya aneh (hanya batas panjang & NUL);
+ * surrogate tunggal diganti U+FFFD (bukan ditolak) agar isi opsional yang rusak tidak menahan pesanan yang sudah dibayar.
+ */
 const looseText = (max: number, label: string) =>
-  z.string({ error: `${label} harus berupa teks` }).max(max, `${label} maksimal ${max} karakter`).refine(checkNul(label), { message: `${label} memuat karakter tidak valid` })
-    .nullish().transform((v) => v?.trim() || null);
+  z.string({ error: `${label} harus berupa teks` }).max(max, `${label} maksimal ${max} karakter`).refine((v) => !NUL.test(v), { message: `${label} memuat karakter tidak valid` })
+    .nullish().transform((v) => v?.replace(LONE_SURROGATE_ALL, "\uFFFD").trim() || null);
 
 /** Satu baris: spasi/baris baru/tab berurutan di dalam teks dilipat menjadi satu spasi (nama & judul tampil di satu baris deskripsi dan nama berkas). */
 const oneLine = (v: string) => v.replace(/\s+/g, " ").trim();
@@ -91,7 +100,7 @@ const pricingSchema = z.object({
 
 const paymentSchema = z.object({
   externalId: z.string({ error: "ID pembayaran wajib diisi" }).trim().min(1, "ID pembayaran wajib diisi").max(200, "ID pembayaran maksimal 200 karakter")
-    .regex(/^\S+$/, "ID pembayaran tidak boleh memuat spasi").refine(checkNul("ID pembayaran"), { message: "ID pembayaran memuat karakter tidak valid" }),
+    .regex(/^\S+$/, "ID pembayaran tidak boleh memuat spasi").refine(validChars, { message: "ID pembayaran memuat karakter tidak valid" }),
   kind: z.enum(["dp", "penuh", "pelunasan"], { error: "Jenis pembayaran harus dp, penuh, atau pelunasan" }),
   /** Nominal PROGRAM yang diterima, tanpa biaya layanan. */
   amount: rupiahInt("Nominal pembayaran").min(1, "Nominal pembayaran harus lebih dari 0"),
