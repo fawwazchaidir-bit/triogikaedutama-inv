@@ -5,59 +5,124 @@
  * Yang TIDAK masuk kotak (cukup tercatat di audit log mesin): `BEFORE_GO_LIVE` (web seharusnya sudah menyaring), `CONCURRENT_DUPLICATE`
  * (sementara), kegagalan bentuk skema (bug klien), dan semua kegagalan autentikasi/idempotensi (ditolak sebelum sampai ke layanan).
  */
+export interface ExceptionReasonInfo {
+  /** Judul singkat (daftar, notifikasi). */
+  label: string;
+  /** PENYEBAB: mengapa FMS menolak pembayaran ini. */
+  cause: string;
+  /** CARA MEMPERBAIKI: langkah untuk Finance/Administrator. */
+  fix: string;
+  /** Gabungan penyebab + cara memperbaiki (satu paragraf). */
+  hint: string;
+  /**
+   * true = "Proses ulang" dapat berhasil setelah penyebabnya diperbaiki DI FMS (buka periode, atur akun, konfirmasi penomoran, ...).
+   * false = isi kiriman itu sendiri bermasalah/berubah: memproses ulang isi yang sama akan ditolak lagi kecuali keadaan di FMS ikut berubah;
+   * perbaikannya di web utama (kirim ulang) atau ditangani manual lalu ditandai selesai.
+   */
+  fixableInFms: boolean;
+}
+
+const reason = (label: string, cause: string, fix: string, fixableInFms: boolean): ExceptionReasonInfo => ({ label, cause, fix, hint: `${cause} ${fix}`, fixableInFms });
+
 export const EXCEPTION_REASONS = {
-  ACCOUNT_NOT_CONFIGURED: {
-    label: "Akun penerima / go-live belum diatur",
-    hint: "Atur akun penerima pembayaran dan tanggal go-live pada kredensial integrasi (Pengaturan → Integrasi), lalu proses ulang.",
-  },
-  NUMBERING_NOT_CONFIRMED: {
-    label: "Penomoran invoice belum dikonfirmasi",
-    hint: "Administrator perlu mengonfirmasi nomor awal invoice (Pengaturan → Penomoran), lalu proses ulang.",
-  },
-  BOOKS_CLOSED: {
-    label: "Buku periode sudah ditutup",
-    hint: "Buka kembali periode yang bersangkutan di halaman Tutup Buku (atau putuskan untuk mengabaikan), lalu proses ulang.",
-  },
-  ACCOUNT_OPENING_DATE: {
-    label: "Tanggal pembayaran tidak setelah saldo awal akun",
-    hint: "Tanggal pembayaran sama dengan atau lebih awal dari saldo awal akun penerima. Periksa saldo awal akun, atau abaikan bila memang tidak perlu dibukukan.",
-  },
-  PRICE_MISMATCH: {
-    label: "Total tagihan tidak sama dengan harga dikurangi diskon",
-    hint: "Data harga dari web tidak konsisten. Periksa pendaftaran di web utama; Finance dapat mengabaikan atau meminta web mengirim ulang setelah diperbaiki.",
-  },
-  REGISTRATION_MISMATCH: {
-    label: "Data pendaftaran berbeda dari pembayaran pertama",
-    hint: "Harga, diskon, program, atau email peserta berbeda dari yang tersimpan pada invoice pesanan ini. Periksa pesanan di web utama sebelum memutuskan.",
-  },
-  OVERPAYMENT: {
-    label: "Pembayaran melebihi sisa tagihan",
-    hint: "Jumlah yang dilaporkan melebihi sisa tagihan invoice. Periksa apakah ada pembayaran ganda atau pesanan yang berubah; kelebihan bayar tidak dibukukan otomatis.",
-  },
-  EXTERNAL_ID_REUSED: {
-    label: "ID pembayaran dipakai ulang dengan isi berbeda",
-    hint: "ID pembayaran yang sama dikirim dengan nominal, waktu, atau pesanan berbeda. Ini tidak seharusnya terjadi — periksa kiriman web.",
-  },
-  KIND_MISMATCH: {
-    label: "Jenis pembayaran tidak sesuai nominal",
-    hint: "Jenis (DP / penuh) tidak cocok dengan nominal dan sisa tagihan. Periksa pembayaran di web utama.",
-  },
-  KIND_NOT_SUPPORTED: {
-    label: "Jenis pembayaran belum didukung",
-    hint: "Pelunasan DP belum didukung integrasi (fase 2). Catat pembayarannya manual di FMS pada invoice terkait bila uang memang sudah diterima.",
-  },
-  PAID_AT_IN_FUTURE: {
-    label: "Waktu pembayaran di masa depan",
-    hint: "Waktu pembayaran yang dilaporkan lebih dari 5 menit di depan jam server. Periksa jam server web utama.",
-  },
-  INVOICE_CANCELLED: {
-    label: "Invoice pesanan ini sudah dibatalkan",
-    hint: "Ada pembayaran baru untuk pesanan yang invoicenya sudah dibatalkan. Periksa dengan web utama dan tangani manual (mis. terbitkan invoice baru atau refund).",
-  },
-} as const;
+  ACCOUNT_NOT_CONFIGURED: reason(
+    "Akun penerima / go-live belum diatur",
+    "Kredensial integrasi belum punya akun penerima pembayaran atau tanggal go-live, sehingga FMS tidak tahu ke akun kas/bank mana uang peserta dicatat.",
+    "Administrator mengisi Akun penerima pembayaran dan Tanggal go-live pada kredensial (Pengaturan → Integrasi), lalu klik Proses ulang.",
+    true,
+  ),
+  NUMBERING_NOT_CONFIRMED: reason(
+    "Penomoran invoice belum dikonfirmasi",
+    "Penomoran invoice belum dikonfirmasi Administrator, sehingga FMS belum boleh menerbitkan nomor resmi.",
+    "Administrator mengonfirmasi format dan nomor awal invoice (Pengaturan → Penomoran), lalu klik Proses ulang.",
+    true,
+  ),
+  BOOKS_CLOSED: reason(
+    "Buku periode sudah ditutup",
+    "Tanggal pembayaran jatuh pada periode yang bukunya sudah ditutup, sehingga invoice dan pembayaran tidak boleh ditambahkan ke periode itu.",
+    "Buka kembali periode yang bersangkutan di halaman Tutup Buku, lalu klik Proses ulang (tutup lagi setelah selesai). Bila periode tidak boleh dibuka, tangani manual lalu klik Tandai selesai beserta alasannya.",
+    true,
+  ),
+  ACCOUNT_OPENING_DATE: reason(
+    "Tanggal pembayaran tidak setelah saldo awal akun",
+    "Tanggal pembayaran sama dengan atau lebih awal dari tanggal saldo awal akun penerima; pembayaran sebelum saldo awal tidak dihitung di buku akun itu.",
+    "Periksa tanggal saldo awal akun penerima di Kas & Bank; bila keliru, koreksi lalu klik Proses ulang. Bila tanggalnya memang benar, tangani manual lalu klik Tandai selesai beserta alasannya.",
+    true,
+  ),
+  PRICE_MISMATCH: reason(
+    "Total tagihan tidak sama dengan harga dikurangi diskon",
+    "Harga program, diskon, dan total tagihan dari web tidak konsisten (total tidak sama dengan harga dikurangi diskon, atau hasil hitung FMS berbeda).",
+    "Periksa pendaftaran di web utama, perbaiki datanya di sana, lalu minta web mengirim ulang pembayaran ini. Bila uang sudah diterima dan pesanannya sah, tangani manual di FMS lalu klik Tandai selesai.",
+    false,
+  ),
+  REGISTRATION_MISMATCH: reason(
+    "Data pendaftaran berbeda dari pembayaran pertama",
+    "Harga, diskon, program, atau email peserta pada kiriman ini berbeda dari yang tersimpan pada invoice pesanan yang sama.",
+    "Bandingkan invoice pesanan di FMS dengan data di web utama, samakan di web, lalu minta web mengirim ulang. Bila kiriman ini yang keliru dan pembayaran pertama sudah benar, klik Tandai selesai beserta alasannya.",
+    false,
+  ),
+  OVERPAYMENT: reason(
+    "Pembayaran melebihi sisa tagihan",
+    "Nominal yang dilaporkan melebihi sisa tagihan invoice pesanan ini (mis. pembayaran ganda atau pesanan yang berubah).",
+    "Periksa riwayat pembayaran pesanan di web utama dan Midtrans. Kelebihan bayar tidak dibukukan otomatis: lakukan refund atau penyesuaian manual, lalu klik Tandai selesai beserta alasannya.",
+    false,
+  ),
+  EXTERNAL_ID_REUSED: reason(
+    "ID pembayaran dipakai ulang dengan isi berbeda",
+    "ID pembayaran yang sama dikirim lagi dengan nominal, waktu, atau pesanan yang berbeda dari yang sudah tercatat. Ini tidak seharusnya terjadi.",
+    "Periksa kiriman web utama (kemungkinan kesalahan program). Pembayaran asli tetap tercatat apa adanya; klik Tandai selesai beserta alasan setelah diperiksa.",
+    false,
+  ),
+  KIND_MISMATCH: reason(
+    "Jenis pembayaran tidak sesuai nominal",
+    "Jenis pembayaran tidak cocok dengan nominal dan sisa tagihan (pembayaran penuh harus sebesar total tagihan; DP harus kurang dari sisa tagihan).",
+    "Periksa pembayaran di web utama dan minta web mengirim ulang dengan jenis yang benar. Bila uang sudah diterima, tangani manual lalu klik Tandai selesai.",
+    false,
+  ),
+  KIND_NOT_SUPPORTED: reason(
+    "Jenis pembayaran belum didukung",
+    "Pelunasan DP belum didukung integrasi (fase 2); hanya DP dan pembayaran penuh yang diproses otomatis.",
+    "Catat pelunasan secara manual di FMS pada invoice pesanan ini (menu Pembayaran), lalu klik Tandai selesai beserta alasannya.",
+    false,
+  ),
+  PAID_AT_IN_FUTURE: reason(
+    "Waktu pembayaran di masa depan",
+    "Waktu pembayaran yang dilaporkan lebih dari 5 menit di depan jam server FMS.",
+    "Periksa jam server web utama. Begitu waktu pembayaran sudah terlewati menurut jam FMS, klik Proses ulang.",
+    true,
+  ),
+  INVOICE_CANCELLED: reason(
+    "Invoice pesanan ini sudah dibatalkan",
+    "Ada pembayaran baru untuk pesanan yang invoicenya sudah dibatalkan di FMS.",
+    "Periksa dengan web utama dan tangani manual (mis. terbitkan invoice baru dan catat pembayarannya, atau refund), lalu klik Tandai selesai beserta alasannya.",
+    false,
+  ),
+} satisfies Record<string, ExceptionReasonInfo>;
 
 export type ExceptionReason = keyof typeof EXCEPTION_REASONS;
 
 export const EXCEPTION_REASON_IDS = Object.keys(EXCEPTION_REASONS) as ExceptionReason[];
 
 export const isExceptionReason = (v: unknown): v is ExceptionReason => typeof v === "string" && Object.hasOwn(EXCEPTION_REASONS, v);
+
+/**
+ * Keterangan sebuah kode alasan untuk ditampilkan. Kode di luar daftar kotak masuk dapat muncul pada baris yang SUDAH ada: "Proses ulang" yang gagal
+ * karena alasan lain (mis. go-live digeser melewati tanggal pembayaran) memperbarui alasan baris itu — jadi selalu ada keterangan, tidak pernah kosong.
+ */
+export function describeExceptionReason(code: string): ExceptionReasonInfo {
+  if (isExceptionReason(code)) return EXCEPTION_REASONS[code];
+  if (code === "BEFORE_GO_LIVE") {
+    return reason(
+      "Pembayaran sebelum tanggal go-live",
+      "Tanggal go-live kredensial berada setelah waktu pembayaran ini; pembayaran sebelum go-live memang tidak dibuatkan invoice.",
+      "Bila tanggal go-live keliru, Administrator mengoreksinya (Pengaturan → Integrasi) lalu klik Proses ulang. Bila benar, klik Tandai selesai beserta alasannya.",
+      true,
+    );
+  }
+  return reason(
+    `Ditolak (${code})`,
+    "FMS menolak pemrosesan ulang ini dengan alasan di luar daftar yang biasa; baca pesan penolakan di atas.",
+    "Perbaiki penyebab yang disebut pada pesan, lalu klik Proses ulang. Bila tidak dapat diperbaiki, tangani manual lalu klik Tandai selesai beserta alasannya.",
+    true,
+  );
+}

@@ -10,6 +10,9 @@
  *             satu-satunya yang membatalkan invoice terbit & membalikkan pembayaran, plus pembayaran, laporan, unduh PDF.
  *   Keuangan (basis kas): Administrator mengelola bagan akun/akun kas/saldo awal; Finance Manager mencatat, menyetujui, membalikkan,
  *             memfinalisasi rekonsiliasi bank, dan menutup buku.
+ *   Integrasi web utama: kredensial mesin-ke-mesin (buat/rotasi/cabut, akun penerima, go-live) hanya Administrator (`integration:manage`);
+ *             kotak masuk PENGECUALIAN (pembayaran peserta yang ditolak aturan pembukuan — lihat, proses ulang, abaikan dengan alasan)
+ *             ditangani Finance Manager dan Administrator (`integration:exceptions`); Staf tidak melihat menu, halaman, maupun API-nya.
  *   STAFF   — Staf Administrasi Keuangan (nilai enum tetap STAFF): menginput data invoice secara lengkap (termasuk harga/diskon/pajak) lalu
  *             MENGAJUKAN untuk diverifikasi; mencatat pembayaran; mencatat PENGELUARAN dan PENERIMAAN LAIN (keduanya menunggu persetujuan
  *             Finance Manager) serta TRANSFER antar akun; mengimpor rekening koran dan mencocokkannya (draft); dan MELIHAT seluruh laporan
@@ -63,7 +66,7 @@ export const PERMISSIONS = [
   "bank:reconcile",        // impor rekening koran, mencocokkan/melepas (draft), membuat entri dari mutasi, menghapus draft
   "bank:finalize",         // memfinalisasi / membuka kembali rekonsiliasi bank (otoritas Finance Manager)
   "integration:manage",    // kredensial integrasi mesin-ke-mesin (website, Portal): buat, rotasi, cabut — hanya Administrator
-  "integration:exceptions",// kotak masuk pengecualian integrasi (pembayaran peserta dari web yang ditolak aturan pembukuan): lihat, proses ulang, abaikan — Finance Manager & Administrator
+  "integration:exceptions",// kotak masuk pengecualian integrasi (pembayaran peserta dari web utama yang ditolak aturan pembukuan): lihat, proses ulang, tandai selesai — Finance Manager & Administrator
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -128,6 +131,7 @@ export const NAV_ITEMS = [
   { href: "/statements", label: "Laporan Keuangan", anyOf: ["finance:view"] },
   { href: "/taxes", label: "Pajak", anyOf: ["finance:view"] },
   { href: "/closing", label: "Tutup Buku", anyOf: ["finance:view"] },
+  { href: "/integration-exceptions", label: "Pengecualian integrasi", anyOf: ["integration:exceptions"] },
   { href: "/audit-log", label: "Audit Log", anyOf: ["audit:view"] },
   { href: "/settings", label: "Pengaturan", anyOf: ["settings:view"] },
 ] as const satisfies readonly { href: string; label: string; anyOf: readonly Permission[] }[];

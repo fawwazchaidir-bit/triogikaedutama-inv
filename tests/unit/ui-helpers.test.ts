@@ -94,6 +94,6 @@ describe("tema terang/gelap", () => {
 
 describe("urutan menu sesuai desain baru", () => {
   it("Dashboard, Invoice, Pembayaran, Pelanggan, Produk, Pengeluaran, Kas, Jurnal, Rekonsiliasi, Laporan … Pengaturan", () => {
-    expect(visibleNav("FINANCE").map((i) => i.label)).toEqual(["Dashboard", "Invoice", "Pembayaran", "Pelanggan", "Produk & Layanan", "Pengeluaran", "Kas & Bank", "Jurnal", "Rekonsiliasi", "Laporan", "Laporan Keuangan", "Pajak", "Tutup Buku", "Pengaturan"]);
+    expect(visibleNav("FINANCE").map((i) => i.label)).toEqual(["Dashboard", "Invoice", "Pembayaran", "Pelanggan", "Produk & Layanan", "Pengeluaran", "Kas & Bank", "Jurnal", "Rekonsiliasi", "Laporan", "Laporan Keuangan", "Pajak", "Tutup Buku", "Pengecualian integrasi", "Pengaturan"]);
   });
 });

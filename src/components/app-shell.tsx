@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import {
-  BarChart3, Bell, BookCheck, BookOpen, ChevronDown, FileText, KeyRound, MonitorSmartphone, ShieldCheck, Landmark, LayoutDashboard, LogOut, Menu, Package, Percent, Receipt, RefreshCw,
+  BarChart3, Bell, BookCheck, BookOpen, ChevronDown, FileText, Inbox, KeyRound, MonitorSmartphone, ShieldCheck, Landmark, LayoutDashboard, LogOut, Menu, Package, Percent, Receipt, RefreshCw,
   ScrollText, Search, Settings, TrendingUp, Users, Wallet, X,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -28,6 +28,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   "/statements": TrendingUp,
   "/taxes": Percent,
   "/closing": BookCheck,
+  "/integration-exceptions": Inbox,
   "/audit-log": ScrollText,
   "/settings": Settings,
 };

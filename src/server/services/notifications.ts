@@ -49,5 +49,11 @@ export async function getNotifications(actor: Actor): Promise<NotificationItem[]
       return n ? { id: "withholding-ref", label: "pembayaran PPh dipotong belum ada nomor bukti potong", count: n, href: "/taxes?tab=pph23", tone: "blue" } : null;
     });
   }
+  if (actorCan(actor, "integration:exceptions")) {
+    add(async () => {
+      const n = await prisma.integrationEvent.count({ where: { status: "OPEN" } }); // indeks (status, createdAt)
+      return n ? { id: "integration-exceptions", label: "pengecualian integrasi menunggu penanganan", count: n, href: "/integration-exceptions?status=OPEN", tone: "red" } : null;
+    });
+  }
   return (await Promise.all(tasks)).filter((x): x is NotificationItem => x !== null);
 }

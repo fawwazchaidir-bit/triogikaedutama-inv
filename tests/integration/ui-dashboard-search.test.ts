@@ -7,6 +7,8 @@ import { createEntry } from "@/server/services/cash-entries";
 import { getDashboard } from "@/server/services/dashboard";
 import { searchAll, SEARCH_LIMIT } from "@/server/services/search";
 import { getNotifications } from "@/server/services/notifications";
+import { createApiClient } from "@/server/services/integration-clients";
+import { resolveIntegrationException } from "@/server/services/integration-exceptions";
 import { DERIVED_STATUS_ORDER } from "@/lib/invoice-status";
 import { todayIso } from "@/lib/format";
 import { AppError } from "@/server/errors";
@@ -179,5 +181,31 @@ describe("notifikasi lonceng", () => {
     expect(n.tone).toBe("red");
     expect(n.detail).toContain("10.000.000");
     expect(n.href).toBe("/invoices?paymentStatus=OVERDUE");
+  });
+
+  it("pengecualian integrasi yang menunggu → hanya Finance & Administrator diberi tahu (merah, tautan ke daftar OPEN); staf tidak; yang sudah selesai/ditandai tidak dihitung", async () => {
+    const { client } = await createApiClient(fx.admin, { name: "Web uji", scopes: ["participant-payments:write"] });
+    const make = (n: number, status: "OPEN" | "RESOLVED" | "DISMISSED" = "OPEN") => prisma.integrationEvent.create({
+      data: {
+        clientId: client.id, externalId: `midtrans:uji-${n}`, orderId: `00000000-0000-4000-8000-00000000000${n}`, status, reason: "BOOKS_CLOSED", message: "Buku sudah ditutup", requestBody: {},
+        // CHECK basis data: baris yang sudah ditutup wajib bertanda waktu; yang diabaikan wajib berpelaku dan beralasan
+        ...(status !== "OPEN" ? { resolvedAt: new Date(), resolution: status === "DISMISSED" ? "DISMISSED" : "PROCESSED" } : {}),
+        ...(status === "DISMISSED" ? { resolvedById: fx.finance.userId, resolutionNote: "Ditangani manual" } : {}),
+      },
+    });
+    const a = await make(1), b = await make(2);
+    await make(3, "RESOLVED"); await make(4, "DISMISSED");
+    const expected = { id: "integration-exceptions", label: "pengecualian integrasi menunggu penanganan", count: 2, tone: "red", href: "/integration-exceptions?status=OPEN" };
+    expect((await getNotifications(fx.finance)).find((x) => x.id === "integration-exceptions")).toMatchObject(expected);
+    expect((await getNotifications(fx.admin)).find((x) => x.id === "integration-exceptions")).toMatchObject(expected);
+    expect(await ids(fx.staff)).not.toContain("integration-exceptions");
+    expect(await ids(fx.staff2)).not.toContain("integration-exceptions");
+
+    // ditangani satu per satu → hitungan turun, lalu butir hilang
+    await resolveIntegrationException(fx.finance, a.id, { reason: "Ditangani manual" });
+    expect((await getNotifications(fx.finance)).find((x) => x.id === "integration-exceptions")!.count).toBe(1);
+    await prisma.integrationEvent.update({ where: { id: b.id }, data: { status: "RESOLVED", resolvedAt: new Date(), resolution: "PROCESSED" } });
+    expect(await ids(fx.finance)).not.toContain("integration-exceptions");
+    expect(await getNotifications(fx.finance)).toEqual([]);
   });
 });

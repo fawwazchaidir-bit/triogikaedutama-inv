@@ -309,6 +309,12 @@ export interface ProcessContext {
   via?: "machine" | "reprocess";
   /** Pengguna manusia yang menjalankan "Proses ulang": mengisi `resolvedById` saat pengecualian OPEN ditutup. */
   resolvedById?: string | null;
+  /**
+   * Dijalankan DI DALAM transaksi pemrosesan begitu pembayaran tercatat (201) atau terbukti sudah tercatat (200), sebelum commit — agar jejak tambahan
+   * pemanggil (mis. audit tindakan manusia pada "Proses ulang") atomik dengan pembayarannya. Galat di sini membatalkan seluruh pemrosesan.
+   * Tidak dipanggil pada jalur balapan kunci unik (P2002), yang menjawab di luar transaksi.
+   */
+  afterSuccess?: (tx: Tx, result: ParticipantPaymentResult) => Promise<void>;
 }
 
 const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 } as const;
@@ -393,7 +399,9 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
     assertSamePayment(existing, input);
     await closeOpenExceptionsTx(tx, { clientId: client.id, externalId, invoiceId: existing.invoiceId, resolvedById: ctx.resolvedById });
     await writeMachineAudit(tx, ctx.principal, auditEntry("integration.participant-payment.duplicate", input, ctx, { invoiceId: existing.invoiceId, paymentId: existing.id }));
-    return { status: 200, data: await buildResult(tx, existing.invoiceId, existing, { invoice: false, payment: false, customer: false, product: false }) };
+    const dup: ParticipantPaymentResult = { status: 200, data: await buildResult(tx, existing.invoiceId, existing, { invoice: false, payment: false, customer: false, product: false }) };
+    await ctx.afterSuccess?.(tx, dup);
+    return dup;
   }
 
   // ── Pra-cek konfigurasi & pembukuan ──
@@ -461,7 +469,9 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
     ...(customerInfo.nameDiffers ? { customerNameDiffers: customerInfo.nameDiffers } : {}),
     ...(customerInfo.reactivated ? { customerReactivated: true } : {}),
   }));
-  return { status: 201, data: await buildResult(tx, invoiceId, payment, created) };
+  const recorded: ParticipantPaymentResult = { status: 201, data: await buildResult(tx, invoiceId, payment, created) };
+  await ctx.afterSuccess?.(tx, recorded);
+  return recorded;
 }
 
 /** Akun penerima, go-live, waktu, penomoran, buku, saldo awal — urutan D9 (dedupe sudah dilakukan lebih dulu). */

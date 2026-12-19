@@ -165,3 +165,71 @@ export interface InvoiceDpCheckDto {
   declaredAtDraft: { date: string | null; accountName: string | null } | null;
   notes: string[];
 }
+
+// ───────────────────────────── Pengecualian integrasi (kotak masuk Finance) ─────────────────────────────
+
+export type IntegrationExceptionStatus = "OPEN" | "RESOLVED" | "DISMISSED";
+
+/**
+ * Satu pembayaran peserta dari web utama yang ditolak aturan pembukuan. Data pribadi sengaja minimal: nama & email peserta (agar Finance tahu siapa),
+ * program, nominal, dan waktu — tanpa telepon, instansi, atau kode promo; badan permintaan lengkap tetap tersimpan di server untuk "Proses ulang".
+ */
+export interface IntegrationExceptionDto {
+  id: string;
+  status: IntegrationExceptionStatus;
+  /** Kode mesin alasan penolakan terakhir (mis. BOOKS_CLOSED). */
+  reason: string;
+  reasonLabel: string;
+  /** Penyebab dan cara memperbaiki (Indonesia), dari katalog alasan. */
+  cause: string;
+  fix: string;
+  /** true bila "Proses ulang" dapat berhasil setelah penyebabnya diperbaiki di FMS (bukan perbaikan di web utama). */
+  fixableInFms: boolean;
+  /** Pesan penolakan terakhir dari FMS. */
+  message: string;
+  orderId: string;
+  externalId: string;
+  clientId: string;
+  clientName: string;
+  /** Kredensial sudah dicabut → tidak dapat diproses ulang (hanya ditandai selesai). */
+  clientRevoked: boolean;
+  participantName: string | null;
+  participantEmail: string | null;
+  programTitle: string | null;
+  /** Jenis (dp/penuh/pelunasan) dan nominal PROGRAM yang dilaporkan (tanpa biaya layanan). */
+  kind: string | null;
+  amount: number | null;
+  totalBill: number | null;
+  /** Waktu pembayaran menurut web (ISO-8601 dengan offset, apa adanya). */
+  paidAt: string | null;
+  attempts: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  resolvedAt: string | null;
+  resolvedByName: string | null;
+  /** PROCESSED = berhasil diproses (kiriman ulang web / Proses ulang); DISMISSED = ditandai selesai oleh Finance. */
+  resolution: "PROCESSED" | "DISMISSED" | null;
+  resolutionNote: string | null;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  /** Hanya OPEN dan kredensialnya masih aktif. */
+  canReprocess: boolean;
+}
+
+export interface IntegrationExceptionPage {
+  items: IntegrationExceptionDto[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+  /** Jumlah per status (tanpa memandang filter alasan/pencarian) — untuk tab. */
+  counts: Record<IntegrationExceptionStatus, number>;
+}
+
+export interface IntegrationReprocessResultDto {
+  exception: IntegrationExceptionDto;
+  invoiceId: string;
+  invoiceNumber: string | null;
+  /** true bila pembayaran ini ternyata SUDAH tercatat sebelumnya (kiriman ulang web / Proses ulang lain) — tidak dicatat dua kali. */
+  alreadyRecorded: boolean;
+}
