@@ -1,4 +1,5 @@
 import "server-only";
+import { queueNotification } from "./push";
 import { z } from "zod";
 import { Prisma, type Vendor } from "@prisma/client";
 import { createHash } from "node:crypto";
@@ -462,6 +463,14 @@ export async function createVendorBillTx(tx: Tx, actor: Actor, input: BillInput,
       ...(similar ? { duplicateOverride: { ofBillId: similar.id, reason: input.duplicateReason!.trim() } } : {}),
     },
   });
+  // WP-11: push untuk penyetuju — ikut transaksi (batal bersama pencatatan); maker ≠ checker (pencatat tidak dikirimi); isi tanpa nominal.
+  if (!approvedDirectly) {
+    await queueNotification(tx, {
+      category: "bill.pending", exceptUserId: actor.userId, title: "Tagihan pemasok menunggu persetujuan",
+      body: `${vendorBillLabel(b.numberSeq)} ${vendor.name} — dicatat oleh ${actor.name}`, url: `/bills/${b.id}`, tag: `bill-${b.id}`,
+      dedupeKey: `bill.pending:${b.id}`,
+    });
+  }
   return b.id;
 }
 
