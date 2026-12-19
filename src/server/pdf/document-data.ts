@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { Errors } from "../errors";
 import { actorCan, assertCan, type Actor } from "../actor";
@@ -52,8 +53,21 @@ export interface InvoiceDocument {
   paid: boolean;
   number: string | null;
   invoiceId: string;
+  /** Nilai invoice (Rp). */
+  total: number;
+  /** Nilai TERLUNASI menurut ledger yang dipakai saat PDF ini dibuat (uang diterima − pembalikan − refund + PPh dipotong); 0 bila belum terbit atau belum ada pembayaran. */
+  settled: number;
+  /**
+   * Sisa tagihan yang tercermin pada PDF: invoice terbit = total − settled; draft/diajukan = total − DP (pratinjau, belum ada ledger); dibatalkan = 0.
+   * Angka-angka ini dihitung dari data yang SAMA dengan teks PDF, sehingga `settled` aman dipakai sebagai "pembayaran yang tercermin di PDF".
+   */
+  balance: number;
 }
 
+/** Baris invoice beserta relasi yang dibutuhkan untuk menyusun dokumen. */
+export type InvoiceForDocument = Prisma.InvoiceGetPayload<{ include: { items: true; customer: true; bankAccount: true } }>;
+
+/** Jalur MANUSIA: visibilitas menurut peran + izin pratinjau/PDF, lalu `buildInvoiceDocument`. */
 export async function loadInvoiceDocument(actor: Actor, id: string): Promise<InvoiceDocument> {
   const visibility = actorCan(actor, "invoice:view") ? {} : actorCan(actor, "invoice:view_own") ? { createdById: actor.userId } : null;
   if (!visibility) throw Errors.forbidden();
@@ -65,6 +79,25 @@ export async function loadInvoiceDocument(actor: Actor, id: string): Promise<Inv
   // DRAFT & SUBMITTED (menunggu verifikasi) diperlakukan sama: belum resmi.
   const isDraft = inv.status === "DRAFT" || inv.status === "SUBMITTED";
   assertCan(actor, isDraft ? "invoice:preview_draft" : "invoice:pdf");
+  return buildInvoiceDocument(inv);
+}
+
+/**
+ * Jalur SISTEM (integrasi mesin-ke-mesin): tanpa Actor. Pemanggil bertanggung jawab atas otorisasinya (kredensial mesin sudah terautentikasi dan
+ * ber-scope). Isi dokumen identik dengan jalur manusia (`buildInvoiceDocument`).
+ */
+export async function loadInvoiceDocumentSystem(id: string): Promise<InvoiceDocument> {
+  const inv = await prisma.invoice.findUnique({
+    where: { id },
+    include: { items: { orderBy: { lineNo: "asc" } }, customer: true, bankAccount: true },
+  });
+  if (!inv) throw Errors.notFound("Invoice");
+  return buildInvoiceDocument(inv);
+}
+
+/** Inti penyusunan dokumen dari baris invoice yang SUDAH lolos otorisasi pemanggil. */
+export async function buildInvoiceDocument(inv: InvoiceForDocument): Promise<InvoiceDocument> {
+  const isDraft = inv.status === "DRAFT" || inv.status === "SUBMITTED";
 
   // ── Sumber data: snapshot (terbit/batal) atau master saat ini (draft) ──
   let company: CompanySnapshot;
@@ -125,6 +158,7 @@ export async function loadInvoiceDocument(actor: Actor, id: string): Promise<Inv
   // Sisa Tagihan TIDAK PERNAH dihitung dari "total − DP awal" pada invoice terbit (DP bisa dibalik / ada pembayaran berikutnya).
   let paidOn: string | null = null;
   let balance: number | null = null; // sisa menurut ledger (hanya invoice terbit yang punya pembayaran)
+  let settledNow = 0; // nilai terlunasi menurut ledger (0 bila belum ada pembayaran)
   if (inv.status === "ISSUED") {
     const pays = await prisma.payment.findMany({
       where: { invoiceId: inv.id }, orderBy: { createdAt: "asc" },
@@ -137,6 +171,7 @@ export async function loadInvoiceDocument(actor: Actor, id: string): Promise<Inv
       const withheld = pays.reduce((a, p) => a + Number(p.withholdingAmount), 0); // PPh dipotong (pembalikan/refund = negatif)
       const settled = received - reversed - refunded + withheld;
       balance = total - settled;
+      settledNow = settled;
       if (derivePaymentStatus(total, settled) === "PAID") {
         paidOn = settlementDate(pays.map((p) => ({ id: p.id, entryType: p.entryType, reversesPaymentId: p.reversesPaymentId, date: dateToIso(p.paymentDate) })));
       }
@@ -188,7 +223,8 @@ export async function loadInvoiceDocument(actor: Actor, id: string): Promise<Inv
   const filename = isDraft
     ? `Invoice_DRAFT_${inv.id.slice(0, 8)}_${safeCustomer(customerName)}.pdf`
     : `${paid ? "Kwitansi" : "Invoice"}_${numberForFilename(number)}_${safeCustomer(customerName)}.pdf`;
-  return { data, filename, status: inv.status, paid, number: inv.number, invoiceId: inv.id };
+  const balanceNow = inv.status === "CANCELLED" ? 0 : balance !== null ? balance : isDraft ? total - dp : total;
+  return { data, filename, status: inv.status, paid, number: inv.number, invoiceId: inv.id, total, settled: settledNow, balance: balanceNow };
 }
 
 export { formatNumberId };

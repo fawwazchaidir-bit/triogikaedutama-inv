@@ -53,15 +53,22 @@ describe("katalog notifikasi per peran", () => {
 
   it("Finance Manager: antrean persetujuan; tidak mendapat hasil keputusan atas pekerjaan staf", () => {
     const ids = categoriesForRole("FINANCE").map((c) => c.id);
-    expect(ids).toEqual(expect.arrayContaining(["invoice.submitted", "entry.pending", "overdue.digest"]));
+    expect(ids).toEqual(expect.arrayContaining(["invoice.submitted", "entry.pending", "overdue.digest", "integration.exception"]));
     expect(ids).not.toContain("invoice.returned");
     expect(ids).not.toContain("security.lockout");
+  });
+
+  it("pengecualian integrasi: hanya Finance Manager & Administrator (izin integration:exceptions), bukan Staf", () => {
+    expect(categoryById("integration.exception")?.permission).toBe("integration:exceptions");
+    expect(rolesWithPermission("integration:exceptions")).toEqual(["ADMIN", "FINANCE"]);
+    expect(categoriesForRole("STAFF").map((c) => c.id)).not.toContain("integration.exception");
+    expect(categoriesForRole("ADMIN").map((c) => c.id)).toContain("integration.exception");
   });
 
   it("Staf: hasil keputusan atas pekerjaannya; tidak ada antrean persetujuan maupun peringatan keamanan", () => {
     const ids = categoriesForRole("STAFF").map((c) => c.id);
     expect(ids).toEqual(expect.arrayContaining(["invoice.returned", "invoice.issued", "entry.decided"]));
-    for (const forbidden of ["invoice.submitted", "entry.pending", "security.lockout"]) expect(ids).not.toContain(forbidden);
+    for (const forbidden of ["invoice.submitted", "entry.pending", "security.lockout", "integration.exception"]) expect(ids).not.toContain(forbidden);
   });
 
   it("Administrator: memegang semua izin sehingga dapat memilih semua kategori, termasuk peringatan keamanan", () => {

@@ -56,6 +56,19 @@ export async function ensureSystemUserTx(tx: Tx, client: ClientRef): Promise<Use
   return user;
 }
 
+/**
+ * Pengguna sistem untuk BERTINDAK (jalur panas pemrosesan pembayaran): bila sudah ada dan datanya sinkron dengan kredensial (nama & status aktif),
+ * dipakai langsung TANPA kunci. `ensureSystemUserTx` memegang kunci penasihat per kredensial sampai transaksi selesai — dipanggil di tiap pembayaran, kunci itu akan
+ * menyerialkan SEMUA pemrosesan satu kredensial dan membuat kunci per-pesanan/pelanggan/produk tak bermakna. Belum ada / tidak sinkron → jalur `ensureSystemUserTx`.
+ */
+export async function systemUserForActingTx(tx: Tx, client: ClientRef & { systemUserId: string | null }): Promise<User> {
+  if (client.systemUserId) {
+    const u = await tx.user.findUnique({ where: { id: client.systemUserId } });
+    if (u && u.name === systemUserName(client.name) && u.isActive === client.isActive) return u;
+  }
+  return ensureSystemUserTx(tx, client);
+}
+
 /** Actor untuk memanggil layanan keuangan atas nama pengguna sistem (izin = izin peran FINANCE; audit mencatat pengguna sistem sebagai pelaku). */
 export function actorForSystemUser(
   user: Pick<User, "id" | "email" | "name" | "role">,

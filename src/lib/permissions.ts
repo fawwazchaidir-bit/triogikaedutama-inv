@@ -63,6 +63,7 @@ export const PERMISSIONS = [
   "bank:reconcile",        // impor rekening koran, mencocokkan/melepas (draft), membuat entri dari mutasi, menghapus draft
   "bank:finalize",         // memfinalisasi / membuka kembali rekonsiliasi bank (otoritas Finance Manager)
   "integration:manage",    // kredensial integrasi mesin-ke-mesin (website, Portal): buat, rotasi, cabut — hanya Administrator
+  "integration:exceptions",// kotak masuk pengecualian integrasi (pembayaran peserta dari web yang ditolak aturan pembukuan): lihat, proses ulang, abaikan — Finance Manager & Administrator
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -81,6 +82,7 @@ export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     "report:view",
     "settings:view",
     "finance:view", "cash:record", "cash:receipt", "cash:transfer", "expense:record", "expense:approve", "expense:void", "journal:record", "books:lock", "bank:reconcile", "bank:finalize",
+    "integration:exceptions",
   ]),
   // Staf Administrasi Keuangan = Finance Manager TANPA otoritas koreksi/persetujuan — approval (setujui/terbitkan/kembalikan),
   // pembatalan invoice terbit, pembalikan, finalisasi rekonsiliasi, jurnal manual, dan tutup buku tetap di tangan Finance Manager — serta TANPA

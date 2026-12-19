@@ -169,10 +169,10 @@ describe("matriks hak akses (least privilege)", () => {
       expect(can("STAFF", p), p).toBe(true);
     }
   });
-  it("beda Staf Administrasi Keuangan dengan Finance Manager: hanya approval/koreksi/finalisasi/jurnal/tutup buku/entri kas non-penerimaan/dashboard; staf menambah pengajuan invoice & melihat pengeluaran sendiri", () => {
+  it("beda Staf Administrasi Keuangan dengan Finance Manager: hanya approval/koreksi/finalisasi/jurnal/tutup buku/entri kas non-penerimaan/dashboard/pengecualian integrasi; staf menambah pengajuan invoice & melihat pengeluaran sendiri", () => {
     const f = ROLE_PERMISSIONS.FINANCE, st = ROLE_PERMISSIONS.STAFF;
     expect([...f].filter((p) => !st.has(p)).sort()).toEqual([
-      "bank:finalize", "books:lock", "cash:record", "dashboard:view", "expense:approve", "expense:void", "invoice:approve", "invoice:cancel", "journal:record", "payment:reverse",
+      "bank:finalize", "books:lock", "cash:record", "dashboard:view", "expense:approve", "expense:void", "integration:exceptions", "invoice:approve", "invoice:cancel", "journal:record", "payment:reverse",
     ]);
     expect([...st].filter((p) => !f.has(p)).sort()).toEqual(["expense:view_own", "invoice:submit"]);
   });
