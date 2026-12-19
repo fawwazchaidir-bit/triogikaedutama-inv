@@ -48,7 +48,8 @@ const toDto = (u: {
 
 export async function listUsers(actor: Actor): Promise<UserDto[]> {
   assertCan(actor, "user:manage");
-  const users = await prisma.user.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }] });
+  // Pengguna sistem (kredensial integrasi) bukan akun manusia: tidak ditampilkan dan tidak dapat dikelola di sini.
+  const users = await prisma.user.findMany({ where: { isSystem: false }, orderBy: [{ isActive: "desc" }, { name: "asc" }] });
   return users.map(toDto);
 }
 
@@ -78,14 +79,14 @@ export async function createUser(actor: Actor, raw: unknown): Promise<UserDto> {
 }
 
 async function activeAdminCount(): Promise<number> {
-  return prisma.user.count({ where: { role: "ADMIN", isActive: true } });
+  return prisma.user.count({ where: { role: "ADMIN", isActive: true, isSystem: false } });
 }
 
 export async function updateUser(actor: Actor, id: string, raw: unknown): Promise<UserDto> {
   assertCan(actor, "user:manage");
   const input = parseInput(userUpdateSchema, raw);
   const before = await prisma.user.findUnique({ where: { id } });
-  if (!before) throw Errors.notFound("Pengguna");
+  if (!before || before.isSystem) throw Errors.notFound("Pengguna");
 
   const demoting = before.role === "ADMIN" && input.role && input.role !== "ADMIN";
   const deactivating = before.isActive && input.isActive === false;
@@ -114,7 +115,7 @@ export async function resetUserPassword(actor: Actor, id: string, raw: unknown):
   assertCan(actor, "user:manage");
   const { password } = parseInput(resetPasswordSchema, raw);
   const user = await prisma.user.findUnique({ where: { id } });
-  if (!user) throw Errors.notFound("Pengguna");
+  if (!user || user.isSystem) throw Errors.notFound("Pengguna");
   const weak = validatePasswordStrength(password, { email: user.email, name: user.name });
   if (weak) throw Errors.validation(weak, { password: weak });
   const passwordHash = await hashPassword(password);

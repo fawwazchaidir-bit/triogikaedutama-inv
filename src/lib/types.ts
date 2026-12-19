@@ -72,6 +72,8 @@ export interface CustomerDto {
   internalNote: string | null;
   isActive: boolean;
   createdAt: string;
+  /** `web` = peserta dari web utama (dibuat otomatis oleh integrasi); `manual` = dibuat staf. */
+  source: "manual" | "web";
 }
 
 export interface CustomerSummaryDto extends CustomerDto {

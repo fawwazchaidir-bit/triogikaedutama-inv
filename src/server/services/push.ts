@@ -86,6 +86,7 @@ export async function queueNotification(db: Client, n: QueueInput): Promise<numb
   const users = await db.user.findMany({
     where: {
       isActive: true,
+      isSystem: false, // pengguna sistem (kredensial integrasi) bukan manusia: tidak pernah menerima notifikasi
       ...(permission ? { role: { in: rolesWithPermission(permission) } } : {}),
       pushSubscriptions: { some: {} },
       ...(n.category === TEST_CATEGORY ? {} : { notificationPrefs: { none: { category: n.category, enabled: false } } }),

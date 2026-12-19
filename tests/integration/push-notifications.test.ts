@@ -19,6 +19,7 @@ import {
   __setPushSenderForTests, drainOutbox, enqueueOverdueDigest, getNotificationSettings, pruneOutbox, pushConfig, queueNotification,
   removePushSubscription, savePushSubscription, sendTestNotification, setNotificationPreference, type PushSender,
 } from "@/server/services/push";
+import { createApiClient } from "@/server/services/integration-clients";
 import { AppError } from "@/server/errors";
 
 let fx: Fixtures;
@@ -95,6 +96,18 @@ describe("penerima ditentukan IZIN + pilihan pengguna + ada perangkat", () => {
     await prisma.user.update({ where: { id: fx.admin.userId }, data: { isActive: true } });
     await submitted();
     expect(await recipients("invoice.submitted")).toEqual([fx.admin.userId]);
+  });
+
+  it("pengguna sistem integrasi (peran FINANCE, aktif, punya perangkat) tidak pernah menjadi penerima", async () => {
+    const { client } = await createApiClient(fx.admin, { name: "Web utama", scopes: ["participant-payments:write"] });
+    const sysId = (await prisma.apiClient.findUniqueOrThrow({ where: { id: client.id } })).systemUserId!;
+    await device(sysId); await device(fx.admin.userId); await device(fx.finance.userId);
+    await submitted();
+    expect(await recipients("invoice.submitted")).toEqual(ids(fx.admin, fx.finance)); // tanpa pengguna sistem
+    // kontrol: tanpa penanda sistem, pengguna yang sama menerima → tesnya peka terhadap filter
+    await prisma.user.update({ where: { id: sysId }, data: { isSystem: false } });
+    await submitted();
+    expect(await recipients("invoice.submitted")).toContain(sysId);
   });
 
   it("dikembalikan → pembuat draft (bukan pelaku); diterbitkan → pembuat; Finance menerbitkan draft miliknya sendiri → tidak ada notifikasi", async () => {

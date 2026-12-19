@@ -9,6 +9,7 @@ import { assertCan, type Actor } from "../actor";
 import { writeAudit, diffFields } from "../audit";
 import { deriveSecret, integrationEnabled, newKeyId, requireMasterKey } from "../integration/secrets";
 import { INTEGRATION_SCOPES, SCOPE_IDS, type IntegrationScope } from "@/lib/integration/scopes";
+import { ensureSystemUserTx } from "./integration-system-user";
 
 /** Manajemen kredensial integrasi (hanya Administrator). Rahasia hanya dikembalikan SEKALI: saat dibuat atau dirotasi. */
 
@@ -82,6 +83,8 @@ export async function createApiClient(actor: Actor, raw: unknown): Promise<{ cli
       data: { keyId: newKeyId(), name: input.name, description: input.description, scopes: input.scopes, allowedIps: input.allowedIps, rateLimitPerMinute: input.rateLimitPerMinute, createdById: actor.userId },
     });
     await writeAudit(tx, actor, { action: "integration.client.create", entityType: "ApiClient", entityId: c.id, summary: `Kredensial integrasi "${c.name}" dibuat (${c.keyId})`, after: { name: c.name, keyId: c.keyId, scopes: c.scopes, allowedIps: c.allowedIps, rateLimitPerMinute: c.rateLimitPerMinute } });
+    // Pengguna sistem (pelaku invoice/pembayaran/audit hasil integrasi) dibuat bersama kredensialnya, dalam transaksi yang sama.
+    await ensureSystemUserTx(tx, c);
     return c;
   });
   return { client: toDto(row), secret: deriveSecret(row.id, row.secretVersion) };
@@ -109,6 +112,8 @@ export async function updateApiClient(actor: Actor, id: string, raw: unknown): P
   if (d.changed.length === 0) return toDto(before);
   return transaction(async (tx) => {
     const c = await tx.apiClient.update({ where: { id }, data: patch });
+    // Nama pengguna sistem mengikuti nama kredensial (tampil sebagai "Dibuat oleh"/"Dicatat oleh").
+    if (before.systemUserId && patch.name !== undefined) await ensureSystemUserTx(tx, c);
     await writeAudit(tx, actor, { action: "integration.client.update", entityType: "ApiClient", entityId: id, summary: `Kredensial "${c.name}" diubah: ${d.changed.join(", ")}`, before: d.before, after: d.after });
     return toDto(c);
   });
@@ -141,6 +146,8 @@ export async function revokeApiClient(actor: Actor, id: string, raw: unknown): P
   await loadActive(id);
   return transaction(async (tx) => {
     const c = await tx.apiClient.update({ where: { id }, data: { isActive: false, revokedAt: new Date(), revokedById: actor.userId, revokeReason: reason, prevSecretVersion: null, prevValidUntil: null } });
+    // Pengguna sistem ikut nonaktif; riwayat yang dibuatnya (invoice/pembayaran/audit) tetap utuh. Kredensial yang belum punya pengguna sistem tidak perlu dibuatkan.
+    if (c.systemUserId) await ensureSystemUserTx(tx, c);
     await writeAudit(tx, actor, { action: "integration.client.revoke", entityType: "ApiClient", entityId: id, summary: `Kredensial "${c.name}" dicabut`, reason });
     return toDto(c);
   });

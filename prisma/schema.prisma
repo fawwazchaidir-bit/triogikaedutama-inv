@@ -144,6 +144,9 @@ model User {
   passwordHash       String
   role               Role
   isActive           Boolean   @default(true)
+  /// Pengguna SISTEM (satu per kredensial integrasi; email `api:<keyId>`, passwordHash `!`): tidak pernah dapat masuk, tidak tampil di daftar Pengguna,
+  /// dan tidak dapat diubah/direset lewat UI. Hanya menjadi pelaku (createdBy/recordedBy/audit) atas pekerjaan integrasi.
+  isSystem           Boolean   @default(false)
   mustChangePassword Boolean   @default(false)
   lastLoginAt        DateTime?
 
@@ -186,6 +189,9 @@ model User {
   periodsReopened     AccountingPeriod[]       @relation("PeriodReopenedBy")
   journalsCreated     JournalEntry[]           @relation("JournalCreatedBy")
   auditLogs           AuditLog[]
+  /// Kredensial integrasi yang memakai pengguna ini sebagai pelaku (null untuk pengguna biasa).
+  apiClient           ApiClient?               @relation("ApiClientSystemUser")
+  eventsResolved      IntegrationEvent[]       @relation("IntegrationEventResolvedBy")
 
   @@map("users")
 }
@@ -226,7 +232,9 @@ model Customer {
   name           String
   /// Nama ternormalisasi (huruf kecil, tanpa badan usaha/tanda baca) untuk pencegahan duplikasi.
   normalizedName String
-  /// Kota ternormalisasi; '' bila kosong. Bersama normalizedName membentuk identitas unik.
+  /// Kota ternormalisasi; '' bila kosong. Bersama normalizedName membentuk identitas unik HANYA untuk pelanggan manual:
+  /// indeks unik PARSIAL `customers_identity_manual_key` ON (normalizedName, cityKey) WHERE externalSource IS NULL dibuat di SQL migrasi
+  /// (Prisma tidak dapat menyatakan indeks parsial, jadi sengaja tidak ada `@@unique` di sini). Pelanggan asal web (externalSource terisi) tidak ikut aturan itu.
   cityKey        String    @default("")
   contactName    String?
   contactTitle   String?
@@ -238,6 +246,10 @@ model Customer {
   internalNote   String?
   isActive       Boolean   @default(true)
   archivedAt     DateTime?
+  /// Asal data eksternal ("web-utama") dan kunci pelanggan di sana (email huruf kecil). NULL/NULL = pelanggan manual. Keduanya terisi atau keduanya NULL
+  /// (CHECK `customers_external_pair`); setelah terisi tidak boleh berubah (trigger `customers_external_immutable`).
+  externalSource String?
+  externalRef    String?
   createdById    String    @db.Uuid
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
@@ -245,7 +257,7 @@ model Customer {
   createdBy User      @relation("CustomerCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   invoices  Invoice[]
 
-  @@unique([normalizedName, cityKey])
+  @@unique([externalSource, externalRef])
   @@index([name])
   @@index([isActive])
   @@map("customers")
@@ -663,6 +675,11 @@ model Invoice {
   /// Optimistic concurrency untuk DRAFT: dua editor tidak saling menimpa diam-diam.
   version     Int      @default(1)
 
+  /// Asal eksternal ("web-utama") dan kunci pendaftaran di sana (orderId): satu pendaftaran = satu invoice. NULL/NULL = invoice biasa.
+  /// Keduanya terisi atau keduanya NULL (CHECK `invoices_external_pair`); setelah terisi tidak boleh berubah (trigger `invoices_external_immutable`).
+  externalSource String?
+  externalRef    String?
+
   customer       Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
   bankAccount    BankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
   dpCashAccount  CashAccount? @relation("InvoiceDpAccount", fields: [dpCashAccountId], references: [id], onDelete: Restrict)
@@ -677,9 +694,11 @@ model Invoice {
   duplicatedFrom Invoice?     @relation("InvoiceDuplicate", fields: [duplicatedFromId], references: [id], onDelete: Restrict)
   duplicates     Invoice[]    @relation("InvoiceDuplicate")
 
-  items    InvoiceItem[]
-  payments Payment[]
+  items             InvoiceItem[]
+  payments          Payment[]
+  integrationEvents IntegrationEvent[]
 
+  @@unique([externalSource, externalRef])
   @@index([status, invoiceDate])
   @@index([customerId])
   @@index([dueDate])
@@ -770,6 +789,12 @@ model Payment {
   requestHash             String?
   /// Alasan pengguna bila pembayaran dicatat setelah peringatan "pembayaran serupa" dikonfirmasi.
   duplicateOverrideReason String?
+  /// Asal eksternal ("web-utama") dan kunci alami pembayaran di sana (externalId, mis. `midtrans:<uuid>`): satu pembayaran terverifikasi = paling banyak satu baris.
+  /// Keduanya terisi atau keduanya NULL (CHECK `payments_external_pair`). Baris ledger tidak pernah diubah, jadi kolom ini otomatis tidak berubah (trigger append-only).
+  externalSource          String?
+  externalRef             String?
+  /// Data pendamping dari sumber eksternal: {paidAt, serviceFee, grossAmount, kind, method, source, midtrans{orderId, transactionId, transactionStatus}}. Hanya informasi/rekonsiliasi.
+  externalMeta            Json?
 
   cashAccount               CashAccount?            @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
   invoice                   Invoice                 @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
@@ -787,6 +812,7 @@ model Payment {
   testDataReviews           PaymentTestDataReview[] @relation("TestDataReviewPayment")
   testDataReviewsAsReversal PaymentTestDataReview[] @relation("TestDataReviewReversal")
 
+  @@unique([externalSource, externalRef])
   @@index([invoiceId])
   @@index([refundsPaymentId])
   @@index([paymentDate])
@@ -840,6 +866,8 @@ model CashAccount {
   bankMatches   BankMatch[]
   dpInvoices    Invoice[]             @relation("InvoiceDpAccount")
   paymentChecks PaymentAccountCheck[] @relation("PaymentCheckAccount")
+  /// Kredensial integrasi yang menerima pembayarannya di akun ini (mis. "Midtrans (dalam penyelesaian)").
+  apiClients    ApiClient[]           @relation("ApiClientReceivingAccount")
 
   @@map("cash_accounts")
 }
@@ -1136,8 +1164,18 @@ model ApiClient {
   lastUsedAt         DateTime?
   lastUsedIp         String?
 
-  nonces      ApiNonce[]
-  idempotency ApiIdempotency[]
+  /// Pengguna sistem (non-login) yang menjadi pelaku pekerjaan kredensial ini; dibuat bersama kredensial (atau malas untuk kredensial lama).
+  systemUserId           String?   @unique @db.Uuid
+  /// Akun kas/bank tempat pembayaran dari integrasi ini dicatat (mis. "Midtrans (dalam penyelesaian)"). Wajib terisi agar pembayaran peserta dapat diproses.
+  receivingCashAccountId String?   @db.Uuid
+  /// Pembayaran sebelum tanggal ini (00:00 WIB) tidak dibuatkan invoice. Tanggal saldo awal akun penerima harus lebih awal dari tanggal ini.
+  goLiveDate             DateTime? @db.Date
+
+  systemUser           User?              @relation("ApiClientSystemUser", fields: [systemUserId], references: [id], onDelete: Restrict)
+  receivingCashAccount CashAccount?       @relation("ApiClientReceivingAccount", fields: [receivingCashAccountId], references: [id], onDelete: Restrict)
+  nonces               ApiNonce[]
+  idempotency          ApiIdempotency[]
+  events               IntegrationEvent[]
 
   @@map("api_clients")
 }
@@ -1173,6 +1211,55 @@ model ApiIdempotency {
   @@unique([clientId, key])
   @@index([createdAt])
   @@map("api_idempotency")
+}
+
+enum IntegrationEventStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+/// Kotak masuk pengecualian integrasi: satu baris per (kredensial, externalId) untuk pembayaran yang DITOLAK secara bisnis (periode ditutup, harga tak cocok, dst.).
+/// Ditulis di luar transaksi yang di-rollback. `requestBody` menyimpan PAYLOAD LENGKAP agar Finance dapat menekan "Proses ulang". Sukses di kemudian hari
+/// untuk externalId yang sama menutup baris OPEN → RESOLVED. Bukan ledger: baris boleh diperbarui (attempts, status).
+model IntegrationEvent {
+  id             String                 @id @default(uuid()) @db.Uuid
+  clientId       String                 @db.Uuid
+  /// Kunci alami pembayaran dari web (payment.externalId).
+  externalId     String
+  /// Kunci pendaftaran dari web (registration.orderId) — untuk tampilan & pencarian.
+  orderId        String
+  status         IntegrationEventStatus @default(OPEN)
+  /// Kode mesin alasan penolakan terakhir (mis. BOOKS_CLOSED, PRICE_MISMATCH).
+  reason         String
+  /// Pesan penolakan terakhir (Indonesia).
+  message        String
+  /// Badan permintaan lengkap (JSON) dari percobaan terakhir.
+  requestBody    Json
+  /// X-Request-Id percobaan terakhir (untuk penelusuran log).
+  lastRequestId  String?
+  /// Jumlah percobaan yang ditolak (dimulai 1).
+  attempts       Int                    @default(1)
+  firstSeenAt    DateTime               @default(now())
+  lastSeenAt     DateTime               @default(now())
+  resolvedAt     DateTime?
+  resolvedById   String?                @db.Uuid
+  /// Cara penutupan: PROCESSED (berhasil diproses — kiriman ulang web atau "Proses ulang") atau DISMISSED (diabaikan Finance dengan alasan).
+  resolution     String?
+  resolutionNote String?
+  /// Invoice yang sudah ada untuk pendaftaran ini (bila penolakan terjadi setelah invoice terbit, mis. OVERPAYMENT pada event kedua).
+  invoiceId      String?                @db.Uuid
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  client     ApiClient @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  resolvedBy User?     @relation("IntegrationEventResolvedBy", fields: [resolvedById], references: [id], onDelete: Restrict)
+  invoice    Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([clientId, externalId])
+  @@index([status, createdAt])
+  @@index([orderId])
+  @@map("integration_events")
 }
 
 // ───────────────────────────── Autentikasi dua langkah ─────────────────────────────
