@@ -91,6 +91,12 @@ export const EXCEPTION_REASONS = {
     "Periksa jam server web utama. Begitu waktu pembayaran sudah terlewati menurut jam FMS, klik Proses ulang.",
     true,
   ),
+  INVOICE_NUMBER_COLLISION: reason(
+    "Nomor invoice berikutnya sudah dipakai",
+    "Nomor invoice berikutnya menurut pengaturan penomoran sama dengan nomor invoice yang sudah ada (mis. penghitung mulai lagi dari 1 di pergantian tahun/bulan pada format tanpa tahun/bulan, atau nomor berikutnya diatur ke nomor lama), sehingga invoice pesanan ini tidak dapat diterbitkan. Uang peserta sudah diterima web.",
+    "Administrator menaikkan nomor berikutnya (Pengaturan → Penomoran) ke nomor yang belum dipakai, atau mengubah format penomoran agar nomor tidak berulang, lalu klik Proses ulang.",
+    true,
+  ),
   INVOICE_CANCELLED: reason(
     "Invoice pesanan ini sudah dibatalkan",
     "Ada pembayaran baru untuk pesanan yang invoicenya sudah dibatalkan di FMS.",

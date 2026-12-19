@@ -3,10 +3,10 @@ import { EXCEPTION_REASONS, EXCEPTION_REASON_IDS, describeExceptionReason, isExc
 
 /** Daftar alasan yang MASUK kotak pengecualian integrasi dikunci di sini (spec D12): menambah/mengurangi harus disengaja. */
 describe("alasan pengecualian integrasi", () => {
-  it("persis daftar yang disetujui (+ INVOICE_CANCELLED untuk pesanan yang invoicenya sudah dibatalkan)", () => {
+  it("persis daftar yang disetujui (+ INVOICE_CANCELLED untuk pesanan yang invoicenya sudah dibatalkan, + INVOICE_NUMBER_COLLISION untuk nomor berikutnya yang sudah dipakai)", () => {
     expect([...EXCEPTION_REASON_IDS].sort()).toEqual([
-      "ACCOUNT_NOT_CONFIGURED", "ACCOUNT_OPENING_DATE", "BOOKS_CLOSED", "EXTERNAL_ID_REUSED", "INVOICE_CANCELLED", "KIND_MISMATCH", "KIND_NOT_SUPPORTED",
-      "NUMBERING_NOT_CONFIRMED", "OVERPAYMENT", "PAID_AT_IN_FUTURE", "PRICE_MISMATCH", "REGISTRATION_MISMATCH",
+      "ACCOUNT_NOT_CONFIGURED", "ACCOUNT_OPENING_DATE", "BOOKS_CLOSED", "EXTERNAL_ID_REUSED", "INVOICE_CANCELLED", "INVOICE_NUMBER_COLLISION", "KIND_MISMATCH",
+      "KIND_NOT_SUPPORTED", "NUMBERING_NOT_CONFIRMED", "OVERPAYMENT", "PAID_AT_IN_FUTURE", "PRICE_MISMATCH", "REGISTRATION_MISMATCH",
     ]);
   });
 
@@ -33,8 +33,11 @@ describe("alasan pengecualian integrasi", () => {
       expect(r.hint, id).toBe(`${r.cause} ${r.fix}`);
       expect(typeof r.fixableInFms, id).toBe("boolean");
     }
-    // yang dapat diperbaiki di FMS: buka periode, atur akun/go-live, konfirmasi penomoran, saldo awal akun, jam yang kelewat
-    expect(EXCEPTION_REASON_IDS.filter((id) => EXCEPTION_REASONS[id].fixableInFms).sort()).toEqual(["ACCOUNT_NOT_CONFIGURED", "ACCOUNT_OPENING_DATE", "BOOKS_CLOSED", "NUMBERING_NOT_CONFIRMED", "PAID_AT_IN_FUTURE"]);
+    // yang dapat diperbaiki di FMS: buka periode, atur akun/go-live, konfirmasi penomoran, saldo awal akun, jam yang kelewat, nomor invoice berikutnya yang bentrok
+    expect(EXCEPTION_REASON_IDS.filter((id) => EXCEPTION_REASONS[id].fixableInFms).sort()).toEqual([
+      "ACCOUNT_NOT_CONFIGURED", "ACCOUNT_OPENING_DATE", "BOOKS_CLOSED", "INVOICE_NUMBER_COLLISION", "NUMBERING_NOT_CONFIRMED", "PAID_AT_IN_FUTURE",
+    ]);
+    expect(EXCEPTION_REASONS.INVOICE_NUMBER_COLLISION.fix).toMatch(/Penomoran.*Proses ulang/);
     expect(EXCEPTION_REASONS.BOOKS_CLOSED.fix).toMatch(/Buka kembali.*Tutup Buku/);
   });
 

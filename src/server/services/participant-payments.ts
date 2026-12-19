@@ -19,6 +19,7 @@ import { applyLedger, vatForNewPayment } from "./payments";
 import { getBooksLock } from "./books-lock";
 import { loadSettingsRow } from "./settings";
 import { createDraftTx, issueInvoiceTx } from "./invoices";
+import { peekNextInvoiceNumber } from "./numbering";
 import { closeOpenExceptionsTx, recordIntegrationException } from "./integration-events";
 import { derivePaymentStatus } from "@/lib/finance/calculate";
 import { isValidIsoDate } from "@/lib/finance/due-date";
@@ -177,6 +178,11 @@ const conflict = (reason: string, message: string, extra: Record<string, unknown
 const invalid = (reason: string, message: string, fieldErrors?: Record<string, string>, extra: Record<string, unknown> = {}) =>
   new AppError("VALIDATION", message, fieldErrors, { reason, ...extra });
 const rp = (n: number) => formatRupiah(n, "PLAIN");
+const numberCollision = (number?: string) =>
+  conflict(
+    "INVOICE_NUMBER_COLLISION",
+    `Nomor invoice berikutnya${number ? ` (${number})` : ""} sudah dipakai invoice lain, sehingga invoice pesanan ini tidak dapat diterbitkan. Administrator perlu menaikkan nomor berikutnya atau mengubah format penomoran di Pengaturan → Penomoran, lalu Finance klik Proses ulang.`,
+  );
 
 /** Trigger/guard DB yang kalah balapan dengan pra-cek → galat bisnis yang tepat (bukan 500 yang diulang tanpa akhir oleh web). */
 function translateKnownError(e: unknown): AppError | null {
@@ -188,7 +194,18 @@ function translateKnownError(e: unknown): AppError | null {
   return m ? conflict("BOOKS_CLOSED", `Buku sudah ditutup sampai ${m[1]}: pembayaran peserta pada tanggal itu tidak dapat dicatat. Buka kembali periodenya di halaman Tutup Buku.`) : null;
 }
 
-const isUniqueViolation = (e: unknown): boolean => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
+/** Pelanggaran kunci unik (P2002) beserta model & kolom/indeks yang bentrok (Prisma: `meta.modelName`; `meta.target` = daftar kolom atau nama indeks). */
+function uniqueViolationOf(e: unknown): { model: string | null; target: string } | null {
+  if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== "P2002") return null;
+  const t = e.meta?.target;
+  return { model: typeof e.meta?.modelName === "string" ? e.meta.modelName : null, target: Array.isArray(t) ? t.map(String).join(",") : typeof t === "string" ? t : "" };
+}
+/** Kunci alami integrasi (externalSource+externalRef pada invoice/pembayaran/pelanggan) atau kode produk WEB-<id>: kalah balapan → baca ulang, bukan galat. */
+const isNaturalKeyRace = (u: { model: string | null; target: string }): boolean =>
+  (/externalSource/.test(u.target) && /externalRef/.test(u.target)) || (u.model === "Product" && /\bcode\b|products_code_key/.test(u.target));
+/** Nomor invoice yang dialokasikan sudah dipakai invoice lain (UNIQUE invoices.number) — masalah penomoran di FMS, bukan balapan. */
+const isInvoiceNumberClash = (u: { model: string | null; target: string }): boolean =>
+  (u.model === null || u.model === "Invoice") && (/\bnumber\b/.test(u.target) || /invoices_number_key/.test(u.target));
 
 // ───────────────────────────── Pemetaan data ─────────────────────────────
 
@@ -198,10 +215,22 @@ const METHOD_LABELS: Record<string, string> = {
 };
 /** Label metode di FMS (invoice.paymentMethod & payments.method; 2–40 karakter), mis. "Midtrans – Transfer Bank". Jenis tak dikenal tetap diterima apa adanya. */
 export function paymentMethodLabel(method: string): string {
-  return `Midtrans – ${METHOD_LABELS[method.toLowerCase()] ?? method}`.slice(0, 40);
+  const key = method.toLowerCase();
+  // hasOwn: `method` datang dari klien — "constructor"/"__proto__" tidak boleh terbaca sebagai anggota prototipe objek.
+  return `Midtrans – ${Object.hasOwn(METHOD_LABELS, key) ? METHOD_LABELS[key] : method}`.slice(0, 40);
 }
 
-const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n).trimEnd() : s);
+/**
+ * Potong teks ke paling banyak `n` unit UTF-16 tanpa membelah pasangan surrogate (emoji): separuh pasangan bukan teks UTF-8 yang sah dan ditolak driver Prisma
+ * (galat tak terduga → 500 yang diulang web tanpa akhir). Spasi di ujung hasil potongan dibuang.
+ */
+export const clip = (s: string, n: number): string => {
+  if (s.length <= n) return s;
+  let end = n;
+  const last = s.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1; // separuh depan pasangan: pasangannya jatuh di luar batas → buang juga
+  return s.slice(0, end).trimEnd();
+};
 
 /** Telepon dari web dipakai hanya bila lolos aturan telepon FMS; selain itu dibuang diam-diam. */
 export const sanitizePhone = (raw: string | null | undefined): string | null => (raw && PHONE_PATTERN.test(raw) ? raw : null);
@@ -354,7 +383,15 @@ export async function processParticipantPayment(db: PrismaClient, input: Partici
   try {
     return await db.$transaction((tx) => processInTx(tx, input, ctx), TX_OPTIONS);
   } catch (e) {
-    if (isUniqueViolation(e)) return resolveUniqueRace(db, input, ctx);
+    const unique = uniqueViolationOf(e);
+    if (unique) {
+      if (isNaturalKeyRace(unique)) return resolveUniqueRace(db, input, ctx);
+      if (isInvoiceNumberClash(unique)) {
+        // Lolos dari pra-cek (nomor berikutnya baru bentrok di sela proses): tetap penolakan bisnis yang tampil di kotak pengecualian — bukan "sedang diproses bersamaan".
+        throw numberCollision();
+      }
+      throw e; // kunci unik lain di luar dugaan: jangan disamarkan sebagai balapan sementara — biarkan menjadi galat tak terduga yang tercatat di log
+    }
     const translated = translateKnownError(e);
     if (translated) throw translated;
     throw e;
@@ -438,6 +475,10 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
   } else {
     // Event pertama pesanan ini: nominal diperiksa terhadap totalBill SEBELUM ada yang dibuat.
     assertKindFits(kind, pay.amount, { total: reg.pricing.totalBill, paid: 0, balance: reg.pricing.totalBill });
+    // Invoice baru butuh nomor baru: nomor berikutnya yang sudah dipakai invoice lain (penghitung mulai lagi dari 1 pada pergantian periode tanpa token tahun/bulan,
+    // atau nomor diatur mundur) akan menggagalkan penerbitan — tolak di muka dengan alasan yang jelas, bukan lewat pelanggaran kunci unik di tengah transaksi.
+    const nextNumber = await peekNextInvoiceNumber(tx, await loadSettingsRow(tx), date);
+    if (nextNumber.taken) throw numberCollision(nextNumber.number);
     const cust = await upsertWebCustomer(tx, actor, reg.participant);
     const prod = await upsertWebProduct(tx, actor, reg.program, reg.pricing.programPrice);
     const methodLabel = paymentMethodLabel(pay.method);
@@ -632,7 +673,7 @@ function auditEntry(action: string, input: ParticipantPaymentInput, ctx: Process
 function idsFromRaw(raw: string): { orderId: string | null; externalId: string | null } {
   try {
     const j = JSON.parse(raw) as { registration?: { orderId?: unknown }; payment?: { externalId?: unknown } };
-    const s = (v: unknown) => (typeof v === "string" ? v.slice(0, 200) : null);
+    const s = (v: unknown) => (typeof v === "string" ? clip(v, 200) : null); // aman surrogate: separuh emoji di JSONB audit akan menggagalkan penulisan
     return { orderId: s(j.registration?.orderId), externalId: s(j.payment?.externalId) };
   } catch {
     return { orderId: null, externalId: null };

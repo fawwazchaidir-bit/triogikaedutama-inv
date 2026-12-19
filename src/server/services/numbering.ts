@@ -53,6 +53,30 @@ export async function allocateInvoiceNumber(tx: Tx, cfg: NumberingConfig, invoic
   return { number, scopeKey, seq };
 }
 
+/**
+ * Nomor yang AKAN dialokasikan berikutnya pada cakupan `invoiceDate` (tanpa mengalokasikan) dan apakah nomor itu sudah dipakai invoice lain — konflik
+ * konfigurasi, mis. penghitung yang mulai lagi dari 1 pada format tanpa token tahun/bulan, atau nomor berikutnya yang diatur ke nomor lama. Pemeriksaan
+ * dini untuk penerbit otomatis (integrasi) agar penolakannya jelas; penjaga mutlaknya tetap UNIQUE `invoices.number`.
+ *
+ * Dibaca TANPA kunci. Penerbit lain yang commit di sela dua pembacaan (penghitung maju + invoice bernomor itu muncul bersamaan) akan terbaca sebagai
+ * bentrok palsu, jadi pembacaan diulang sampai penghitung stabil sebelum dan sesudah memeriksa nomor; bila tak kunjung stabil (beban sangat tinggi)
+ * dijawab "belum dipakai" dan alokasi sesungguhnya yang memutuskan.
+ */
+export async function peekNextInvoiceNumber(tx: Tx, cfg: NumberingConfig, invoiceDate: string): Promise<{ scopeKey: string; seq: number; number: string; taken: boolean }> {
+  const scopeKey = scopeKeyFor(cfg.invoiceNumberReset, invoiceDate);
+  const readCounter = async () => (await tx.invoiceNumberSequence.findUnique({ where: { scopeKey }, select: { nextValue: true } }))?.nextValue ?? null;
+  const at = (seq: number) => formatInvoiceNumber({ format: cfg.invoiceNumberFormat, prefix: cfg.invoiceNumberPrefix, seq, date: invoiceDate });
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const before = await readCounter();
+    const seq = before ?? cfg.invoiceNumberStart;
+    const number = at(seq);
+    const clash = await tx.invoice.findUnique({ where: { number }, select: { id: true } });
+    if ((await readCounter()) === before) return { scopeKey, seq, number, taken: clash !== null };
+  }
+  const seq = (await readCounter()) ?? cfg.invoiceNumberStart;
+  return { scopeKey, seq, number: at(seq), taken: false };
+}
+
 export interface NumberingStatus {
   confirmed: boolean;
   confirmedAt: string | null;

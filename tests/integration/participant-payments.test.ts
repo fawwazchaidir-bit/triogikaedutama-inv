@@ -43,6 +43,7 @@ vi.mock("@/server/services/invoices", async (importOriginal) => {
   };
 });
 
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
 import { lockBooksThrough } from "../helpers/lock";
@@ -743,6 +744,51 @@ describe("rollback total pada kegagalan di tengah transaksi (D6, D9)", () => {
     const again = await post(p, { idem: "wp:crash-1" });
     expect(again.status).toBe(201);
     expect(again.res.headers.get("idempotent-replay")).toBeNull();
+  });
+
+  it("nomor invoice bentrok yang baru muncul DI SELA proses (lolos pra-cek: penghitung mundur setelah draft dibuat) → pelanggaran UNIQUE invoices.number diterjemahkan ke 409 INVOICE_NUMBER_COLLISION (bukan CONCURRENT_DUPLICATE), masuk kotak pengecualian, rollback total", async () => {
+    const first = payload();
+    const firstRes = await post(first);
+    expect(firstRes.status).toBe(201);
+    const used = await orderRow(orderOf(first));
+    const p = payload({ registration: { participant: { email: "kedua@example.com" }, program: { id: 99 } } });
+    hooks.afterDraft = async () => { await prisma.invoiceNumberSequence.update({ where: { scopeKey: "ALL" }, data: { nextValue: used.numberSeq! } }); };
+    const before = { invoices: await prisma.invoice.count(), payments: await prisma.payment.count(), customers: await prisma.customer.count({ where: { externalSource: "web-utama" } }) };
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const r = await post(p);
+    spy.mockRestore();
+    expect(r.status, JSON.stringify(r.body)).toBe(409);
+    expect(r.body.error).toMatchObject({ code: "CONFLICT", reason: "INVOICE_NUMBER_COLLISION" });
+    expect({ invoices: await prisma.invoice.count(), payments: await prisma.payment.count(), customers: await prisma.customer.count({ where: { externalSource: "web-utama" } }) }).toEqual(before);
+    expect(await eventsOf(extIdOf(p))).toMatchObject([{ reason: "INVOICE_NUMBER_COLLISION", status: "OPEN", attempts: 1 }]);
+    expect(((await rejectedAudits()).at(-1)!.after as Json).reason).toBe("INVOICE_NUMBER_COLLISION");
+  });
+
+  it("pelanggaran kunci unik P2002: kunci alami (externalSource+externalRef) dan kode produk → balapan sementara CONCURRENT_DUPLICATE (tidak masuk kotak); kunci unik LAIN di luar dugaan → galat tak terduga 500 (tidak disamarkan sebagai balapan, tidak masuk kotak)", async () => {
+    const unique = (meta: Record<string, unknown>) => new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "6.19.3", meta });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const cases: [Record<string, unknown>, number, string | undefined][] = [
+      [{ modelName: "Customer", target: ["externalSource", "externalRef"] }, 409, "CONCURRENT_DUPLICATE"],
+      [{ modelName: "Payment", target: ["externalSource", "externalRef"] }, 409, "CONCURRENT_DUPLICATE"],
+      [{ modelName: "Product", target: ["code"] }, 409, "CONCURRENT_DUPLICATE"],
+      [{ modelName: "Customer", target: ["email"] }, 500, undefined],
+      [{ modelName: "Product", target: ["name"] }, 500, undefined],
+      [{ modelName: "InvoiceItem", target: ["invoiceId", "lineNo"] }, 500, undefined],
+      [{}, 500, undefined],
+    ];
+    try {
+      for (const [meta, status, reason] of cases) {
+        hooks.draftFailure = unique(meta);
+        const p = payload();
+        const r = await post(p);
+        expect(r.status, JSON.stringify(meta)).toBe(status);
+        expect(r.body.error?.reason, JSON.stringify(meta)).toBe(reason);
+        expect(await eventsOf(extIdOf(p)), JSON.stringify(meta)).toHaveLength(0);
+      }
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await counts()).toMatchObject({ customers: 0, products: 0, invoices: 0, payments: 0, nextNumber: 434 });
   });
 
   it("kunci LAMA setelah penyebab diperbaiki tetap memutar galat lama (perilaku mesin); kunci BARU (…:r2) berhasil dan menutup pengecualian OPEN", async () => {

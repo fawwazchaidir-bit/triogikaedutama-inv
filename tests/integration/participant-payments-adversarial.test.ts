@@ -28,6 +28,7 @@ import { getDashboard } from "@/server/services/dashboard";
 import { listPaymentChecks, loadPaymentChecks } from "@/server/services/payment-checks";
 import { participantPaymentSchema } from "@/server/services/participant-payments";
 import { reprocessIntegrationException } from "@/server/services/integration-exceptions";
+import { setNextNumber } from "@/server/services/numbering";
 import { todayIso } from "@/lib/format";
 import { numberForFilename } from "@/lib/finance/invoice-number";
 import { AppError } from "@/server/errors";
@@ -1434,6 +1435,130 @@ describe("putaran lanjutan: tekanan, balapan kunci alami, batas kunci idempotens
     expect(late.status).toBe(409);
     expect(errOf(late)?.reason).toBe("BOOKS_CLOSED");
   }, 180_000);
+});
+
+// ═════════════════════════════════════ TEMUAN REVIEW (TAHAP 8b) ═════════════════════════════════════
+
+describe("temuan review: potongan teks aman surrogate, label metode bukan anggota prototipe, nomor invoice bentrok", () => {
+  const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+  const CAP = "\u{1F393}"; // topi wisuda: 2 unit UTF-16
+
+  it("judul program 159 huruf + emoji tepat di batas 160 → 201 (bukan 500 yang diulang web tanpa akhir); nama produk dipotong tanpa separuh emoji; PDF terbentuk; kiriman ulang & pesanan lain untuk program itu tetap normal", async () => {
+    const title = `${"A".repeat(159)}${CAP}`; // 161 unit UTF-16: emoji menempati indeks 159–160
+    const p = payload({ registration: { program: { id: 4101, title } } });
+    const r = await post(p);
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const prod = await prisma.product.findFirstOrThrow({ where: { code: "WEB-4101" } });
+    expect(prod.name).toBe("A".repeat(159));
+    expect(LONE_SURROGATE.test(prod.name)).toBe(false);
+    // deskripsi baris memuat judul utuh (emoji tidak terpotong)
+    expect((await orderRow(orderOf(p))).items[0]!.description).toContain(`${"A".repeat(159)}${CAP}`);
+    expect((await pdfOf(orderOf(p))).buf.length).toBeGreaterThan(500);
+    // kiriman ulang (kunci alami) dan pesanan LAIN untuk program yang sama: normal, produk tidak berubah
+    expect((await post(p, { idem: `wp:${extIdOf(p)}:r2` })).status).toBe(200);
+    const other = payload({ registration: { program: { id: 4101, title }, participant: { email: "lain@example.com" } } });
+    expect((await post(other)).status).toBe(201);
+    expect((await prisma.product.findFirstOrThrow({ where: { code: "WEB-4101" } })).name).toBe("A".repeat(159));
+    expect(await prisma.integrationEvent.count()).toBe(0);
+  }, 60_000);
+
+  it("emoji yang MUAT di batas 160 dipertahankan utuh; emoji berderet di sekitar batas tidak pernah menghasilkan teks rusak (semua 201)", async () => {
+    let id = 4200;
+    for (const title of [`${"A".repeat(158)}${CAP}XYZ`, CAP.repeat(200), `${"B".repeat(158)}${CAP}${CAP}`, `${"é".repeat(159)}${CAP}`]) {
+      const p = payload({ registration: { program: { id: ++id, title }, participant: { email: `emoji${id}@example.com` } } });
+      const r = await post(p);
+      expect(r.status, `${title.slice(0, 12)}…: ${JSON.stringify(r.body)}`).toBe(201);
+      const name = (await prisma.product.findFirstOrThrow({ where: { code: `WEB-${id}` } })).name;
+      expect(name.length).toBeLessThanOrEqual(160);
+      expect(LONE_SURROGATE.test(name)).toBe(false);
+    }
+    expect((await prisma.product.findFirstOrThrow({ where: { code: "WEB-4201" } })).name).toBe(`${"A".repeat(158)}${CAP}`);
+  }, 60_000);
+
+  it("payment.method berupa nama anggota prototipe objek ('constructor', '__proto__', 'toString') → label 'Midtrans – <apa adanya>' di pembayaran, invoice, dan PDF — bukan teks fungsi/objek", async () => {
+    let i = 0;
+    for (const method of ["constructor", "__proto__", "toString"]) {
+      const p = fresh(++i, { payment: { method } });
+      const r = await post(p);
+      expect(r.status, `${method}: ${JSON.stringify(r.body)}`).toBe(201);
+      const row = await orderRow(orderOf(p));
+      expect(row.paymentMethod, method).toBe(`Midtrans – ${method}`);
+      expect(at(row.payments, 0).method, method).toBe(`Midtrans – ${method}`);
+      expect((at(row.payments, 0).externalMeta as { method: string }).method).toBe(method);
+      const { buf } = await pdfOf(orderOf(p));
+      expect(squash(pdfText(buf, `method-${method}`))).toContain(squash(`Midtrans – ${method}`));
+    }
+    // jenis dikenal tetap berlabel
+    const known = fresh(9, { payment: { method: "QRIS" } });
+    expect((await post(known)).status).toBe(201);
+    expect((await orderRow(orderOf(known))).paymentMethod).toBe("Midtrans – QRIS");
+  }, 60_000);
+
+  it("ID mentah di badan yang gagal skema, dengan emoji tepat di batas 200 karakter: audit penolakan tetap tercatat (ID dipotong tanpa separuh emoji), jawaban tetap 422", async () => {
+    const bad = { registration: { orderId: `${"a".repeat(199)}${CAP}zzz` }, payment: { externalId: `${"b".repeat(199)}${CAP}zzz` } };
+    const r = await post(bad);
+    expect(r.status).toBe(422);
+    const rows = await audit("integration.participant-payment.rejected");
+    expect(rows).toHaveLength(1);
+    const after = rows[0]!.after as { orderId: string; externalId: string };
+    expect([after.orderId, after.externalId]).toEqual(["a".repeat(199), "b".repeat(199)]);
+    expect(await prisma.integrationEvent.count()).toBe(0);
+  });
+
+  /** Penghitung nomor mundur ke angka yang sudah terpakai (mis. reset YEARLY/MONTHLY pada format tanpa token tahun/bulan): nomor berikutnya = nomor invoice lama. */
+  async function collideNextNumber() {
+    const first = payload();
+    expect((await post(first)).status).toBe(201);
+    const used = await orderRow(orderOf(first));
+    await prisma.invoiceNumberSequence.update({ where: { scopeKey: "ALL" }, data: { nextValue: used.numberSeq! } });
+    return { first, used };
+  }
+
+  it("nomor invoice berikutnya sudah dipakai → 409 INVOICE_NUMBER_COLLISION (bukan CONCURRENT_DUPLICATE): masuk kotak pengecualian OPEN dengan payload lengkap; tak ada yang tersimpan; kunci baru → jawaban sama, attempts naik", async () => {
+    const { used } = await collideNextNumber();
+    const snap = await counts();
+    const p = fresh(1);
+    const r = await post(p);
+    expect(r.status, JSON.stringify(r.body)).toBe(409);
+    expect(errOf(r)).toMatchObject({ code: "CONFLICT", reason: "INVOICE_NUMBER_COLLISION" });
+    expect(errOf(r)?.message).toContain(used.number!);
+    expect(await counts(), "rollback total").toEqual(snap);
+    const ev = await eventsOf(extIdOf(p));
+    expect(ev).toHaveLength(1);
+    expect(ev[0]).toMatchObject({ reason: "INVOICE_NUMBER_COLLISION", status: "OPEN", attempts: 1, clientId: creds.id, orderId: orderOf(p) });
+    expect(participantPaymentSchema.parse(ev[0]!.requestBody)).toEqual(participantPaymentSchema.parse(p));
+    expect(((await audit("integration.participant-payment.rejected")).at(-1)!.after as Json).reason).toBe("INVOICE_NUMBER_COLLISION");
+    // web mencoba lagi dengan kunci baru: jawaban sama (bukan 5xx), tetap SATU baris, percobaan naik
+    const again = await post(p, { idem: `wp:${extIdOf(p)}:r2` });
+    expect(again.status).toBe(409);
+    expect(errOf(again)?.reason).toBe("INVOICE_NUMBER_COLLISION");
+    expect(await eventsOf(extIdOf(p))).toMatchObject([{ status: "OPEN", attempts: 2 }]);
+    expect(await counts()).toEqual(snap);
+  });
+
+  it("nomor bentrok: pembayaran berikutnya pada invoice yang SUDAH ada tidak terhalang (tidak butuh nomor baru); Finance menaikkan nomor → Proses ulang berhasil dan menutup baris", async () => {
+    const { first } = await collideNextNumber();
+    // event kedua untuk pesanan yang sama: invoice sudah bernomor, tak ada alokasi → diterima
+    const second = next(first, { payment: { amount: 500_000, serviceFee: 0, grossAmount: 500_000 } });
+    const ok = await post(second);
+    expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+    // pesanan baru → bentrok → pengecualian
+    const p = fresh(2);
+    expect(errOf(await post(p))?.reason).toBe("INVOICE_NUMBER_COLLISION");
+    const ev = at(await eventsOf(extIdOf(p)), 0);
+    // sebelum diperbaiki, Proses ulang gagal lagi dengan alasan yang sama (tetap OPEN)
+    const still = await reprocessIntegrationException(fx.finance, ev.id, {}).then(() => null, (x: unknown) => x as AppError);
+    expect(still).toBeInstanceOf(AppError);
+    expect(still!.extra?.reason).toBe("INVOICE_NUMBER_COLLISION");
+    expect(at(await eventsOf(extIdOf(p)), 0)).toMatchObject({ status: "OPEN", reason: "INVOICE_NUMBER_COLLISION", attempts: 2 });
+    // perbaikan di FMS: Administrator menaikkan nomor berikutnya
+    await setNextNumber(fx.admin, { nextNumber: 700, reason: "Melewati nomor yang sudah terpakai" });
+    const res = await reprocessIntegrationException(fx.finance, ev.id, {});
+    expect(res.alreadyRecorded).toBe(false);
+    expect((await orderRow(orderOf(p))).number).toBe("00700");
+    expect(at(await eventsOf(extIdOf(p)), 0)).toMatchObject({ status: "RESOLVED", resolution: "PROCESSED", resolvedById: fx.finance.userId });
+    expect(runReconcile().code).toBe(0);
+  }, 60_000);
 });
 
 async function getPeriodChecklistAck(m: { year: number; month: number }): Promise<string[]> {
