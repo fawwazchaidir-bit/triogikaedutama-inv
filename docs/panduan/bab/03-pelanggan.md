@@ -23,7 +23,7 @@
 
 Sistem mencegah pelanggan ganda karena salah ketik.
 
-- **Nama dan kota sama persis** → penyimpanan **ditolak** dan pelanggan yang cocok ditampilkan. Pakai yang sudah ada.
+- **Nama dan kota sama persis** → penyimpanan **ditolak** dan pelanggan yang cocok ditampilkan. Pakai yang sudah ada. (Aturan ini berlaku untuk pelanggan yang Anda input; peserta yang dibuat otomatis dari website boleh bernama sama selama emailnya berbeda — lihat 3.6.)
 
 {{fig:cust-dup-exact}}
 
@@ -48,6 +48,16 @@ Perubahan data pelanggan **tidak** mengubah invoice yang sudah terbit (nama pada
 Pelanggan yang tidak aktif **diarsipkan**, bukan dihapus: riwayatnya tetap utuh dan pelanggan tidak muncul di pilihan invoice baru. Untuk mengaktifkan kembali, filter **Status → Diarsipkan** lalu aktifkan.
 
 {{fig:cust-archive}}
+
+## 3.6 Pelanggan dari website (peserta program)
+
+Peserta yang mendaftar dan membayar lewat **website pendaftaran** dibuat otomatis sebagai pelanggan oleh integrasi — Anda tidak menginputnya.
+
+- Daftar **Pelanggan** secara bawaan hanya menampilkan pelanggan yang diinput manual. Untuk melihat peserta, ubah filter **Sumber** menjadi **Web utama** (atau **Semua**), lalu klik **Terapkan**. Barisnya bertanda lencana **Web**.
+- **Satu email = satu pelanggan.** Dua peserta bernama sama tetapi beralamat email berbeda adalah dua pelanggan. Bila peserta yang sama membayar program lain, invoicenya masuk ke pelanggan yang sama.
+- Peserta dari website **tidak muncul** pada pilihan pelanggan saat Anda membuat invoice: invoice mereka terbit otomatis saat pembayaran diterima, bukan dibuat manual.
+- Nama pelanggan yang sudah ada **tidak ditimpa** oleh kiriman berikutnya. Pelanggan yang diarsipkan diaktifkan kembali otomatis bila peserta itu membayar lagi.
+- Detail pelanggan dan riwayat invoicenya dibuka seperti biasa. Hindari mengubah atau mengarsipkan pelanggan ini kecuali perlu.
 
 ## Tips & Kesalahan Umum
 

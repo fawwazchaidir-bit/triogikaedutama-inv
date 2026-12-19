@@ -1,0 +1,139 @@
+<!--roles:FINANCE,ADMIN-->
+# Bab 23 — Pengecualian Integrasi: Pembayaran Peserta dari Website
+
+> **Peran:** Finance Manager ✔ · Administrator ✔ (lihat, **Proses ulang**, **Tandai selesai**) · Staf Administrasi Keuangan: tidak ada menu maupun akses
+
+Website pendaftaran program mengirim setiap **pembayaran peserta yang sudah terverifikasi** (Midtrans) ke FMS. FMS mengerjakannya **otomatis**: membuat atau memakai pelanggan peserta, menerbitkan invoice bernomor, lalu mencatat pembayarannya ke akun penerima (mis. "Midtrans (dalam penyelesaian)"). Pada keadaan normal **Anda tidak perlu berbuat apa-apa**.
+
+Bab ini membahas yang terjadi bila FMS **menolak** sebuah pembayaran karena aturan pembukuan, dan apa yang Anda lakukan.
+
+## 23.1 Apa itu pengecualian integrasi?
+
+Bila sebuah pembayaran peserta tidak dapat dibukukan (misalnya buku periodenya sudah ditutup, atau penomoran invoice belum dikonfirmasi), FMS **tidak membuat apa pun** — tidak ada invoice, tidak ada pembayaran, tidak ada nomor yang terpakai. Pembayaran itu masuk ke **Pengecualian integrasi**. **Uang peserta tidak hilang:** seluruh data kiriman tersimpan penuh di FMS sampai Anda menanganinya.
+
+Anda diberi tahu lewat tiga cara:
+
+- menu **Pengecualian integrasi** di sidebar (hanya Finance Manager dan Administrator);
+- **lonceng** (titik merah) dengan butir "… pengecualian integrasi menunggu penanganan" — klik untuk langsung membuka tab *Menunggu penanganan*;
+- **notifikasi desktop** "Pengecualian integrasi baru" bila Anda mengaktifkannya (Bab {{ref:1.5}}). Isinya singkat dan tidak memuat nama peserta maupun nominal.
+
+Tidak semua penolakan masuk ke sini. **Yang tidak masuk** (cukup tercatat di audit log): pembayaran **sebelum tanggal go-live** (memang tidak dibuatkan invoice; website seharusnya sudah menyaringnya), dua kiriman yang bertabrakan bersamaan (website mengirim ulang dan berhasil), serta kiriman yang bentuk datanya salah (kesalahan program website, bukan masalah pembukuan).
+
+## 23.2 Membaca halaman
+
+Buka **Pengecualian integrasi**. Tiga tab menunjukkan jumlahnya:
+
+| Tab | Isi |
+|---|---|
+| **Menunggu penanganan** | Pembayaran yang masih ditolak dan perlu Anda tangani. Inilah yang memicu lonceng. |
+| **Sudah diproses** | Sudah berhasil dibukukan — lewat **Proses ulang** Anda, atau karena website mengirim ulang dan berhasil. |
+| **Ditandai selesai** | Anda memutuskan menanganinya di luar jalur otomatis (disertai alasan). |
+
+Gunakan **kotak pencarian** (nama peserta, email, program, atau ID pesanan/pembayaran) dan filter **Alasan** untuk mempersempit. Tiap baris menampilkan:
+
+- **Terakhir ditolak** (dan kapan pertama kali), serta jumlah **Percobaan** — bertambah setiap kali website mengirim ulang atau **Proses ulang** gagal lagi;
+- **Peserta** (nama dan email) dan **Program & pembayaran** (judul program, jenis *DP* atau *Pembayaran penuh*, nominal dari total, waktu bayar, delapan karakter pertama ID pesanan, dan nama kredensial pengirim). Bila invoice sudah ada, tersedia tautan ke invoicenya;
+- **Alasan & cara memperbaiki**: lencana alasan, pesan penolakan dari FMS, dan lipatan *Penyebab & cara memperbaiki* (terbuka otomatis pada yang menunggu).
+
+Nomor telepon, instansi, dan kode promo peserta **tidak** ditampilkan, meskipun tersimpan di server untuk keperluan Proses ulang.
+
+## 23.3 Penyebab dan cara memperbaiki
+
+Tabel ini sama dengan teks yang tampil di halaman. Kolom terakhir menunjukkan apakah **Proses ulang** dapat berhasil setelah penyebabnya diperbaiki **di FMS**; bila tidak, perbaikannya di website (mereka mengirim ulang) atau Anda menangani manual lalu **Tandai selesai**.
+
+| Alasan | Penyebab | Cara memperbaiki | Proses ulang? |
+|---|---|---|:-:|
+| **Akun penerima / go-live belum diatur** (`ACCOUNT_NOT_CONFIGURED`) | Kredensial belum punya akun penerima pembayaran atau tanggal go-live (atau akunnya nonaktif) | **Administrator** mengisi *Akun penerima pembayaran* dan *Tanggal go-live* di Pengaturan → Integrasi | ya |
+| **Penomoran invoice belum dikonfirmasi** (`NUMBERING_NOT_CONFIRMED`) | Administrator belum mengonfirmasi format dan nomor awal invoice | **Administrator** mengonfirmasinya di Pengaturan → Penomoran | ya |
+| **Buku periode sudah ditutup** (`BOOKS_CLOSED`) | Tanggal pembayaran jatuh pada bulan yang bukunya sudah ditutup | Buka kembali periode itu di Tutup Buku (hanya periode terakhir yang dapat dibuka), lalu Proses ulang, lalu tutup lagi. Bila periode tidak boleh dibuka: tangani manual, **Tandai selesai** | ya |
+| **Tanggal pembayaran tidak setelah saldo awal akun** (`ACCOUNT_OPENING_DATE`) | Tanggal pembayaran sama dengan atau sebelum tanggal saldo awal akun penerima | Periksa tanggal saldo awal akun penerima; bila keliru, koreksi lalu Proses ulang. Bila benar: tangani manual, Tandai selesai | ya |
+| **Waktu pembayaran di masa depan** (`PAID_AT_IN_FUTURE`) | Waktu bayar yang dilaporkan lebih dari 5 menit di depan jam server FMS | Periksa jam server website. Begitu waktunya sudah lewat menurut jam FMS, Proses ulang | ya |
+| **Total tagihan tidak sama dengan harga dikurangi diskon** (`PRICE_MISMATCH`) | Harga, diskon, dan total dari website tidak konsisten | Perbaiki pendaftaran di website, minta website mengirim ulang. Bila uang sudah diterima dan pesanan sah: tangani manual, Tandai selesai | tidak |
+| **Data pendaftaran berbeda dari pembayaran pertama** (`REGISTRATION_MISMATCH`) | Harga, diskon, program, atau email pada kiriman ini berbeda dari invoice pesanan yang sama | Bandingkan invoice di FMS dengan data website, samakan di website, minta kirim ulang. Bila kiriman ini yang keliru: Tandai selesai | tidak |
+| **Pembayaran melebihi sisa tagihan** (`OVERPAYMENT`) | Nominal melebihi sisa tagihan (mis. pembayaran ganda) | Periksa riwayat di website dan Midtrans. Kelebihan tidak dibukukan otomatis: lakukan refund/penyesuaian manual, lalu Tandai selesai | tidak |
+| **ID pembayaran dipakai ulang dengan isi berbeda** (`EXTERNAL_ID_REUSED`) | ID pembayaran yang sama dikirim lagi dengan nominal, waktu, atau pesanan berbeda | Pembayaran asli tetap tercatat apa adanya. Periksa kiriman website (kemungkinan kesalahan program); Tandai selesai beserta alasan | tidak |
+| **Jenis pembayaran tidak sesuai nominal** (`KIND_MISMATCH`) | Pembayaran *penuh* harus sebesar total (dan menjadi pembayaran pertama); *DP* harus kurang dari sisa tagihan | Periksa di website, minta kirim ulang dengan jenis yang benar; atau tangani manual lalu Tandai selesai | tidak |
+| **Jenis pembayaran belum didukung** (`KIND_NOT_SUPPORTED`) | **Pelunasan** DP belum diotomasi | Catat pelunasan secara manual pada invoice pesanannya (menu Pembayaran), lalu **Tandai selesai** beserta alasan | tidak |
+| **Invoice pesanan ini sudah dibatalkan** (`INVOICE_CANCELLED`) | Ada pembayaran baru untuk pesanan yang invoicenya sudah Anda batalkan | Periksa dengan website; tangani manual (mis. terbitkan invoice baru dan catat pembayarannya, atau refund), lalu Tandai selesai | tidak |
+
+<!--role:FINANCE-->
+Langkah Finance Manager pada tabel di atas ada di: **Tutup Buku → Membuka kembali** (Bab {{ref:14.3}}), **Pembayaran** untuk mencatat manual (Bab {{ref:6.1}}), dan **Refund** (Bab {{ref:6.7}}). Hal yang menjadi wewenang **Administrator** (akun penerima, go-live, penomoran, saldo awal akun) Anda teruskan kepadanya.
+<!--/role-->
+<!--role:ADMIN-->
+Langkah Administrator pada tabel di atas ada di: Pengaturan → **Integrasi** (Bab {{ref:20}}), Pengaturan → **Penomoran invoice** (Bab {{ref:17.3}}), dan Pengaturan → **Keuangan** untuk saldo awal akun (Bab {{ref:18.2}}). Membuka kembali periode, mencatat pembayaran manual, dan refund dapat Anda lakukan sendiri atau diteruskan ke Finance Manager.
+<!--/role-->
+
+Alasan di luar daftar ini kadang muncul pada baris yang sudah ada (mis. **Proses ulang** gagal karena tanggal go-live digeser ke setelah tanggal pembayaran — `BEFORE_GO_LIVE`). Halaman selalu menampilkan pesan penolakan FMS dan petunjuk umum untuk kasus itu.
+
+## 23.4 Memperbaiki: Proses ulang
+
+**Proses ulang** menjalankan **kembali pemrosesan yang sama persis** seperti saat kiriman asli datang: pelanggan, produk, invoice terbit, lalu pembayaran dicatat ke akun penerima. Datanya diambil dari kiriman yang tersimpan, atas nama kredensial pengirim (pelakunya tampil sebagai `Integrasi: <nama kredensial>`), dengan **pengaturan kredensial saat ini** (akun penerima dan go-live yang baru Anda perbaiki).
+
+1. Pastikan penyebabnya sudah diperbaiki (tabel 23.3).
+2. Pada baris yang bersangkutan klik **Proses ulang**. Dialog menampilkan peserta, alasan penolakan terakhir, dan cara memperbaikinya.
+3. Klik **Proses ulang sekarang**.
+4. Hasilnya:
+   - **Berhasil** — muncul pemberitahuan "Pembayaran dicatat pada invoice …; pengecualian selesai." Baris pindah ke tab *Sudah diproses*; invoice terbit dan pembayaran tercatat di akun penerima. Bila ternyata pembayaran itu **sudah tercatat sebelumnya** (mis. website sempat mengirim ulang dan berhasil), muncul pemberitahuan bahwa pengecualian ditutup — pembayaran **tidak pernah dicatat dua kali**.
+   - **Belum berhasil** — dialog tetap terbuka dengan alasan terbaru ("Belum berhasil (KODE): …"). Baris tetap *Menunggu penanganan* dan **Percobaan** bertambah. Perbaiki penyebab yang disebut, lalu coba lagi.
+
+Hal yang perlu diketahui:
+
+- Pada alasan yang **tidak dapat diperbaiki di FMS** (kolom terakhir tabel 23.3 "tidak"), dialog memberi peringatan: memproses ulang isi yang sama akan ditolak lagi kecuali keadaan di FMS ikut berubah. Pilihan yang benar biasanya website mengirim ulang data yang sudah dibetulkan, atau **Tandai selesai**.
+- Tombol **Proses ulang** **nonaktif** bila kredensial pengirim sudah **dicabut** (Pengaturan → Integrasi). Gunakan **Tandai selesai**.
+- Bila dua orang menekan hampir bersamaan, yang kedua mendapat pemberitahuan bahwa pembayaran itu sudah tercatat atau pengecualiannya sudah ditangani; tidak pernah ada pencatatan ganda.
+- Setiap Proses ulang — berhasil atau gagal — tercatat di **Audit Log** (siapa, kapan, hasil).
+- **FMS tidak memberi tahu website** secara otomatis. Bila website menunggu untuk mengirim email invoice ke peserta, sampaikan kepada admin website bahwa pengecualian sudah diproses agar mereka menekan *Kirim ulang* (kiriman ulang itu dijawab "sudah tercatat" tanpa membuat apa pun yang baru).
+
+## 23.5 Menangani di luar jalur: Tandai selesai
+
+Pakai **Tandai selesai** bila pembayaran itu sudah Anda tangani **di luar** jalur otomatis, atau memang tidak perlu dibukukan — misalnya sudah dicatat manual pada invoice yang benar, pelunasan DP yang Anda catat sendiri, atau kiriman yang keliru sementara pembayaran pertamanya sudah benar.
+
+1. Klik **Tandai selesai** pada barisnya.
+2. Isi **Alasan** (minimal 5 karakter). Contoh: *Sudah dicatat manual pada invoice 00450 tanggal 12 Jan; bukti mutasi bank cocok.*
+3. Klik **Tandai selesai**. Baris pindah ke tab *Ditandai selesai*, lengkap dengan nama Anda, waktu, dan alasan.
+
+> **Penting:** **Tandai selesai tidak membukukan apa pun.** Bila uang peserta sudah masuk dan belum tercatat di FMS, catat dulu secara manual (invoice pesanan itu → **Pembayaran**), baru tandai selesai. Keputusan dan alasan Anda tercatat di Audit Log.
+
+### Proses ulang atau Tandai selesai?
+
+| | **Proses ulang** | **Tandai selesai** |
+|---|---|---|
+| Apa yang dilakukan FMS | Menjalankan ulang pemrosesan: invoice terbit dan pembayaran dicatat | Tidak mencatat apa pun |
+| Kapan dipakai | Penyebab sudah diperbaiki **di FMS** (periode dibuka, akun/penomoran diatur) | Sudah ditangani manual, tidak perlu dibukukan, atau kiriman yang keliru |
+| Alasan tertulis | Tidak perlu | **Wajib** (≥ 5 karakter) |
+| Bila gagal | Tetap menunggu, percobaan bertambah | Tidak ada (satu keputusan) |
+| Hasil | *Sudah diproses* | *Ditandai selesai* |
+
+## 23.6 Setelah itu: penutupan otomatis dan kiriman ulang website
+
+- Bila website **mengirim ulang** pembayaran yang sama dan **berhasil** (mis. setelah Anda memperbaiki penyebabnya), baris *Menunggu penanganan* menutup **sendiri** menjadi *Sudah diproses* (tertulis "kiriman ulang web").
+- Baris *Ditandai selesai* **tidak berubah** oleh kiriman yang berhasil — keputusan Anda dihormati.
+- Bila website mengirim ulang pembayaran yang sama dan **ditolak lagi**, baris yang sudah ditutup **dibuka kembali** dan **Percobaan** bertambah.
+- Satu pembayaran hanya satu baris, berapa pun kali dikirim ulang.
+
+## 23.7 Hasil di menu lain
+
+Pembayaran peserta yang berhasil dibukukan tampil seperti biasa:
+
+- **Pelanggan:** peserta dibuat otomatis. Daftar Pelanggan secara bawaan menampilkan pelanggan yang Anda input; pilih **Sumber → Web utama** (atau **Semua**) untuk melihat peserta, yang bertanda lencana **Web**. Satu email = satu pelanggan; nama pelanggan yang sudah ada tidak ditimpa.
+- **Invoice:** terbit otomatis dengan satu baris (`<program> — Peserta: <nama> — Jadwal: …`), tanpa PPN, bertanggal sama dengan tanggal bayar. DP menghasilkan invoice berstatus *Sebagian* (PDF: Pembayaran diterima dan Sisa Tagihan); pembayaran penuh langsung *Lunas* (PDF berjudul KWITANSI). Pembuatnya tertulis `Integrasi: <nama kredensial>`.
+- **Pembayaran** dan **Kas & Bank:** pembayaran bermetode "Midtrans – …" masuk ke akun penerima sebesar **nominal program saja** — biaya layanan Midtrans tidak dibukukan di FMS.
+<!--role:FINANCE-->
+- **Pencairan ke bank:** saat Midtrans mencairkan dana, Anda mencatat **Transfer** dari akun Midtrans ke rekening bank (Bab {{ref:8.2}}). Selisih kecil antara biaya layanan dan jumlah cair dibereskan dengan entri kas pada akun Midtrans sebelum transfer. Pelunasan DP, refund, dan pembatalan dari website **belum otomatis**: dicatat manual di FMS.
+<!--/role-->
+<!--role:ADMIN-->
+- **Pencairan ke bank:** saat Midtrans mencairkan dana, Finance Manager mencatat **Transfer** dari akun Midtrans ke rekening bank. Pelunasan DP, refund, dan pembatalan dari website **belum otomatis**: dicatat manual di FMS.
+<!--/role-->
+
+## Tips & Kesalahan Umum
+
+- Biasakan membuka lonceng setiap hari; pengecualian yang dibiarkan membuat invoice dan penerimaan peserta tertunda.
+<!--role:FINANCE-->
+- **Jangan menutup buku melewati tanggal go-live** selagi masih ada pengecualian *Menunggu penanganan* bertanggal pada periode itu — semuanya akan ditolak `BOOKS_CLOSED` dan Anda harus membuka periode lagi. Bersihkan kotak ini lebih dulu (Bab {{ref:14.2}}).
+<!--/role-->
+<!--role:ADMIN-->
+- Pastikan **checklist kesiapan** di Pengaturan → Integrasi (Bab {{ref:20}}) selalu hijau: akun penerima aktif, go-live terisi, penomoran terkonfirmasi, buku belum ditutup sejak go-live.
+<!--/role-->
+- Jangan memakai **Tandai selesai** hanya untuk membersihkan daftar: tanpa pencatatan manual, pembayaran peserta itu tidak ada di pembukuan.
+- Jangan menonaktifkan akun penerima pembayaran selagi website masih mengirim; setiap pembayaran baru akan ditolak (*Akun penerima / go-live belum diatur*).
+- Pencarian membantu mengaitkan pengecualian dengan pesan peserta: cari dengan email atau delapan karakter pertama ID pesanan.

@@ -1,8 +1,23 @@
 # Integrasi mesin-ke-mesin
 
 Cara sistem lain (website pendaftaran Laravel, Trilogika Internal Portal/HRIS) memanggil Financial Management System secara aman.
-Lapisan ini **hanya fondasi**: otentikasi, anti-replay, idempotensi, scope, batas laju, audit. Endpoint bisnis (pembayaran peserta,
-reimbursement) ditambahkan di atasnya dan masing-masing mendapat scope sendiri.
+Lapisan ini adalah **fondasi**: otentikasi, anti-replay, idempotensi, scope, batas laju, audit. Endpoint bisnis ditambahkan di atasnya dan
+masing-masing mendapat scope sendiri. Yang sudah ada: **pembayaran peserta dari web utama → invoice otomatis** (fase 1; kontrak lengkap
+[INTEGRASI-WEB-UTAMA.md](INTEGRASI-WEB-UTAMA.md)). Reimbursement (Portal) belum ada endpoint-nya.
+
+## 0. Daftar endpoint dan scope
+
+Semua di bawah `https://<domain>/api/integration/v1`. Otentikasi **bukan cookie** — header `X-FMS-*` (bagian 2).
+
+| Metode & path | Scope | Fungsi |
+|---|---|---|
+| `GET /ping` | (kredensial sah, tanpa scope) | Uji tanda tangan & koneksi |
+| `POST /participant-payments` | `participant-payments:write` | Web utama melaporkan SATU pembayaran peserta (Midtrans) yang sudah terverifikasi → satu transaksi: pelanggan (kunci email) + produk `WEB-<id>` + invoice terbit + pembayaran ke akun penerima kredensial. `Idempotency-Key` wajib. `201` baru, `200` bila `externalId` sudah tercatat. Penolakan bisnis `409`/`422` dengan `error.reason` (katalog: INTEGRASI-WEB-UTAMA.md §7); alasan tertentu masuk kotak **Pengecualian integrasi** Finance |
+| `GET /participant-payments/{orderId}` | `participant-payments:read` | Status ringkas: invoice + daftar pembayaran + `lastChangedAt` (`404` `reason: INVOICE_NOT_FOUND` bila belum ada invoice) |
+| `GET /participant-payments/{orderId}/pdf` | `participant-payments:read` | PDF TERKINI (INVOICE bila belum lunas, KWITANSI + LUNAS bila lunas) sebagai JSON base64 (`filename`, `documentType`, `invoiceNumber`, `paymentStatus`, `sha256`, `paidAsOf`, `contentBase64`) |
+| _(belum ada)_ | `reimbursements:write` · `reimbursements:read` | Portal HRIS — scope terdaftar, endpoint ditunda |
+
+Scope hanya bisa dipilih Administrator saat membuat/mengubah kredensial (`src/lib/integration/scopes.ts`). Kredensial web utama diberi `participant-payments:write` **dan** `participant-payments:read`; kredensial hanya-baca tidak dapat `POST` (`403`).
 
 ## 1. Mengaktifkan
 
@@ -13,6 +28,11 @@ reimbursement) ditambahkan di atasnya dan masing-masing mendapat scope sendiri.
 2. Masuk sebagai **Administrator** → Pengaturan → **Integrasi** → *Buat kredensial*: beri nama sistem pengirim, centang **scope** seperlunya
    (least privilege), opsional daftar IP dan batas per menit. Salin **Key ID** dan **Rahasia**; rahasia hanya tampil sekali.
 3. Pasang keduanya di sistem pengirim (mis. `.env`), bukan di repository.
+4. **Kredensial pembayaran peserta (website)** — dua isian tambahan menentukan ke mana dan sejak kapan pembayaran dibukukan; tanpa keduanya `POST` ditolak `409 ACCOUNT_NOT_CONFIGURED`:
+   - **Akun penerima pembayaran** — akun kas/bank FMS (mis. "Midtrans (dalam penyelesaian)") tempat pembayaran peserta dicatat. Harus ada dan **aktif**; **tanggal saldo awalnya harus sebelum tanggal go-live** (ketat). Akunnya dibuat Administrator di Pengaturan → Keuangan (bagan akun aset **tanpa** centang "dapat dipilih pada pencatatan kas manual", lalu akun kas/bank).
+   - **Tanggal go-live** — pembayaran dengan `paidAt` sebelum tanggal ini (00:00 WIB) ditolak `422 BEFORE_GO_LIVE` dan tidak dibuatkan invoice.
+   Keduanya boleh diisi saat membuat atau mengubah kredensial (`receivingCashAccountId`, `goLiveDate`); pada `PATCH` field yang tidak dikirim tidak berubah dan `null` menghapus. Di bawah baris kredensial, Pengaturan → Integrasi menampilkan **checklist kesiapan**: akun penerima dipilih, go-live terisi, penomoran invoice terkonfirmasi (Pengaturan → Penomoran), dan buku belum ditutup sejak go-live.
+5. Setiap kredensial otomatis memiliki satu **pengguna sistem** non-login (`api:<keyId>`, peran Finance Manager, nama `Integrasi: <nama kredensial>`) sebagai pelaku invoice, pembayaran, dan audit layanan hasil integrasi. Ia tidak tampil di daftar Pengguna, tidak dapat login, dan **nonaktif** begitu kredensial dicabut (riwayatnya tetap utuh).
 
 Rahasia **tidak disimpan** di database: `rahasia = "fmss_" + base64url(HMAC-SHA256(INTEGRATION_MASTER_KEY, "fms-api-secret:v1:<id>:<versi>"))`.
 Kebocoran database saja tidak membocorkan rahasia; rotasi = menaikkan versi.
@@ -80,16 +100,22 @@ dan `Cache-Control: no-store`.
 | 422/400/404/409 | `VALIDATION`, … | Galat bisnis dari endpoint; deterministik. |
 
 **Percobaan ulang yang benar:** pakai `Idempotency-Key` yang SAMA, isi yang sama, nonce & tanda tangan BARU. Jawaban sebelumnya diputar ulang
-(header `Idempotent-Replay: true`) tanpa menjalankan ulang. Galat 4xx bisnis ikut diputar ulang (deterministik); galat 5xx tidak disimpan sehingga boleh dicoba lagi.
+(header `Idempotent-Replay: true`, status asli — mis. `201` — dan badan yang sama persis) tanpa menjalankan ulang. Galat 4xx bisnis ikut diputar ulang (deterministik; disimpan 7 hari); galat 5xx tidak disimpan sehingga boleh dicoba lagi.
+**Setelah penyebab penolakan bisnis diperbaiki di FMS** (mis. periode dibuka kembali, penomoran dikonfirmasi) kirim ulang dengan **`Idempotency-Key` baru** — kunci lama hanya memutar galat lama. Keamanan ganda tetap terjaga oleh kunci alami endpoint
+(untuk pembayaran peserta: `payment.externalId`; kiriman ulang dengan kunci baru atas pembayaran yang sudah tercatat dijawab `200`, bukan dicatat dua kali).
 Gunakan backoff eksponensial dengan jitter (mis. 2, 4, 8, 16 dtk, maks 5 kali) dan simpan kejadian yang gagal permanen di antrean pengirim untuk ditinjau manual.
+
+Galat bisnis endpoint membawa `error.reason` (kode mesin huruf besar yang stabil) selain `code`; contoh: `{"error":{"code":"CONFLICT","message":"Buku sudah ditutup sampai …","reason":"BOOKS_CLOSED"}}`.
+Katalog `reason` pembayaran peserta dan tindakan yang disarankan: [INTEGRASI-WEB-UTAMA.md §7](INTEGRASI-WEB-UTAMA.md).
 
 ## 4. Operasional
 
 - **Rotasi** (Integrasi → *Rotasi rahasia*): pilih masa tenggang (0/15 menit/1 jam/24 jam) agar rahasia lama tetap sah sementara rahasia baru dipasang di pengirim.
   Rotasi dilakukan berkala (saran: tiap 6 bulan) dan segera bila ada dugaan kebocoran.
-- **Pencabutan**: berlaku seketika dan tidak dapat dibatalkan (dijaga trigger database); buat kredensial baru bila perlu.
+- **Pencabutan**: berlaku seketika dan tidak dapat dibatalkan (dijaga trigger database); buat kredensial baru bila perlu. Pengguna sistem kredensial itu ikut nonaktif; pengecualian integrasi yang masih terbuka atas namanya tidak dapat lagi **diproses ulang** (hanya **ditandai selesai** dengan alasan).
 - **Daftar IP**: efektif bila server melihat IP asli pengirim (`TRUST_PROXY=true` di belakang proxy tepercaya). Bila IP tidak dapat ditentukan dan daftar diisi, permintaan ditolak.
-- **Audit**: pembuatan/ubah/rotasi/pencabutan tercatat atas nama Administrator; perubahan data lewat API tercatat atas nama `api:<keyId>` beserta nama kredensial dan IP.
+- **Audit**: pembuatan/ubah/rotasi/pencabutan (termasuk akun penerima & go-live, nilai lama dan baru) tercatat atas nama Administrator; perubahan data lewat API tercatat atas nama `api:<keyId>` beserta nama kredensial dan IP. Untuk pembayaran peserta ada dua lapis: audit mesin (`integration.participant-payment.recorded` / `.duplicate` / `.rejected`, berisi `requestId`, `orderId`, `externalId`, `invoiceId`) dan audit layanan biasa atas nama pengguna sistem (`invoice.issue`, `payment.record`, …). Permintaan `GET` tidak diaudit.
+- **Kotak masuk pengecualian** (Finance Manager & Administrator, menu **Pengecualian integrasi**): penolakan bisnis atas pembayaran peserta tidak hilang — payload lengkap tersimpan sampai Finance menekan **Proses ulang** (menjalankan pemrosesan yang sama atas nama kredensial pengirim) atau **Tandai selesai** (alasan wajib). Lonceng dan notifikasi desktop memberi tahu. Lihat INTEGRASI-WEB-UTAMA.md §8.4 dan Panduan Finance Manager.
 - **Pembersihan**: nonce > 1 hari dan kunci idempotensi selesai > 7 hari dihapus otomatis (oportunistik).
 - **Pemantauan**: kolom *Terakhir dipakai* (waktu & IP) di halaman Integrasi; lonjakan 401/429 muncul di log aplikasi dengan `requestId`.
 
@@ -106,3 +132,11 @@ export const POST = machineRoute({ scope: "reimbursements:write" }, async ({ jso
 Aturan: (1) scope baru didaftarkan di `src/lib/integration/scopes.ts` **bersama** endpoint-nya; (2) handler harus punya kunci unik alami
 (mis. `order_id` unik di database) sebagai lapis kedua setelah idempotensi; (3) jangan membaca `req` lagi — pakai `rawBody`/`json`;
 (4) jangan mengembalikan data di luar kebutuhan pemanggil; (5) tambahkan tes di `tests/integration/` dan perluas E2E.
+
+Pelajaran dari endpoint pembayaran peserta (`src/server/services/participant-payments.ts`):
+(6) **galat Prisma dan pesan trigger database tidak diterjemahkan** oleh `machineRoute` (jadi `500`, kunci idempotensi dibebaskan, dan pengirim mengulang tanpa akhir) —
+periksa semua kondisi di muka di service, tangkap `P2002` pada kunci alami sendiri, dan lempar `AppError` ber-`reason` (`new AppError("CONFLICT", pesan, undefined, { reason })`);
+(7) **BigInt** harus dikonversi ke `Number` sebelum dikembalikan (respons dan kolom JSON idempotensi tidak dapat menyerialisasinya);
+(8) respons sukses hanya JSON (`{ data }`) tanpa header kustom dan tanpa badan biner — PDF dikirim sebagai base64;
+(9) penolakan bisnis yang perlu ditindaklanjuti manusia ditulis ke tabel terpisah **setelah** transaksi gagal (transaksi yang di-rollback tidak dapat menyimpannya) lalu galat dilempar ulang;
+(10) rute untuk **manusia** (mis. kotak masuk pengecualian) berada di luar `v1`, memakai `route(...)`, bukan `machineRoute(...)` (dijaga `tests/unit/api-routes.test.ts`).
