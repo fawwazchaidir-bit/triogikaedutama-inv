@@ -1,7 +1,7 @@
 # Instruksi Pengerjaan — Buku Basis Akrual (berdampingan dengan Basis Kas)
 
 > **Status (17 Desember 2026):** keputusan pimpinan **sudah final** (§1, §1b). WP-00 … WP-10 **selesai** di branch pengembangan; perbaikan audit
-> P0 selesai 15 Des, P1 selesai 16 Des, P2 (C-01 … C-19, push B-12) dikerjakan 17 Des (keputusan #90–#93); WP-11 … WP-12 belum. ~~Status 8 Des 2026:
+> P0 selesai 15 Des, P1 selesai 16 Des, P2 (C-01 … C-19, push B-12) dikerjakan 17 Des (keputusan #90–#93); WP-11 selesai 19 Des (#94, #95); WP-12 belum. ~~Status 8 Des 2026:
 > WP-00 … WP-10 selesai, belum di-merge.~~ Hasil audit: [`AUDIT-BUKU-AKRUAL-2026-12-08.md`](AUDIT-BUKU-AKRUAL-2026-12-08.md); perbaikan wajib sebelum rilis:
 > [`INSTRUKSI-P0-AUDIT-AKRUAL.md`](INSTRUKSI-P0-AUDIT-AKRUAL.md). Setiap paket kerja (WP) dapat dikerjakan di sesi terpisah dengan perintah
 > *"Baca `docs/RENCANA-AKRUAL.md` lalu kerjakan WP-xx"*.
@@ -503,6 +503,9 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
   (keputusan #90–#93); B-10 cabang B tetap menunggu hasil audit PPN inklusif produksi (K-13). Rincian per temuan: kolom "Status" laporan audit.
 
 ### WP-11 — Dashboard & lonceng · 2 hari
+
+> **Status:** selesai 19 Des 2026 (keputusan #94 dashboard, #95 lonceng program berakhir; push `bill.pending` & `creditnote.submitted`). Rincian:
+> ARCHITECTURE 10m-4. Tile akrual ditempatkan di section tersendiri tepat di bawah tile lama (tile lama tetap tiga, tidak diubah).
 
 - Dashboard (≥ S):
   - tile **Pendapatan diakui (akrual)** di samping *Nilai invoice* dan *Penerimaan kas*;
