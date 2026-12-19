@@ -6,6 +6,7 @@ import { isoToDate } from "../json";
 import { countUnreviewedReversals } from "./reversal-review";
 import { countSubmittedCreditNotes, creditedSum, notCreditSettled } from "./credit-notes";
 import { countOverdueVendorBills, countPendingVendorBills } from "./vendor-bills";
+import { monthLabel, programBellMonth, programsEnding } from "./program-bell";
 import { todayIso } from "@/lib/format";
 import { formatRupiah } from "@/lib/finance/money";
 import type { NotificationItem } from "@/lib/notifications";
@@ -74,6 +75,18 @@ export async function getNotifications(actor: Actor): Promise<NotificationItem[]
     add(async () => {
       const n = await prisma.payment.count({ where: { entryType: "PAYMENT", withholdingAmount: { gt: 0n }, withholdingRef: null } });
       return n ? { id: "withholding-ref", label: "pembayaran PPh dipotong belum ada nomor bukti potong", count: n, href: "/taxes?tab=pph23", tone: "blue" } : null;
+    });
+  }
+  if (actorCan(actor, "revenue:reschedule")) {
+    // Keputusan #95 (WP-11): program yang berakhir di bulan terlama yang belum ditutup buku akrualnya — pastikan terlaksana sesuai jadwal.
+    add(async () => {
+      const m = await programBellMonth(todayIso(env().APP_TIMEZONE));
+      if (!m) return null;
+      const p = await programsEnding(m.from, m.to);
+      return p.count ? {
+        id: "program-ending", label: `program berakhir ${monthLabel(m.from)}: pastikan terlaksana sesuai jadwal sebelum tutup buku`, count: p.count,
+        detail: formatRupiah(p.dpp, "PLAIN"), href: `/invoices?programEndFrom=${m.from}&programEndTo=${m.to}`, tone: "blue",
+      } : null;
     });
   }
   return (await Promise.all(tasks)).filter((x): x is NotificationItem => x !== null);

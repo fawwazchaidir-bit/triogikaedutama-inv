@@ -16,6 +16,7 @@ import { can } from "@/lib/permissions";
 import { formatRupiah } from "@/lib/finance/money";
 import { formatDateShort } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { ACCRUAL_MATERIALITY } from "@/lib/accounting/limits";
 import { AppError } from "@/server/errors";
 
 export const metadata: Metadata = { title: "Invoice" };
@@ -39,7 +40,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: SP 
   }
   const customers = can(user.role, "customer:view") ? await listCustomers(user, { status: "all", pageSize: 100 }) : null;
 
-  const base = { q: f.q, from: f.from, to: f.to, customerId: f.customerId, status: f.status, paymentStatus: f.paymentStatus };
+  const base = { q: f.q, from: f.from, to: f.to, customerId: f.customerId, status: f.status, paymentStatus: f.paymentStatus, programEndFrom: f.programEndFrom, programEndTo: f.programEndTo };
   const href = (o: Record<string, string | number | undefined>) => `/invoices${buildQuery({ ...base, sort: f.sort, dir: f.dir, ...o })}`;
   const sortHref = (key: "date" | "total" | "due" | "number") => {
     const active = (f.sort ?? "date") === key;
@@ -75,6 +76,8 @@ export default async function InvoicesPage({ searchParams }: { searchParams: SP 
       />
 
       <FilterBar action="/invoices" resetHref="/invoices">
+        {f.programEndFrom && <input type="hidden" name="programEndFrom" value={f.programEndFrom} />}
+        {f.programEndTo && <input type="hidden" name="programEndTo" value={f.programEndTo} />}
         <FilterField label="Nomor / pelanggan"><input type="search" name="q" defaultValue={f.q} placeholder="Cari…" className={cn(filterInput, "w-48")} /></FilterField>
         <FilterField label="Dari tanggal"><input type="date" name="from" defaultValue={f.from} className={filterInput} /></FilterField>
         <FilterField label="Sampai tanggal"><input type="date" name="to" defaultValue={f.to} className={filterInput} /></FilterField>
@@ -100,6 +103,9 @@ export default async function InvoicesPage({ searchParams }: { searchParams: SP 
       </FilterBar>
 
       {error && <div className="mb-4"><Notice tone="danger">{error}</Notice></div>}
+      {f.programEndFrom && f.programEndTo && (
+        <div className="mb-4" data-testid="program-end-filter"><Notice tone="info">Disaring: invoice terbit dengan program (jadwal terbaru) yang berakhir {formatDateShort(f.programEndFrom)} – {formatDateShort(f.programEndTo)}, nilai baris ≥ {formatRupiah(ACCRUAL_MATERIALITY, "PLAIN")} (keputusan #95). Pastikan terlaksana sesuai jadwal; bila tertunda, ubah jadwal di halaman invoice. <Link className="underline" href={`/invoices${buildQuery({ ...base, programEndFrom: undefined, programEndTo: undefined })}`}>Hapus saringan</Link></Notice></div>
+      )}
 
       <Card>
         {list && list.items.length === 0 ? (

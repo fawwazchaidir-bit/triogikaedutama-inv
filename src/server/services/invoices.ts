@@ -1,4 +1,5 @@
 import "server-only";
+import { programsEnding } from "./program-bell";
 import { Prisma } from "@prisma/client";
 import type { Customer, TaxConfiguration } from "@prisma/client";
 import { prisma, transaction, type Tx } from "../db";
@@ -860,6 +861,9 @@ export async function duplicateInvoice(actor: Actor, id: string): Promise<Invoic
 
 export interface InvoiceListQuery {
   q?: string;
+  /** #95 (WP-11): saringan lonceng "program berakhir" — keduanya wajib. */
+  programEndFrom?: string;
+  programEndTo?: string;
   from?: string;
   to?: string;
   customerId?: string;
@@ -877,7 +881,7 @@ export interface InvoiceListQuery {
  * `creditSettled`: ID invoice yang sisa tagihannya habis oleh nota kredit (lihat `creditSettledInvoiceIds`) — dikeluarkan dari filter OVERDUE (WP-05).
  * Pemanggil yang memakai filter OVERDUE wajib mengisinya (`listInvoices`/ekspor melakukannya).
  */
-export function buildInvoiceWhere(actor: Actor, f: InvoiceListQuery, today: string, creditSettled: string[] = []): Prisma.InvoiceWhereInput {
+export function buildInvoiceWhere(actor: Actor, f: InvoiceListQuery, today: string, creditSettled: string[] = [], programIds?: string[]): Prisma.InvoiceWhereInput {
   const and: Prisma.InvoiceWhereInput[] = [visibilityWhere(actor)];
   const q = f.q?.trim();
   if (q) and.push({ OR: [{ number: { contains: q, mode: "insensitive" } }, { customerNameSnapshot: { contains: q, mode: "insensitive" } }, { reference: { contains: q, mode: "insensitive" } }] });
@@ -888,6 +892,7 @@ export function buildInvoiceWhere(actor: Actor, f: InvoiceListQuery, today: stri
   if (f.status) and.push({ status: f.status });
   if (f.paymentStatus === "OVERDUE") and.push({ status: "ISSUED", balanceAmount: { gt: 0 }, dueDate: { lt: isoToDate(today) }, ...(creditSettled.length ? { id: { notIn: creditSettled } } : {}) });
   else if (f.paymentStatus) and.push({ status: "ISSUED", paymentStatus: f.paymentStatus });
+  if (programIds) and.push({ id: { in: programIds } }); // #95: saringan "program berakhir" (ID dihitung `programIdsFor`)
   return { AND: and };
 }
 
@@ -916,9 +921,16 @@ export function toListItem(r: Prisma.InvoiceGetPayload<{ include: typeof listInc
   };
 }
 
+/** #95: ID invoice untuk saringan "program berakhir" (keduanya wajib; tanpa saringan → `undefined`). */
+async function programIdsFor(f: InvoiceListQuery): Promise<string[] | undefined> {
+  if (!f.programEndFrom && !f.programEndTo) return undefined;
+  if (!f.programEndFrom || !f.programEndTo || f.programEndFrom > f.programEndTo) throw Errors.validation("Rentang tanggal selesai program tidak valid.", { programEndFrom: "Isi tanggal awal ≤ tanggal akhir" });
+  return (await programsEnding(f.programEndFrom, f.programEndTo)).invoiceIds;
+}
+
 export async function listInvoices(actor: Actor, f: InvoiceListQuery = {}): Promise<Paged<InvoiceListItemDto>> {
   const today = todayIso(env().APP_TIMEZONE);
-  const where = buildInvoiceWhere(actor, f, today, f.paymentStatus === "OVERDUE" ? await creditSettledInvoiceIds() : []);
+  const where = buildInvoiceWhere(actor, f, today, f.paymentStatus === "OVERDUE" ? await creditSettledInvoiceIds() : [], await programIdsFor(f));
   const pageSize = Math.min(Math.max(f.pageSize ?? 20, 1), 200);
   const page = Math.max(f.page ?? 1, 1);
   const [total, rows] = await Promise.all([
@@ -931,6 +943,6 @@ export async function listInvoices(actor: Actor, f: InvoiceListQuery = {}): Prom
 /** Untuk ekspor: seluruh hasil filter (maks 20.000 baris), tanpa paginasi. */
 export async function listInvoicesForExport(actor: Actor, f: InvoiceListQuery = {}): Promise<InvoiceListItemDto[]> {
   const today = todayIso(env().APP_TIMEZONE);
-  const rows = await prisma.invoice.findMany({ where: buildInvoiceWhere(actor, f, today, f.paymentStatus === "OVERDUE" ? await creditSettledInvoiceIds() : []), include: listInclude, orderBy: orderBy(f), take: 20_000 });
+  const rows = await prisma.invoice.findMany({ where: buildInvoiceWhere(actor, f, today, f.paymentStatus === "OVERDUE" ? await creditSettledInvoiceIds() : [], await programIdsFor(f)), include: listInclude, orderBy: orderBy(f), take: 20_000 });
   return rows.map((r) => toListItem(r, today));
 }
