@@ -18,9 +18,11 @@ export async function exportInvoiceList(actor: Actor, filters: InvoiceListQuery,
   const periodLabel = filters.from || filters.to
     ? `${filters.from ? formatDateLong(filters.from) : "awal"} – ${filters.to ? formatDateLong(filters.to) : formatDateLong(today)}`
     : `Semua tanggal (per ${formatDateLong(today)})`;
+  // #95: saringan lonceng "program berakhir" ikut disebut di judul berkas.
+  const programLabel = filters.programEndFrom && filters.programEndTo ? ` · program berakhir ${formatDateLong(filters.programEndFrom)} – ${formatDateLong(filters.programEndTo)} (nilai baris ≥ batas materialitas)` : "";
   const live = items.filter((i) => i.status === "ISSUED");
   const table: ReportTable = {
-    type: "daftar-invoice", title: "Daftar Invoice", description: "Hasil filter daftar invoice", periodLabel,
+    type: "daftar-invoice", title: "Daftar Invoice", description: `Hasil filter daftar invoice${programLabel}`, periodLabel,
     disclaimer: "Ekspor operasional dari sistem — bukan laporan akuntansi. Total hanya menjumlahkan invoice berstatus Diterbitkan.",
     generatedAt: new Date().toISOString(),
     columns: [

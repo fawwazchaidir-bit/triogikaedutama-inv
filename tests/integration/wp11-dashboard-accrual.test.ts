@@ -62,6 +62,7 @@ describe("#94 dashboard akrual", () => {
     expect((await getDashboardAccrual(fx.finance, { from: "2027-03-01", to: "2027-03-31" }, [])).status).toBe("future");
     expect((await getDashboardAccrual(fx.finance, { customerId: fx.customerId }, [])).status).toBe("filtered");
     expect((await getDashboardAccrual(fx.finance, { q: "INV" }, [])).status).toBe("filtered");
+    expect((await getDashboardAccrual(fx.finance, { q: " " }, [])).status).toBe("filtered"); // sama dengan getDashboard (q tidak dipangkas)
     const fut = await getDashboardAccrual(fx.finance, { from: "2027-01-01", to: "2027-12-31" }, []);
     expect(fut.status === "ok" && fut.to).toBe("2027-02-15");
     await prisma.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: null } });

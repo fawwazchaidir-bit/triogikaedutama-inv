@@ -3,7 +3,7 @@ import { deriveAccrual } from "@/lib/accounting/accrual/derive";
 import { asGlLines } from "@/lib/accounting/accrual/types";
 import { accrualDashboardFigures } from "@/lib/accounting/accrual/dashboard";
 import { glIncome } from "@/lib/accounting/ledger";
-import { niceRange, niceScale } from "@/components/trend-chart";
+import { compactRupiah, niceRange, niceScale } from "@/components/trend-chart";
 import { scenario } from "../helpers/accrual-scenario";
 import { COA, S, atIssue, base, invoice, id } from "../helpers/accrual";
 
@@ -48,5 +48,8 @@ describe("niceRange (sumbu dengan nilai negatif)", () => {
     expect(r.ticks).toContain(0);
     const steps = r.ticks.slice(1).map((t, i) => t - r.ticks[i]!);
     expect(new Set(steps).size).toBe(1);
+  });
+  it("review WP-11: label sumbu negatif diringkas (−5 Jt), positif tetap", () => {
+    expect([compactRupiah(-5_000_000), compactRupiah(-1_500), compactRupiah(5_000_000), compactRupiah(0)]).toEqual(["−5 Jt", "−1,5 Rb", "5 Jt", "0"]);
   });
 });

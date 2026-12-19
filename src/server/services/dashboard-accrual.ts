@@ -30,12 +30,12 @@ export async function getDashboardAccrual(actor: Actor, raw: unknown, months: re
   const from = f.from ?? `${today.slice(0, 4)}-01-01`;
   const to = f.to ?? today;
   const asOf = to < today ? to : today;
-  const S = await getAccrualStartDate();
-  if (!S) return { status: "inactive" };
-  if (from > today) return { status: "future" };
-  if (asOf < S) return { status: "before-start", startDate: S };
-  if (f.customerId || f.q?.trim()) return { status: "filtered" };
   try {
+    const S = await getAccrualStartDate();
+    if (!S) return { status: "inactive" };
+    if (from > today) return { status: "future" };
+    if (asOf < S) return { status: "before-start", startDate: S };
+    if (f.customerId || f.q) return { status: "filtered" }; // aturan sama dengan getDashboard (q tidak dipangkas)
     const gl = await loadAccrualGl(asOf);
     return { status: "ok", startDate: S, alert: reviewAlert(gl, asOf), ...accrualDashboardFigures(gl.lines, gl.coa, S, from, asOf, months) };
   } catch (e) {

@@ -32,6 +32,7 @@ const dec = (v: number) => String(+v.toFixed(1)).replace(".", ",");
 
 /** Label sumbu ringkas gaya Indonesia: 0 · 500 Rb · 10 Jt · 1,5 M. */
 export function compactRupiah(n: number): string {
+  if (n < 0) return `−${compactRupiah(-n)}`; // WP-11: sumbu bisa negatif (seri akrual)
   if (n >= 1_000_000_000) return `${dec(n / 1_000_000_000)} M`;
   if (n >= 1_000_000) return `${dec(n / 1_000_000)} Jt`;
   if (n >= 1_000) return `${dec(n / 1_000)} Rb`;
@@ -79,7 +80,7 @@ export function TrendChart({ data, accrual }: { data: TrendPoint[]; accrual?: Ac
   const y = (v: number) => m.top + innerH - ((v - min) / (max - min)) * innerH;
   const x = (i: number) => m.left + band * i + band / 2;
   const showEvery = Math.ceil(data.length / Math.max(1, Math.floor(innerW / 74)));
-  const hasData = data.some((d) => d.invoiced || d.received);
+  const hasData = data.some((d) => d.invoiced || d.received) || accVals.some((v) => v !== null && v !== 0);
   const base = y(0);
 
   const line = (k: "invoiced" | "received") => data.map((d, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(d[k]).toFixed(1)}`).join(" ");
