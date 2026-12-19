@@ -101,4 +101,17 @@ describe("perbandingan & pola", () => {
     expect(isScope("reimbursements:write")).toBe(true);
     expect(isScope("admin:*")).toBe(false);
   });
+  it("scope pembayaran peserta: tulis & BACA terdaftar dengan label Indonesia; semua scope berformat <area>:<read|write> dan berlabel", () => {
+    for (const id of ["participant-payments:write", "participant-payments:read"] as const) {
+      expect(SCOPE_IDS).toContain(id);
+      expect(isScope(id)).toBe(true);
+      expect(INTEGRATION_SCOPES[id]).toMatch(/^Website: .{10,}/);
+    }
+    expect(INTEGRATION_SCOPES["participant-payments:read"]).toMatch(/membaca/);
+    for (const id of SCOPE_IDS) {
+      expect(id).toMatch(/^[a-z]+(-[a-z]+)*:(read|write)$/);
+      expect(INTEGRATION_SCOPES[id].trim().length).toBeGreaterThan(10);
+    }
+    expect(new Set(SCOPE_IDS).size).toBe(SCOPE_IDS.length);
+  });
 });

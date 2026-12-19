@@ -25,6 +25,15 @@ Fitur ini aktif bila **kunci induk integrasi** (`INTEGRATION_MASTER_KEY`) sudah 
 
 {{fig:adm-integration-secret}}
 
+### Pengaturan penerimaan pembayaran (kredensial website)
+
+Untuk kredensial ber-scope `participant-payments:write` (website pendaftaran), dua isian tambahan menentukan ke mana dan sejak kapan pembayaran peserta dibukukan:
+
+- **Akun penerima pembayaran** — akun kas/bank FMS tempat pembayaran peserta dicatat (mis. "Midtrans (dalam penyelesaian)", dibuat Finance di **Kas & Bank**). Harus aktif, dan **tanggal saldo awalnya harus lebih awal** dari tanggal go-live (tidak boleh sama).
+- **Tanggal go-live** — pembayaran sebelum tanggal ini (00:00 WIB) **tidak** dibuatkan invoice. Kosongkan untuk menghapus.
+
+Kedua isian boleh diisi saat membuat atau mengubah kredensial; mengubah isian lain tidak menyentuhnya. Perubahan tercatat di Audit Log (nilai lama dan baru). Di bawah daftar, kredensial seperti ini menampilkan **checklist kesiapan**: akun penerima terpilih (aktif), go-live terisi, **penomoran invoice sudah dikonfirmasi** (Pengaturan → Penomoran), dan **buku belum ditutup sejak go-live**. Tanda kuning berarti pembayaran peserta akan ditolak sampai dibereskan. Setiap kredensial otomatis punya satu **pengguna sistem** (peran Finance Manager, tanpa login) sebagai pelaku di invoice, pembayaran, dan audit; ia tidak tampil di daftar Pengguna dan ikut nonaktif saat kredensial dicabut.
+
 ## 20.3 Rotasi rahasia
 
 Lakukan rotasi berkala atau bila rahasia diduga bocor. Pilih **Rotasi rahasia** pada kredensial; opsi **Rahasia lama tetap berlaku** (untuk jangka waktu tertentu) memberi sistem pengirim waktu memasang rahasia baru tanpa henti layanan. Rahasia **tidak disimpan** di database: kebocoran database saja tidak membocorkannya.
@@ -35,7 +44,7 @@ Lakukan rotasi berkala atau bila rahasia diduga bocor. Pilih **Rotasi rahasia** 
 
 ## 20.5 Memantau
 
-Daftar kredensial menampilkan **Nama**, **Key ID**, **Scope**, **Batas** permintaan per menit, **Terakhir dipakai**, dan **Status**; tombol **Ubah**, **Rotasi rahasia**, dan **Cabut** ada pada kolom Aksi. Pembuatan, rotasi, dan pencabutan tercatat di Audit Log dengan aksi berawalan `integration.` (Bab {{ref:21}}).
+Daftar kredensial menampilkan **Nama**, **Key ID**, **Scope** (beserta akun penerima dan go-live bila diatur), **Batas** permintaan per menit, **Terakhir dipakai**, dan **Status**; tombol **Ubah**, **Rotasi rahasia**, dan **Cabut** ada pada kolom Aksi. Pembuatan, rotasi, dan pencabutan tercatat di Audit Log dengan aksi berawalan `integration.` (Bab {{ref:21}}).
 
 ## Tips & Kesalahan Umum
 

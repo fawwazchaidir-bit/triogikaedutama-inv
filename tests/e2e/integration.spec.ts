@@ -79,6 +79,21 @@ test.describe("integrasi mesin-ke-mesin (UI admin + API bertanda tangan)", () =>
     await expect(row).toContainText("reimbursements:read");
     await expect(row).toContainText("60/menit");
 
+    // pengaturan penerimaan pembayaran (akun + go-live) & checklist kesiapan — checklist hanya untuk kredensial ber-scope participant-payments:write
+    await expect(page.getByTestId(`readiness-${keyId}`)).toHaveCount(0);
+    await row.getByRole("button", { name: "Ubah" }).click();
+    const recv = page.getByRole("dialog", { name: "Ubah kredensial" });
+    await recv.getByRole("checkbox", { name: /participant-payments:write/ }).check();
+    await recv.getByLabel("Akun penerima pembayaran").selectOption({ index: 1 }); // opsi 0 = "Belum dipilih"
+    await recv.getByLabel("Tanggal go-live").fill(new Date().toISOString().slice(0, 10));
+    await recv.getByRole("button", { name: "Simpan" }).click();
+    await expect(row).toContainText("Akun penerima:");
+    await expect(row).toContainText("Go-live:");
+    const ready = page.getByTestId(`readiness-${keyId}`);
+    await expect(ready).toContainText("Kesiapan penerimaan pembayaran");
+    await expect(ready.locator('[data-check="account"]')).toHaveAttribute("data-ok", "true");
+    await expect(ready.locator('[data-check="goLive"]')).toHaveAttribute("data-ok", "true");
+
     // pencabutan: alasan wajib; setelah dicabut langsung ditolak & tombol aksi hilang
     await row.getByRole("button", { name: "Cabut" }).click();
     const rv = page.getByRole("dialog", { name: /Cabut kredensial/ });

@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { Copy, KeyRound, Plus } from "lucide-react";
+import { Fragment, useState } from "react";
+import { CheckCircle2, CircleAlert, Copy, KeyRound, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Notice } from "@/components/ui/card";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
@@ -11,12 +11,19 @@ import { Table, TableWrap, Td, Th } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { api, ApiClientError, errorMessage } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
-import type { ApiClientDto, IntegrationStatus } from "@/server/services/integration-clients";
+import type { CashAccountOptionDto } from "@/lib/finance-types";
+import type { ApiClientDto, IntegrationReadinessItem, IntegrationStatus } from "@/server/services/integration-clients";
 
-interface Form { id?: string; name: string; description: string; scopes: string[]; ips: string; rate: string }
-const blank: Form = { name: "", description: "", scopes: [], ips: "", rate: "120" };
+interface Form { id?: string; name: string; description: string; scopes: string[]; ips: string; rate: string; accountId: string; goLive: string }
+const blank: Form = { name: "", description: "", scopes: [], ips: "", rate: "120", accountId: "", goLive: "" };
 
-export function IntegrationManager({ status, items }: { status: IntegrationStatus; items: ApiClientDto[] }) {
+/**
+ * `accounts` = akun kas/bank AKTIF untuk pilihan akun penerima; `readiness` = checklist kesiapan per kredensial (dihitung di server),
+ * hanya untuk kredensial aktif ber-scope `participant-payments:write`.
+ */
+export function IntegrationManager({ status, items, accounts, readiness }: {
+  status: IntegrationStatus; items: ApiClientDto[]; accounts: CashAccountOptionDto[]; readiness: Record<string, IntegrationReadinessItem[]>;
+}) {
   const router = useRouter();
   const toast = useToast();
   const [form, setForm] = useState<Form | null>(null);
@@ -35,6 +42,7 @@ export function IntegrationManager({ status, items }: { status: IntegrationStatu
   const body = (f: Form) => ({
     name: f.name, description: f.description || null, scopes: f.scopes,
     allowedIps: f.ips.split(/[\s,;]+/).filter(Boolean), rateLimitPerMinute: Number(f.rate),
+    receivingCashAccountId: f.accountId || null, goLiveDate: f.goLive || null, // kosong = hapus pengaturan
   });
   const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => toast.success("Disalin."), () => toast.error("Gagal menyalin; salin manual."));
 
@@ -57,21 +65,38 @@ export function IntegrationManager({ status, items }: { status: IntegrationStatu
           <tbody>
             {items.length === 0 && <tr><td colSpan={7} className="px-4 py-10 text-center text-muted">Belum ada kredensial.</td></tr>}
             {items.map((c) => (
-              <tr key={c.id} data-testid={`client-${c.keyId}`}>
+              <Fragment key={c.id}>
+              <tr data-testid={`client-${c.keyId}`}>
                 <Td className="font-medium">{c.name}{c.description && <span className="block text-xs font-normal text-muted">{c.description}</span>}</Td>
                 <Td mono>{c.keyId}</Td>
-                <Td><div className="flex max-w-xs flex-wrap gap-1">{c.scopes.length ? c.scopes.map((s) => <Badge key={s} tone="blue">{s}</Badge>) : <span className="text-muted">—</span>}</div>{c.allowedIps.length > 0 && <span className="mt-1 block text-xs text-muted">IP: {c.allowedIps.join(", ")}</span>}</Td>
+                <Td><div className="flex max-w-xs flex-wrap gap-1">{c.scopes.length ? c.scopes.map((s) => <Badge key={s} tone="blue">{s}</Badge>) : <span className="text-muted">—</span>}</div>{c.allowedIps.length > 0 && <span className="mt-1 block text-xs text-muted">IP: {c.allowedIps.join(", ")}</span>}{c.receivingCashAccountName && <span className="mt-1 block text-xs text-muted">Akun penerima: {c.receivingCashAccountName}</span>}{c.goLiveDate && <span className="block text-xs text-muted">Go-live: {c.goLiveDate}</span>}</Td>
                 <Td className="tabular whitespace-nowrap">{c.rateLimitPerMinute}/menit</Td>
                 <Td className="whitespace-nowrap">{c.lastUsedAt ? <>{formatDateTime(c.lastUsedAt)}{c.lastUsedIp && <span className="block text-xs text-muted">{c.lastUsedIp}</span>}</> : <span className="text-muted">Belum pernah</span>}</Td>
                 <Td>{c.isActive ? <Badge tone="green">Aktif</Badge> : <Badge tone="dark" >Dicabut</Badge>}{c.isActive && c.graceUntil && <Badge tone="amber" className="ml-1">Rotasi berjalan</Badge>}{!c.isActive && c.revokeReason && <span className="mt-1 block text-xs text-muted">{c.revokeReason}</span>}</Td>
                 <Td align="right">{c.isActive && (
                   <div className="flex justify-end gap-2">
-                    <Button size="sm" onClick={() => { setError(null); setFe({}); setForm({ id: c.id, name: c.name, description: c.description ?? "", scopes: c.scopes, ips: c.allowedIps.join("\n"), rate: String(c.rateLimitPerMinute) }); }}>Ubah</Button>
+                    <Button size="sm" onClick={() => { setError(null); setFe({}); setForm({ id: c.id, name: c.name, description: c.description ?? "", scopes: c.scopes, ips: c.allowedIps.join("\n"), rate: String(c.rateLimitPerMinute), accountId: c.receivingCashAccountId ?? "", goLive: c.goLiveDate ?? "" }); }}>Ubah</Button>
                     <Button size="sm" disabled={!status.enabled} onClick={() => { setError(null); setRotate({ id: c.id, name: c.name, grace: "0" }); }}>Rotasi rahasia</Button>
                     <Button size="sm" variant="danger" onClick={() => { setError(null); setRevoke({ id: c.id, name: c.name, reason: "" }); }}>Cabut</Button>
                   </div>
                 )}</Td>
               </tr>
+              {readiness[c.id] && (
+                <tr data-testid={`readiness-${c.keyId}`}>
+                  <td colSpan={7} className="bg-canvas/60 px-4 py-3">
+                    <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Kesiapan penerimaan pembayaran — {c.name}</p>
+                    <ul className="grid gap-x-6 gap-y-1.5 text-sm md:grid-cols-2" aria-label={`Daftar periksa kesiapan ${c.name}`}>
+                      {readiness[c.id]!.map((r) => (
+                        <li key={r.id} className="flex items-start gap-2" data-check={r.id} data-ok={r.ok}>
+                          {r.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-label="Siap" /> : <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" aria-label="Belum siap" />}
+                          <span className="min-w-0"><span className="font-medium">{r.label}</span><span className={r.ok ? "block text-xs text-muted" : "block text-xs text-ink-soft"}>{r.detail}</span></span>
+                        </li>
+                      ))}
+                    </ul>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </Table>
@@ -101,6 +126,14 @@ export function IntegrationManager({ status, items }: { status: IntegrationStatu
           </fieldset>
           <TextAreaField label="Daftar IP yang diizinkan (opsional)" rows={2} value={form.ips} onChange={(e) => setForm({ ...form, ips: e.target.value })} error={fe.allowedIps} hint="Satu IP per baris. Kosong = semua IP (tetap wajib tanda tangan). Efektif bila server melihat IP asli pengirim." />
           <TextField label="Batas permintaan per menit" type="number" min={10} max={6000} value={form.rate} onChange={(e) => setForm({ ...form, rate: e.target.value })} error={fe.rateLimitPerMinute} />
+          <SelectField label="Akun penerima pembayaran" value={form.accountId} onChange={(e) => setForm({ ...form, accountId: e.target.value })} error={fe.receivingCashAccountId}
+            hint="Akun kas/bank tempat pembayaran peserta dari website dicatat (mis. Midtrans dalam penyelesaian). Wajib diisi agar pembayaran peserta dapat diproses.">
+            <option value="">— Belum dipilih —</option>
+            {form.accountId && !accounts.some((a) => a.id === form.accountId) && <option value={form.accountId}>{items.find((c) => c.id === form.id)?.receivingCashAccountName ?? "Akun terpilih"} (tidak aktif)</option>}
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.kind === "BANK" ? "Bank" : "Kas"}, saldo awal {a.openingDate})</option>)}
+          </SelectField>
+          <TextField label="Tanggal go-live" type="date" value={form.goLive} onChange={(e) => setForm({ ...form, goLive: e.target.value })} error={fe.goLiveDate}
+            hint="Pembayaran sebelum tanggal ini (00:00 WIB) tidak dibuatkan invoice. Tanggal saldo awal akun penerima harus lebih awal dari tanggal ini." />
         </div>}
       </Dialog>
 
