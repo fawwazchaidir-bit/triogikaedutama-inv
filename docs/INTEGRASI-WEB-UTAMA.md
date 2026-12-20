@@ -1,15 +1,33 @@
 # Integrasi Web Utama → FMS: invoice otomatis dari pembayaran Midtrans
 
-> **Status: v1.0 — fase 1 terimplementasi di FMS** (revisi 2026-12-19).
-> Kontrak ini sudah **disetujui pemilik**, termasuk sembilan pertanyaan terbuka di §14 (semuanya sesuai usulan). Sisi FMS sudah dibangun dan diuji
-> (`tests/integration/participant-payments*.test.ts`, `integration-exceptions*.test.ts`, `integration-settings.test.ts`, `web-customers.test.ts`,
-> `system-user.test.ts`, E2E `integration-exceptions.spec.ts`). **Sisi web utama (`web-trilogika-utama`) belum dibangun** — §9 tetap berupa tanggung jawab
-> yang diusulkan, dan repositori web tidak diubah.
-> Dokumen ini adalah acuan yang **berlaku**: setiap aturan di §6 dan setiap error di §7 punya tes. Mengubah kontrak = merevisi dokumen ini (naikkan versi)
-> **lebih dulu**, baru kode. Perbedaan antara draf v0.1 dan kenyataan dirangkum di §15; yang belum ada di §16; panduan uji untuk tim web di §17.
+> **Versi dokumen: v1.1 — revisi 2026-12-20.** v1.1 adalah **SPESIFIKASI** penyesuaian kontrak untuk **era buku akrual**. **Implementasi FMS-nya menyusul pada commit
+> berikutnya di branch yang sama** (branch kerja integrasi web utama); commit yang memuat revisi ini hanya mengubah dokumen (tanpa kode, skema, atau tes).
+> Mengubah kontrak = merevisi dokumen ini (naikkan versi) **lebih dulu**, baru kode — revisi ini mengikuti aturan itu. Butir yang baru atau berubah pada v1.1 ditandai **[v1.1]**.
+>
+> **Status per era (jujur soal apa yang sudah ada):**
+>
+> | Era | Definisi | Status |
+> |---|---|---|
+> | **Era kas** | tanggal invoice < `company_settings.accrualStartDate` (disingkat `S`), atau `S` kosong | **Terimplementasi dan teruji (v1.0)**; disetujui pemilik 2026-12-19, termasuk sembilan pertanyaan terbuka di §14 (semuanya sesuai usulan). Tes: `tests/integration/participant-payments*.test.ts`, `integration-exceptions*.test.ts`, `integration-settings.test.ts`, `web-customers.test.ts`, `system-user.test.ts`, E2E `integration-exceptions.spec.ts`. v1.1 **tidak mengubah** perilaku era kas. |
+> | **Era akrual** | tanggal invoice ≥ `S` (produksi: 2027-01-01, keputusan #68) | **Spesifikasi v1.1 (dokumen ini); belum terimplementasi.** Sampai commit implementasi mendarat, FMS menolak penerbitan otomatis di era ini dengan `422 VALIDATION` **tanpa `reason`** (tidak masuk kotak Pengecualian). Jangan menerima pembayaran peserta bertanggal ≥ `S` sebelum implementasi mendarat dan baris ini diubah menjadi "terimplementasi". |
+> | **Sisi web utama** (`web-trilogika-utama`) | outbox, pengirim, email, panel admin (§9) | **Belum dibangun**; repositori web tidak diubah. §9 tetap berupa tanggung jawab yang diusulkan (diperbarui di v1.1). |
+>
+> **Kompatibilitas: v1.1 ADITIF terhadap v1.0.** Web v1.0 yang mengabaikan field tak dikenal (§3 butir 7) tetap berjalan. Yang bertambah: (a) aturan isi `program.scheduleStart/scheduleEnd` (§5.1);
+> (b) langkah "periode program" (§6 langkah 12); (c) tiga alasan pengecualian baru, katalog 13 → 16 (§7); (d) bidang aditif `credited`, `payable`, `settledByCreditNote` pada `invoice` dan
+> `refunded` pada `payments[]` (§5.1, §5.2); (e) koreksi uraian efek pembukuan menjadi dua buku (§6, §10). Satu-satunya perubahan yang dapat terasa oleh web v1.0: pada era akrual, kiriman tanpa
+> jadwal yang dapat dipakai, yang semula ditolak `422` tanpa `reason`, kini ditolak `422` **dengan** `reason` (`PROGRAM_PERIOD_*`) — keduanya permanen bagi web (§7).
+>
+> Dokumen ini adalah acuan kontrak: setiap aturan di §6 dan setiap error di §7 punya (untuk era kas) atau akan punya (untuk butir **[v1.1]**) tes. Perbedaan antara draf v0.1 dan kenyataan
+> dirangkum di §15 (dan perubahan v1.0 → v1.1 di §15b); yang belum ada di §16; panduan uji untuk tim web di §17.
+>
+> | Versi | Tanggal | Perubahan |
+> |---|---|---|
+> | v0.1 | sebelum 2026-12-19 | Draf awal (selisih terhadap v1.0 dirangkum di §15). |
+> | v1.0 | 2026-12-19 | Kontrak disetujui pemilik; fase 1 sisi FMS terimplementasi untuk era kas. |
+> | v1.1 | 2026-12-20 | Aditif, era buku akrual: jadwal program → periode baris (§5.1, §6); katalog alasan 13 → 16 (§7); bidang aditif nota kredit/refund (§5.1, §5.2); efek pembukuan dua buku dengan contoh hitung tangan (§6, §10); rekomendasi go-live dan penandaan produk "diakui saat terbit" (§8.5, §11); tugas web (§9); deviasi dan batasan (§15b, §16); panduan uji era akrual (§17). Keputusan: `BUSINESS-DECISIONS.md` #89. |
 >
 > Dasar teknis yang dipakai: lapisan integrasi mesin-ke-mesin FMS (`docs/INTEGRATION.md`, `machineRoute`, HMAC `FMS1-HMAC-SHA256`, `Idempotency-Key`, scope).
-> Keputusan bisnis: `docs/BUSINESS-DECISIONS.md` nomor 88. Daftar endpoint: `docs/API.md`. Klien contoh: `docs/examples/fms-client.php`, `docs/examples/fms-client.mjs`.
+> Keputusan bisnis: `docs/BUSINESS-DECISIONS.md` nomor 88 (integrasi) dan **89** (era buku akrual; K-1 dan K-2 masih menunggu persetujuan pemilik, §14b). Daftar endpoint: `docs/API.md`. Klien contoh: `docs/examples/fms-client.php`, `docs/examples/fms-client.mjs`.
 > Panduan operasional Finance & Administrator: Panduan Finance Manager (Bab "Pengecualian Integrasi") dan Panduan Administrator (Bab "Integrasi dengan Sistem Lain").
 
 ---
@@ -25,6 +43,10 @@
 | 5 | **Satu pelanggan per peserta**, kunci unik = **email** (huruf kecil). | Pelanggan asal web diidentifikasi `(web-utama, email)`, bukan nama+kota (§8.2). |
 | 6 | **Hanya pesanan online berbayar setelah tanggal go-live.** Pesanan gratis, manual, dan data lama/migrasi **tidak** dibuatkan invoice. | Filter ada di web (kirim) **dan** di FMS (tolak bila `paidAt` sebelum go-live: `BEFORE_GO_LIVE`). Pelunasan manual → fase 2. |
 
+**Tambahan v1.1 (era buku akrual) — keputusan #89 (`docs/BUSINESS-DECISIONS.md`).** Sebelas butir K-1…K-11 (penomoran milik keputusan integrasi ini, **bukan** K-1…K-14 di `RENCANA-AKRUAL.md`) dirangkum di §14b.
+Dua di antaranya — **K-1** (pesanan tanpa jadwal yang dapat dipakai pada era akrual) dan **K-2** (tanggal go-live yang disarankan) — masih berupa **default konservatif yang menunggu persetujuan pemilik**.
+Butir 1 di atas (invoice terbit otomatis tanpa persetujuan Finance) tetap berlaku di era akrual; v1.1 mencatatnya secara eksplisit sebagai **pengecualian terdokumentasi** atas pola Staf-ajukan / Finance-Manager-setujui (§14b, K-10).
+
 ---
 
 ## 2. Alur ringkas (fase 1)
@@ -39,8 +61,8 @@ Web utama: webhook Midtrans → re-fetch status → PembayaranService::catatDari
 Web utama: tulis baris OUTBOX (event "pembayaran peserta")            ← baru, di web (BELUM dibangun)
         │  command terjadwal mengirim (retry dengan backoff)
         ▼
-FMS  POST /api/integration/v1/participant-payments                    ← TERIMPLEMENTASI
-        │  satu transaksi: upsert pelanggan + produk → buat & terbitkan invoice
+FMS  POST /api/integration/v1/participant-payments                    ← era kas: TERIMPLEMENTASI; era akrual: v1.1 (spesifikasi)
+        │  satu transaksi: upsert pelanggan + produk → [v1.1] tentukan periode program → buat & terbitkan invoice
         │                  → catat pembayaran ke akun penerima kredensial
         │  ditolak aturan pembukuan? → kotak masuk "Pengecualian integrasi" (Finance memperbaiki → Proses ulang)
         ▼  201/200 {invoice, payment, customer, created}
@@ -57,6 +79,7 @@ Jaminan desain:
 - **Satu pembayaran terverifikasi = paling banyak satu pencatatan di FMS** (idempotensi berlapis: `Idempotency-Key` + kunci alami `externalId` + kunci penasihat database per pesanan).
 - **Invoice FMS tidak pernah ditulis ulang** setelah terbit (snapshot immutable — aturan FMS yang sudah ada).
 - **Penolakan bisnis tidak menghilangkan uang peserta:** payload lengkap tersimpan di kotak masuk pengecualian sampai Finance memprosesnya ulang atau menandainya selesai.
+- **Masalah periode program tidak pernah ditolak diam-diam [v1.1]:** pada era akrual, kiriman tanpa jadwal yang dapat dipakai ditolak **dengan `reason`** (`PROGRAM_PERIOD_REQUIRED` / `PROGRAM_PERIOD_INVALID`) dan masuk kotak Pengecualian. FMS **tidak pernah memilih tanggal sendiri** untuk mengisi periode (§6 "Periode program"); pada era kas, periode tidak pernah menjadi alasan penolakan.
 
 ---
 
@@ -68,7 +91,7 @@ Jaminan desain:
 4. **Event, bukan perintah CRUD**: web melaporkan fakta ("pembayaran X sebesar Y sudah terverifikasi"); FMS memutuskan pembukuannya.
 5. **Data pribadi minimal**: hanya nama, email, (opsional) telepon & instansi. Tidak ada tanggal lahir/KTP/alamat.
 6. **Bahasa pesan error**: Indonesia (konsisten dengan FMS); kode mesin (`reason`) berbahasa Inggris huruf besar, stabil, tidak berubah antar versi.
-7. **Versi**: path `/api/integration/v1`. Perubahan yang merusak → `v2`; penambahan field opsional tidak menaikkan versi (web wajib mengabaikan field tak dikenal di respons).
+7. **Versi**: path `/api/integration/v1`. Perubahan yang merusak → `v2`; penambahan field opsional tidak menaikkan versi (web wajib mengabaikan field tak dikenal di respons). Nomor versi **dokumen** ini (v1.1) adalah versi kontrak, bukan versi path: perubahan aditif seperti v1.1 menaikkan nomor dokumen tetapi path tetap `v1`.
 
 ---
 
@@ -120,8 +143,8 @@ Scope: `participant-payments:write` · Idempotency-Key: wajib.
       "id": 17,                                            // id_program di web → kode produk FMS "WEB-17"
       "title": "Training of Trainers BNSP",                // wajib
       "scheduleId": 42,                                    // program_schedule_id (opsional bila program tanpa jadwal)
-      "scheduleStart": "2027-02-15",                       // opsional (YYYY-MM-DD)
-      "scheduleEnd": "2027-02-19"                          // opsional
+      "scheduleStart": "2027-02-15",                       // opsional; [v1.1] tanggal kalender WIB (YYYY-MM-DD), keduanya atau tidak sama sekali; wajib untuk program berjadwal pada era akrual
+      "scheduleEnd": "2027-02-19"                          // opsional; [v1.1] selesai ≥ mulai, inklusif ≤ 366 hari; program belajar mandiri: JANGAN kirim kedua field
     },
     "pricing": {
       "programPrice": 3500000,                             // harga program sebelum diskon
@@ -159,7 +182,7 @@ Aturan field (pelanggaran → `422 VALIDATION` dengan `fieldErrors` berpath titi
 | `participant.institution` | opsional, ≤ 300 karakter; disimpan sebagai catatan internal pelanggan ("Instansi: …") |
 | `program.id` | bilangan bulat positif; membentuk kode produk `WEB-<id>` |
 | `program.title` | 1–1000 karakter (nama produk dipotong 160) |
-| `program.scheduleStart` / `scheduleEnd` | opsional, `YYYY-MM-DD` valid |
+| `program.scheduleStart` / `scheduleEnd` | opsional, `YYYY-MM-DD` valid (format salah → `422` per field, tanpa `reason`). **[v1.1] Aturan isi:** tanggal kalender **WIB**; **keduanya atau tidak sama sekali** (satu sisi = tidak lengkap); `selesai ≥ mulai`; panjang **inklusif ≤ 366 hari** (rentang lebih panjang dianggap *tidak ada jadwal*, tidak dipotong); **wajib dikirim untuk program berjadwal pada era akrual**; program belajar mandiri dikirim **tanpa** jadwal. Pelanggaran aturan isi bukan galat skema: dijawab menurut tabel keputusan "Periode program" di §6 (bisa `PROGRAM_PERIOD_REQUIRED` / `PROGRAM_PERIOD_INVALID`, ber-`reason`, masuk Pengecualian) |
 | `pricing.programPrice`, `discountAmount` | bilangan bulat ≥ 0 |
 | `pricing.totalBill` | bilangan bulat > 0 |
 | `payment.externalId` | 1–200 karakter, tanpa spasi; **kunci alami** pembayaran (unik) |
@@ -170,6 +193,18 @@ Aturan field (pelanggaran → `422 VALIDATION` dengan `fieldErrors` berpath titi
 | `payment.paidAt` | ISO-8601 **dengan offset** |
 | `payment.source` | harus `midtrans` |
 | `midtrans.orderId`, `transactionId` | 1–100 karakter; `transactionStatus` ∈ `settlement` · `capture` |
+
+**Jadwal program (`scheduleStart` / `scheduleEnd`) [v1.1].** Web menurunkan kedua tanggal dari `start_time` / `end_time` (datetime) ke **tanggal kalender di zona Asia/Jakarta** — bukan memotong string UTC; salah zona = salah satu hari pengakuan pendapatan. FMS menilai jadwal dengan istilah berikut (dipakai tabel keputusan di §6):
+
+| Keadaan jadwal pada kiriman | Dianggap |
+|---|---|
+| kedua tanggal kosong | tidak ada jadwal |
+| hanya satu tanggal terisi (mis. `end_time` web kosong = tanpa batas akhir) | **tidak lengkap** = tidak ada jadwal yang dapat dipakai (bukan "satu hari") |
+| `scheduleEnd` sebelum `scheduleStart` | **tidak sah** (terbalik) |
+| panjang inklusif lebih dari 366 hari (mis. jadwal belajar mandiri LMS yang berentang sekitar 10 tahun) | tidak ada jadwal yang dapat dipakai; **tidak dipotong** menjadi 366 hari |
+| lengkap, `selesai ≥ mulai`, panjang inklusif ≤ 366 hari | **jadwal sah (dapat dipakai)** |
+
+Alasan FMS tidak memperbaiki atau memilih tanggal sendiri: pendapatan pelatihan diakui **saat program dilaksanakan** (keputusan #70). Tanpa jadwal yang dapat dipakai, satu-satunya pengakuan yang sah adalah "diakui saat terbit" — itu **keputusan akuntansi per produk**, bukan keputusan kode (K-1, §6 "Periode program"). Jadwal **tidak dicetak** pada PDF invoice; ia hanya tampil sebagai teks pada deskripsi baris (§6 "Invoice"), dan perubahan jadwal oleh web setelah invoice terbit tidak otomatis (K-8, §16).
 
 Label metode di FMS (`payments.method`, `invoices.paymentMethod`): `bank_transfer`/`echannel` → "Midtrans – Transfer Bank", `qris` → "Midtrans – QRIS", `gopay` → "Midtrans – GoPay", `shopeepay`, `credit_card` ("Kartu Kredit"), `cstore` ("Gerai Retail"), `akulaku`, `dana`, `kredivo`; jenis yang belum dikenal tetap diterima apa adanya (`Midtrans – <payment_type>`, maksimal 40 karakter).
 
@@ -193,7 +228,10 @@ Web memperlakukan `200` dan `201` sebagai sukses yang sama.
       "dueDate": "2027-01-10",
       "total": 3250000,
       "paid": 1000000,
-      "balance": 2250000
+      "balance": 2250000,                        // total − dibayar bersih menurut ledger pembayaran; TIDAK memperhitungkan nota kredit
+      "credited": 0,                             // [v1.1] Σ nota kredit terbit atas invoice ini
+      "payable": 2250000,                        // [v1.1] yang masih dapat dibayar = max(balance − credited, 0)
+      "settledByCreditNote": false               // [v1.1] true bila ada nota kredit dan sisa tagihan habis olehnya
     },
     "payment": { "id": "…uuid…", "externalId": "midtrans:9b1f…", "amount": 1000000, "paidAt": "2027-01-10T14:03:22+07:00" },
     "customer": { "id": "…uuid…", "name": "Budi Santoso", "email": "budi@example.com" },
@@ -204,11 +242,30 @@ Web memperlakukan `200` dan `201` sebagai sukses yang sama.
 
 Catatan: `paid`/`balance` di respons POST adalah keadaan sesaat setelah pencatatan; pakai `GET` untuk keadaan terkini. `invoice.status` dapat `CANCELLED` pada `GET` bila Finance membatalkan invoice (saldo 0).
 
+**Bidang aditif nota kredit [v1.1]** — `credited`, `payable`, dan `settledByCreditNote` ada pada objek `invoice` di `POST` dan `GET` (kontrak ini memakai istilah "nota kredit" seperti modul Nota Kredit FMS). Web v1.0 yang mengabaikan field tak dikenal tidak terpengaruh. Semantik:
+
+| Field | Arti |
+|---|---|
+| `balance` | **tetap**: total − dibayar bersih (pembayaran aktif; refund dan pembalikan sudah dihitung). **Tidak** memperhitungkan nota kredit |
+| `credited` | jumlah seluruh nota kredit berstatus terbit atas invoice ini (Rupiah bulat ≥ 0; 0 bila tidak ada) |
+| `payable` | yang masih dapat dibayar/ditagih = `max(balance − credited, 0)`; 0 bila invoice tidak berstatus `ISSUED` |
+| `settledByCreditNote` | `true` bila invoice `ISSUED`, `credited > 0`, dan `balance − credited ≤ 0` (sisa tagihan habis oleh nota kredit: "selesai (nota kredit)") |
+
+`paymentStatus` dan `documentType` **tetap diturunkan dari ledger pembayaran saja** (nota kredit tidak mengubahnya), sehingga kontrak v1.0 tidak berubah. Konsekuensinya, setelah refund penuh disusul nota kredit, invoice tampil `UNPAID` dengan `balance` penuh padahal tidak ada lagi yang harus dibayar — karena itu **web wajib memakai `payable` dan `settledByCreditNote`**, bukan `balance` atau `paymentStatus`, untuk menampilkan sisa tagihan dan status "selesai". Tidak ada kolom basis data baru: nilainya dihitung dari satu agregat tambahan atas nota kredit terbit. **PDF invoice tidak berubah** — tidak menampilkan nota kredit dan tetap memakai "Sisa Tagihan" menurut ledger pembayaran (K-7, §16).
+
 **Contoh respons error** (`422`, jenis dan nominal tidak cocok):
 
 ```json
 { "error": { "code": "VALIDATION", "message": "Jenis 'penuh' harus sama dengan total tagihan Rp 3.250.000.", "fieldErrors": { "payment.kind": "Tidak sesuai nominal" }, "reason": "KIND_MISMATCH" } }
 ```
+
+**Contoh respons error [v1.1]** (`422`, era akrual, program berjadwal tetapi jadwal tidak dikirim; teks `message` hanyalah contoh — yang stabil adalah `code`, `reason`, dan path `fieldErrors`):
+
+```json
+{ "error": { "code": "VALIDATION", "message": "Invoice bertanggal 2027-01-10 wajib berperiode pelaksanaan program, tetapi jadwal yang dikirim tidak lengkap atau tidak dapat dipakai.", "fieldErrors": { "registration.program.scheduleStart": "Jadwal pelaksanaan program wajib dan harus lengkap" }, "reason": "PROGRAM_PERIOD_REQUIRED" } }
+```
+
+`PROGRAM_PERIOD_INVALID` memakai bentuk yang sama dengan `fieldErrors` pada `registration.program.scheduleEnd` ("Tanggal selesai sebelum tanggal mulai").
 
 ### 5.2 `GET /participant-payments/{orderId}` — status ringkas
 
@@ -217,16 +274,16 @@ Scope `participant-payments:read`. `orderId` harus UUID (`422` bila bukan). `404
 ```jsonc
 {
   "data": {
-    "invoice": { /* objek yang sama seperti §5.1: id, number, status, documentType, paymentStatus, issuedAt, dueDate, total, paid, balance */ },
+    "invoice": { /* objek yang sama seperti §5.1: id, number, status, documentType, paymentStatus, issuedAt, dueDate, total, paid, balance, [v1.1] credited, payable, settledByCreditNote */ },
     "payments": [
-      { "id": "…uuid…", "externalId": "midtrans:9b1f…", "amount": 1000000, "paymentDate": "2027-01-10", "paidAt": "2027-01-10T14:03:22+07:00", "reversed": false }
+      { "id": "…uuid…", "externalId": "midtrans:9b1f…", "amount": 1000000, "paymentDate": "2027-01-10", "paidAt": "2027-01-10T14:03:22+07:00", "reversed": false, "refunded": 0 }
     ],
     "lastChangedAt": "2026-12-19T16:31:05.064Z"
   }
 }
 ```
 
-`payments[]` memuat baris pembayaran (bukan baris pembalikan/refund), termasuk pembayaran yang dicatat manual oleh Finance di FMS — untuk itu `externalId` dan `paidAt` bernilai `null`. `reversed: true` bila Finance membalikkan pembayaran itu; `paid`/`balance`/`paymentStatus` pada `invoice` selalu mengikuti buku terkini (bisa kembali `UNPAID`/`PARTIAL`). Dipakai web untuk rekonsiliasi dan menampilkan status "invoice tertunda/terbit" di panel admin — dan, setelah Finance menekan **Proses ulang**, untuk mengetahui bahwa pesanan sudah berhasil dicatat (§9).
+`payments[]` memuat baris pembayaran (bukan baris pembalikan/refund), termasuk pembayaran yang dicatat manual oleh Finance di FMS — untuk itu `externalId` dan `paidAt` bernilai `null`. `reversed: true` bila Finance membalikkan pembayaran itu; **[v1.1]** `refunded` = jumlah uang yang sudah dikembalikan (refund) atas baris pembayaran itu (Rupiah bulat ≥ 0; 0 bila tidak ada; refund otomatis dari web = fase 2, tetapi refund yang dicatat Finance di FMS tampak di sini); `paid`/`balance`/`paymentStatus` pada `invoice` selalu mengikuti buku terkini (bisa kembali `UNPAID`/`PARTIAL`), dan sisa yang masih dapat dibayar ada di `payable` (§5.1). Dipakai web untuk rekonsiliasi dan menampilkan status "invoice tertunda/terbit" di panel admin — dan, setelah Finance menekan **Proses ulang**, untuk mengetahui bahwa pesanan sudah berhasil dicatat (§9).
 
 ### 5.3 `GET /participant-payments/{orderId}/pdf` — ambil PDF terkini
 
@@ -264,7 +321,7 @@ Scope `participant-payments:read`. **Format: JSON dengan PDF base64** (lapisan m
 
 ## 6. Aturan pemrosesan di FMS (semua dalam **satu transaksi**)
 
-**Urutan pemeriksaan** (gagal di langkah mana pun → tidak ada yang tersimpan — pelanggan, produk, invoice, nomor, pembayaran, dan audit layanan ikut batal; yang tersisa hanya audit penolakan mesin dan, untuk alasan tertentu, catatan pengecualian §8.4, keduanya ditulis **setelah** rollback):
+**Urutan pemeriksaan** (gagal di langkah mana pun → tidak ada yang tersimpan — pelanggan, produk, invoice, nomor, pembayaran, dan audit layanan ikut batal; yang tersisa hanya audit penolakan mesin dan, untuk alasan tertentu, catatan pengecualian §8.4, keduanya ditulis **setelah** rollback). **[v1.1] Satu pengecualian disengaja:** pada penolakan karena periode program (`PROGRAM_PERIOD_REQUIRED` / `PROGRAM_PERIOD_INVALID`), produk `WEB-<id>` **tetap tersimpan** — dibuat di luar transaksi yang di-rollback (sesudah rollback, dengan audit `product.create` atas nama pengguna sistem) — supaya Administrator/Finance Manager dapat menandainya "diakui saat terbit" (lihat "Periode program" di bawah). Tidak ada yang lain yang tersisa:
 
 0. **Lapisan mesin:** tanda tangan, jam, nonce, IP, scope, batas laju, `Idempotency-Key`.
 1. **Skema:** bentuk, bilangan bulat, `grossAmount == amount + serviceFee`, `totalBill > 0`, `amount > 0` → `422` + `fieldErrors` (tanpa `reason`).
@@ -274,15 +331,48 @@ Scope `participant-payments:read`. **Format: JSON dengan PDF base64** (lapisan m
 5. Tanggal `paidAt` (WIB) ≥ tanggal go-live (00:00 WIB) → bila tidak: `422 BEFORE_GO_LIVE`.
 6. `paidAt` tidak lebih dari 5 menit di depan jam server FMS → bila tidak: `422 PAID_AT_IN_FUTURE`. Selisih jam ≤ 5 menit yang melewati tengah malam dijepit ke hari ini (pembukuan tidak pernah bertanggal masa depan).
 7. Penomoran invoice sudah dikonfirmasi Administrator → bila tidak: `409 NUMBERING_NOT_CONFIRMED`.
-8. Tanggal pembayaran tidak berada di periode **buku tertutup** → bila tidak: `409 BOOKS_CLOSED`. (Penutupan buku yang terjadi di sela transaksi ditangkap trigger database dan diterjemahkan ke `BOOKS_CLOSED` yang sama, bukan 500.)
+8. Tanggal pembayaran tidak berada di periode **buku tertutup** → bila tidak: `409 BOOKS_CLOSED`. (Penutupan buku yang terjadi di sela transaksi ditangkap trigger database dan diterjemahkan ke `BOOKS_CLOSED` yang sama, bukan 500.) **[v1.1]** Pemeriksaan ini sudah mencakup buku akrual: foto penutupan akrual hanya dapat dibuat untuk bulan yang buku kasnya sudah ditutup, sehingga kunci akrual selalu bagian dari kunci kas — maka **tidak ada** alasan terpisah `ACCRUAL_PERIOD_CLOSED`; pesan trigger akrual yang kalah balapan diterjemahkan ke `BOOKS_CLOSED` (paragraf penerjemahan di bawah).
 9. Tanggal pembayaran **sesudah** tanggal saldo awal akun penerima → bila tidak: `409 ACCOUNT_OPENING_DATE`.
 10. **Invoice pesanan ini sudah ada?**
-    - **Ya:** data pendaftaran harus sama dengan yang tersimpan (total tagihan, harga program, diskon, program, email) → bila tidak: `422 REGISTRATION_MISMATCH` (+`differences`). Invoice berstatus dibatalkan → `409 INVOICE_CANCELLED`. Lalu nominal vs sisa tagihan (di bawah).
-    - **Belum:** nominal diperiksa terhadap `totalBill` **sebelum** ada yang dibuat; lalu pelanggan, produk, invoice dibuat dan diterbitkan. Nomor invoice berikutnya (menurut pengaturan penomoran, pada cakupan tanggal invoice) harus belum dipakai invoice lain → bila sudah: `409 INVOICE_NUMBER_COLLISION` (mis. penghitung mulai lagi dari 1 pada pergantian tahun/bulan dengan format tanpa token tahun/bulan, atau nomor berikutnya diatur mundur). Total hasil hitung FMS harus `== totalBill` (hitungan baris yang ditolak, mis. diskon melebihi harga, diperlakukan sama) → bila tidak: `422 PRICE_MISMATCH`, dan semuanya di-rollback.
-11. **Jenis & nominal:** `amount` melebihi sisa tagihan → `422 OVERPAYMENT`. `kind = penuh` ⇒ belum ada pembayaran aktif **dan** `amount == total`; `kind = dp` ⇒ `amount < sisa`; selain itu `422 KIND_MISMATCH`.
-12. Pembayaran dicatat; invoice, pelanggan, produk, dan audit ditulis; pengecualian `OPEN` untuk `externalId` ini (bila ada) ditutup `RESOLVED`.
+    - **Ya:** data pendaftaran harus sama dengan yang tersimpan (total tagihan, harga program, diskon, program, email) → bila tidak: `422 REGISTRATION_MISMATCH` (+`differences`). Invoice berstatus dibatalkan → `409 INVOICE_CANCELLED`. **[v1.1]** Invoice yang sudah punya nota kredit terbit dan **sisa yang masih dapat dibayar sudah habis** (`payable ≤ 0` sementara `balance > 0`, §5.1) → `409 SETTLED_BY_CREDIT_NOTE` (invoice yang lunas oleh pembayaran tetap `OVERPAYMENT`, seperti v1.0). Lalu nominal vs sisa tagihan (langkah 11). Jadwal pada kiriman event berikutnya **tidak dievaluasi** dan tidak mengubah invoice: langkah 12 hanya untuk invoice yang akan dibuat.
+    - **Belum:** jenis & nominal diperiksa terhadap `totalBill` (langkah 11) **sebelum** ada yang dibuat; **[v1.1]** disusul **periode program** (langkah 12), juga sebelum ada yang dibuat dan sebelum nomor dialokasikan; lalu pelanggan, produk, invoice dibuat dan diterbitkan. Nomor invoice berikutnya (menurut pengaturan penomoran, pada cakupan tanggal invoice) harus belum dipakai invoice lain → bila sudah: `409 INVOICE_NUMBER_COLLISION` (mis. penghitung mulai lagi dari 1 pada pergantian tahun/bulan dengan format tanpa token tahun/bulan, atau nomor berikutnya diatur mundur). Total hasil hitung FMS harus `== totalBill` (hitungan baris yang ditolak, mis. diskon melebihi harga, diperlakukan sama) → bila tidak: `422 PRICE_MISMATCH`, dan semuanya di-rollback.
+11. **Jenis & nominal:** `amount` melebihi sisa tagihan → `422 OVERPAYMENT`. `kind = penuh` ⇒ belum ada pembayaran aktif **dan** `amount == total`; `kind = dp` ⇒ `amount < sisa`; selain itu `422 KIND_MISMATCH`. **[v1.1]** Untuk invoice yang sudah ada, "sisa" di sini adalah sisa **setelah nota kredit** (`payable`, §5.1): `amount` melebihi `payable` → `OVERPAYMENT`, dan `kind = dp` ⇒ `amount < payable`. Pembulatan, perbandingan, dan galat nominalnya sama dengan pencatatan pembayaran manual oleh Finance di FMS (yang sudah kredit-sadar sejak keputusan #78).
+12. **[v1.1] Periode program** — hanya untuk invoice yang akan dibuat (event pertama per `orderId`). Pra-cek **murni** (dihitung dari badan permintaan, `accrualStartDate`, tanggal invoice, dan bendera pengakuan produk `WEB-<id>`; tanpa efek samping) yang ditempatkan **setelah jenis/nominal dan sebelum pemeriksaan nomor invoice berikutnya**. Hasilnya: periode yang dipetakan ke baris invoice, tanpa periode, atau penolakan `422 PROGRAM_PERIOD_REQUIRED` / `422 PROGRAM_PERIOD_INVALID`. Tabel keputusan lengkap ada di "Periode program" di bawah. **Era kas tidak berubah dan tidak pernah ditolak karena periode.**
+13. Pembayaran dicatat; invoice, pelanggan, produk, dan audit ditulis; pengecualian `OPEN` untuk `externalId` ini (bila ada) ditutup `RESOLVED`.
 
 Kondisi tak terduga di database yang mungkin kalah balapan dengan pra-cek diterjemahkan, bukan dilempar sebagai 500 (yang akan diulang web tanpa akhir): pelanggaran kunci unik pada kunci alami dibaca ulang di luar transaksi → isi sama `200`, isi beda `EXTERNAL_ID_REUSED`, tidak ditemukan `409 CONCURRENT_DUPLICATE` (sementara, §7). Pelanggaran kunci unik pada **nomor invoice** (nomor berikutnya baru bentrok di sela proses, lolos dari pemeriksaan di langkah 10) diterjemahkan ke `409 INVOICE_NUMBER_COLLISION` yang sama dengan pemeriksaan di muka — bukan `CONCURRENT_DUPLICATE`, karena mengirim ulang tidak akan menolong sampai Administrator memperbaiki penomoran. Pelanggaran kunci unik lain di luar dugaan tidak disamarkan: tetap galat tak terduga `5xx`.
+
+**Penerjemahan galat trigger akrual [v1.1].** Pagar basis data era akrual dapat menolak sebuah transaksi yang lolos pra-cek (kalah balapan dengan penutupan buku, pembuatan nota kredit, atau perubahan bendera produk). Galat itu **tidak boleh** menjadi `500` (web akan mengulangnya tanpa akhir, dan kuncinya dibebaskan, §4), maka diterjemahkan:
+
+| Pesan trigger (galat basis data) | Dijawab |
+|---|---|
+| "Buku sudah ditutup sampai …" (buku kas; sudah ada di v1.0) | `409 BOOKS_CLOSED` |
+| **[v1.1]** "Buku akrual sudah ditutup sampai …" (penutupan periode akrual) | `409 BOOKS_CLOSED` |
+| **[v1.1]** "Saldo awal akrual sudah dikunci …" (saldo awal akrual terkunci) | `409 BOOKS_CLOSED` |
+| **[v1.1]** "Nota kredit: pembayaran melebihi sisa tagihan setelah nota kredit" | `409 SETTLED_BY_CREDIT_NOTE` |
+| **[v1.1]** "Periode pelaksanaan program wajib diisi untuk invoice bertanggal mulai …" (pertahanan terakhir; pra-cek langkah 12 seharusnya sudah menangkapnya, mis. bila bendera produk berubah di sela proses) | `422 PROGRAM_PERIOD_REQUIRED` |
+
+Galat isian periode **tidak pernah** diberi label `PRICE_MISMATCH` (label itu hanya untuk ketidakcocokan harga). Pesan trigger akrual dikenali dari teksnya yang sama dengan pola yang sudah dipakai untuk "Buku sudah ditutup sampai …".
+
+**Periode program [v1.1].** Dihitung sekali, pada event pertama per `orderId` (langkah 12). Masukannya: (1) `registration.program.scheduleStart/scheduleEnd`; (2) **tanggal invoice** = tanggal `paidAt` (WIB) event itu (sama dengan tanggal yang dipakai untuk invoice, lihat "Invoice" di bawah); (3) `S` = `company_settings.accrualStartDate` (buku akrual berlaku sejak tanggal itu; kosong = belum aktif; produksi 2027-01-01, keputusan #68); (4) bendera pengakuan produk `WEB-<id>`: `PROGRAM` (bawaan) atau `AT_ISSUE` ("diakui saat terbit"), yang hanya dapat diubah Administrator/Finance Manager. Istilah jadwal (**lengkap**, **sah**, **dapat dipakai**) didefinisikan di §5.1: *dapat dipakai* = kedua tanggal ada, `selesai ≥ mulai`, dan panjang inklusif ≤ 366 hari.
+
+| # | Keadaan | Hasil |
+|---|---|---|
+| 1 | `S` kosong (buku akrual belum aktif) | **Tanpa periode**; perilaku v1.0 persis. Tidak pernah ditolak karena periode |
+| 2 | Tanggal invoice < `S` (era kas) | Jadwal dipetakan ke baris invoice **hanya bila** dapat dipakai **dan** `scheduleEnd ≥ S` (program menyentuh era akrual, sehingga ikut inventarisasi saldo awal akrual). Selain itu **tanpa periode**. **Tidak pernah menolak karena periode** |
+| 3a | Tanggal invoice ≥ `S`; jadwal dapat dipakai | **Dipetakan** ke baris (`PROGRAM`). `scheduleStart` boleh lebih awal dari tanggal invoice (hari yang sudah lewat diakui sekaligus saat terbit). Jadwal yang dapat dipakai **selalu menang**, juga bila produk bertanda `AT_ISSUE` |
+| 3b | Tanggal invoice ≥ `S`; **tidak ada** jadwal yang dapat dipakai; produk `WEB-<id>` bertanda `AT_ISSUE` | **Tanpa periode** — pendapatan diakui penuh saat terbit |
+| 3c | Tanggal invoice ≥ `S`; tidak ada jadwal yang dapat dipakai; produk bukan `AT_ISSUE`; kedua tanggal ada tetapi `selesai < mulai` | **`422 PROGRAM_PERIOD_INVALID`** |
+| 3d | Tanggal invoice ≥ `S`; tidak ada jadwal yang dapat dipakai; produk bukan `AT_ISSUE`; jadwal kosong, satu sisi, atau lebih dari 366 hari inklusif | **`422 PROGRAM_PERIOD_REQUIRED`** |
+
+"Tidak ada jadwal yang dapat dipakai" = kosong, satu sisi, terbalik, atau lebih dari 366 hari; baris 3b diperiksa lebih dulu daripada 3c/3d. Dampaknya pada invoice: baris yang dipetakan memuat `programStart`/`programEnd` dan pengakuan `PROGRAM`, dan saat terbit FMS membuat **rencana pengakuan awal** untuk baris itu; baris tanpa periode pada era akrual (3b) diakui penuh saat terbit; pada era kas tanpa periode tidak ada rencana pengakuan. Pada produksi (`S` = 2027-01-01) baris 2 praktis hanya terjadi selama Desember 2026 belum ditutup: sesudahnya pembayaran bertanggal < `S` sudah ditolak `BOOKS_CLOSED` lebih dulu (langkah 8).
+
+**Kebijakan K-1 (default yang dipakai — perlu persetujuan pemilik): FMS tidak pernah memilih tanggal sendiri.** Memakai tanggal bayar sebagai periode, atau menganggap semua pesanan tanpa jadwal "diakui saat terbit", berarti mengarang pengakuan pendapatan dan menggeser laba antar bulan (keputusan #70 mengakui pendapatan saat program dilaksanakan). Karena itu pesanan tanpa jadwal yang dapat dipakai pada era akrual **ditolak ke kotak Pengecualian** (`PROGRAM_PERIOD_REQUIRED`, dapat diperbaiki di FMS) dan **akuntan memutuskan per produk**:
+1. Bila pendapatan produk itu memang diakui saat terbit (mis. program belajar mandiri), Administrator/Finance Manager membuka **Produk → `WEB-<id>`** dan mengubah **Pengakuan pendapatan (buku akrual)** menjadi "Bukan program — diakui saat invoice terbit" (izin `revenue:reschedule`), lalu menekan **Proses ulang** di kotak Pengecualian; bendera dibaca ulang saat Proses ulang dan kiriman berhasil. Produk `WEB-<id>` sudah ada karena **tetap tersimpan walau permintaan ditolak** (lihat catatan di atas). Pembaruan produk oleh web hanya menyentuh nama, harga bawaan, dan status aktif — **tidak pernah menimpa** bendera pengakuan.
+2. Bila program sebenarnya berjadwal, web memperbaiki datanya dan **mengirim ulang dengan kunci idempotensi baru** (`wp:<externalId>:r<n>`) beserta jadwal yang lengkap.
+3. Tidak ada layar "Proses ulang dengan Finance mengisi periode" (K-5): jalannya hanya dua di atas.
+
+Audit mesin pemrosesan memuat sumber periode yang dipakai (`programPeriod`: `web` bila jadwal dipetakan, `AT_ISSUE`, atau `none`).
 
 **Pelanggan** — cari `(web-utama, email huruf kecil)` di bawah kunci penasihat `web-customer:<email>`:
 - ada → pakai; nama **tidak** ditimpa (nama di invoice lama tidak berubah) — perbedaan nama dicatat di audit mesin (`customerNameDiffers`). Pelanggan yang diarsipkan **diaktifkan kembali otomatis** (+audit `customer.unarchive`) agar pesanan berbayar tidak gagal.
@@ -292,7 +382,7 @@ Kondisi tak terduga di database yang mungkin kalah balapan dengan pra-cek diterj
 
 **Invoice** (hanya pada event pertama per `orderId`):
 - Tanggal invoice = tanggal `paidAt` (WIB); **jatuh tempo = tanggal yang sama** (termin 0, hari kalender). `reference` = `orderId`; metode pembayaran = label metode (§5.1); `externalSource = web-utama`, `externalRef = orderId`.
-- **Satu baris**: produk `WEB-<id>`; deskripsi = `"<program.title> — Peserta: <nama> — Jadwal: <mulai>–<selesai>"` (tanggal ringkas Indonesia, mis. "15 Feb 2027–19 Feb 2027"; satu tanggal bila hanya satu/sama; bagian jadwal dihilangkan bila tidak ada; maksimal 3000 karakter), jumlah 1, satuan "Peserta", harga satuan = `programPrice`, diskon = `discountAmount`, **tanpa pajak**.
+- **Satu baris**: produk `WEB-<id>`; deskripsi = `"<program.title> — Peserta: <nama> — Jadwal: <mulai>–<selesai>"` (tanggal ringkas Indonesia, mis. "15 Feb 2027–19 Feb 2027"; satu tanggal bila hanya satu/sama; bagian jadwal dihilangkan bila tidak ada; maksimal 3000 karakter), jumlah 1, satuan "Peserta", harga satuan = `programPrice`, diskon = `discountAmount`, **tanpa pajak**. **[v1.1]** Periode pengakuan baris (`programStart`/`programEnd`) diisi menurut tabel "Periode program" di atas; teks "Jadwal: …" pada deskripsi tidak berubah dan **tidak menentukan** periode pengakuan (ia hanya informasi untuk pembaca invoice).
 - **DP-saat-terbit tidak dipakai** (`downPayment = 0`): pembayaran web dicatat sebagai pembayaran biasa, bukan DP invoice.
 - Langsung `ISSUED` (keputusan #1) dalam transaksi yang sama. Snapshot perusahaan (logo/cap/TTD/penandatangan/catatan pembayaran) dan blok rekening (rekening default yang aktif) diambil **saat terbit** — lihat prasyarat §11.
 - Event berikutnya untuk `orderId` yang sama **tidak** mengubah invoice (langkah 10).
@@ -301,11 +391,20 @@ Kondisi tak terduga di database yang mungkin kalah balapan dengan pra-cek diterj
 - Baris pembayaran biasa (`entryType = PAYMENT`) ke akun penerima kredensial; tanggal = tanggal `paidAt` (WIB); `reference` = id transaksi Midtrans; `externalSource/externalRef = web-utama / externalId`; dibuat oleh **pengguna sistem** kredensial (§8.3). Tidak bertanda DP (`isDownPayment = false`) — jenis asli (`dp`/`penuh`), `paidAt`, `serviceFee`, `grossAmount`, metode, sumber, data Midtrans, dan `promoCode` tersimpan di `payments.externalMeta`.
 - **Tanpa bukti file** (pembayaran terverifikasi Midtrans adalah buktinya; aturan bukti DP #63 hanya untuk DP yang ditagih staf saat terbit). Tanpa PPh dipotong, tanpa PPN.
 - **Kunci (akun, nominal) bersama semua pintu uang masuk** diambil, tetapi pemeriksaan "penerimaan serupa" **tidak pernah menolak**: bila ada entri kas masuk yang mirip (akun & nominal sama, ±7 hari), pembayaran **tetap dicatat** dengan penanda `duplicateOverrideReason = "AUTO: pembayaran web-utama terverifikasi <transactionId>; mirip entri kas <id>"` dan tercatat di audit — Finance dapat meninjaunya. Pembayaran serupa pada invoice yang sama diabaikan (kunci alami `externalId` lebih kuat).
-- Efek pembukuan (basis kas FMS): `Dr akun penerima ("Midtrans (dalam penyelesaian)") / Cr 4-1100 Pendapatan Jasa` sebesar `amount`. Menerbitkan invoice sendiri tidak menjurnal apa pun.
+- **Efek pembukuan — dua buku** *(koreksi v1.1: v1.0 hanya menyebut buku kas, dan kalimat "menerbitkan invoice tidak menjurnal apa pun" hanya benar untuk buku kas)*. FMS tidak menyimpan jurnal kejadian: kedua buku **diturunkan** saat laporan dibuat dari baris yang sama (invoice, baris invoice, rencana pengakuan, pembayaran), sehingga pembayaran asal-web otomatis masuk keduanya tanpa kode pembukuan tambahan. Akun yang dipakai: `1-1300` Piutang Usaha, `2-1300` Pendapatan Diterima di Muka, `4-1100` Pendapatan Jasa; "akun penerima" = akun kas/bank kredensial ("Midtrans (dalam penyelesaian)"). Buku kas = laporan manajemen internal; buku akrual = **laporan resmi** (keputusan #69).
+
+  | Kejadian | **Buku kas** (tidak berubah dari v1.0) | **Buku akrual**, untuk invoice bertanggal ≥ `S` |
+  |---|---|---|
+  | Invoice terbit | Tidak ada jurnal | `Dr 1-1300` sebesar total / `Cr 2-1300` untuk porsi hari program **sesudah** tanggal invoice; porsi hari program **≤ tanggal invoice** langsung `Cr 4-1100`. Baris tanpa periode (`AT_ISSUE`, baris 3b): seluruhnya `Cr 4-1100` saat terbit. Web tanpa pajak, jadi tidak ada `Cr 2-1210` |
+  | Pembayaran masuk | `Dr akun penerima / Cr 4-1100` sebesar `amount`, pada tanggal uang masuk | `Dr akun penerima / Cr 1-1300` sebesar `amount`, pada tanggal bayar. (Pembayaran bertanggal sebelum tanggal invoice tetapi ≥ `S` ditampung di akun uang muka lebih dulu — ditangani mesin akrual, tanpa perlakuan khusus di kontrak) |
+  | Program berjalan | — | Pengakuan per hari kalender: `Dr 2-1300 / Cr 4-1100`, dijurnal pada **akhir bulan atau akhir program** (mana lebih dulu). Nilai segmen = ⌊sisa × hari segmen ÷ sisa hari program⌋; segmen terakhir mengambil seluruh sisa |
+  | Invoice bertanggal < `S` | sama dengan kolom kas | Tidak ada jurnal terbit: masuk **saldo awal akrual** per `S` (piutang = total − terlunasi sebelum `S`; 2-1300 dari rencana pengakuan bila jadwal dipetakan, baris 2) |
+
+  Akibatnya **laba kas dan laba akrual berbeda**: pembayaran web tidak menjadi pendapatan akrual sampai program berjalan (K-11, §10). Contoh hitung tangan ada di §10.
 
 **Dampak pada dokumen**: invoice dengan `paid < total` → judul INVOICE + "Pembayaran diterima / Sisa Tagihan"; `paid == total` → KWITANSI + LUNAS.
 
-**Audit** (§8.8): tiap pemrosesan menulis audit mesin (`integration.participant-payment.recorded` / `.duplicate` / `.rejected`) atas nama `api:<keyId>` berisi `requestId`, `orderId`, `externalId`, `invoiceId`, ditambah audit layanan biasa (`customer.create`, `product.create`, `invoice.create_draft`, `invoice.issue`, `payment.record`) atas nama pengguna sistem. Permintaan `GET` tidak mengaudit.
+**Audit** (§8.8): tiap pemrosesan menulis audit mesin (`integration.participant-payment.recorded` / `.duplicate` / `.rejected`) atas nama `api:<keyId>` berisi `requestId`, `orderId`, `externalId`, `invoiceId` (**[v1.1]** dan `programPeriod`: `web`, `AT_ISSUE`, atau `none`), ditambah audit layanan biasa (`customer.create`, `product.create`, `invoice.create_draft`, `invoice.issue`, `payment.record`) atas nama pengguna sistem. Permintaan `GET` tidak mengaudit.
 
 ---
 
@@ -326,28 +425,37 @@ Bentuk: `{ "error": { "code": "<KODE-FMS>", "message": "…", "reason": "<SUBKOD
 | 409 | `CONFLICT` | `ACCOUNT_OPENING_DATE` | Tanggal pembayaran sama dengan/sebelum saldo awal akun penerima (menggantikan `BEFORE_ACCOUNT_OPENING` di v0.1) | ya | Permanen → Pengecualian (periksa saldo awal akun) |
 | 409 | `CONFLICT` | `INVOICE_NUMBER_COLLISION` | Nomor invoice berikutnya sudah dipakai invoice lain (penghitung mulai lagi/dimundurkan; format penomoran tanpa token tahun/bulan pada reset tahunan/bulanan), sehingga invoice pesanan ini tidak dapat terbit | ya | Permanen sampai Administrator menaikkan nomor berikutnya atau mengubah format → Pengecualian (Proses ulang) |
 | 409 | `CONFLICT` | `INVOICE_CANCELLED` | Invoice pesanan ini sudah dibatalkan Finance, lalu datang pembayaran baru | ya | Permanen → Pengecualian (ditangani manual) |
+| 409 | `CONFLICT` | `SETTLED_BY_CREDIT_NOTE` | **[v1.1]** Invoice pesanan ini sudah punya nota kredit terbit sehingga sisa yang masih dapat dibayar (sisa tagihan − nota kredit) sudah habis; pembayaran baru tidak dapat dicatat. Juga jawaban untuk penolakan trigger "pembayaran melebihi sisa tagihan setelah nota kredit" yang kalah balapan | ya | Permanen → Pengecualian (dapat diperbaiki di FMS): bila nota kredit keliru, Finance Manager membatalkannya lalu **Proses ulang**; bila benar, kembalikan uang peserta (refund) lalu **Tandai selesai** beserta alasan |
 | 409 | `CONFLICT` | `INVOICE_NOT_ISSUED` | Invoice pesanan ini ada tetapi belum berstatus terbit (hampir mustahil: invoice web dibuat dan diterbitkan dalam satu transaksi) | tidak | Permanen → laporkan ke tim FMS |
 | 409 | `CONFLICT` | `CLIENT_INACTIVE` | Kredensial dicabut di tengah pemrosesan (jarang; biasanya sudah `401` lebih dulu) | tidak | Permanen |
 | 422 | `VALIDATION` | (per field, tanpa `reason`) | Skema/nominal salah | tidak | Permanen → bug klien |
 | 422 | `VALIDATION` | `PRICE_MISMATCH` | `totalBill ≠ programPrice − discountAmount` / hasil hitung FMS ≠ `totalBill` | ya | Permanen → Pengecualian (perbaiki data di web, kirim ulang) |
 | 422 | `VALIDATION` | `REGISTRATION_MISMATCH` | Data pendaftaran berbeda dari event pertama pesanan itu | ya | Permanen → Pengecualian |
-| 422 | `VALIDATION` | `OVERPAYMENT` | Nominal melebihi sisa tagihan (termasuk invoice yang sudah lunas) | ya | Permanen → Pengecualian |
+| 422 | `VALIDATION` | `OVERPAYMENT` | Nominal melebihi sisa tagihan (termasuk invoice yang sudah lunas). **[v1.1]** Dibandingkan dengan sisa **setelah nota kredit** (`payable`) | ya | Permanen → Pengecualian |
 | 422 | `VALIDATION` | `EXTERNAL_ID_REUSED` | `externalId` sama, isi beda | ya | Permanen → Pengecualian (+alarm: kemungkinan bug web) |
 | 422 | `VALIDATION` | `KIND_MISMATCH` | Jenis tidak cocok dengan nominal/sisa (`penuh` bukan sebesar total atau bukan pembayaran pertama; `dp` sebesar atau melebihi sisa) | ya | Permanen → Pengecualian |
 | 422 | `VALIDATION` | `KIND_NOT_SUPPORTED` | `kind = pelunasan` (fase 2) | ya | Permanen → Pengecualian (catat manual di FMS) |
+| 422 | `VALIDATION` | `PROGRAM_PERIOD_REQUIRED` | **[v1.1]** Invoice bertanggal ≥ `accrualStartDate` wajib berperiode pelaksanaan program, tetapi kiriman tidak membawa jadwal yang dapat dipakai (kosong, satu sisi, atau lebih dari 366 hari) dan produk `WEB-<id>` belum "diakui saat terbit". `fieldErrors`: `registration.program.scheduleStart` | ya | Permanen sampai jadwal diperbaiki atau produk ditandai → Pengecualian (dapat diperbaiki di FMS). Web: kirim ulang dengan jadwal lengkap (kunci baru `…:r<n>`). Atau Administrator/Finance Manager menandai produk "diakui saat terbit" lalu **Proses ulang** (§6 K-1) |
+| 422 | `VALIDATION` | `PROGRAM_PERIOD_INVALID` | **[v1.1]** `scheduleEnd` sebelum `scheduleStart` pada invoice bertanggal ≥ `accrualStartDate` (produk bukan "diakui saat terbit"). `fieldErrors`: `registration.program.scheduleEnd` | ya | Permanen → Pengecualian (bukan perbaikan di FMS: data jadwal di web keliru). Perbaiki di web lalu kirim ulang dengan kunci baru |
 | 422 | `VALIDATION` | `PAID_AT_IN_FUTURE` | `paidAt` > 5 menit di depan jam FMS | ya | Sampai waktunya lewat → Pengecualian (periksa jam server web) |
 | 422 | `VALIDATION` | `BEFORE_GO_LIVE` | `paidAt` sebelum go-live | tidak | Permanen → abaikan (web seharusnya sudah menyaring) |
 | 422 | `IDEMPOTENCY_KEY_REUSED` | — | Kunci sama, badan beda | tidak | Permanen → bug klien |
 | 429 | `RATE_LIMITED` | — | Terlalu cepat | tidak | **Sementara** → backoff (`Retry-After`) |
 | 5xx / jaringan / timeout | — | — | Gangguan | tidak | **Sementara** → retry backoff, kunci SAMA |
 
-Daftar kode `reason` yang masuk kotak masuk (13): `ACCOUNT_NOT_CONFIGURED`, `NUMBERING_NOT_CONFIRMED`, `BOOKS_CLOSED`, `ACCOUNT_OPENING_DATE`, `PRICE_MISMATCH`, `REGISTRATION_MISMATCH`, `OVERPAYMENT`, `EXTERNAL_ID_REUSED`, `KIND_MISMATCH`, `KIND_NOT_SUPPORTED`, `PAID_AT_IN_FUTURE`, `INVOICE_CANCELLED`, `INVOICE_NUMBER_COLLISION` — hanya untuk `409`/`422` yang punya `reason` dari daftar itu. `BEFORE_GO_LIVE`, `CONCURRENT_DUPLICATE`, kegagalan bentuk skema, dan semua kegagalan autentikasi/idempotensi cukup tercatat di audit log mesin.
+Daftar kode `reason` yang masuk kotak masuk (**16** pada v1.1; 13 pada v1.0): `ACCOUNT_NOT_CONFIGURED`, `NUMBERING_NOT_CONFIRMED`, `BOOKS_CLOSED`, `ACCOUNT_OPENING_DATE`, `PRICE_MISMATCH`, `REGISTRATION_MISMATCH`, `OVERPAYMENT`, `EXTERNAL_ID_REUSED`, `KIND_MISMATCH`, `KIND_NOT_SUPPORTED`, `PAID_AT_IN_FUTURE`, `INVOICE_CANCELLED`, `INVOICE_NUMBER_COLLISION`, **[v1.1]** `PROGRAM_PERIOD_REQUIRED`, `PROGRAM_PERIOD_INVALID`, `SETTLED_BY_CREDIT_NOTE` — hanya untuk `409`/`422` yang punya `reason` dari daftar itu. `BEFORE_GO_LIVE`, `CONCURRENT_DUPLICATE`, kegagalan bentuk skema, dan semua kegagalan autentikasi/idempotensi cukup tercatat di audit log mesin.
 
-**Aturan retry web**: ulangi hanya **sementara** (5xx, 429, 409 `IDEMPOTENCY_IN_PROGRESS`, timeout/jaringan) dengan _backoff_ eksponensial (mis. 1 mn, 5 mn, 15 mn, 1 jam, lalu tiap 6 jam hingga 7 hari) dan **kunci idempotensi yang sama**. `CONCURRENT_DUPLICATE` dicoba ulang **sekali** dengan kunci baru. Error **permanen** → tandai event `GAGAL` di outbox, tampilkan ke admin web, **berhenti retry otomatis**. Setelah penyebabnya dibereskan di FMS, tombol **"Kirim ulang"** mengirim badan yang sama dengan **`Idempotency-Key` baru** (`wp:<externalId>:r<n>`), karena kunci lama memutar ulang error lama (§4). Bila Finance sudah menekan **Proses ulang** (§8.4) dan berhasil, "Kirim ulang" mendapat `200` dengan data yang sudah tercatat — web lalu melanjutkan ke PDF dan email.
+**Jaminan baru v1.1:**
+- **Masalah periode program tidak lagi dijawab `422` tanpa `reason`.** Setiap penolakan karena periode (era akrual) ber-`reason` (`PROGRAM_PERIOD_REQUIRED` / `PROGRAM_PERIOD_INVALID`) dan masuk kotak Pengecualian; pada era kas periode tidak pernah menjadi alasan penolakan. Galat isian periode juga tidak pernah diberi label `PRICE_MISMATCH`.
+- **Galat trigger akrual tidak lagi menjadi `500`.** Tutup buku akrual dan saldo awal akrual terkunci → `409 BOOKS_CLOSED`; nota kredit melebihi sisa → `409 SETTLED_BY_CREDIT_NOTE`; periode wajib yang lolos pra-cek → `422 PROGRAM_PERIOD_REQUIRED` (§6 "Penerjemahan galat trigger akrual").
+- **Tidak ada `ACCRUAL_PERIOD_CLOSED`.** Kunci akrual selalu bagian dari kunci kas, jadi `BOOKS_CLOSED` sudah mencakup.
+- **`reason` yang tidak dikenal oleh web** (kontrak dapat bertambah secara aditif) diperlakukan sama seperti `4xx` permanen lainnya: tandai `GAGAL`, berhenti retry otomatis.
+
+**Aturan retry web**: ulangi hanya **sementara** (5xx, 429, 409 `IDEMPOTENCY_IN_PROGRESS`, timeout/jaringan) dengan _backoff_ eksponensial (mis. 1 mn, 5 mn, 15 mn, 1 jam, lalu tiap 6 jam hingga 7 hari) dan **kunci idempotensi yang sama**. `CONCURRENT_DUPLICATE` dicoba ulang **sekali** dengan kunci baru. Error **permanen** → tandai event `GAGAL` di outbox, tampilkan ke admin web, **berhenti retry otomatis**. Setelah penyebabnya dibereskan di FMS, tombol **"Kirim ulang"** mengirim badan yang sama (**[v1.1]** untuk `PROGRAM_PERIOD_*`: badan dengan jadwal yang sudah diperbaiki di web) dengan **`Idempotency-Key` baru** (`wp:<externalId>:r<n>`), karena kunci lama memutar ulang error lama (§4). `PROGRAM_PERIOD_REQUIRED`, `PROGRAM_PERIOD_INVALID`, dan `SETTLED_BY_CREDIT_NOTE` termasuk **permanen**. Bila Finance sudah menekan **Proses ulang** (§8.4) dan berhasil, "Kirim ulang" mendapat `200` dengan data yang sudah tercatat — web lalu melanjutkan ke PDF dan email.
 
 ---
 
-## 8. Perubahan di FMS (terimplementasi)
+## 8. Perubahan di FMS (§8.1–§8.8 terimplementasi untuk era kas; §8.9 = rencana implementasi v1.1)
 
 ### 8.1 Skema (migrasi `20261220000000_integration_participant_payments`)
 - `invoices`, `payments`, `customers`: `externalSource String?` + `externalRef String?` — keduanya NULL (data biasa) atau keduanya terisi (CHECK), **unik** berpasangan: invoice `("web-utama", orderId)`, pembayaran `("web-utama", externalId)`, pelanggan `("web-utama", email huruf kecil)`. Trigger kecil terpisah melarang mengubah/mengosongkan asal eksternal `invoices` dan `customers` setelah terisi (`payments` sudah append-only).
@@ -375,11 +483,16 @@ Daftar kode `reason` yang masuk kotak masuk (13): `ACCOUNT_NOT_CONFIGURED`, `NUM
 - **Privasi tampilan:** UI dan API hanya menampilkan nama & email peserta, program, nominal, jenis, waktu bayar, dan id pesanan/pembayaran — **tanpa telepon, instansi, dan kode promo**, meski payload lengkap tersimpan di server.
 - **Notifikasi:** kategori push `integration.exception` ("Pengecualian integrasi baru") untuk pemegang izin `integration:exceptions` (Finance Manager & Administrator) yang mengaktifkan notifikasi desktop; isi tanpa nama/nominal. Kunci dedupe per baris dan percobaan. Aktif bila server berkunci VAPID.
 - API: `GET /api/integration/exceptions`, `POST …/:id/reprocess`, `POST …/:id/resolve` (`docs/API.md`).
+- **[v1.1]** Katalog alasan yang dapat disaring dan dijelaskan di UI bertambah dari 13 menjadi **16** (§7); filter alasan dan teks "Penyebab & cara memperbaiki" mengikuti katalog itu. **Proses ulang** selalu membaca ulang keadaan FMS **saat ini** — termasuk bendera pengakuan produk `WEB-<id>` — sehingga pengecualian `PROGRAM_PERIOD_REQUIRED` dapat berhasil setelah produk ditandai "diakui saat terbit" tanpa menyentuh web.
 
 ### 8.5 Pengaturan kredensial
 - Di **Pengaturan → Integrasi** (Administrator): **Akun penerima pembayaran** dan **Tanggal go-live**. Validasi: akun ada dan aktif; **tanggal saldo awal akun harus sebelum tanggal go-live** (ketat). Pembaruan parsial: field yang tidak dikirim tidak berubah, `null` menghapus (dua nilai bawaan lama — daftar IP dan batas laju — ikut diperbaiki agar PATCH parsial tidak mereset keduanya). Setiap perubahan tercatat di audit dengan nilai lama dan baru.
 - **Checklist kesiapan** per kredensial aktif ber-scope `participant-payments:write`: akun penerima dipilih (aktif, saldo awal < go-live) · go-live terisi · penomoran invoice terkonfirmasi · buku belum ditutup sejak go-live. Hanya menyarankan; penegakan ada pada pemrosesan pembayaran.
 - Akun kas **"Midtrans (dalam penyelesaian)"** dibuat **Administrator** (izin `finance:manage`) di Pengaturan → Keuangan, bukan oleh Finance — langkahnya di §11.
+- **Rekomendasi go-live era akrual [v1.1] (K-2 — default yang dipakai, perlu persetujuan pemilik; rekomendasi dokumen/checklist, bukan perubahan kode).** Aturan v1.0 di atas (tanggal saldo awal akun **<** go-live; pembayaran **>** saldo awal) tidak berubah. Rekomendasinya:
+  - **Tanggal go-live ≥ 2027-01-01** (era akrual penuh). Ini menghindari invoice era kas yang programnya menyentuh 2027 (yang harus diinventarisasi ke saldo awal akrual) dan jendela pembekuan perubahan 23 Des 2026 – 5 Jan 2027 (keputusan #77).
+  - Akun kas Midtrans **dibuat sebelum Desember 2026 ditutup**, dengan **tanggal saldo awal ≤ 2026-12-31**. Bila akun terpaksa dibuat sesudah Desember 2026 ditutup, tanggal saldo awal tidak boleh jatuh di periode tertutup (harus ≥ 2027-01-01), sehingga **go-live ≥ 2027-01-02** (karena saldo awal < go-live).
+- **Penandaan produk "diakui saat terbit" [v1.1]:** untuk produk `WEB-<id>` yang pendapatannya memang diakui saat terbit, Administrator/Finance Manager mengubah **Pengakuan pendapatan (buku akrual)** di Produk (izin `revenue:reschedule`, hanya Administrator dan Finance Manager). Itu keputusan akuntansi per produk (K-1, §6 "Periode program"); FMS tidak menandainya otomatis.
 
 ### 8.6 Respons PDF
 - Layanan penghasil PDF invoice yang sudah ada dipecah menjadi langkah otorisasi dan inti penyusun dokumen; jalur sistem (`renderInvoicePdfSystem`) memakai inti yang sama tanpa Actor. Tidak ada rendering baru; dokumen identik dengan yang dilihat pengguna.
@@ -390,10 +503,26 @@ Daftar kode `reason` yang masuk kotak masuk (13): `ACCOUNT_NOT_CONFIGURED`, `NUM
 ### 8.8 Audit
 | Tindakan | Pelaku | Isi |
 |---|---|---|
-| `integration.participant-payment.recorded` / `.duplicate` / `.rejected` | `api:<keyId>` (audit mesin) | `requestId`, `orderId`, `externalId`, `invoiceId`, `via` (`machine` / `reprocess`), alasan penolakan, `fieldErrors` |
+| `integration.participant-payment.recorded` / `.duplicate` / `.rejected` | `api:<keyId>` (audit mesin) | `requestId`, `orderId`, `externalId`, `invoiceId`, `via` (`machine` / `reprocess`), alasan penolakan, `fieldErrors`; **[v1.1]** `programPeriod` (`web`, `AT_ISSUE`, atau `none`) |
 | `customer.create`, `customer.unarchive`, `product.create`, `product.update`, `invoice.create_draft`, `invoice.issue`, `payment.record` | pengguna sistem | audit layanan biasa, memuat `orderId`/`externalId` |
 | `integration.exception.reprocess`, `integration.exception.reprocess_failed`, `integration.exception.dismiss` | Finance/Administrator | `requestId`, status sebelum/sesudah, alasan |
 | `integration.client.create` / `.update` / `.rotate` / `.revoke`, `integration.system_user.create` | Administrator / sistem | pengaturan kredensial (akun penerima, go-live) beserta nilai lama/baru |
+
+### 8.9 Rencana implementasi FMS untuk v1.1 (BELUM terimplementasi)
+
+Daftar perubahan sisi FMS yang akan dikerjakan pada commit berikutnya di branch yang sama. Kontrak di atas adalah acuannya; bila implementasi menemukan butir yang tidak dapat dipenuhi, **revisi dokumen ini lebih dulu**.
+
+1. **Pemetaan jadwal → periode baris** sesuai tabel "Periode program" (§6), sebagai pra-cek murni langkah 12: setelah jenis/nominal dan sebelum pemeriksaan nomor invoice berikutnya; memakai validasi periode yang sama dengan form invoice manual.
+2. **Produk `WEB-<id>` tetap tersimpan** pada penolakan karena periode (dibuat di luar transaksi yang di-rollback); pembaruan produk oleh web tidak menimpa bendera pengakuan (dijaga dengan tes).
+3. **Galat isian periode tidak lagi dilabel `PRICE_MISMATCH`**; galat trigger akrual diterjemahkan (§6 "Penerjemahan galat trigger akrual").
+4. **Pemeriksaan sisa setelah nota kredit dipakai bersama** oleh pencatatan pembayaran manual dan jalur web (tidak diduplikasi): jalur web menerjemahkannya menjadi `SETTLED_BY_CREDIT_NOTE` (409) atau `OVERPAYMENT` (422).
+5. **Katalog alasan 13 → 16** beserta tes yang mengunci daftar dan himpunan `fixableInFms` (`PROGRAM_PERIOD_REQUIRED` dan `SETTLED_BY_CREDIT_NOTE`: dapat diperbaiki di FMS; `PROGRAM_PERIOD_INVALID`: tidak).
+6. **DTO status kredit-sadar:** `credited`, `payable`, `settledByCreditNote` pada `invoice` dan `refunded` pada `payments[]` (K-6, §5.1, §5.2). Tidak ada kolom basis data baru.
+7. **Pemeriksaan tutup periode (K-9):** butir **PERINGATAN** (bukan butir wajib) "pengecualian integrasi `OPEN` bertanggal pembayaran ≤ akhir bulan yang akan ditutup", yang harus diakui satu per satu beserta catatan seperti peringatan tutup buku lainnya (keputusan #46). Alasannya: pengecualian yang diselesaikan sesudah bulan ditutup memaksa pembukaan kembali bulan itu, dan membuka kembali bulan akrual yang sudah beku itu mahal (foto penutupan akrual dibatalkan dan harus dibekukan ulang berurutan).
+8. **Audit mesin** memuat `programPeriod` (§8.8).
+9. **Dokumen pendamping** diperbarui pada commit implementasi: `docs/API.md`, `docs/INTEGRATION.md`, `docs/ARCHITECTURE.md`, panduan (bab Pengecualian Integrasi dan lampiran alasan; penomoran bab perlu dikoordinasikan dengan rencana bab akrual di `RENCANA-AKRUAL.md`), `docs/STAGING.md`, serta komentar kode yang masih menyebut "basis kas" saja.
+
+Tidak ada perubahan skema basis data (tabel, kolom, atau trigger baru) yang direncanakan; implementasi memakai kolom dan mekanisme yang sudah ada (periode baris invoice, rencana pengakuan, bendera produk, nota kredit, kotak pengecualian).
 
 ---
 
@@ -409,21 +538,48 @@ Daftar kode `reason` yang masuk kotak masuk (13): `ACCOUNT_NOT_CONFIGURED`, `NUM
 6. **Konfigurasi `.env` web**: `FMS_BASE_URL`, `FMS_KEY_ID`, `FMS_SECRET`, `FMS_GO_LIVE_AT`. Rahasia tidak di repo.
 7. **Data pribadi**: kirim hanya field di §5.1; log tidak boleh memuat badan permintaan lengkap.
 8. **FMS tidak memanggil balik web.** Setelah Finance berhasil menekan **Proses ulang**, outbox web masih `GAGAL` sampai web mengirim ulang (kunci baru → `200`) atau mengecek `GET …/{orderId}`; admin web diberi tahu oleh Finance (di luar sistem) atau web memeriksa berkala event yang `GAGAL`.
+9. **Jadwal program [v1.1]**: kirim `program.scheduleStart` / `scheduleEnd` sebagai **tanggal kalender WIB** (`YYYY-MM-DD`) yang diturunkan dari `start_time` / `end_time` (datetime) di zona Asia/Jakarta — jangan memotong string UTC (salah zona = salah satu hari pengakuan pendapatan). Kirim **keduanya atau tidak sama sekali**; `end_time` kosong → jangan kirim jadwal (satu sisi dianggap tidak lengkap, bukan satu hari). **Program berjadwal pada era akrual wajib mengirim jadwalnya.** **Hilangkan jadwal self-paced:** program belajar mandiri (mis. jadwal bawaan LMS yang berentang sekitar 10 tahun, atau rentang apa pun > 366 hari inklusif) dikirim **tanpa** jadwal — FMS menganggap rentang > 366 hari sebagai tidak ada jadwal dan tidak memotongnya (§5.1, §6).
+10. **Penanganan alasan baru [v1.1]**: `PROGRAM_PERIOD_REQUIRED`, `PROGRAM_PERIOD_INVALID`, dan `SETTLED_BY_CREDIT_NOTE` = **permanen** → tandai event `GAGAL`, **berhenti retry otomatis**, tampilkan `reason` ke admin web. Setelah penyebabnya diperbaiki (jadwal dibetulkan di web; atau Finance menandai produk "diakui saat terbit" lalu **Proses ulang**; atau Finance menangani nota kredit), **"Kirim ulang"** memakai **`Idempotency-Key` baru** (`wp:<externalId>:r<n>`) dengan badan yang sudah diperbaiki. `reason` apa pun yang tidak dikenal web diperlakukan sama (`4xx` permanen).
+11. **Status dan sisa tagihan [v1.1]**: tampilkan sisa tagihan dari `invoice.payable` dan status "selesai (nota kredit)" dari `invoice.settledByCreditNote` — **jangan** menyimpulkan "belum dibayar" dari `balance` atau `paymentStatus` saja (nota kredit tidak mengubah keduanya). `payments[].refunded` menunjukkan uang yang sudah dikembalikan.
+12. **Perubahan jadwal setelah invoice terbit [v1.1] (K-8)**: mengubah jadwal di web setelah invoice terbit **tidak** disinkronkan otomatis pada fase 1 — event berikutnya untuk `orderId` yang sama tidak mengubah invoice (§6 langkah 10). Admin web memberi tahu Finance, dan Finance mengubahnya manual di FMS lewat **Ubah jadwal** pada invoice (§16).
 
 ---
 
-## 10. Contoh skenario (pembukuan basis kas FMS)
+## 10. Contoh skenario (pembukuan dua buku: kas dan akrual)
 
-Harga program 3.500.000, diskon 250.000 → total 3.250.000.
+*(v1.1 mengoreksi v1.0, yang hanya menguraikan buku kas.)* Harga program 3.500.000, diskon 250.000 → total 3.250.000. Program berjadwal **15–19 Feb 2027** (5 hari kalender); kiriman memuat `scheduleStart = 2027-02-15` dan `scheduleEnd = 2027-02-19`. Tanggal invoice 10 Jan 2027 ≥ `S` (2027-01-01) sehingga ini **era akrual**; tanpa pajak. Kolom "Buku kas" = laporan manajemen internal; "Buku akrual" = laporan resmi. "Midtrans" = akun kas/bank "Midtrans (dalam penyelesaian)".
 
-| Peristiwa | Panggilan | Invoice FMS | Pembukuan |
-|-----------|-----------|-------------|-----------|
-| 10 Jan: DP 1.000.000 via transfer (fee 4.440) | `POST` `kind=dp, amount=1.000.000` | terbit `00457`; total 3.250.000; terbayar 1.000.000; sisa 2.250.000; `PARTIAL` | Dr Midtrans 1.000.000 / Cr 4-1100 1.000.000 |
-| Web kirim email **invoice** (PDF "Sisa Tagihan 2.250.000") | `GET …/pdf` | — | — |
-| 5 Feb: peserta melunasi (online / admin catat manual di web) | **fase 2** `kind=pelunasan` (saat ini `422 KIND_NOT_SUPPORTED`; Finance mencatat manual di FMS pada invoice yang sama — menu Pembayaran — lalu menandai pengecualian selesai) | `PAID` → dokumen jadi **KWITANSI** | Dr akun terkait / Cr 4-1100 2.250.000 |
-| Pembayaran penuh sekaligus 3.250.000 (QRIS) | `POST` `kind=penuh` | terbit & langsung `PAID` → KWITANSI | Dr Midtrans 3.250.000 / Cr 4-1100 3.250.000 |
-| Buku bulan itu sudah ditutup lalu pembayaran masuk | `POST` → `409 BOOKS_CLOSED` | belum ada | belum ada → Pengecualian; Finance membuka periode lalu **Proses ulang** |
-| 12 Jan: Midtrans mencairkan ke BCA (hasil bersih) | _bukan API_ — Finance, **fase 3** | — | Transfer Midtrans → BCA; selisih fee vs biaya layanan dibereskan lewat entri kas pada akun Midtrans (mis. 4-2100 bila lebih, 6-1800 bila kurang) sebelum transfer |
+| Peristiwa | Panggilan | Invoice FMS | Buku kas | Buku akrual (resmi) |
+|-----------|-----------|-------------|----------|---------------------|
+| 10 Jan: DP 1.000.000 via transfer (fee 4.440) | `POST` `kind=dp, amount=1.000.000` | terbit `00457`; total 3.250.000; terbayar 1.000.000; sisa 2.250.000; `PARTIAL`; baris berperiode 15–19 Feb 2027 | `Dr Midtrans 1.000.000 / Cr 4-1100 1.000.000` | **terbit:** `Dr 1-1300 3.250.000 / Cr 2-1300 3.250.000` (porsi hari program ≤ 10 Jan = 0). **bayar:** `Dr Midtrans 1.000.000 / Cr 1-1300 1.000.000` |
+| Web kirim email **invoice** (PDF "Sisa Tagihan 2.250.000") | `GET …/pdf` | — | — | — |
+| 5 Feb: peserta melunasi (online / admin catat manual di web) | **fase 2** `kind=pelunasan` (saat ini `422 KIND_NOT_SUPPORTED`; Finance mencatat manual di FMS pada invoice yang sama — menu Pembayaran — lalu menandai pengecualian selesai) | `PAID` → dokumen jadi **KWITANSI** | `Dr akun terkait / Cr 4-1100 2.250.000` | `Dr akun terkait / Cr 1-1300 2.250.000` (piutang lunas; pendapatan belum bertambah) |
+| 19 Feb: akhir program | _bukan API_ | — | tidak ada jurnal | `Dr 2-1300 3.250.000 / Cr 4-1100 3.250.000` (pengakuan akhir segmen; kelima hari program ada di Februari) |
+| Pembayaran penuh sekaligus 3.250.000 (QRIS) pada 10 Jan | `POST` `kind=penuh` | terbit & langsung `PAID` → KWITANSI | `Dr Midtrans 3.250.000 / Cr 4-1100 3.250.000` | **terbit:** `Dr 1-1300 / Cr 2-1300` 3.250.000. **bayar:** `Dr Midtrans / Cr 1-1300` 3.250.000. **19 Feb:** `Dr 2-1300 / Cr 4-1100` 3.250.000 |
+| Buku bulan itu sudah ditutup (kas, atau akrual — keduanya dijawab sama) lalu pembayaran masuk | `POST` → `409 BOOKS_CLOSED` | belum ada | belum ada → Pengecualian; Finance membuka periode lalu **Proses ulang** | idem |
+| Era akrual, **jadwal tidak dikirim**, produk bukan "diakui saat terbit" **[v1.1]** | `POST` → `422 PROGRAM_PERIOD_REQUIRED` | belum ada | belum ada → Pengecualian | Setelah Administrator/Finance Manager menandai produk "diakui saat terbit" lalu **Proses ulang**: terbit `Dr 1-1300 3.250.000 / Cr 4-1100 3.250.000` (diakui penuh saat terbit). Alternatif: web kirim ulang dengan jadwal (kunci baru) → pengakuan per hari seperti baris pertama |
+| 12 Jan: Midtrans mencairkan ke BCA (hasil bersih) | _bukan API_ — Finance, **fase 3** | — | Transfer Midtrans → BCA; selisih fee vs biaya layanan dibereskan lewat entri kas pada akun Midtrans (mis. 4-2100 bila lebih, 6-1800 bila kurang) sebelum transfer | idem (transfer antar akun tidak mengubah laba) |
+
+### 10.1 Contoh hitung tangan (DP pada 10 Jan 2027, tanpa pelunasan)
+
+Harga 3.500.000 − diskon 250.000 = **3.250.000**; DP **1.000.000**; piutang = 3.250.000 − 1.000.000 = **2.250.000**; program 15–19 Feb 2027 = 5 hari, seluruhnya di Februari, sehingga seluruh nilai diakui sebagai satu segmen pada 19 Feb. Biaya layanan Midtrans (4.440) tidak dibukukan (keputusan #3 di §1).
+
+| Saldo per tanggal | 1-1300 Piutang Usaha | 2-1300 Pendapatan Diterima di Muka | 4-1100 Pendapatan Jasa | Akun Midtrans |
+|---|---:|---:|---:|---:|
+| 10 Jan s.d. 18 Feb 2027 | 2.250.000 | 3.250.000 | 0 | 1.000.000 |
+| 19 Feb s.d. 28 Feb 2027 | 2.250.000 | 0 | 3.250.000 | 1.000.000 |
+
+Laba pada 10 Jan: **buku kas = 1.000.000** (uang masuk), **buku akrual = 0** (program belum berjalan). Laba Februari: buku akrual 3.250.000. Bila sisa 2.250.000 dilunasi 5 Feb, buku kas memuat 2.250.000 pada Februari; totalnya sama (3.250.000), **waktunya berbeda**.
+
+### 10.2 Variasi yang ditangani mesin akrual (tanpa perlakuan khusus di kontrak)
+
+- **Dibayar setelah program selesai** (mis. invoice 20 Feb untuk program 15–19 Feb): seluruh hari program ≤ tanggal invoice, jadi saat terbit `Dr 1-1300 3.250.000 / Cr 4-1100 3.250.000` sekaligus; tidak ada saldo 2-1300.
+- **Program lintas bulan** (28 Feb–3 Mar 2027 = 4 hari; invoice 10 Jan): pada 28 Feb diakui ⌊3.250.000 × 1 ÷ 4⌋ = **812.500**; pada 3 Mar sisanya **2.437.500**.
+- **Era kas** (tanggal invoice < `S`): hanya buku kas yang bergerak saat invoice terbit/dibayar; di buku akrual invoice itu masuk saldo awal per `S` (§6).
+
+### 10.3 Catatan untuk Finance (K-11): laba kas dan laba akrual berbeda
+
+Laporan **resmi** (bank, mitra, tender) memakai basis **akrual** (keputusan #69). Pembayaran web **tidak menjadi pendapatan akrual sampai program berjalan**: sejak invoice terbit hingga program berjalan, nilai invoice berada di 2-1300 (Pendapatan Diterima di Muka; bagian yang belum dibayar tercatat juga sebagai piutang di 1-1300) dan baru pindah ke 4-1100 saat program dilaksanakan. Karena itu uang peserta sudah masuk akun Midtrans tetapi "pendapatan" laporan resmi bulan itu masih 0 — itu **bukan** pembayaran yang hilang. Laporan manajemen basis kas tetap menampilkan pendapatan saat uang diterima. Hal ini dijelaskan kepada Finance lewat panduan dan checklist go-live (§11).
 
 ---
 
@@ -431,16 +587,20 @@ Harga program 3.500.000, diskon 250.000 → total 3.250.000.
 
 Langkah nyata di FMS (peran dalam kurung). Ikuti urutannya; checklist kesiapan di **Pengaturan → Integrasi** (langkah 6) menunjukkan yang masih kurang.
 
+- [ ] **[v1.1] Implementasi era akrual sudah mendarat dan teruji** (tim teknis): kepala dokumen ini sudah menyatakan era akrual "terimplementasi". Selama belum, jangan go-live yang dapat menerima pembayaran bertanggal ≥ `accrualStartDate`.
+- [ ] **[v1.1] Keputusan pemilik atas K-1 dan K-2 sudah ada** (pemilik): kedua butir masih **default yang dipakai** (§14b). Bila pemilik memutuskan lain, revisi dokumen ini lebih dulu.
 - [ ] **Server** (tim teknis): `INTEGRATION_MASTER_KEY` terpasang (`docs/INTEGRATION.md` §1); `TRUST_PROXY` benar bila memakai daftar IP; kunci VAPID terpasang bila notifikasi desktop pengecualian diinginkan (`npm run push:keys`); jam server akurat (NTP).
 - [ ] **Akun bagan akun untuk Midtrans** (Administrator): **Pengaturan → Keuangan → Bagan akun → Tambah akun** — kode aset yang belum dipakai (mis. `1-1210`), nama "Midtrans (dalam penyelesaian)", jenis **Aset**, dan **hilangkan centang** "Dapat dipilih pada pencatatan kas manual" (akun yang dapat dipilih manual ditolak sebagai akun kas/bank).
-- [ ] **Akun kas/bank Midtrans** (Administrator): **Pengaturan → Keuangan → Akun kas & bank → Tambah akun** — nama "Midtrans (dalam penyelesaian)", jenis Bank, akun bagan akun tadi, **saldo awal 0**, tanggal saldo awal **sebelum** tanggal go-live (ketat; bukan di periode yang sudah ditutup).
+- [ ] **Akun kas/bank Midtrans** (Administrator): **Pengaturan → Keuangan → Akun kas & bank → Tambah akun** — nama "Midtrans (dalam penyelesaian)", jenis Bank, akun bagan akun tadi, **saldo awal 0**, tanggal saldo awal **sebelum** tanggal go-live (ketat; bukan di periode yang sudah ditutup). **[v1.1] Rekomendasi (K-2, §8.5):** buat akun ini **sebelum Desember 2026 ditutup** dengan **tanggal saldo awal ≤ 2026-12-31**; bila dibuat sesudahnya, tanggal saldo awal harus ≥ 2027-01-01 dan go-live ≥ 2027-01-02.
 - [ ] **Penomoran invoice dikonfirmasi** (Administrator): **Pengaturan → Penomoran invoice** → aktivasi penomoran (kalau tidak, setiap event ditolak `NUMBERING_NOT_CONFIRMED`).
 - [ ] **Pengaturan perusahaan _disimpan_ sebelum invoice otomatis pertama** (Administrator): **Pengaturan → Perusahaan & dokumen** — identitas, penandatangan, **logo, cap, dan tanda tangan**, catatan pembayaran default, footer. **Peringatan snapshot:** gambar dan teks ini diambil sebagai snapshot **saat invoice terbit** dan invoice yang sudah terbit **tidak dapat diperbaiki** — invoice otomatis pertama yang terbit tanpa cap/tanda tangan akan selamanya tanpa keduanya. Periksa PDF contoh (pratinjau draft) lebih dulu.
 - [ ] **Rekening bank di PDF** (Administrator): **Pengaturan → Rekening bank** — rekening **default yang aktif** (BCA lembaga) adalah yang tercetak di blok "Transfer Via" pada invoice otomatis (§14-4); tidak ada catatan pembayaran khusus integrasi.
-- [ ] **Kredensial dibuat** (Administrator): **Pengaturan → Integrasi → Buat kredensial** — nama "Web Utama — pembayaran peserta", scope `participant-payments:write` **dan** `participant-payments:read`, IP allowlist = IP server web utama, **Akun penerima pembayaran** = akun Midtrans tadi, **Tanggal go-live**. Salin **Key ID** dan **Rahasia** (tampil sekali) ke `.env` web (`FMS_KEY_ID`, `FMS_SECRET`). Keempat butir **Kesiapan penerimaan pembayaran** harus hijau.
-- [ ] **Buku belum ditutup** untuk tanggal go-live dan sesudahnya (Finance Manager: jangan menutup periode melewati go-live sebelum kotak masuk pengecualian bersih).
+- [ ] **Kredensial dibuat** (Administrator): **Pengaturan → Integrasi → Buat kredensial** — nama "Web Utama — pembayaran peserta", scope `participant-payments:write` **dan** `participant-payments:read`, IP allowlist = IP server web utama, **Akun penerima pembayaran** = akun Midtrans tadi, **Tanggal go-live** (**[v1.1]** disarankan ≥ 2027-01-01, K-2). Salin **Key ID** dan **Rahasia** (tampil sekali) ke `.env` web (`FMS_KEY_ID`, `FMS_SECRET`). Keempat butir **Kesiapan penerimaan pembayaran** harus hijau.
+- [ ] **[v1.1] Kebijakan pengakuan pendapatan per produk diputuskan** (akuntan, Finance Manager, Administrator) — sebelum go-live, untuk setiap program yang akan dijual online: program **berjadwal** → web wajib mengirim jadwal (§9 butir 9); program **tanpa jadwal / belajar mandiri** → putuskan apakah pendapatannya diakui saat terbit. Bila ya, **Administrator membuat produk `WEB-<id>`** (kode `WEB-` + id program di web; nama, satuan "Peserta", tanpa pajak) **dan menandainya "Bukan program — diakui saat invoice terbit"** (Produk → Pengakuan pendapatan, izin `revenue:reschedule`) **sebelum** pesanan pertama; pembaruan produk oleh web tidak menimpa penanda itu. Tanpa keputusan, pesanan program itu masuk Pengecualian `PROGRAM_PERIOD_REQUIRED` (sengaja; §6 K-1) — produknya tetap tersimpan sehingga dapat ditandai kemudian lalu di-**Proses ulang**.
+- [ ] **Buku belum ditutup** untuk tanggal go-live dan sesudahnya (Finance Manager: jangan menutup periode melewati go-live sebelum kotak masuk pengecualian bersih). **[v1.1]** Pemeriksaan tutup periode memberi butir **PERINGATAN** "pengecualian integrasi `OPEN` bertanggal ≤ akhir bulan" (K-9) — jangan diakui begitu saja: membuka kembali bulan akrual yang sudah beku itu mahal.
+- [ ] **[v1.1] Finance memahami dua buku** (Finance Manager): laporan resmi = akrual, jadi pembayaran web **tidak menjadi pendapatan sampai program berjalan** dan **laba kas ≠ laba akrual** (K-11, §10.3). Disampaikan lewat panduan dan checklist ini, sebelum laporan Januari 2027 dibaca.
 - [ ] **Finance & Administrator tahu cara menangani pengecualian** (Panduan Finance Manager, Bab "Pengecualian Integrasi"); notifikasi desktop diaktifkan di perangkat masing-masing (opsional).
-- [ ] **Uji coba** ujung ke ujung di **FMS staging** (`docs/STAGING.md`; invoice terbit tidak dapat dihapus dan nomornya tidak dipakai ulang, jadi jangan menguji di produksi): DP, penuh, QRIS, kegagalan FMS lalu pulih — panduan di §17. Tim web juga menguji dengan sandbox Midtrans.
+- [ ] **Uji coba** ujung ke ujung di **FMS staging** (`docs/STAGING.md`; invoice terbit tidak dapat dihapus dan nomornya tidak dipakai ulang, jadi jangan menguji di produksi): DP, penuh, QRIS, kegagalan FMS lalu pulih — panduan di §17. **[v1.1]** Staging berada di era kas sampai 2027-01-01; uji era akrual memerlukan `accrualStartDate` dinyalakan khusus di staging (§17.9). Tim web juga menguji dengan sandbox Midtrans.
 - [ ] Web: `.env` terisi, `schedule:run` aktif, email SMTP teruji (saat ini web belum mengirim email peserta sama sekali).
 
 ---
@@ -449,7 +609,8 @@ Langkah nyata di FMS (peran dalam kurung). Ikuti urutannya; checklist kesiapan d
 
 | Fase | Isi | Status |
 |------|-----|--------|
-| **1 — sisi FMS** | Pembayaran Midtrans pertama (DP/penuh) → invoice terbit + PDF + kotak masuk pengecualian | **Terimplementasi (v1.0)** |
+| **1 — sisi FMS, era kas** | Pembayaran Midtrans pertama (DP/penuh) → invoice terbit + PDF + kotak masuk pengecualian | **Terimplementasi (v1.0)** |
+| **1 — sisi FMS, era akrual** | Jadwal program → periode baris, tiga alasan pengecualian baru, DTO kredit-sadar, peringatan tutup periode, koreksi dua buku (§5.1, §6, §7, §8.9) | **v1.1: spesifikasi (dokumen ini); implementasi menyusul pada commit berikutnya** |
 | 1 — sisi web | Outbox, pengirim terjadwal, email peserta, status di panel admin (§9) | Belum dibangun |
 | 2 | Pelunasan DP (manual admin / online), refund, void, pembatalan pendaftaran → sinkron ke FMS (§5.4); keputusan pesanan manual & data migrasi | Direncanakan; kontrak dicadangkan |
 | 3 | Laporan pengecualian lanjutan + rekonsiliasi pencairan Midtrans ke BCA (pencocokan settlement report vs saldo akun Midtrans) | Direncanakan |
@@ -466,6 +627,11 @@ Langkah nyata di FMS (peran dalam kurung). Ikuti urutannya; checklist kesiapan d
 5. **Ketergantungan email**: web belum punya infrastruktur email peserta → perlu diuji sebelum go-live.
 6. **FMS tidak memberi tahu web** setelah Proses ulang berhasil (§9 butir 8) → outbox web bisa tertinggal `GAGAL`; web perlu "Kirim ulang"/polling.
 7. **Pembayaran manual Finance pada invoice web** (mis. pelunasan dicatat di FMS) tidak diketahui web sampai fase 2; `GET` status mencerminkannya di `paid/balance` dan sebagai baris `payments[]` ber-`externalId` `null`, sehingga web yang menghitung ulang dari ledger-nya sendiri akan melihat selisih.
+8. **[v1.1] Pesanan tanpa jadwal yang dapat dipakai menumpuk di Pengecualian** (mis. program LMS belajar mandiri berentang ±10 tahun) bila kebijakan pengakuan per produk (K-1) belum diputuskan sebelum go-live → putuskan per produk lebih dulu (§11); pesanan tetap aman (payload tersimpan) dan diselesaikan dengan menandai produk lalu **Proses ulang**.
+9. **[v1.1] Salah konversi tanggal di web** (datetime → tanggal kalender WIB) menggeser satu hari pengakuan pendapatan, dan tidak terdeteksi FMS → §9 butir 9 dan tes sandbox (§17.6b).
+10. **[v1.1] Laba kas ≠ laba akrual (K-11)** → Finance dapat mengira pembayaran web "belum masuk pendapatan" sebagai hilang; dijelaskan di §10.3 dan panduan.
+11. **[v1.1] Membuka kembali bulan akrual yang sudah beku** karena pengecualian yang diselesaikan terlambat membatalkan foto penutupan akrual dan menuntut pembekuan ulang berurutan → butir PERINGATAN tutup periode (K-9, §8.9) dan disiplin membersihkan kotak Pengecualian sebelum menutup bulan.
+12. **[v1.1] Perubahan jadwal oleh web setelah invoice terbit tidak otomatis (K-8):** Finance mengubahnya manual (**Ubah jadwal**); teks "Jadwal: …" pada deskripsi baris/PDF tetap snapshot lama. Nota kredit dan refund yang dicatat Finance di FMS baru dikenali web bila web memakai `payable`/`settledByCreditNote` (§9 butir 11); PDF invoice tidak menampilkan nota kredit (K-7, §16).
 
 ---
 
@@ -484,6 +650,24 @@ Pemilik telah menyetujui seluruh usulan di bawah. Kolom kanan menjelaskan bagaim
 | 7 | **Nama program berubah** setelah invoice terbit | **Invoice lama tidak berubah** (snapshot) | Produk `WEB-<id>` mengikuti nama/harga terbaru; invoice terbit tidak berubah (§6) |
 | 8 | **Kegagalan permanen lalu diperbaiki** | Kirim ulang memakai `Idempotency-Key` baru (`…:r<n>`); keamanan ganda dari `externalId` | §4, §7; `machineRoute` tidak diubah |
 | 9 | **Pesanan dengan promo/referral** | Hanya `discountAmount` (dan `promoCode` sebagai informasi); tanpa kode referral pihak ketiga | `promoCode` disimpan di `payments.externalMeta` |
+
+### 14b. Keputusan v1.1 (era buku akrual) — K-1 dan K-2 menunggu persetujuan pemilik
+
+Ringkasan yang sama tercatat sebagai keputusan **#89** di `docs/BUSINESS-DECISIONS.md`. Label **K-1…K-11 di sini milik keputusan integrasi era akrual** dan **berbeda** dengan K-1…K-14 di `docs/RENCANA-AKRUAL.md`; keputusan buku akrual main dirujuk dengan nomor `#68`–`#87`. Semua butir dapat dibalik pemilik; bila berubah, dokumen ini direvisi (versi) lebih dulu, baru kode.
+
+| # | Butir | Keputusan yang dipakai | Status |
+|---|-------|------------------------|--------|
+| K-1 | Pesanan web **tanpa jadwal sah** pada invoice bertanggal ≥ `accrualStartDate` | **Ditolak ke kotak Pengecualian** (`PROGRAM_PERIOD_REQUIRED`); FMS **tidak pernah diam-diam memilih tanggal**. Akuntan memutuskan **per produk**; bila memang diakui saat terbit, Administrator/Finance Manager menandai produk `WEB-<id>` "diakui saat terbit" (`AT_ISSUE`) lalu **Proses ulang**. Produk `WEB-<id>` tetap tersimpan walau permintaan ditolak supaya dapat ditandai (§6) | **Default yang dipakai — perlu persetujuan pemilik** |
+| K-2 | Tanggal go-live | Disarankan **≥ 2027-01-01**; akun kas Midtrans dibuat **sebelum Desember 2026 ditutup** dengan tanggal saldo awal **≤ 2026-12-31**, atau (bila dibuat sesudahnya) tanggal saldo awal ≥ 2027-01-01 dan go-live ≥ 2027-01-02. Rekomendasi dokumen/checklist (§8.5, §11), **bukan perubahan kode** | **Default yang dipakai — perlu persetujuan pemilik** |
+| K-3 | Rentang jadwal > 366 hari inklusif | Dianggap **tidak ada jadwal** (tidak dipotong menjadi 366 hari; memotong adalah estimasi pengakuan yang harus diputuskan akuntan) | Ketetapan v1.1 |
+| K-4 | Jadwal satu sisi (hanya mulai atau hanya selesai) | **Tidak lengkap** (bukan "satu hari"): `end_time` kosong di web berarti tanpa batas akhir | Ketetapan v1.1 |
+| K-5 | "Proses ulang dengan Finance mengisi periode" | **Tidak ada UI**: cukup web kirim ulang (`wp:<externalId>:r<n>`) atau produk ditandai `AT_ISSUE` | Ketetapan v1.1 |
+| K-6 | Status nota kredit pada DTO invoice | Bidang aditif `credited`, `payable`, `settledByCreditNote` (invoice) dan `refunded` (`payments[]`); kontrak v1.1 (§5.1, §5.2) | Ketetapan v1.1 |
+| K-7 | PDF invoice menampilkan nota kredit/periode | **Tidak diubah** (ditunda; mengubah dokumen resmi FMS secara menyeluruh adalah tugas terpisah) | Ketetapan v1.1 |
+| K-8 | Perubahan jadwal oleh web setelah invoice terbit | **Manual oleh Finance** (**Ubah jadwal**, izin `revenue:reschedule`) pada fase 1 | Ketetapan v1.1 |
+| K-9 | Pemeriksaan tutup periode | Butir **PERINGATAN** "pengecualian integrasi `OPEN` bertanggal ≤ akhir bulan" (§8.9) | Ketetapan v1.1 |
+| K-10 | Terbit otomatis oleh pengguna sistem (keputusan #88(1)) vs pola Staf-ajukan / Finance-Manager-setujui (#23, #75) | **Pengecualian terdokumentasi**: pengguna sistem berperan Finance Manager menerbitkan draftnya sendiri (diizinkan #23 bagi Finance/Administrator) dan tidak ada aturan kode maker ≠ checker pada invoice. Kontrol penggantinya: kotak Pengecualian, audit mesin dan layanan, pra-cek harga, idempotensi. Dicatat eksplisit agar tidak dibaca auditor sebagai pelanggaran | Ketetapan v1.1 |
+| K-11 | Komunikasi ke Finance | Panduan dan checklist go-live menjelaskan bahwa laporan resmi = akrual: pembayaran web tidak menjadi pendapatan sampai program berjalan; **laba kas ≠ laba akrual** (§10.3, §11) | Ketetapan v1.1 |
 
 ---
 
@@ -514,9 +698,30 @@ Hal-hal yang berbeda antara draf v0.1 dan implementasi; **yang tertulis di dokum
 | 19 | Tidak disebut | Format deskripsi jadwal memakai tanggal ringkas ("15 Feb 2027–19 Feb 2027") | Format tanggal FMS |
 | 20 | "Kirim ulang … dipicu dari Proses ulang Finance" | **Proses ulang berjalan sepenuhnya di FMS** dan tidak memanggil web; web menyelesaikan lewat Kirim ulang (kunci baru) atau `GET` | Tidak ada callback keluar di fase 1 (§16) |
 
+### 15b. Perubahan v1.0 → v1.1 (deviasi baru)
+
+Hal-hal yang berbeda antara v1.0 dan v1.1; **yang tertulis di dokumen ini (v1.1) yang berlaku** untuk era akrual (era kas tetap seperti v1.0). Implementasi FMS-nya menyusul pada commit berikutnya.
+
+| # | v1.0 | v1.1 | Alasan |
+|---|------|------|--------|
+| 21 | `scheduleStart/End`: "opsional (`YYYY-MM-DD`)", hanya masuk teks deskripsi baris | Aturan isi (WIB, keduanya atau tidak sama sekali, selesai ≥ mulai, ≤ 366 hari inklusif) dan **dipetakan ke periode baris** invoice; wajib untuk program berjadwal pada era akrual (§5.1, §6) | Keputusan #70: pendapatan diakui saat program dilaksanakan; invoice bertanggal ≥ `accrualStartDate` wajib berperiode |
+| 22 | Katalog `reason` yang masuk kotak: 13 | **16** (+ `PROGRAM_PERIOD_REQUIRED`, `PROGRAM_PERIOD_INVALID`, `SETTLED_BY_CREDIT_NOTE`) (§7) | Penolakan era akrual harus terlihat Finance |
+| 23 | Era akrual (§16 v1.0): penerbitan otomatis ditolak `422 VALIDATION` **tanpa `reason`**, tidak masuk kotak | `PROGRAM_PERIOD_*` ber-`reason` dan masuk Pengecualian; "era akrual belum didukung" dihapus dari §16 | Pembayaran peserta yang sudah diterima tidak boleh ditolak tanpa sepengetahuan Finance |
+| 24 | Kegagalan validasi saat membuat draft dilabel `PRICE_MISMATCH` (memadai di v1.0, karena periode tidak dikirim ke draft) | Galat periode **tidak pernah** dilabel `PRICE_MISMATCH`; ada pra-cek periode terpisah (§6 langkah 12) | Setelah jadwal dipetakan, label itu menyesatkan ("perbaiki harga di web") |
+| 25 | Galat trigger selain "Buku sudah ditutup sampai …" menjadi `500` (diulang web tanpa akhir) | Pesan trigger akrual diterjemahkan: tutup buku akrual / saldo awal akrual terkunci → `BOOKS_CLOSED`; nota kredit melebihi sisa → `SETTLED_BY_CREDIT_NOTE`; periode wajib → `PROGRAM_PERIOD_REQUIRED` (§6) | Hanya `AppError` yang diterjemahkan mesin; selebihnya `500` |
+| 26 | `OVERPAYMENT`/`KIND_MISMATCH` dibandingkan dengan sisa tagihan menurut ledger pembayaran | Dibandingkan dengan sisa **setelah nota kredit** (`payable`); `SETTLED_BY_CREDIT_NOTE` bila sisa habis (§6 langkah 10–11) | Pembayaran manual Finance sudah kredit-sadar (#78); jalur web menyamakannya |
+| 27 | "Efek pembukuan (basis kas FMS) … menerbitkan invoice tidak menjurnal apa pun" | **Dua buku**: kas (tidak berubah) dan akrual (terbit `Dr 1-1300 / Cr 2-1300`, bayar `Dr akun / Cr 1-1300`, pengakuan per hari `Dr 2-1300 / Cr 4-1100`) dengan contoh hitung tangan (§6, §10) | Laporan resmi adalah akrual (#69); kalimat v1.0 hanya benar untuk buku kas |
+| 28 | Objek `invoice` tanpa informasi nota kredit; `payments[]` tanpa refund | + `credited`, `payable`, `settledByCreditNote`; + `refunded` (§5.1, §5.2) | `balance` dan `paymentStatus` tidak melihat nota kredit |
+| 29 | Produk `WEB-<id>` ikut batal (rollback) bila pesanan ditolak | Tetap tersimpan pada penolakan karena periode (§6) | Finance perlu produk itu agar dapat menandainya `AT_ISSUE` |
+| 30 | Pemeriksaan tutup periode tidak mengenal kotak Pengecualian | Butir PERINGATAN "pengecualian integrasi `OPEN` bertanggal ≤ akhir bulan" (§8.9) | Membuka kembali bulan akrual yang beku mahal |
+| 31 | Audit mesin tanpa sumber periode | `programPeriod` (`web`, `AT_ISSUE`, `none`) (§8.8) | Penelusuran asal pengakuan pendapatan |
+| 32 | Go-live: saldo awal akun < go-live (tanpa rekomendasi tanggal) | Rekomendasi go-live ≥ 2027-01-01 dan saldo awal akun Midtrans ≤ 2026-12-31 (§8.5, §11) — **aturan tidak berubah**, hanya rekomendasi | Menghindari invoice era kas yang programnya menyentuh 2027 dan jendela pembekuan 23 Des – 5 Jan |
+
 ---
 
-## 16. Yang BELUM dibangun (fase 2/3)
+## 16. Yang BELUM dibangun (fase 2/3) dan batasan v1.1
+
+> **[v1.1]** Butir "era buku akrual belum didukung" pada v1.0 **dihapus dari daftar ini**: era akrual kini dicakup oleh spesifikasi v1.1 (§5–§8). Perlu diingat bahwa butir bertanda **[v1.1]** berstatus **spesifikasi** sampai commit implementasi mendarat (kepala dokumen, §8.9). Yang tercantum di bawah adalah hal yang **di luar cakupan** v1.1.
 
 **Di FMS**
 - **Pelunasan** otomatis (`kind = pelunasan` → `422 KIND_NOT_SUPPORTED`, masuk Pengecualian; Finance mencatat manual lalu menandai selesai), **refund**, **void**, dan **pembatalan pendaftaran** (§5.4).
@@ -524,8 +729,11 @@ Hal-hal yang berbeda antara draf v0.1 dan implementasi; **yang tertulis di dokum
 - **Rekonsiliasi pencairan Midtrans → BCA** (pencocokan settlement report vs saldo akun Midtrans, penyesuaian residu fee): sekarang manual — Finance mencatat **Transfer** akun Midtrans → BCA dan entri kas untuk selisih (fase 3).
 - **Laporan selisih web vs FMS** per `orderId`.
 - Pemberitahuan **email** untuk pengecualian (hanya lonceng dan notifikasi desktop), ekspor kotak masuk, dan pembersihan otomatis baris lama.
-- **PPN** (kontrak mengasumsikan non-PKP).
-- **Era buku akrual** (invoice bertanggal ≥ `accrualStartDate`, bawaan 2027-01-01; `docs/RENCANA-AKRUAL.md`): sesudah penggabungan dengan `main`, penerbitan invoice mensyaratkan **periode pelaksanaan program per baris** (K-3) dan menolak pajak inklusif (K-13). Alur pembayaran peserta belum memetakan `program.scheduleStart/scheduleEnd` ke periode baris itu, sehingga untuk `paidAt` pada/sesudah tanggal mulai akrual penerbitan otomatis ditolak `422 VALIDATION` (`Periode pelaksanaan program wajib diisi…`) — galat ini tidak ber-`reason`, sehingga **tidak** masuk kotak Pengecualian (hanya audit mesin). Perilaku era kas (tanggal invoice < `accrualStartDate`) tidak berubah. Penyesuaian alur ini = tahap berikutnya.
+- **PPN** (kontrak mengasumsikan non-PKP; bila kelak PKP, kontrak naik versi).
+- **Batasan v1.1 — perubahan jadwal oleh web setelah invoice terbit (K-8):** tidak disinkronkan; event berikutnya untuk `orderId` yang sama tidak mengubah invoice. Finance mengubahnya **manual** lewat **Ubah jadwal** (izin `revenue:reschedule`). Sinkronisasi otomatis = fase 2.
+- **Batasan v1.1 — Finance tidak mengisi periode saat Proses ulang (K-5):** tidak ada layar "Proses ulang dengan Finance mengisi periode"; jalannya hanya web mengirim ulang dengan jadwal (kunci baru) atau produk ditandai "diakui saat terbit".
+- **Batasan v1.1 — PDF invoice tidak diubah (K-7):** tidak menampilkan nota kredit maupun periode program; "Sisa Tagihan" mengikuti ledger pembayaran. PDF nota kredit untuk jalur sistem dan perluasan DTO untuk refund/pembatalan otomatis adalah prasyarat fase 2.
+- **Batasan v1.1 — nota kredit hanya terbaca, tidak diotomasi:** web melihat nota kredit lewat `credited`/`payable`/`settledByCreditNote`, dan pembayaran baru pada invoice yang sisanya sudah habis oleh nota kredit ditolak (`SETTLED_BY_CREDIT_NOTE`); pembuatan nota kredit dari refund/pembatalan yang dikirim web = fase 2.
 - Respons PDF **biner** (hanya JSON base64).
 - Endpoint **reimbursement** (scope terdaftar; endpoint belum ada).
 
@@ -540,6 +748,8 @@ Uji di **FMS staging** (bukan produksi). Hasil uji dapat dilihat di FMS oleh Adm
 ### 17.1 Yang disiapkan tim FMS
 
 Administrator FMS menyiapkan sesuai §11 di staging: `INTEGRATION_MASTER_KEY` terisi; akun Midtrans (saldo awal 0, tanggal saldo awal **sebelum** go-live); penomoran dikonfirmasi; pengaturan perusahaan; kredensial dengan scope `participant-payments:write` **dan** `read`, akun penerima, dan **Tanggal go-live** (untuk uji, pakai tanggal kemarin atau hari ini; `paidAt` sebelum go-live ditolak). Tim web menerima `FMS_BASE_URL`, `FMS_KEY_ID`, `FMS_SECRET`.
+
+**[v1.1] Staging berada di era kas sampai 2027-01-01.** `accrualStartDate` bawaan migrasi adalah 2027-01-01 (keputusan #68), sedangkan `paidAt` uji (hari ini) lebih awal dari itu, sehingga invoice uji bertanggal era kas: pesanan tanpa jadwal **tidak** ditolak karena periode. Untuk menguji aturan periode era akrual (§6, skenario §17.6b), operator FMS menyalakan buku akrual khusus di staging — caranya di §17.9.
 
 ### 17.2 Alat bantu curl bertanda tangan
 
@@ -603,7 +813,9 @@ JSON
 fms POST /api/integration/v1/participant-payments dp.json "wp:midtrans:$ORDER_ID" | jq .
 ```
 
-Hasil yang diharapkan: `201`, `invoice.status = ISSUED`, `documentType = INVOICE`, `paymentStatus = PARTIAL`, `total 3250000`, `paid 1000000`, `balance 2250000`, `created` semua `true`.
+Hasil yang diharapkan: `201`, `invoice.status = ISSUED`, `documentType = INVOICE`, `paymentStatus = PARTIAL`, `total 3250000`, `paid 1000000`, `balance 2250000`, `created` semua `true`. **[v1.1]** Tambahan pada `invoice`: `credited 0`, `payable 2250000`, `settledByCreditNote false`.
+
+**[v1.1] Catatan jadwal pada contoh ini.** Contoh berjadwal 15–19 Feb 2027. Di staging era kas (tanggal bayar hari ini < 2027-01-01) jadwal itu **dipetakan ke periode baris** karena `scheduleEnd ≥ 2027-01-01` (tabel §6, baris 2), sehingga pesanan uji ikut tampil pada inventarisasi saldo awal akrual staging — wajar untuk data uji. Hasil HTTP-nya sama (`201`) pada kedua era. Untuk memastikan era kas **tidak** terpengaruh, kirim pesanan yang sama **tanpa** `scheduleStart`/`scheduleEnd` (hasil: `201`, tanpa periode).
 
 **Pembayaran penuh** (`kind: penuh`, pesanan lain, email lain, QRIS):
 
@@ -706,6 +918,23 @@ Ingat: ke FMS, kirim **string JSON yang sama** yang ditandatangani — klien con
 
 `NUMBERING_NOT_CONFIRMED` hanya dapat diuji sebelum Administrator mengonfirmasi penomoran; `ACCOUNT_OPENING_DATE` baru terjadi bila saldo awal akun penerima diubah sesudah kredensial diatur; `CONCURRENT_DUPLICATE` timbul dari dua pengiriman identik yang benar-benar bersamaan (jawab: kirim ulang dengan kunci baru).
 
+#### 17.6b Skenario era akrual [v1.1]
+
+Jalankan **setelah** buku akrual dinyalakan di staging (§17.9) dan dengan `paidAt` ≥ `accrualStartDate` dan ≥ go-live. Tiap skenario memakai `orderId` dan `externalId` baru, kecuali disebut lain.
+
+| # | Skenario | Cara memicu | Hasil yang diharapkan |
+|---|----------|-------------|-----------------------|
+| 19 | Jadwal sah | `dp.json` dengan `scheduleStart 2027-02-15` dan `scheduleEnd 2027-02-19` | `201`; baris invoice berperiode 15–19 Feb 2027 (terlihat di detail invoice); audit mesin `programPeriod = web` |
+| 20 | Tanpa jadwal | hapus kedua field jadwal; produk `WEB-<id>` belum bertanda | `422 PROGRAM_PERIOD_REQUIRED`; muncul di **Pengecualian integrasi**; produk `WEB-<id>` ada di daftar **Produk** |
+| 21 | Tandai produk, Proses ulang | Administrator/Finance Manager mengubah **Pengakuan pendapatan** produk menjadi "diakui saat terbit", lalu **Proses ulang** | pengecualian `RESOLVED`; invoice terbit **tanpa periode** (baris tampil "Diakui saat terbit"); web kirim ulang dengan kunci `…:r2` → `200` |
+| 22 | Jadwal satu sisi | hanya `scheduleStart` | `422 PROGRAM_PERIOD_REQUIRED` (bukan "satu hari") |
+| 23 | Jadwal terbalik | `scheduleEnd` lebih awal dari `scheduleStart` | `422 PROGRAM_PERIOD_INVALID` (**tidak** dapat diperbaiki lewat Proses ulang) |
+| 24 | Rentang terlalu panjang | `2027-01-01` s.d. `2028-01-02` (367 hari inklusif); bandingkan `2027-01-01` s.d. `2028-01-01` (366 hari inklusif) | yang pertama `422 PROGRAM_PERIOD_REQUIRED`; yang kedua `201` |
+| 25 | Jadwal sah menang atas "diakui saat terbit" | produk sudah bertanda "diakui saat terbit", kirim jadwal sah | `201`; baris berperiode (`programPeriod = web`) |
+| 26 | Pembayaran sesudah nota kredit | Finance Manager menerbitkan nota kredit sebesar sisa tagihan pada invoice DP (di FMS), lalu web kirim DP kedua pesanan yang sama | `409 SETTLED_BY_CREDIT_NOTE`, masuk Pengecualian; `GET` menunjukkan `credited > 0`, `payable = 0`, `settledByCreditNote = true` |
+| 27 | Buku ditutup | Finance menutup periode yang memuat tanggal bayar (kas dan akrual), lalu kirim | `409 BOOKS_CLOSED`; buka periode, **Proses ulang** |
+| 28 | Era kas tidak menolak karena periode | kembalikan `accrualStartDate` ke bawaan 2027-01-01 (§17.9), `paidAt` hari ini, tanpa jadwal | `201`, tanpa periode (tidak pernah `PROGRAM_PERIOD_*`) |
+
 ### 17.7 Ringkasan `reason` dan tindakan web
 
 Rincian lengkap di §7. Ringkasnya, yang dilakukan web ketika `POST` ditolak:
@@ -717,6 +946,10 @@ Rincian lengkap di §7. Ringkasnya, yang dilakukan web ketika `POST` ditolak:
 | `ACCOUNT_NOT_CONFIGURED`, `NUMBERING_NOT_CONFIRMED`, `BOOKS_CLOSED`, `ACCOUNT_OPENING_DATE`, `PAID_AT_IN_FUTURE`, `INVOICE_NUMBER_COLLISION` | 409 / 422 | Event `GAGAL`; Finance/Administrator memperbaiki di FMS lalu **Proses ulang**; web **Kirim ulang** (kunci baru → `200`) |
 | `PRICE_MISMATCH`, `REGISTRATION_MISMATCH`, `KIND_MISMATCH`, `OVERPAYMENT`, `EXTERNAL_ID_REUSED`, `INVOICE_CANCELLED` | 422 / 409 | Event `GAGAL`; periksa data/ledger di web (kemungkinan bug); koreksi lalu **Kirim ulang** dengan kunci baru, atau Finance menangani manual |
 | `KIND_NOT_SUPPORTED` | 422 | Pelunasan belum otomatis: Finance mencatat manual di FMS; web tidak mengirim `pelunasan` sampai fase 2 |
+| `PROGRAM_PERIOD_REQUIRED` **[v1.1]** | 422 | Event `GAGAL` (permanen, **tanpa** retry otomatis). Program berjadwal: perbaiki jadwal di web lalu **Kirim ulang** dengan kunci baru. Program tanpa jadwal/belajar mandiri: Finance memutuskan pengakuan per produk → tandai produk "diakui saat terbit" lalu **Proses ulang**; web **Kirim ulang** (kunci baru → `200`) |
+| `PROGRAM_PERIOD_INVALID` **[v1.1]** | 422 | Event `GAGAL`; data jadwal di web terbalik — perbaiki lalu **Kirim ulang** dengan kunci baru (Proses ulang tidak membantu) |
+| `SETTLED_BY_CREDIT_NOTE` **[v1.1]** | 409 | Event `GAGAL`; Finance menangani nota kredit/refund di FMS (§7), web tidak mengirim ulang otomatis |
+| `reason` yang tidak dikenal **[v1.1]** | 4xx | Perlakukan sebagai permanen: `GAGAL`, berhenti retry otomatis, tampilkan `reason` ke admin web |
 | `BEFORE_GO_LIVE` | 422 | Abaikan (jangan kirim pesanan sebelum go-live); tidak masuk Pengecualian |
 | `fieldErrors` berpath titik (tanpa `reason`) | 422 | Bug klien: perbaiki kode, jangan retry otomatis |
 | `AUTH_FAILED`, `TIMESTAMP_SKEW`, `NONCE_REPLAYED`, `FORBIDDEN(_IP)` | 401 / 403 | Alarm; perbaiki rahasia/jam/IP/scope |
@@ -733,7 +966,31 @@ Rincian lengkap di §7. Ringkasnya, yang dilakukan web ketika `POST` ditolak:
 | `400` "Content-Type harus application/json" | Header `Content-Type` tidak dikirim pada `POST` |
 | `422` `fieldErrors` berpath titik | Bentuk badan salah (mis. `paidAt` tanpa offset, `grossAmount ≠ amount + serviceFee`) |
 | Selalu `409` lama setelah diperbaiki | Memakai kunci idempotensi yang sama — pakai `…:r<n>` |
+| **[v1.1]** Pesanan era akrual selalu `PROGRAM_PERIOD_REQUIRED` | Jadwal tidak terkirim, satu sisi, terbalik, atau lebih dari 366 hari inklusif (mis. jadwal belajar mandiri); `start_time`/`end_time` dipotong dengan zona UTC, bukan WIB; produk belum ditandai "diakui saat terbit" |
+| **[v1.1]** `PROGRAM_PERIOD_REQUIRED` berulang setelah produk ditandai | Mengirim ulang dengan kunci yang sama (memutar galat lama) — pakai `…:r<n>`, atau Finance menekan **Proses ulang** |
+| **[v1.1]** Saldo di web "belum lunas" padahal Finance sudah menerbitkan nota kredit | Web membaca `balance`/`paymentStatus`; pakai `payable` dan `settledByCreditNote` (§5.1) |
+
+### 17.9 Menguji era akrual di staging [v1.1]
+
+Staging berada di **era kas** sampai 2027-01-01 (§17.1). Untuk menguji aturan periode program, **operator FMS** — yang memegang akses basis data staging; tidak ada layar maupun API untuk ini — menyalakan buku akrual dengan tanggal mulai di masa lampau:
+
+```sql
+-- HANYA di staging, dan HANYA sebelum saldo awal akrual dikunci.
+-- Pilih tanggal yang <= tanggal bayar uji (paidAt) supaya invoice uji masuk era akrual:
+UPDATE company_settings SET "accrualStartDate" = DATE '2026-12-01';
+
+-- Kembali ke era kas (buku akrual belum aktif):
+UPDATE company_settings SET "accrualStartDate" = NULL;
+-- Atau kembali ke bawaan (keputusan #68):
+UPDATE company_settings SET "accrualStartDate" = DATE '2027-01-01';
+```
+
+- **Jangan di produksi.** Produksi memakai 2027-01-01 (keputusan #68) dan tidak diubah lewat SQL.
+- Trigger basis data menolak mengubah `accrualStartDate` bila saldo awal akrual sudah dikunci atau sudah ada foto penutupan akrual; staging yang dipakai untuk uji paralel buku akrual (UAT) sebaiknya memakai basis data uji terpisah.
+- Pastikan `paidAt` uji ≥ `accrualStartDate` **dan** ≥ tanggal go-live kredensial; jangan mengunci saldo awal akrual atau menutup periode akrual di staging ini.
+- Payload contoh §17.3 sudah berjadwal; skenario §17.6b menggeser jadwal/produk untuk tiap kasus. Hasil dapat dicocokkan dengan §10.1 (saldo 1-1300, 2-1300, 4-1100 pada buku besar/neraca basis akrual untuk tanggal yang sudah lewat).
+- Setelah selesai, kembalikan nilainya (skenario 28 memerlukan bawaan 2027-01-01).
 
 ---
 
-_Dokumen ini dibuat dari pembacaan kode FMS dan pembacaan read-only repositori web utama (commit `dd449f0`); v1.0 menyesuaikannya dengan implementasi FMS fase 1. Tidak ada perubahan pada repositori web utama._
+_Dokumen ini dibuat dari pembacaan kode FMS dan pembacaan read-only repositori web utama (commit `dd449f0`); v1.0 menyesuaikannya dengan implementasi FMS fase 1; v1.1 (2026-12-20) menambahkan spesifikasi era buku akrual berdasarkan pembacaan kode FMS sesudah penggabungan dengan `main` (commit merge `567e810`) dan pembacaan read-only model jadwal program di repositori web utama. Tidak ada perubahan pada repositori web utama._
