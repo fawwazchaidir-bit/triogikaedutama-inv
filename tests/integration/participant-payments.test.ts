@@ -47,10 +47,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
 import { lockBooksThrough } from "../helpers/lock";
-import { machineCall, type MachineCreds, type MachineReqOpts } from "../helpers/machine";
-import { POST } from "@/app/api/integration/v1/participant-payments/route";
-import { GET as GET_STATUS } from "@/app/api/integration/v1/participant-payments/[orderId]/route";
-import { GET as GET_PDF } from "@/app/api/integration/v1/participant-payments/[orderId]/pdf/route";
+import { D, GO_LIVE, OPENING, TODAY, addDays, extIdOf, makeCallers, merge, next, orderOf, payload, type Json } from "../helpers/participant-payload";
+import type { MachineCreds, MachineReqOpts } from "../helpers/machine";
 import { createApiClient, updateApiClient } from "@/server/services/integration-clients";
 import { deriveSecret, newKeyId } from "@/server/integration/secrets";
 import { cancelInvoice, createDraft, createDraftTx, issueInvoice } from "@/server/services/invoices";
@@ -62,7 +60,6 @@ import { listCashAccounts } from "@/server/services/cash-accounts";
 import { participantPaymentSchema, processParticipantPayment } from "@/server/services/participant-payments";
 import { recordIntegrationException } from "@/server/services/integration-events";
 import type { MachinePrincipal } from "@/server/integration/machine-route";
-import { todayIso } from "@/lib/format";
 import { AppError } from "@/server/errors";
 
 /**
@@ -70,13 +67,6 @@ import { AppError } from "@/server/errors";
  * Seluruhnya LEWAT ROUTE dengan permintaan bertanda tangan HMAC (seperti klien sungguhan), lalu diperiksa langsung di DB, buku besar, dan PDF.
  * Tanggal dibuat RELATIF terhadap hari ini (bukan contoh 2027 di dokumen) agar tes tidak membusuk.
  */
-const TODAY = todayIso("Asia/Jakarta");
-const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-const D = (n: number) => addDays(TODAY, -n);
-const OPENING = D(60);
-const GO_LIVE = D(30);
-
-const BASE = "/api/integration/v1/participant-payments";
 let fx: Fixtures;
 let midtransAcct: string;
 let midtransCoa: string;
@@ -85,43 +75,8 @@ let creds: MachineCreds & { id: string; systemUserId: string | null };
 const err = async (p: Promise<unknown>) => (await p.then(() => null, (e: unknown) => e)) as AppError;
 
 // ───────────────────────────── Pembantu ─────────────────────────────
-
-type Json = Record<string, unknown>;
-const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
-function merge<T>(base: T, over: unknown): T {
-  if (!isObj(base) || !isObj(over)) return (over === undefined ? base : over) as T;
-  const out: Json = { ...base };
-  for (const [k, v] of Object.entries(over)) out[k] = v === undefined ? undefined : merge(out[k], v);
-  return out as T;
-}
-
-/** Payload sah: DP Rp1.000.000 dari total Rp3.250.000 (harga 3.500.000 − diskon 250.000), dibayar D(2) 14:03 WIB. */
-function payload(over: Json = {}, orderId: string = randomUUID()): Json {
-  const base: Json = {
-    registration: {
-      orderId, registeredAt: `${D(2)}T13:58:41+07:00`,
-      participant: { name: "Budi Santoso", email: "budi@example.com", phone: "08123456789", institution: "PT Maju Jaya" },
-      program: { id: 17, title: "Training of Trainers BNSP", scheduleId: 42, scheduleStart: "2027-02-15", scheduleEnd: "2027-02-19" },
-      pricing: { programPrice: 3_500_000, discountAmount: 250_000, promoCode: "ALUMNI25", totalBill: 3_250_000 },
-    },
-    payment: {
-      externalId: `midtrans:${orderId}`, kind: "dp", amount: 1_000_000, serviceFee: 4_440, grossAmount: 1_004_440, method: "bank_transfer",
-      paidAt: `${D(2)}T14:03:22+07:00`, source: "midtrans", midtrans: { orderId, transactionId: `trx-${orderId.slice(0, 8)}`, transactionStatus: "settlement" },
-    },
-  };
-  return merge(base, over);
-}
-const orderOf = (p: Json) => (p.registration as { orderId: string }).orderId;
-const extIdOf = (p: Json) => (p.payment as { externalId: string }).externalId;
-/** Payload event BERIKUTNYA untuk pesanan yang sama: ID pembayaran & transaksi baru. */
-const next = (p: Json, over: Json = {}): Json => {
-  const id = randomUUID();
-  return merge(merge(p, { payment: { externalId: `midtrans:${id}`, midtrans: { transactionId: `trx-${id.slice(0, 8)}` } } }), over);
-};
-
-const post = (p: unknown, o: Partial<MachineReqOpts> = {}, c: MachineCreds = creds) => machineCall(POST, c, { path: BASE, json: p, ...o });
-const getStatus = (orderId: string, c: MachineCreds = creds) => machineCall(GET_STATUS, c, { method: "GET", path: `${BASE}/${orderId}` }, { params: Promise.resolve({ orderId }) });
-const getPdf = (orderId: string, c: MachineCreds = creds) => machineCall(GET_PDF, c, { method: "GET", path: `${BASE}/${orderId}/pdf` }, { params: Promise.resolve({ orderId }) });
+// payload()/merge()/D()/next() dan pemanggil route ada di tests/helpers/participant-payload.ts (dipakai bersama tes dua-era).
+const { post, getStatus, getPdf } = makeCallers(() => creds);
 
 const counts = async () => ({
   customers: await prisma.customer.count({ where: { externalSource: "web-utama" } }),
@@ -999,7 +954,7 @@ describe("GET status pesanan", () => {
     expect(r.status).toBe(200);
     const d = r.body.data as { invoice: InvoiceData; payments: Json[]; lastChangedAt: string };
     expect(d.invoice).toEqual(created.invoice);
-    expect(d.payments).toEqual([{ id: created.payment.id, externalId: extIdOf(p), amount: 1_000_000, paymentDate: D(2), paidAt: `${D(2)}T14:03:22+07:00`, reversed: false }]);
+    expect(d.payments).toEqual([{ id: created.payment.id, externalId: extIdOf(p), amount: 1_000_000, paymentDate: D(2), paidAt: `${D(2)}T14:03:22+07:00`, reversed: false, refunded: 0 }]);
     expect(Number.isNaN(Date.parse(d.lastChangedAt))).toBe(false);
     expect(r.res.headers.get("cache-control")).toBe("no-store");
   });

@@ -2,6 +2,9 @@
  * Alasan penolakan bisnis pembayaran peserta yang MASUK kotak pengecualian integrasi (`integration_events`) untuk ditangani Finance.
  * Murni (tanpa DB/server) agar dipakai bersama layanan, notifikasi, dan UI.
  *
+ * Katalog v1.1 (era buku akrual): 16 alasan — 13 dari v1.0 ditambah PROGRAM_PERIOD_REQUIRED, PROGRAM_PERIOD_INVALID, SETTLED_BY_CREDIT_NOTE. TIDAK ada
+ * ACCRUAL_PERIOD_CLOSED: kunci akrual selalu bagian dari kunci kas, jadi BOOKS_CLOSED sudah mencakup.
+ *
  * Yang TIDAK masuk kotak (cukup tercatat di audit log mesin): `BEFORE_GO_LIVE` (web seharusnya sudah menyaring), `CONCURRENT_DUPLICATE`
  * (sementara), kegagalan bentuk skema (bug klien), dan semua kegagalan autentikasi/idempotensi (ditolak sebelum sampai ke layanan).
  */
@@ -102,6 +105,24 @@ export const EXCEPTION_REASONS = {
     "Ada pembayaran baru untuk pesanan yang invoicenya sudah dibatalkan di FMS.",
     "Periksa dengan web utama dan tangani manual (mis. terbitkan invoice baru dan catat pembayarannya, atau refund), lalu klik Tandai selesai beserta alasannya.",
     false,
+  ),
+  PROGRAM_PERIOD_REQUIRED: reason(
+    "Jadwal program tidak ada/tidak lengkap (era buku akrual)",
+    "Invoice bertanggal pada era buku akrual wajib berperiode pelaksanaan program (pendapatan diakui saat program berjalan), tetapi kiriman tidak membawa jadwal yang dapat dipakai (kosong, hanya satu tanggal, atau lebih dari 366 hari seperti program belajar mandiri) dan produk WEB-<id> belum ditandai \"diakui saat terbit\". FMS tidak memilih tanggal sendiri.",
+    "Bila program berjadwal: perbaiki jadwal di web utama lalu minta web mengirim ulang dengan kunci idempotensi baru. Bila pendapatan produk ini memang diakui saat terbit (mis. belajar mandiri): Administrator atau Finance Manager membuka Produk → WEB-<id>, mengubah Pengakuan pendapatan (buku akrual) menjadi \"diakui saat terbit\" (keputusan akuntan), lalu klik Proses ulang.",
+    true,
+  ),
+  PROGRAM_PERIOD_INVALID: reason(
+    "Jadwal program terbalik (selesai sebelum mulai)",
+    "Tanggal selesai program pada kiriman ini lebih awal daripada tanggal mulainya, padahal invoice pada era buku akrual wajib berperiode pelaksanaan program yang sah.",
+    "Perbaiki data jadwal program di web utama (tanggal kalender WIB, selesai tidak sebelum mulai), lalu minta web mengirim ulang dengan kunci idempotensi baru. Bila uang sudah diterima dan perlu ditangani manual, klik Tandai selesai beserta alasannya.",
+    false,
+  ),
+  SETTLED_BY_CREDIT_NOTE: reason(
+    "Sisa tagihan sudah habis oleh nota kredit",
+    "Invoice pesanan ini sudah punya nota kredit terbit sehingga sisa yang masih dapat dibayar (sisa tagihan dikurangi nota kredit) nol atau lebih kecil daripada pembayaran ini. Pembayaran web ini tidak dapat dicatat otomatis.",
+    "Bila nota kredit keliru, Finance Manager membatalkannya lalu klik Proses ulang. Bila nota kredit benar, kembalikan uang peserta (refund) lalu klik Tandai selesai beserta alasannya.",
+    true,
   ),
 } satisfies Record<string, ExceptionReasonInfo>;
 

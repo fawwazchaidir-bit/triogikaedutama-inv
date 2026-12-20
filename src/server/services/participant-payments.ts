@@ -15,8 +15,9 @@ import { actorForSystemUser, systemUserForActingTx } from "./integration-system-
 import { lockInvoice } from "./invoice-lock";
 import { findSimilarReceipts, lockReceiptDup } from "./receipt-dup";
 import { requireMoneyAccount, shareLockCashAccount } from "./cash-accounts";
-import { applyLedger, vatForNewPayment } from "./payments";
+import { assertPayableAfterCredit, creditedAmountOf, insertPaymentRowTx } from "./payments";
 import { getBooksLock } from "./books-lock";
+import { getAccrualStartDate } from "./accrual-settings";
 import { loadSettingsRow } from "./settings";
 import { createDraftTx, issueInvoiceTx } from "./invoices";
 import { peekNextInvoiceNumber } from "./numbering";
@@ -26,15 +27,22 @@ import { isValidIsoDate } from "@/lib/finance/due-date";
 import { formatRupiah } from "@/lib/finance/money";
 import { formatDateCompact, todayIso } from "@/lib/format";
 import { invoiceInputSchema } from "@/lib/validation/invoice";
+import { programPeriodErrors } from "@/lib/accounting/accrual/program-period";
+import { PROGRAM_MAX_DAYS } from "@/lib/accounting/accrual/recognition";
 import { isoDate, normalizeName, rupiah, uuid } from "@/lib/validation/common";
 
 /**
  * ═══════════ PEMBAYARAN PESERTA DARI WEB UTAMA → INVOICE OTOMATIS ═══════════
  * Satu pembayaran Midtrans yang sudah TERVERIFIKASI di web dilaporkan sebagai fakta; FMS memutuskan pembukuannya, dalam SATU transaksi:
  *   pelanggan (kunci email) → produk (WEB-<id>) → invoice dibuat & diterbitkan (event pertama per pesanan) → pembayaran ke akun penerima kredensial.
- * Pembukuan basis kas: pembayaran → Dr akun penerima / Cr 4-1100; invoice terbit tidak menjurnal apa pun.
- * Kontrak: docs/INTEGRASI-WEB-UTAMA.md. Semua penolakan bisnis berupa AppError ber-`reason` stabil (katalog di spec); kondisi apa pun yang akan menjadi
- * galat Prisma/trigger DIPERIKSA DI MUKA di sini, karena lapisan mesin tidak menerjemahkannya (jadi 500 dan web mengulang tanpa akhir).
+ * Pembukuan — FMS tidak menyimpan jurnal kejadian; kedua buku DITURUNKAN dari baris yang sama (invoice, baris, rencana pengakuan, pembayaran):
+ *   • buku KAS: pembayaran → Dr akun penerima / Cr 4-1100; invoice terbit tidak menjurnal apa pun (kalimat ini hanya benar untuk buku kas);
+ *   • buku AKRUAL (laporan resmi, invoice bertanggal ≥ accrualStartDate): terbit Dr 1-1300 / Cr 2-1300 (porsi hari program ≤ tanggal invoice langsung Cr 4-1100),
+ *     pembayaran Dr akun penerima / Cr 1-1300, pendapatan diakui per hari program (Dr 2-1300 / Cr 4-1100). Pembayaran asal-web otomatis masuk keduanya karena
+ *     memakai baris `payments` biasa lewat fungsi sisip yang sama dengan pembayaran manual (`insertPaymentRowTx`).
+ * Kontrak: docs/INTEGRASI-WEB-UTAMA.md (v1.1). Semua penolakan bisnis berupa AppError ber-`reason` stabil (katalog di spec); kondisi apa pun yang akan menjadi
+ * galat Prisma/trigger DIPERIKSA DI MUKA di sini, karena lapisan mesin tidak menerjemahkannya (jadi 500 dan web mengulang tanpa akhir) — dan galat trigger yang
+ * tetap kalah balapan diterjemahkan (`translateKnownError`).
  */
 
 export const WEB_SOURCE = "web-utama";
@@ -148,7 +156,14 @@ export interface ParticipantInvoiceDto {
   dueDate: string;
   total: number;
   paid: number;
+  /** total − dibayar bersih (ledger pembayaran). TIDAK memperhitungkan nota kredit; untuk itu pakai `payable` dan `settledByCreditNote`. */
   balance: number;
+  /** [v1.1] Σ nota kredit terbit atas invoice ini (0 bila tidak ada). */
+  credited: number;
+  /** [v1.1] Yang masih dapat dibayar = max(balance − credited, 0); 0 bila invoice tidak berstatus ISSUED. */
+  payable: number;
+  /** [v1.1] Invoice terbit, ada nota kredit, dan sisa tagihan habis olehnya ("selesai (nota kredit)"). */
+  settledByCreditNote: boolean;
 }
 
 export interface ParticipantPaymentData {
@@ -163,12 +178,16 @@ export interface ParticipantPaymentResult { status: 200 | 201; data: Participant
 const STATUS_MAP = { UNPAID: "UNPAID", PARTIALLY_PAID: "PARTIAL", PAID: "PAID" } as const;
 const contractStatus = (s: Invoice["paymentStatus"]): ContractPaymentStatus => STATUS_MAP[s];
 
-function toContractInvoice(inv: Invoice): ParticipantInvoiceDto {
+/** `credited` = Σ nota kredit terbit invoice ini (satu agregat per permintaan, dari `creditedAmountOf`). Bidang lama tidak berubah (aditif). */
+function toContractInvoice(inv: Invoice, credited: number): ParticipantInvoiceDto {
   const paid = inv.status === "ISSUED" && inv.paymentStatus === "PAID";
+  const balance = inv.status === "CANCELLED" ? 0 : Number(inv.balanceAmount);
+  const issued = inv.status === "ISSUED";
   return {
     id: inv.id, number: inv.number, status: inv.status, documentType: paid ? "KWITANSI" : "INVOICE", paymentStatus: contractStatus(inv.paymentStatus),
     issuedAt: dateToIso(inv.invoiceDate), dueDate: dateToIso(inv.dueDate),
-    total: Number(inv.totalAmount), paid: Number(inv.paidAmount), balance: inv.status === "CANCELLED" ? 0 : Number(inv.balanceAmount),
+    total: Number(inv.totalAmount), paid: Number(inv.paidAmount), balance,
+    credited, payable: issued ? Math.max(balance - credited, 0) : 0, settledByCreditNote: issued && credited > 0 && balance - credited <= 0,
   };
 }
 
@@ -184,14 +203,55 @@ const numberCollision = (number?: string) =>
     `Nomor invoice berikutnya${number ? ` (${number})` : ""} sudah dipakai invoice lain, sehingga invoice pesanan ini tidak dapat diterbitkan. Administrator perlu menaikkan nomor berikutnya atau mengubah format penomoran di Pengaturan → Penomoran, lalu Finance klik Proses ulang.`,
   );
 
-/** Trigger/guard DB yang kalah balapan dengan pra-cek → galat bisnis yang tepat (bukan 500 yang diulang tanpa akhir oleh web). */
-function translateKnownError(e: unknown): AppError | null {
+/**
+ * Pesan trigger/guard DB (string PERSIS dari migrasi) yang bisa kalah balapan dengan pra-cek. Urutan penting: yang lebih khusus lebih dulu.
+ *   • "Buku sudah ditutup sampai X"            — buku KAS (20261026104000_books_lock, 20261123000000_freeze_guards)
+ *   • "Buku akrual sudah ditutup sampai X: …"  — penutupan buku akrual (20261214000000_accrual_period_close, accrual_freeze_guard)
+ *   • "Saldo awal akrual sudah dikunci …"      — saldo awal akrual terkunci (20261213000000_accrual_opening, accrual_opening_frozen)
+ *   • "Nota kredit: pembayaran melebihi sisa tagihan setelah nota kredit" — trigger payments_credit_notes (20261209000000_credit_note_fixes)
+ *   • "Periode pelaksanaan program wajib diisi untuk invoice bertanggal mulai …" — trigger invoices_recognition_plans (20261207000000_revenue_recognition_plans)
+ * Tidak ada `ACCRUAL_PERIOD_CLOSED`: kunci akrual selalu bagian dari kunci kas, jadi `BOOKS_CLOSED` sudah mencakup keduanya.
+ */
+const BOOKS_CLOSED_ISO = /Buku sudah ditutup sampai (\d{4}-\d{2}-\d{2})/;
+const ACCRUAL_CLOSED = /Buku akrual sudah ditutup sampai (\d{4}-\d{2}-\d{2})/;
+const OPENING_LOCKED = /Saldo awal akrual sudah dikunci/;
+const CREDIT_OVER = /Nota kredit: pembayaran melebihi sisa tagihan setelah nota kredit/;
+const PERIOD_REQUIRED = /Periode pelaksanaan program wajib diisi untuk invoice bertanggal mulai/;
+
+const periodRequiredError = (message: string) =>
+  invalid("PROGRAM_PERIOD_REQUIRED", message, { "registration.program.scheduleStart": "Jadwal pelaksanaan program wajib dan harus lengkap" });
+
+/**
+ * Trigger/guard DB yang kalah balapan dengan pra-cek → galat bisnis yang tepat (bukan 500 yang diulang tanpa akhir oleh web). Menerima `AppError` (guard di
+ * lapisan layanan, tanpa reason) maupun galat Prisma mentah yang membawa teks trigger. `null` = bukan galat yang dikenal (dilempar apa adanya).
+ */
+export function translateKnownError(e: unknown): AppError | null {
   if (e instanceof AppError) {
-    if (e.code === "VALIDATION" && !e.extra?.reason && /^Buku sudah ditutup sampai/.test(e.message)) return conflict("BOOKS_CLOSED", e.message);
-    return null;
+    if (e.extra?.reason) return null; // sudah ber-reason: tidak disentuh
+    // Guard lapisan layanan (assertBooksOpen / assertAccrualPeriodOpen): pesan manusia dengan tanggal panjang, tanpa reason.
+    if (e.code === "VALIDATION" && /^Buku (akrual )?sudah ditutup sampai/.test(e.message)) return conflict("BOOKS_CLOSED", e.message);
+    return translateTriggerMessage(e.message);
   }
-  const m = /Buku sudah ditutup sampai (\d{4}-\d{2}-\d{2})/.exec(e instanceof Error ? e.message : "");
-  return m ? conflict("BOOKS_CLOSED", `Buku sudah ditutup sampai ${m[1]}: pembayaran peserta pada tanggal itu tidak dapat dicatat. Buka kembali periodenya di halaman Tutup Buku.`) : null;
+  return translateTriggerMessage(e instanceof Error ? e.message : "");
+}
+
+function translateTriggerMessage(msg: string): AppError | null {
+  const books = BOOKS_CLOSED_ISO.exec(msg);
+  if (books) return conflict("BOOKS_CLOSED", `Buku sudah ditutup sampai ${books[1]}: pembayaran peserta pada tanggal itu tidak dapat dicatat. Buka kembali periodenya di halaman Tutup Buku.`);
+  const accrual = ACCRUAL_CLOSED.exec(msg);
+  if (accrual) {
+    return conflict("BOOKS_CLOSED", `Buku akrual sudah ditutup sampai ${accrual[1]}: invoice dan pembayaran peserta pada tanggal itu tidak dapat dicatat. Buka kembali periodenya di halaman Tutup Buku (buku akrual dibekukan bersama buku kas).`);
+  }
+  if (OPENING_LOCKED.test(msg)) {
+    return conflict("BOOKS_CLOSED", "Saldo awal akrual sudah dikunci: invoice bertanggal sebelum tanggal mulai buku akrual yang programnya menyentuh periode akrual tidak dapat ditambahkan. Buka kunci saldo awal akrual (Tutup Buku) atau tangani manual.");
+  }
+  if (CREDIT_OVER.test(msg)) {
+    return conflict("SETTLED_BY_CREDIT_NOTE", "Pembayaran ini melebihi sisa tagihan setelah nota kredit (nota kredit terbit lebih dulu atau bersamaan). Bila nota kredit keliru, Finance Manager membatalkannya lalu Proses ulang; bila benar, kembalikan uang peserta (refund) lalu Tandai selesai beserta alasannya.");
+  }
+  if (PERIOD_REQUIRED.test(msg)) {
+    return periodRequiredError("Invoice bertanggal pada era buku akrual wajib berperiode pelaksanaan program, tetapi periode yang tersimpan tidak lengkap (mis. produk berubah di sela pemrosesan). Kirim ulang dengan jadwal lengkap, atau tandai produk \"diakui saat terbit\" lalu Proses ulang.");
+  }
+  return null;
 }
 
 /** Pelanggaran kunci unik (P2002) beserta model & kolom/indeks yang bentrok (Prisma: `meta.modelName`; `meta.target` = daftar kolom atau nama indeks). */
@@ -316,6 +376,73 @@ async function upsertWebProduct(tx: Tx, actor: Actor, program: ParticipantPaymen
   return { productId: found.id, created: false };
 }
 
+// ───────────────────────────── Periode program (v1.1: K-1, K-3, K-4) ─────────────────────────────
+
+export type ProgramPeriodSource = "web" | "AT_ISSUE" | "none";
+export interface ProgramPeriodDecision {
+  programStart: string | null;
+  programEnd: string | null;
+  /** `web` = jadwal dari web dipetakan ke periode baris; `AT_ISSUE` = tanpa periode karena produk diakui saat terbit; `none` = tanpa periode. */
+  source: ProgramPeriodSource;
+}
+
+const periodRequired = (invoiceDate: string, accrualStart: string, why: string) =>
+  invalid(
+    "PROGRAM_PERIOD_REQUIRED",
+    `Invoice bertanggal ${invoiceDate} wajib berperiode pelaksanaan program (buku akrual berlaku sejak ${accrualStart}), tetapi jadwal yang dikirim ${why}. Kirim ulang dengan jadwal lengkap (kunci idempotensi baru), atau Administrator/Finance Manager menandai produk ini "diakui saat terbit" lalu klik Proses ulang. FMS tidak memilih tanggal sendiri.`,
+    { "registration.program.scheduleStart": "Jadwal pelaksanaan program wajib dan harus lengkap" },
+  );
+
+/**
+ * TABEL KEPUTUSAN periode program (kontrak §6; fungsi MURNI, tanpa DB). `invoiceDate` = tanggal `paidAt` WIB event pertama (dijepit ke hari ini),
+ * `S` = `accrualStartDate`. "Dapat dipakai" = kedua tanggal ada, selesai ≥ mulai, ≤ 366 hari inklusif (validasi yang SAMA dengan form invoice manual).
+ *   1. S kosong                                     → tanpa periode (perilaku v1.0).
+ *   2. tanggal invoice < S                          → petakan HANYA bila dapat dipakai dan selesai ≥ S (menyentuh era akrual → ikut inventarisasi saldo awal);
+ *                                                     selain itu tanpa periode. TIDAK PERNAH menolak karena periode.
+ *   3. tanggal invoice ≥ S, jadwal dapat dipakai    → petakan (menang atas bendera AT_ISSUE; scheduleStart boleh sebelum tanggal invoice = catch-up).
+ *      tidak dapat dipakai, produk AT_ISSUE         → tanpa periode (diakui penuh saat terbit).
+ *      selesai < mulai                              → 422 PROGRAM_PERIOD_INVALID.
+ *      kosong / satu sisi / > 366 hari              → 422 PROGRAM_PERIOD_REQUIRED.
+ * FMS tidak pernah memilih tanggal sendiri (K-1). Rentang > 366 hari dianggap TIDAK ADA jadwal, tidak dipotong (K-3); satu sisi = tidak lengkap (K-4).
+ */
+export function decideProgramPeriod(a: {
+  invoiceDate: string; accrualStartDate: string | null; scheduleStart: string | null | undefined; scheduleEnd: string | null | undefined; atIssueProduct: boolean;
+}): ProgramPeriodDecision {
+  const start = a.scheduleStart ?? null, end = a.scheduleEnd ?? null;
+  const S = a.accrualStartDate;
+  const web: ProgramPeriodDecision = { programStart: start, programEnd: end, source: "web" };
+  // Tanpa periode: baris diakui saat terbit bila produknya bertanda AT_ISSUE (lineRecognition), selain itu tidak ada rencana pengakuan (era kas).
+  const none: ProgramPeriodDecision = { programStart: null, programEnd: null, source: a.atIssueProduct ? "AT_ISSUE" : "none" };
+  if (S === null) return none;
+  const both = start !== null && end !== null;
+  const usable = both && Object.keys(programPeriodErrors({ programStart: start, programEnd: end })).length === 0;
+  if (a.invoiceDate < S) return usable && end >= S ? web : none;
+  if (usable) return web;
+  if (a.atIssueProduct) return { programStart: null, programEnd: null, source: "AT_ISSUE" };
+  if (both && end < start) {
+    throw invalid(
+      "PROGRAM_PERIOD_INVALID",
+      `Jadwal program terbalik: tanggal selesai ${end} sebelum tanggal mulai ${start}, padahal invoice bertanggal ${a.invoiceDate} wajib berperiode pelaksanaan program. Perbaiki jadwal di web utama lalu kirim ulang dengan kunci idempotensi baru.`,
+      { "registration.program.scheduleEnd": "Tanggal selesai sebelum tanggal mulai" },
+    );
+  }
+  throw periodRequired(a.invoiceDate, S, !start && !end ? "kosong" : !both ? "tidak lengkap (hanya salah satu tanggal terisi)" : `terlalu panjang (lebih dari ${PROGRAM_MAX_DAYS} hari; jadwal belajar mandiri dianggap tanpa jadwal)`);
+}
+
+/** Memuat `accrualStartDate` dan bendera produk `WEB-<id>` (hanya baca — tanpa efek samping) lalu memutuskan periode. Dipanggil SEBELUM nomor invoice dialokasikan. */
+async function resolveProgramPeriod(tx: Tx, program: ParticipantPaymentInput["registration"]["program"], invoiceDate: string): Promise<ProgramPeriodDecision> {
+  const S = await getAccrualStartDate(tx);
+  const flag = await tx.product.findUnique({ where: { code: `WEB-${program.id}` }, select: { revenueRecognition: true } });
+  return decideProgramPeriod({ invoiceDate, accrualStartDate: S, scheduleStart: program.scheduleStart, scheduleEnd: program.scheduleEnd, atIssueProduct: flag?.revenueRecognition === "AT_ISSUE" });
+}
+
+/** Sumber periode pada invoice yang SUDAH ada (event berikutnya tidak mengevaluasi jadwal): dibaca dari baris tersimpan. */
+const periodSourceOf = (item: { programStart: Date | null; recognition: string } | undefined): ProgramPeriodSource =>
+  item?.programStart ? "web" : item?.recognition === "AT_ISSUE" ? "AT_ISSUE" : "none";
+
+const isPeriodRejection = (e: unknown): e is AppError =>
+  e instanceof AppError && (e.extra?.reason === "PROGRAM_PERIOD_REQUIRED" || e.extra?.reason === "PROGRAM_PERIOD_INVALID");
+
 // ───────────────────────────── Dedupe kunci alami (D9 langkah 7) ─────────────────────────────
 
 type PaymentWithOrder = Payment & { invoice: { externalRef: string | null } };
@@ -364,7 +491,8 @@ const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 } as const;
  * Urutan pra-cek (spec D9; galat berhenti di yang pertama):
  *   skema (di luar fungsi) → harga (PRICE_MISMATCH) → jenis (KIND_NOT_SUPPORTED) → [dedupe ID pembayaran] → akun penerima & go-live (ACCOUNT_NOT_CONFIGURED)
  *   → paidAt ≥ go-live (BEFORE_GO_LIVE) → paidAt tidak di masa depan (PAID_AT_IN_FUTURE) → penomoran terkonfirmasi → buku terbuka → tanggal > saldo awal akun
- *   → kecocokan registrasi (bila invoice sudah ada) → jenis/nominal vs sisa (OVERPAYMENT, KIND_MISMATCH).
+ *   → kecocokan registrasi (bila invoice sudah ada) → jenis/nominal vs sisa SETELAH nota kredit (SETTLED_BY_CREDIT_NOTE, OVERPAYMENT, KIND_MISMATCH)
+ *   → [invoice baru] periode program (PROGRAM_PERIOD_REQUIRED/INVALID; pra-cek murni, SEBELUM nomor invoice dialokasikan/dicek) → nomor bentrok → buat+terbit → bayar.
  * Dedupe diletakkan di depan pra-cek konfigurasi: kiriman ulang untuk pembayaran yang SUDAH tercatat harus tetap 200 walau, mis., buku baru ditutup sesudahnya.
  */
 export async function processParticipantPayment(db: PrismaClient, input: ParticipantPaymentInput, ctx: ProcessContext): Promise<ParticipantPaymentResult> {
@@ -392,9 +520,30 @@ export async function processParticipantPayment(db: PrismaClient, input: Partici
       }
       throw e; // kunci unik lain di luar dugaan: jangan disamarkan sebagai balapan sementara — biarkan menjadi galat tak terduga yang tercatat di log
     }
-    const translated = translateKnownError(e);
-    if (translated) throw translated;
-    throw e;
+    const final = translateKnownError(e) ?? e;
+    // Produk WEB-<id> ikut batal bersama transaksi yang ditolak; Finance membutuhkannya untuk menandainya "diakui saat terbit" → simpan di luar transaksi.
+    if (isPeriodRejection(final)) await keepWebProductAfterRejection(db, input, ctx);
+    throw final;
+  }
+}
+
+/**
+ * Penolakan karena periode program (`PROGRAM_PERIOD_*`) me-rollback pembuatan produk `WEB-<id>`. Tanpa produk itu Administrator/Finance Manager tidak dapat
+ * menandainya "diakui saat terbit" (K-1) sebelum Proses ulang → dibuat/diperbarui di transaksi TERPISAH setelah rollback, atas nama pengguna sistem kredensial,
+ * dengan audit `product.create`. Tidak menimpa bendera pengakuan yang sudah ada (hanya nama/harga/aktif, seperti jalur normal). Tidak pernah melempar:
+ * kegagalan di sini tidak boleh menutupi galat penolakan aslinya.
+ */
+async function keepWebProductAfterRejection(db: PrismaClient, input: ParticipantPaymentInput, ctx: ProcessContext): Promise<void> {
+  try {
+    await db.$transaction(async (tx) => {
+      const client = await tx.apiClient.findUnique({ where: { id: ctx.principal.clientId } });
+      if (!client || !client.isActive) return;
+      const systemUser = await systemUserForActingTx(tx, client);
+      const actor = actorForSystemUser(systemUser, { ip: ctx.principal.ip, userAgent: ctx.principal.userAgent });
+      await upsertWebProduct(tx, actor, input.registration.program, input.registration.pricing.programPrice);
+    }, TX_OPTIONS);
+  } catch (err) {
+    console.error("[integration] gagal menyimpan produk WEB-<id> setelah penolakan periode:", err);
   }
 }
 
@@ -460,6 +609,7 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
   let invoiceNumber: string | null;
   let created = { invoice: false, payment: true, customer: false, product: false };
   let customerInfo: Pick<WebCustomerResult, "reactivated" | "nameDiffers"> = { reactivated: false, nameDiffers: null };
+  let programPeriod: ProgramPeriodSource = "none";
 
   if (invoiceRef) {
     await lockInvoice(tx, invoiceRef.id);
@@ -469,12 +619,18 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
       throw conflict("INVOICE_CANCELLED", `Invoice ${inv.number ?? ""} untuk pesanan ini sudah dibatalkan; pembayaran baru tidak dapat dicatat otomatis.`.replace("  ", " "));
     }
     if (inv.status !== "ISSUED") throw conflict("INVOICE_NOT_ISSUED", "Invoice pesanan ini belum diterbitkan; pembayaran tidak dapat dicatat.");
-    assertKindFits(kind, pay.amount, { total: Number(inv.totalAmount), paid: Number(inv.paidAmount), balance: Number(inv.balanceAmount) });
+    // Sisa yang menentukan adalah sisa SETELAH nota kredit (sama dengan pencatatan manual Finance): bukan cache balanceAmount.
+    const payable = await assertWebPayable(tx, inv, pay.amount);
+    assertKindFits(kind, pay.amount, { total: Number(inv.totalAmount), paid: Number(inv.paidAmount), balance: payable, afterCredit: payable < Number(inv.balanceAmount) });
     invoiceId = inv.id;
     invoiceNumber = inv.number;
+    programPeriod = periodSourceOf(inv.items[0]);
   } else {
     // Event pertama pesanan ini: nominal diperiksa terhadap totalBill SEBELUM ada yang dibuat.
     assertKindFits(kind, pay.amount, { total: reg.pricing.totalBill, paid: 0, balance: reg.pricing.totalBill });
+    // Periode program (v1.1): pra-cek MURNI (hanya membaca accrualStartDate dan bendera produk), setelah jenis/nominal dan SEBELUM nomor invoice dicek/dialokasikan.
+    const period = await resolveProgramPeriod(tx, reg.program, date);
+    programPeriod = period.source;
     // Invoice baru butuh nomor baru: nomor berikutnya yang sudah dipakai invoice lain (penghitung mulai lagi dari 1 pada pergantian periode tanpa token tahun/bulan,
     // atau nomor diatur mundur) akan menggagalkan penerbitan — tolak di muka dengan alasan yang jelas, bukan lewat pelanggaran kunci unik di tengah transaksi.
     const nextNumber = await peekNextInvoiceNumber(tx, await loadSettingsRow(tx), date);
@@ -488,21 +644,25 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
       lines: [{
         productId: prod.productId, description: invoiceLineDescription(reg.program.title, clip(reg.participant.name, MAX_NAME), reg.program.scheduleStart, reg.program.scheduleEnd),
         quantity: 1, unit: PRODUCT_UNIT, unitPrice: reg.pricing.programPrice, discount: reg.pricing.discountAmount, taxConfigId: null,
+        programStart: period.programStart, programEnd: period.programEnd,
       }],
       extraDiscount: 0, transport: 0, admin: 0, downPayment: 0,
     });
     let draft;
     try {
-      draft = await createDraftTx(tx, actor, invoiceInput, { externalSource: WEB_SOURCE, externalRef: orderId, auditAfter: { orderId, externalId, via: ctx.via ?? "machine" } });
+      draft = await createDraftTx(tx, actor, invoiceInput, { externalSource: WEB_SOURCE, externalRef: orderId, auditAfter: { orderId, externalId, via: ctx.via ?? "machine", programPeriod: period.source } });
     } catch (e) {
-      // Hitungan baris tak valid (mis. diskon melebihi harga) = data harga web tidak konsisten.
-      if (e instanceof AppError && e.code === "VALIDATION" && !e.extra?.reason) throw invalid("PRICE_MISMATCH", e.message, e.fieldErrors);
-      throw e;
+      throw mapDraftError(e);
     }
     if (draft.totalAmount !== reg.pricing.totalBill) {
       throw invalid("PRICE_MISMATCH", `Total hasil hitung FMS ${rp(draft.totalAmount)} berbeda dari totalBill ${rp(reg.pricing.totalBill)}.`, { "registration.pricing.totalBill": "Tidak sama dengan hasil hitung FMS" });
     }
-    const issued = await issueInvoiceTx(tx, actor, draft.id);
+    let issued;
+    try {
+      issued = await issueInvoiceTx(tx, actor, draft.id);
+    } catch (e) {
+      throw mapIssueError(e); // sabuk pengaman: galat periode tak ber-reason dari penerbitan → alasan yang benar (bukan 422 bisu)
+    }
     invoiceId = draft.id;
     invoiceNumber = issued.number;
     created = { invoice: true, payment: true, customer: cust.created, product: prod.created };
@@ -514,7 +674,7 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
 
   await closeOpenExceptionsTx(tx, { clientId: client.id, externalId, invoiceId, resolvedById: ctx.resolvedById });
   await writeMachineAudit(tx, ctx.principal, auditEntry("integration.participant-payment.recorded", input, ctx, {
-    invoiceId, paymentId: payment.id, invoiceNumber, kind, amount: pay.amount, created, paid: after.paid, balance: after.balance, paymentStatus: after.status,
+    invoiceId, paymentId: payment.id, invoiceNumber, kind, amount: pay.amount, created, paid: after.paid, balance: after.balance, paymentStatus: after.status, programPeriod,
     ...(overrideReason ? { duplicateOverrideReason: overrideReason } : {}),
     ...(customerInfo.nameDiffers ? { customerNameDiffers: customerInfo.nameDiffers } : {}),
     ...(customerInfo.reactivated ? { customerReactivated: true } : {}),
@@ -579,11 +739,15 @@ function assertRegistrationMatches(inv: Invoice & { customer: Customer; items: {
   }
 }
 
-/** Jenis & nominal vs keadaan invoice (D8): kelebihan bayar dulu, lalu kecocokan jenis. */
-function assertKindFits(kind: "dp" | "penuh", amount: number, s: { total: number; paid: number; balance: number }): void {
+/**
+ * Jenis & nominal vs keadaan invoice (D8): kelebihan bayar dulu, lalu kecocokan jenis. `balance` = sisa yang masih dapat dibayar (untuk invoice yang sudah ada:
+ * SETELAH nota kredit — `afterCredit` hanya mengubah kata pada pesan).
+ */
+function assertKindFits(kind: "dp" | "penuh", amount: number, s: { total: number; paid: number; balance: number; afterCredit?: boolean }): void {
+  const lbl = s.afterCredit ? "sisa tagihan setelah nota kredit" : "sisa tagihan";
   if (amount > s.balance) {
     throw invalid(
-      "OVERPAYMENT", s.balance <= 0 ? `Invoice pesanan ini sudah lunas; pembayaran ${rp(amount)} tidak dapat dicatat.` : `Pembayaran ${rp(amount)} melebihi sisa tagihan ${rp(s.balance)}.`,
+      "OVERPAYMENT", s.balance <= 0 && !s.afterCredit ? `Invoice pesanan ini sudah lunas; pembayaran ${rp(amount)} tidak dapat dicatat.` : `Pembayaran ${rp(amount)} melebihi ${lbl} ${rp(s.balance)}.`,
       { "payment.amount": `Maksimal ${rp(Math.max(s.balance, 0))}` },
     );
   }
@@ -595,8 +759,58 @@ function assertKindFits(kind: "dp" | "penuh", amount: number, s: { total: number
       );
     }
   } else if (amount >= s.balance) {
-    throw invalid("KIND_MISMATCH", `Jenis 'dp' harus lebih kecil dari sisa tagihan ${rp(s.balance)}; untuk pembayaran seluruh sisa gunakan jenis 'penuh' (pembayaran pertama) atau 'pelunasan' (fase 2).`, { "payment.kind": "Tidak sesuai nominal" });
+    throw invalid("KIND_MISMATCH", `Jenis 'dp' harus lebih kecil dari ${lbl} ${rp(s.balance)}; untuk pembayaran seluruh sisa gunakan jenis 'penuh' (pembayaran pertama) atau 'pelunasan' (fase 2).`, { "payment.kind": "Tidak sesuai nominal" });
   }
+}
+
+/**
+ * Sisa yang masih dapat dibayar pada invoice web yang SUDAH ada, SETELAH nota kredit — memakai pemeriksaan yang SAMA dengan pencatatan manual Finance
+ * (`assertPayableAfterCredit`, `payments.ts`), bukan cache `balanceAmount`:
+ *  • sisa ledger sudah 0 (lunas oleh pembayaran) → 0, dijawab OVERPAYMENT "sudah lunas" oleh `assertKindFits` (sama seperti v1.0);
+ *  • sisa ledger masih ada tetapi habis oleh nota kredit → 409 `SETTLED_BY_CREDIT_NOTE`;
+ *  • nominal melebihi sisa setelah nota kredit → 422 `OVERPAYMENT`.
+ * Pagar akhirnya trigger `payments_credit_notes` (terjemahannya ada di `translateKnownError`).
+ */
+async function assertWebPayable(tx: Tx, inv: Invoice, amount: number): Promise<number> {
+  const balance = Number(inv.balanceAmount);
+  if (balance <= 0) return 0;
+  try {
+    return (await assertPayableAfterCredit(tx, inv, { amount })).payable;
+  } catch (e) {
+    if (e instanceof AppError && e.code === "VALIDATION" && !e.extra?.reason) {
+      const payable = balance - (await creditedAmountOf(tx, inv.id));
+      throw invalid("OVERPAYMENT", `Pembayaran ${rp(amount)} melebihi ${payable < balance ? "sisa tagihan setelah nota kredit" : "sisa tagihan"} ${rp(payable)}.`, { "payment.amount": `Maksimal ${rp(Math.max(payable, 0))}` });
+    }
+    throw e;
+  }
+}
+
+const PERIOD_FIELD = /^lines\.\d+\.program(Start|End)$/;
+const CALC_FIELD = /^lines\.\d+$/;
+
+/**
+ * Galat dari `createDraftTx`. HANYA galat hitungan baris (mis. diskon melebihi harga) berarti data harga web tidak konsisten → PRICE_MISMATCH. Galat isian periode
+ * TIDAK PERNAH dilabel PRICE_MISMATCH (label itu menyesatkan: "perbaiki harga di web"); pra-cek periode seharusnya sudah menangkapnya, jadi ini hanya pertahanan.
+ */
+function mapDraftError(e: unknown): unknown {
+  if (!(e instanceof AppError) || e.code !== "VALIDATION" || e.extra?.reason) return e;
+  const keys = Object.keys(e.fieldErrors ?? {});
+  if (keys.some((k) => PERIOD_FIELD.test(k))) {
+    return invalid("PROGRAM_PERIOD_INVALID", e.message, { "registration.program.scheduleEnd": "Jadwal pelaksanaan program tidak sah" });
+  }
+  if (keys.length === 0 || keys.every((k) => CALC_FIELD.test(k))) return invalid("PRICE_MISMATCH", e.message, e.fieldErrors);
+  return e;
+}
+
+/**
+ * Sabuk pengaman di sekitar `issueInvoiceTx`: kekurangan periode yang lolos pra-cek (mis. bendera produk berubah di sela proses) datang sebagai VALIDATION/CONFLICT
+ * tanpa reason dari `assertProgramPeriods` — dijawab `PROGRAM_PERIOD_REQUIRED` (masuk Pengecualian), bukan 422 bisu. Galat lain (ber-reason, buku ditutup, dst.) tidak diubah.
+ */
+function mapIssueError(e: unknown): unknown {
+  if (!(e instanceof AppError) || (e.code !== "VALIDATION" && e.code !== "CONFLICT") || e.extra?.reason) return e;
+  const keys = Object.keys(e.fieldErrors ?? {});
+  if (keys.some((k) => PERIOD_FIELD.test(k)) || /Periode pelaksanaan program/.test(e.message)) return periodRequiredError(e.message);
+  return e;
 }
 
 // ───────────────────────────── Pembayaran (D7) ─────────────────────────────
@@ -615,10 +829,11 @@ async function recordWebPayment(
   const similar = (await findSimilarReceipts(tx, { accountId: acct.id, date: a.date, cash: pay.amount, entries: true, payments: false }))[0] ?? null;
   const overrideReason = similar ? `AUTO: pembayaran web-utama terverifikasi ${reference}; mirip entri kas ${similar.id}` : null;
   const inv = await tx.invoice.findUniqueOrThrow({ where: { id: a.invoiceId }, select: { paidAmount: true, balanceAmount: true } });
-  const vatAmount = await vatForNewPayment(tx, a.invoiceId, pay.amount);
-  const payment = await tx.payment.create({
+  // Baris pembayaran + PPN + cache invoice lewat fungsi sisip yang SAMA dengan pencatatan manual (`recordPayment`): pembukuan kas dan akrual membaca baris yang sama.
+  const { payment, vatAmount, after } = await insertPaymentRowTx(tx, {
+    invoiceId: a.invoiceId, settled: pay.amount,
     data: {
-      invoiceId: a.invoiceId, entryType: "PAYMENT", paymentDate: isoToDate(a.date), amount: BigInt(pay.amount), withholdingAmount: 0n, vatAmount: BigInt(vatAmount),
+      paymentDate: isoToDate(a.date), amount: BigInt(pay.amount), withholdingAmount: 0n,
       method, reference, note: `Pembayaran peserta via Midtrans (${pay.kind === "dp" ? "DP" : "penuh"}) — pesanan ${reg.orderId}`,
       isDownPayment: false, proofFileId: null, requestKey: null, requestHash: null, duplicateOverrideReason: overrideReason,
       cashAccountId: acct.id, recordedById: a.userId,
@@ -630,7 +845,6 @@ async function recordWebPayment(
       }),
     },
   });
-  const after = await applyLedger(tx, a.invoiceId);
   await writeAudit(tx, actor, {
     action: "payment.record", entityType: "Invoice", entityId: a.invoiceId,
     summary: `Pembayaran ${rp(pay.amount)} dicatat pada invoice ${a.invoiceNumber ?? ""} (web utama · ${method})`.replace("  ", " "),
@@ -646,12 +860,13 @@ async function recordWebPayment(
 // ───────────────────────────── Respons & audit ─────────────────────────────
 
 async function buildResult(
-  db: Pick<PrismaClient, "invoice">, invoiceId: string, payment: Payment, created: ParticipantPaymentData["created"],
+  db: Pick<PrismaClient, "invoice" | "creditNote">, invoiceId: string, payment: Payment, created: ParticipantPaymentData["created"],
 ): Promise<ParticipantPaymentData> {
   const inv = await db.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { customer: { select: { id: true, name: true, email: true } } } });
+  const credited = await creditedAmountOf(db, invoiceId); // satu agregat nota kredit terbit per permintaan
   const meta = (payment.externalMeta ?? null) as { paidAt?: string } | null;
   return {
-    invoice: toContractInvoice(inv),
+    invoice: toContractInvoice(inv, credited),
     payment: { id: payment.id, externalId: payment.externalRef ?? "", amount: Number(payment.amount), paidAt: meta?.paidAt ?? `${dateToIso(payment.paymentDate)}T00:00:00Z` },
     customer: { id: inv.customer.id, name: inv.customer.name, email: inv.customer.email },
     created,
@@ -734,24 +949,27 @@ const notFoundInvoice = () => new AppError("NOT_FOUND", "Invoice untuk pesanan i
 
 export interface ParticipantPaymentStatusData {
   invoice: ParticipantInvoiceDto;
-  payments: { id: string; externalId: string | null; amount: number; paymentDate: string; paidAt: string | null; reversed: boolean }[];
+  /** `refunded` [v1.1] = uang yang sudah dikembalikan (refund neto, ≥ 0) atas baris pembayaran itu. */
+  payments: { id: string; externalId: string | null; amount: number; paymentDate: string; paidAt: string | null; reversed: boolean; refunded: number }[];
   lastChangedAt: string;
 }
 
 /** Status ringkas satu pesanan: invoice + pembayaran (PAYMENT) beserta status dibalik. 404 INVOICE_NOT_FOUND bila belum ada invoice. */
-export async function getParticipantPaymentStatus(db: Pick<PrismaClient, "invoice" | "payment">, orderIdRaw: string): Promise<ParticipantPaymentStatusData> {
+export async function getParticipantPaymentStatus(db: Pick<PrismaClient, "invoice" | "payment" | "creditNote">, orderIdRaw: string): Promise<ParticipantPaymentStatusData> {
   const { orderId } = parseInput(orderIdParam, { orderId: orderIdRaw });
   const inv = await db.invoice.findUnique({ where: { externalSource_externalRef: { externalSource: WEB_SOURCE, externalRef: orderId } } });
   if (!inv) throw notFoundInvoice();
   const rows = await db.payment.findMany({
-    where: { invoiceId: inv.id, entryType: "PAYMENT" }, include: { reversal: { select: { id: true } } }, orderBy: [{ createdAt: "asc" }],
+    where: { invoiceId: inv.id, entryType: "PAYMENT" }, include: { reversal: { select: { id: true } }, refunds: { select: { amount: true } } }, orderBy: [{ createdAt: "asc" }],
   });
+  const credited = await creditedAmountOf(db, inv.id);
   const lastPayment = rows.reduce((m, p) => (p.createdAt > m ? p.createdAt : m), inv.updatedAt);
   return {
-    invoice: toContractInvoice(inv),
+    invoice: toContractInvoice(inv, credited),
     payments: rows.map((p) => ({
       id: p.id, externalId: p.externalRef, amount: Number(p.amount), paymentDate: dateToIso(p.paymentDate),
-      paidAt: ((p.externalMeta ?? null) as { paidAt?: string } | null)?.paidAt ?? null, reversed: p.reversal !== null,
+      // refund bernilai negatif, pembalikan refund positif (satu `refundsPaymentId`): neto = −Σ; "0 −" menghindari -0.
+      paidAt: ((p.externalMeta ?? null) as { paidAt?: string } | null)?.paidAt ?? null, reversed: p.reversal !== null, refunded: 0 - p.refunds.reduce((a, r) => a + Number(r.amount), 0),
     })),
     lastChangedAt: (lastPayment > inv.updatedAt ? lastPayment : inv.updatedAt).toISOString(),
   };

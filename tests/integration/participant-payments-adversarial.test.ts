@@ -1059,7 +1059,8 @@ describe("GET: parameter orderId, bentuk respons, dan batas data", () => {
     for (const k of ["total", "paid", "balance"] as const) expect(typeof inv[k]).toBe("number");
     expect(Object.keys(dataOf(post1)).sort()).toEqual(["created", "customer", "invoice", "payment"]);
     expect(Object.keys(dataOf(post1).customer).sort()).toEqual(["email", "id", "name"]);
-    expect(Object.keys(dataOf(post1).invoice).sort()).toEqual(["balance", "documentType", "dueDate", "id", "issuedAt", "number", "paid", "paymentStatus", "status", "total"]);
+    // v1.1 menambah (aditif) credited, payable, settledByCreditNote; tidak ada kolom internal lain
+    expect(Object.keys(dataOf(post1).invoice).sort()).toEqual(["balance", "credited", "documentType", "dueDate", "id", "issuedAt", "number", "paid", "payable", "paymentStatus", "settledByCreditNote", "status", "total"]);
     const text = JSON.stringify(status.body) + JSON.stringify(post1.body);
     expect(text).not.toContain("08123456789");
     expect(text).not.toContain("PT Maju Jaya");
