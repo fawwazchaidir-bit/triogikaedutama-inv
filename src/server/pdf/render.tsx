@@ -4,6 +4,8 @@ import type { Actor } from "../actor";
 import { loadInvoiceDocument, loadInvoiceDocumentSystem, type InvoiceDocument } from "./document-data";
 import { InvoicePdf } from "./InvoicePdf";
 import { ReportPdf } from "./ReportPdf";
+import { CreditNotePdf } from "./CreditNotePdf";
+import { loadCreditNoteDocument, type CreditNoteDocument } from "./credit-note-document";
 import type { ReportTable } from "../export";
 import { env } from "../env";
 import { formatDateTime } from "@/lib/format";
@@ -21,6 +23,13 @@ export async function renderInvoicePdf(actor: Actor, invoiceId: string): Promise
 export async function renderInvoicePdfSystem(invoiceId: string): Promise<{ buffer: Buffer; doc: InvoiceDocument }> {
   const doc = await loadInvoiceDocumentSystem(invoiceId);
   const buffer = await renderToBuffer(<InvoicePdf data={doc.data} />);
+  return { buffer, doc };
+}
+
+/** PDF nota kredit (WP-05). */
+export async function renderCreditNotePdf(actor: Actor, id: string): Promise<{ buffer: Buffer; doc: CreditNoteDocument }> {
+  const doc = await loadCreditNoteDocument(actor, id);
+  const buffer = await renderToBuffer(<CreditNotePdf data={doc.data} />);
   return { buffer, doc };
 }
 

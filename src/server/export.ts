@@ -25,6 +25,8 @@ export interface ReportTable {
   compareLabel?: string;
   /** Ringkasan pemisah di bawah tabel (opsional). */
   summary?: ReportSummary | null;
+  /** Spanduk peringatan di layar (P0-2: "Data perlu ditinjau"); ringkasannya juga diawalkan ke `disclaimer` agar ikut CSV/Excel/PDF. */
+  alert?: string;
 }
 
 /**

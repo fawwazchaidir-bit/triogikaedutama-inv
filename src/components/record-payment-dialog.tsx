@@ -20,7 +20,8 @@ const METHODS = ["Transfer", "Tunai", "QRIS", "Virtual Account", "Cek/Giro", "La
 // Tanggal awal tampilan (WIB). Server tetap memvalidasi tanggal pembayaran.
 const today = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
 
-export interface PayableInvoice { id: string; number: string | null; customerName: string; balanceAmount: number }
+/** balanceAmount = yang masih dapat dibayar (sisa tagihan, atau sisa setelah nota kredit bila creditNoted). */
+export interface PayableInvoice { id: string; number: string | null; customerName: string; balanceAmount: number; creditNoted?: boolean }
 
 /**
  * Dialog pencatatan pembayaran (dipakai di daftar/detail invoice dan halaman Pembayaran).
@@ -150,7 +151,7 @@ function PaymentDialogBody({ onClose, invoice, onDone }: { open: boolean; onClos
 
   return (
     <Dialog open onClose={() => !busy && onClose()} title={`Catat pembayaran${invoice.number ? ` — ${invoice.number}` : ""}`}
-      description={`${invoice.customerName} · Sisa tagihan ${formatRupiah(invoice.balanceAmount, "PLAIN")}`}
+      description={`${invoice.customerName} · Sisa tagihan${invoice.creditNoted ? " setelah nota kredit" : ""} ${formatRupiah(invoice.balanceAmount, "PLAIN")}`}
       footer={<><Button onClick={onClose} disabled={busy}>Batal</Button>{primary}</>}>
       {restored && !saved && (
         <div className="mb-4">

@@ -12,6 +12,7 @@ import { dateToIso, isoToDate } from "../json";
 import { shareLockCashAccount } from "./cash-accounts";
 import { findSimilarReceipts, lockReceiptDup } from "./receipt-dup";
 import { CASH_AMOUNT_MAX, PROOF_REQUIRED_ABOVE } from "@/lib/accounting/limits";
+import { cashEntryCounterBlock } from "@/lib/accounting/accrual/accounts";
 import { isValidIsoDate } from "@/lib/finance/due-date";
 import { formatRupiah } from "@/lib/finance/money";
 import { todayIso } from "@/lib/format";
@@ -61,6 +62,8 @@ const entryInclude = {
   approvedBy: { select: { name: true } },
   rejectedBy: { select: { name: true } },
   reversal: { select: { id: true } },
+  prepaidSchedules: { orderBy: { seq: "desc" }, take: 1, select: { seq: true, coverageStart: true, coverageEnd: true, amount: true } },
+  _count: { select: { billPayments: true } },
 } satisfies Prisma.CashEntryInclude;
 type EntryRow = Prisma.CashEntryGetPayload<{ include: typeof entryInclude }>;
 
@@ -74,6 +77,10 @@ export const toEntryDto = (e: EntryRow): CashEntryDto => ({
   approvedByName: e.approvedBy?.name ?? null, approvedAt: e.approvedAt?.toISOString() ?? null,
   rejectedByName: e.rejectedBy?.name ?? null, rejectedAt: e.rejectedAt?.toISOString() ?? null, rejectionReason: e.rejectionReason,
   isCorrection: e.correctionId !== null,
+  prepaid: e.prepaidSchedules[0]
+    ? { seq: e.prepaidSchedules[0].seq, coverageStart: dateToIso(e.prepaidSchedules[0].coverageStart), coverageEnd: dateToIso(e.prepaidSchedules[0].coverageEnd), amount: Number(e.prepaidSchedules[0].amount) }
+    : null,
+  billLinked: e._count.billPayments > 0,
 });
 
 async function lockEntry(tx: Tx, id: string): Promise<void> {
@@ -105,8 +112,15 @@ export interface SimilarEntryDto {
   payee: string | null; reference: string | null; description: string; createdByName: string; createdAt: string; matchedBy: "NO_BUKTI" | "TANGGAL_KATEGORI";
 }
 /** Sidik jari isi permintaan (tanpa ID dan tanpa konfirmasi) untuk mendeteksi ID sama dengan isi berbeda. */
-const entryHash = (i: EntryInput) =>
-  createHash("sha256").update(JSON.stringify([i.entryDate, i.cashAccountId, i.counterAccountId, i.direction, i.amount, norm(i.description), norm(i.payee), norm(i.reference), i.proofFileId ?? null])).digest("hex");
+/** `extra` (mis. jadwal prabayar WP-08) ikut disidik HANYA bila ada — sidik permintaan tanpa tambahan tetap sama persis seperti sebelumnya. */
+const entryHash = (i: EntryInput, extra?: unknown) =>
+  createHash("sha256").update(JSON.stringify([i.entryDate, i.cashAccountId, i.counterAccountId, i.direction, i.amount, norm(i.description), norm(i.payee), norm(i.reference), i.proofFileId ?? null, ...(extra === undefined ? [] : [extra])])).digest("hex");
+
+/**
+ * Langkah tambahan yang dijalankan DI TRANSAKSI YANG SAMA setelah entri dibuat (mis. jadwal prabayar WP-08); `hash` ikut sidik ID permintaan.
+ * Buku kas tidak berubah: langkah ini hanya menulis tabel lain.
+ */
+export interface EntryAttachment { hash: unknown; run: (tx: Tx, entry: { id: string; status: "PENDING" | "APPROVED" }) => Promise<void> }
 
 /**
  * Entri AKTIF (menunggu persetujuan, atau berlaku dan belum dibalik) pada akun dan arah yang sama dengan nominal sama, dan:
@@ -114,7 +128,7 @@ const entryHash = (i: EntryInput) =>
  *  • tanggal + kategori sama dan penerima/pemberi sama (atau keduanya kosong), kecuali kedua nomor bukti terisi dan berbeda (dua nota berbeda).
  * Entri yang ditolak atau sudah dibalik TIDAK dihitung. Semua kandidat dibaca (kolom ringkas, tanpa batas jumlah); rincian dimuat untuk yang cocok saja.
  */
-async function findSimilarEntry(tx: Tx, i: EntryInput): Promise<SimilarEntryDto | null> {
+export async function findSimilarEntry(tx: Tx, i: EntryInput): Promise<SimilarEntryDto | null> {
   const rows = await tx.cashEntry.findMany({
     where: { entryType: "ENTRY", status: { in: ["PENDING", "APPROVED"] }, cashAccountId: i.cashAccountId, direction: i.direction, amount: BigInt(i.amount), reversal: { is: null } },
     select: { id: true, entryDate: true, counterAccountId: true, payee: true, reference: true }, orderBy: { createdAt: "desc" },
@@ -158,15 +172,19 @@ export async function getEntryByRequestKey(actor: Actor, key: string): Promise<E
  *       `request_tombstones`) → 409 REQUEST_CANCELLED, tidak membuat pengajuan baru. ID sama + isi berbeda / pengguna lain → 409 REQUEST_KEY_MISMATCH.
  *    2. Entri serupa (ID berbeda — dua tab/perangkat/pengguna): 409 DUPLICATE_SUSPECTED + ringkasan; dilanjutkan dengan `confirmDuplicate` + alasan.
  */
-export async function createEntry(actor: Actor, raw: unknown, opts: { requireKey?: boolean } = {}): Promise<CashEntryDto & { replayed?: boolean }> {
+export async function createEntry(actor: Actor, raw: unknown, opts: { requireKey?: boolean; attach?: EntryAttachment } = {}): Promise<CashEntryDto & { replayed?: boolean }> {
   const input = parseEntryInput(actor, raw);
   if (!opts.requireKey) {
-    const { id } = await transaction((tx) => createEntryTx(tx, actor, input));
+    const { id } = await transaction(async (tx) => {
+      const e = await createEntryTx(tx, actor, input);
+      await opts.attach?.run(tx, e);
+      return e;
+    });
     return getEntryDtoById(id);
   }
   if (!input.requestKey) throw Errors.validation("ID permintaan wajib disertakan.", { requestKey: "Muat ulang halaman lalu coba lagi" });
   const key = input.requestKey;
-  const hash = entryHash(input);
+  const hash = entryHash(input, opts.attach?.hash);
   const res = await transaction(async (tx): Promise<{ id: string; replayed: boolean }> => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`entry-key:${key}`}, 0))`; // ID sama diserialkan: yang kedua melihat yang pertama
     const prev = await tx.cashEntry.findUnique({ where: { requestKey: key } });
@@ -205,6 +223,7 @@ export async function createEntry(actor: Actor, raw: unknown, opts: { requireKey
       throw Errors.validation("Alasan pencatatan terpisah wajib diisi (minimal 5 karakter).", { duplicateReason: "Wajib diisi, minimal 5 karakter" });
     }
     const e = await createEntryTx(tx, actor, input, { requestKey: key, requestHash: hash, duplicateOverrideReason: anySimilar ? input.duplicateReason!.trim() : undefined });
+    await opts.attach?.run(tx, e);
     return { id: e.id, replayed: false };
   });
   return { ...(await getEntryDtoById(res.id)), ...(res.replayed ? { replayed: true } : {}) };
@@ -218,6 +237,9 @@ export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, ext
   {
     await assertBooksOpen(tx, input.entryDate, "entri kas", "entryDate");
     const counter = await tx.coaAccount.findUnique({ where: { id: input.counterAccountId } });
+    // Akun khusus buku akrual tidak pernah menjadi kategori entri kas (juga dijaga trigger `cash_entries_zz_counter_accrual`).
+    const accrualBlock = counter ? cashEntryCounterBlock(counter.code) : null;
+    if (accrualBlock) throw Errors.validation(accrualBlock, { counterAccountId: "Pilih kategori yang tersedia" });
     if (!counter || !counter.isActive || !counter.manualEntry) {
       throw Errors.validation("Akun kategori tidak tersedia untuk pencatatan manual.", { counterAccountId: "Pilih kategori yang tersedia" });
     }
@@ -285,14 +307,24 @@ export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, ext
   }
 }
 
-export async function approveEntry(actor: Actor, id: string): Promise<CashEntryDto> {
+/** `prepaidSeq` (WP-08): urutan jadwal prabayar yang DILIHAT penyetuju (0 = tanpa jadwal). Bila jadwal berubah sejak itu → 409 PREPAID_CHANGED. */
+export const approveSchema = z.object({ prepaidSeq: z.number().int().min(0).nullable().optional() });
+
+export async function approveEntry(actor: Actor, id: string, raw: unknown = {}): Promise<CashEntryDto> {
   assertCan(actor, "expense:approve");
   uuid.parse(id);
+  const { prepaidSeq } = parseInput(approveSchema, raw ?? {});
   await transaction(async (tx) => {
     await lockEntry(tx, id);
     const e = await tx.cashEntry.findUniqueOrThrow({ where: { id }, include: { cashAccount: true, counterAccount: true } });
     if (e.entryType !== "ENTRY" || e.status !== "PENDING") throw Errors.conflict(e.status === "APPROVED" ? "Entri ini sudah disetujui." : e.status === "REJECTED" ? "Entri ini sudah ditolak." : "Entri tidak dapat disetujui.");
     if (e.createdById === actor.userId) throw Errors.forbidden("Anda tidak dapat menyetujui entri yang Anda catat sendiri.");
+    { // tanpa `prepaidSeq` (klien lama / API langsung) = penyetuju tidak melihat jadwal → hanya lolos bila entri memang tanpa jadwal
+      const last = (await tx.prepaidSchedule.aggregate({ where: { cashEntryId: id }, _max: { seq: true } }))._max.seq ?? 0;
+      if (last !== (prepaidSeq ?? 0)) {
+        throw Errors.conflict("Jadwal prabayar entri ini berubah sejak Anda membukanya. Muat ulang lalu periksa jadwalnya sebelum menyetujui.", { reason: "PREPAID_CHANGED" });
+      }
+    }
     await assertBooksOpen(tx, dateToIso(e.entryDate), "pengeluaran ini", "entryDate", "disetujui; tolak pengajuan lalu catat ulang dengan tanggal baru");
     await shareLockCashAccount(tx, e.cashAccountId);
     const acct = await tx.cashAccount.findUniqueOrThrow({ where: { id: e.cashAccountId } });

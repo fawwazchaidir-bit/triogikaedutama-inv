@@ -10,6 +10,8 @@ import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import { createEntryTx, parseEntryInput, reverseEntryTx } from "./cash-entries";
+import { entryHasPrepaid } from "./prepaid";
+import { entryBillLinks } from "./vendor-bills";
 import { getBooksLock } from "./books-lock";
 import { lockBankItems, reversalsOfMatched, reversedKeys } from "./bank-match-guard";
 import type { ReportTable } from "../export";
@@ -648,6 +650,18 @@ export async function correctEntryForLine(actor: Actor, lineId: string, raw: unk
       throw Errors.conflict(`Koreksi belum tersedia untuk rekening koran periode ${ps} s.d. ${pe}: pembalik dan pengganti bertanggal hari ini (${today}) dan harus berada pada periode yang sama. Tidak ada yang diubah, dan tanggal/periode tidak diubah otomatis. Jangan membalik entri ini secara manual; catat sebagai temuan untuk ditangani Finance Manager (penanganan periode lampau menyusul).`, { reason: "CORRECTION_OUT_OF_PERIOD" });
     }
     const orig = await tx.cashEntry.findUniqueOrThrow({ where: { id: l.claim.entryId } });
+    // WP-07 (keputusan 7 Des 2026): entri yang ditautkan ke tagihan pemasok tidak dikoreksi di sini — pengganti berkategori lain tidak membawa tautannya,
+    // sehingga tagihan diam-diam terbuka lagi. Balikkan entri lalu bayar ulang dari halaman tagihan.
+    // Kunci baris entri DULU (urutan sama dengan jalur penautan: tagihan → entri) agar penautan serentak tidak lolos di antara pemeriksaan dan pembalikan.
+    await tx.$queryRaw`SELECT "id" FROM "cash_entries" WHERE "id" = ${orig.id}::uuid FOR UPDATE`;
+    const billLinks = await entryBillLinks(tx, orig.id);
+    if (billLinks.length) {
+      throw Errors.conflict(`Entri ini tertaut ke tagihan pemasok ${billLinks.map((b) => b.number).join(", ")}: Koreksi kategori tidak tersedia. Balikkan entri lalu bayar ulang dari halaman tagihan.`, { reason: "ENTRY_LINKED_TO_BILL" });
+    }
+    // WP-08 (keputusan 7 Des 2026): entri berjadwal prabayar juga tidak dikoreksi di sini — pengganti bertanggal hari ini tidak membawa jadwalnya.
+    if (await entryHasPrepaid(tx, orig.id)) {
+      throw Errors.conflict("Entri ini memiliki jadwal beban dibayar di muka: Koreksi kategori tidak tersedia. Balikkan entri lalu catat ulang (dengan jadwalnya bila masih diperlukan).", { reason: "ENTRY_HAS_PREPAID" });
+    }
     const lock = await getBooksLock(tx);
     if (lock && today <= lock) {
       throw closedErr(`Buku sudah ditutup sampai ${lock}: koreksi bertanggal hari ini (${today}) tidak dapat dicatat`);

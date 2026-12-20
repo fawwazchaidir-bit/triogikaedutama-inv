@@ -9,7 +9,7 @@
 > **lebih dulu**, baru kode. Perbedaan antara draf v0.1 dan kenyataan dirangkum di §15; yang belum ada di §16; panduan uji untuk tim web di §17.
 >
 > Dasar teknis yang dipakai: lapisan integrasi mesin-ke-mesin FMS (`docs/INTEGRATION.md`, `machineRoute`, HMAC `FMS1-HMAC-SHA256`, `Idempotency-Key`, scope).
-> Keputusan bisnis: `docs/BUSINESS-DECISIONS.md` nomor 68. Daftar endpoint: `docs/API.md`. Klien contoh: `docs/examples/fms-client.php`, `docs/examples/fms-client.mjs`.
+> Keputusan bisnis: `docs/BUSINESS-DECISIONS.md` nomor 88. Daftar endpoint: `docs/API.md`. Klien contoh: `docs/examples/fms-client.php`, `docs/examples/fms-client.mjs`.
 > Panduan operasional Finance & Administrator: Panduan Finance Manager (Bab "Pengecualian Integrasi") dan Panduan Administrator (Bab "Integrasi dengan Sistem Lain").
 
 ---
@@ -349,7 +349,7 @@ Daftar kode `reason` yang masuk kotak masuk (13): `ACCOUNT_NOT_CONFIGURED`, `NUM
 
 ## 8. Perubahan di FMS (terimplementasi)
 
-### 8.1 Skema (migrasi `20261201000000_integration_participant_payments`)
+### 8.1 Skema (migrasi `20261220000000_integration_participant_payments`)
 - `invoices`, `payments`, `customers`: `externalSource String?` + `externalRef String?` — keduanya NULL (data biasa) atau keduanya terisi (CHECK), **unik** berpasangan: invoice `("web-utama", orderId)`, pembayaran `("web-utama", externalId)`, pelanggan `("web-utama", email huruf kecil)`. Trigger kecil terpisah melarang mengubah/mengosongkan asal eksternal `invoices` dan `customers` setelah terisi (`payments` sudah append-only).
 - `payments.externalMeta Json?`: `paidAt`, `serviceFee`, `grossAmount`, `kind`, `method`, `source`, `midtrans{orderId, transactionId, transactionStatus}`, `promoCode` bila ada.
 - `products`: tidak ada kolom baru; kode `WEB-<id>` memakai kolom `code` yang sudah ada (unik).
@@ -525,6 +525,7 @@ Hal-hal yang berbeda antara draf v0.1 dan implementasi; **yang tertulis di dokum
 - **Laporan selisih web vs FMS** per `orderId`.
 - Pemberitahuan **email** untuk pengecualian (hanya lonceng dan notifikasi desktop), ekspor kotak masuk, dan pembersihan otomatis baris lama.
 - **PPN** (kontrak mengasumsikan non-PKP).
+- **Era buku akrual** (invoice bertanggal ≥ `accrualStartDate`, bawaan 2027-01-01; `docs/RENCANA-AKRUAL.md`): sesudah penggabungan dengan `main`, penerbitan invoice mensyaratkan **periode pelaksanaan program per baris** (K-3) dan menolak pajak inklusif (K-13). Alur pembayaran peserta belum memetakan `program.scheduleStart/scheduleEnd` ke periode baris itu, sehingga untuk `paidAt` pada/sesudah tanggal mulai akrual penerbitan otomatis ditolak `422 VALIDATION` (`Periode pelaksanaan program wajib diisi…`) — galat ini tidak ber-`reason`, sehingga **tidak** masuk kotak Pengecualian (hanya audit mesin). Perilaku era kas (tanggal invoice < `accrualStartDate`) tidak berubah. Penyesuaian alur ini = tahap berikutnya.
 - Respons PDF **biner** (hanya JSON base64).
 - Endpoint **reimbursement** (scope terdaftar; endpoint belum ada).
 

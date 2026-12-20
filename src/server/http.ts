@@ -49,6 +49,18 @@ export async function readJson<T>(req: Request, schema: ZodType<T>, maxBytes = M
   return schema.parse(body);
 }
 
+/** Seperti `readJson`, tetapi badan kosong (klien lama tanpa isi) = `{}`. Batas ukuran & tipe tetap berlaku bila ada isi. */
+export async function readOptionalJson<T>(req: Request, schema: ZodType<T>, maxBytes = MAX_BODY_BYTES): Promise<T> {
+  const text = await req.text();
+  if (text.length > maxBytes) throw Errors.badRequest("Isi permintaan terlalu besar.");
+  if (text.trim() === "") return schema.parse({});
+  const type = req.headers.get("content-type") ?? "";
+  if (!type.toLowerCase().includes("application/json")) throw Errors.badRequest("Content-Type harus application/json.");
+  let body: unknown;
+  try { body = JSON.parse(text); } catch { throw Errors.badRequest("JSON tidak valid."); }
+  return schema.parse(body);
+}
+
 /** Ubah galat apa pun menjadi respons JSON yang aman (pesan guard database kita ditulis untuk pengguna; sisanya disamarkan). */
 export function errorResponse(err: unknown): NextResponse {
   if (err instanceof AppError) {
@@ -78,6 +90,32 @@ export function errorResponse(err: unknown): NextResponse {
   // Trigger kunci buku menolak transaksi yang kalah balapan dengan penutupan bulan (service sudah memeriksa lebih dulu; ini jaring terakhir).
   const locked = /Buku sudah ditutup sampai \d{4}-\d{2}-\d{2}: [^\n"]*/.exec(msg)?.[0];
   if (locked) return NextResponse.json({ error: { code: "VALIDATION", message: locked } }, { status: 422 });
+  // Pagar pembekuan buku akrual (trigger *_yy_accrual_period → accrual_freeze_guard, WP-10): kalah balapan dengan tutup buku/pembekuan → 422 seperti kunci buku kas.
+  const accrualLocked = /Buku akrual sudah ditutup sampai \d{4}-\d{2}-\d{2}: [^\n"]*/.exec(msg)?.[0];
+  if (accrualLocked) return NextResponse.json({ error: { code: "VALIDATION", message: accrualLocked } }, { status: 422 });
+  // P0-6 (K-13 cabang A): pajak INCLUSIVE pada invoice ≥ S (trigger invoices_zz_inclusive_tax) — galat isian, seperti service.
+  const inclusive = /Pajak 'harga sudah termasuk PPN' tidak dapat dipakai[^\n"]*/.exec(msg)?.[0];
+  if (inclusive) return NextResponse.json({ error: { code: "VALIDATION", message: inclusive } }, { status: 422 });
+  // P0-2: dua aturan service yang kini juga di trigger — galat per kolom (422) dengan kunci yang sama seperti galat service.
+  const prepaidBelow = /Jadwal prabayar: nominal baru [^\n"]*/.exec(msg)?.[0];
+  if (prepaidBelow) return NextResponse.json({ error: { code: "VALIDATION", message: prepaidBelow, fieldErrors: { prepaidAmount: prepaidBelow } } }, { status: 422 });
+  const linkOver = /Tautan pembayaran tagihan: Σ pembayaran tertaut pada [^\n"]*/.exec(msg)?.[0];
+  if (linkOver) return NextResponse.json({ error: { code: "VALIDATION", message: linkOver, fieldErrors: { amount: linkOver } } }, { status: 422 });
+  // Pagar foto buku akrual (trigger trg_accrual_snapshots_guard / accounting_periods_zz_accrual_*, WP-10).
+  const accrualPeriod = /(?:Foto buku akrual|Buku akrual bulan sebelumnya|Buka kembali buku akrual|Buku akrual dimulai|Buku akrual belum diaktifkan|Periode kas \S+ belum ditutup: buku akrual)[^\n"]*/.exec(msg)?.[0];
+  if (accrualPeriod) return NextResponse.json({ error: { code: "CONFLICT", message: accrualPeriod } }, { status: 409 });
+  // Pagar nota kredit (trigger credit_notes_check / payments_credit_notes, WP-05): pesannya ditulis untuk pengguna.
+  const creditNote = /Nota kredit[^\n"]*/.exec(msg)?.[0];
+  if (creditNote) return NextResponse.json({ error: { code: "CONFLICT", message: creditNote } }, { status: 409 });
+  // Pagar tagihan pemasok (trigger vendor_bills_* / vendor_bill_payments_*, WP-07).
+  const bill = /(?:Tagihan pemasok|Tautan pembayaran tagihan|Baris tagihan pemasok|Pemasok)[^\n"]*/.exec(msg)?.[0];
+  if (bill) return NextResponse.json({ error: { code: "CONFLICT", message: bill } }, { status: 409 });
+  // Pagar jadwal prabayar (trigger prepaid_schedules_* / coa_zz_prepaid_freeze, WP-08).
+  const prepaid = /(?:Jadwal prabayar|Perubahan jadwal prabayar|Akun \S+ sudah dipakai entri berjadwal prabayar)[^\n"]*/.exec(msg)?.[0];
+  if (prepaid) return NextResponse.json({ error: { code: "CONFLICT", message: prepaid } }, { status: 409 });
+  // Pagar saldo awal akrual (trigger accrual_opening_* / *_zz_accrual_opening, WP-09).
+  const opening = /(?:Saldo awal akrual|Foto saldo awal akrual|Kunci saldo awal akrual|Tanggal saldo awal akrual|Periode kas sampai \S+ belum ditutup: saldo awal|Masih ada (?:tagihan pemasok pembuka|pengeluaran sebelum))[^\n"]*/.exec(msg)?.[0];
+  if (opening) return NextResponse.json({ error: { code: "CONFLICT", message: opening } }, { status: 409 });
   if (/restrict_violation|bersifat append-only|sudah terbit|tidak boleh dihapus|hanya dapat diubah saat invoice/i.test(msg)) {
     const readable = /(Invoice [^\n]*|Rincian invoice[^\n]*|\w+ bersifat append-only[^\n]*)/.exec(msg)?.[1];
     return NextResponse.json(

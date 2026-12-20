@@ -32,7 +32,7 @@ export async function exportInvoiceList(actor: Actor, filters: InvoiceListQuery,
     ],
     rows: items.map((i) => ({
       number: i.number ?? "(draft)", date: i.invoiceDate, customer: i.customerName, total: i.totalAmount, paid: i.paidAmount, balance: i.balanceAmount,
-      due: i.dueDate, status: STATUS_LABEL[i.status], pay: i.status !== "ISSUED" ? "-" : i.isOverdue ? "Jatuh Tempo" : PAY_LABEL[i.paymentStatus], creator: i.createdByName,
+      due: i.dueDate, status: STATUS_LABEL[i.status], pay: i.status !== "ISSUED" ? "-" : i.settledByCreditNote ? "Selesai (Nota Kredit)" : i.isOverdue ? "Jatuh Tempo" : PAY_LABEL[i.paymentStatus], creator: i.createdByName,
     })),
     totals: { number: "TOTAL (invoice terbit)", total: live.reduce((a, i) => a + i.totalAmount, 0), paid: live.reduce((a, i) => a + i.paidAmount, 0), balance: live.reduce((a, i) => a + i.balanceAmount, 0) },
   };

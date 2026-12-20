@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requirePagePermission } from "@/server/auth/current";
 import { getCorporateTax, getTaxOverview, getVatSummary, getWithholdingRegister, listTaxPayments, TAX_DISCLAIMER } from "@/server/services/finance-tax";
 import { env } from "@/server/env";
+import { getAccrualVatBalanceToday, getAccrualVatSummary, type AccrualVatSummary } from "@/server/services/accrual-ledger";
 import { AppError } from "@/server/errors";
 import { Card, CardHeader, Notice, PageHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -48,12 +49,12 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
   const canManage = can(user.role, "finance:manage");
   const canRecordCash = can(user.role, "cash:record");
   const canJournal = can(user.role, "journal:record");
-  const overview = await getTaxOverview(user);
+  const [overview, accrualVat] = await Promise.all([getTaxOverview(user), getAccrualVatBalanceToday(user)]);
   const prof = overview.profile;
   let error: string | null = null;
-  let vat = null, reg = null, corp = null, payments = null;
+  let vat = null, reg = null, corp = null, payments = null, vatAccrual: AccrualVatSummary | null = null, vatAccrualError: string | null = null;
   try {
-    if (f.tab === "ppn") vat = await getVatSummary(user, { from, to });
+    if (f.tab === "ppn") { vat = await getVatSummary(user, { from, to }); if (accrualVat.startDate) { try { vatAccrual = await getAccrualVatSummary(user, { from: vat.from, to: vat.to }); } catch (e) { if (e instanceof AppError) vatAccrualError = e.message; else throw e; } } }
     else if (f.tab === "pph23") reg = await getWithholdingRegister(user, { from, to });
     else if (f.tab === "pph-badan") corp = await getCorporateTax(user, { year, month: f.month ?? (prof.regime === "FINAL" ? Number(today.slice(5, 7)) : undefined) });
     else if (f.tab === "setoran") payments = await listTaxPayments(user);
@@ -78,6 +79,12 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
             <Stat label="Kredit PPh dipotong (1-1400)" value={R(overview.pphCredit)} hint={overview.withholdingMissingRef ? `${overview.withholdingMissingRef} pembayaran belum ada nomor bukti potong` : "Semua bukti potong terisi"} tone={overview.withholdingMissingRef ? "warn" : undefined} />
             <Stat label="Utang PPh badan (2-1230)" value={R(overview.pphBadanPayable)} hint="Negatif = lebih bayar" />
           </div>
+          {accrualVat.startDate && (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="accrual-vat-stat">
+              <Stat label="Utang PPN — buku akrual (2-1210)" value={accrualVat.balance === null ? "Tidak tersedia" : R(accrualVat.balance)}
+                hint={accrualVat.error ? accrualVat.error : accrualVat.balance === null ? `Buku akrual dimulai ${formatDateLong(accrualVat.startDate)}` : "PPN diakui saat invoice terbit, dikurangi setoran"} />
+            </div>
+          )}
           <Card>
             <CardHeader title="Profil pajak" description="Diisi Administrator. Sistem tidak mengasumsikan tarif atau aturan pajak." />
             <dl className="grid gap-3 px-5 py-4 text-sm sm:grid-cols-3">
@@ -116,6 +123,28 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
             PPN menurut invoice = pajak pada invoice terbit bertanggal masa tersebut (acuan faktur pajak). PPN diterima kas = bagian PPN dari uang yang sudah masuk (dibukukan sebagai utang 2-1210).
             {vat.vatOnUnpaidInvoices > 0 && <> <strong>PPN pada invoice yang belum dilunasi: {R(vat.vatOnUnpaidInvoices)}</strong> — kewajiban menurut faktur sudah timbul walau uangnya belum diterima.</>}
           </p>
+        </Card>
+      )}
+
+      {vatAccrualError && <Notice tone="warn">Utang PPN menurut buku akrual tidak dapat ditampilkan: {vatAccrualError}</Notice>}
+      {vatAccrual && (
+        <Card>
+          <CardHeader title="Utang PPN menurut buku akrual (2-1210)" description={`Saldo akhir per masa · PPN diakui saat invoice terbit (bukan saat uang diterima), dikurangi setoran. Pelengkap rekap di atas; buku akrual dimulai ${formatDateLong(vatAccrual.startDate)}.`} />
+          <TableWrap>
+            <div data-testid="accrual-vat-table"><Table>
+              <thead><tr><Th>Masa</Th><Th align="right">Utang PPN akhir (buku kas)</Th><Th align="right">Utang PPN akhir (buku akrual)</Th></tr></thead>
+              <tbody>
+                {vatAccrual.months.map((m) => {
+                  const cash = vat?.rows.find((r) => r.month === m.month)?.endingLiability;
+                  return (
+                    <tr key={m.month}><Td>{MONTHS[Number(m.month.slice(5)) - 1]} {m.month.slice(0, 4)}</Td><Td align="right">{cash === undefined ? "—" : R(cash)}</Td>
+                      <Td align="right" className={cn(m.ending === null && "text-xs italic text-muted")}>{m.ending === null ? "tidak tersedia" : R(m.ending)}</Td></tr>
+                  );
+                })}
+              </tbody>
+            </Table></div>
+          </TableWrap>
+          <p className="border-t border-line px-5 py-3 text-xs text-muted">Selisih kedua kolom = PPN atas invoice terbit yang uangnya belum diterima (buku kas baru mencatat PPN saat pembayaran masuk).</p>
         </Card>
       )}
 

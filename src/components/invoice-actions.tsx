@@ -22,6 +22,8 @@ export interface InvoiceActionTarget {
   customerName: string;
   totalAmount: number;
   balanceAmount: number;
+  /** Sisa tagihan setelah nota kredit (buku akrual WP-05) = yang masih dapat dibayar; bawaan = balanceAmount. */
+  balanceAfterCreditNote?: number;
 }
 
 export interface InvoiceCan {
@@ -79,6 +81,7 @@ export function InvoiceActions({ inv, can, variant = "menu", onDone, initialDial
   const pdfBase = `/api/invoices/${inv.id}/pdf`;
   const canPdfNow = can.pdf;
   const unissued = inv.status === "DRAFT" || inv.status === "SUBMITTED";
+  const payable = inv.balanceAfterCreditNote ?? inv.balanceAmount;
   const paid = inv.status === "ISSUED" && inv.totalAmount > 0 && inv.balanceAmount === 0; // PDF otomatis berwatermark LUNAS (kwitansi)
   const pdfLabel = paid ? "Unduh Kwitansi (PDF)" : "Unduh PDF";
 
@@ -91,7 +94,7 @@ export function InvoiceActions({ inv, can, variant = "menu", onDone, initialDial
     { label: "Tarik kembali pengajuan…", onSelect: () => setDlg("recall"), hidden: !can.recall },
     { label: unissued ? "Preview PDF (draft)" : "Preview PDF", onSelect: () => setDlg("preview"), hidden: !canPdfNow },
     { label: pdfLabel, href: `${pdfBase}?download=1`, download: true, hidden: !canPdfNow || unissued },
-    { label: "Catat pembayaran…", onSelect: () => setDlg("pay"), hidden: !(inv.status === "ISSUED" && inv.balanceAmount > 0 && can.pay) },
+    { label: "Catat pembayaran…", onSelect: () => setDlg("pay"), hidden: !(inv.status === "ISSUED" && payable > 0 && can.pay) },
     { label: "Duplikasi", onSelect: () => run(async () => { const d = await api<{ id: string }>(`/api/invoices/${inv.id}/duplicate`, { method: "POST", body: {} }); done("Draft baru dibuat dari invoice ini.", `/invoices/${d.id}/edit`); }), hidden: !can.duplicate },
     "sep" as const,
     { label: "Batalkan invoice…", onSelect: () => setDlg("cancel"), danger: true, hidden: !(inv.status === "ISSUED" && can.cancel) },
@@ -109,7 +112,7 @@ export function InvoiceActions({ inv, can, variant = "menu", onDone, initialDial
           {can.approve && <Button variant="primary" onClick={() => setDlg("approve")}>Setujui &amp; terbitkan</Button>}
           {can.reject && <Button variant="danger" onClick={() => setDlg("reject")}>Kembalikan ke staff</Button>}
           {can.recall && <Button onClick={() => setDlg("recall")}>Tarik kembali</Button>}
-          {inv.status === "ISSUED" && inv.balanceAmount > 0 && can.pay && <Button variant="primary" onClick={() => setDlg("pay")}>Catat pembayaran</Button>}
+          {inv.status === "ISSUED" && payable > 0 && can.pay && <Button variant="primary" onClick={() => setDlg("pay")}>Catat pembayaran</Button>}
           <Menu items={items.filter((i) => i === "sep" || ["Duplikasi", "Batalkan invoice…", "Hapus draft…"].includes(i.label))} label="Aksi lainnya" />
         </div>
       )}
@@ -207,7 +210,7 @@ export function InvoiceActions({ inv, can, variant = "menu", onDone, initialDial
         </div>
       </ConfirmDialog>
 
-      <RecordPaymentDialog open={dlg === "pay"} onClose={close} invoice={inv} onDone={() => done("Pembayaran dicatat.")} />
+      <RecordPaymentDialog open={dlg === "pay"} onClose={close} invoice={{ ...inv, balanceAmount: payable, creditNoted: payable !== inv.balanceAmount }} onDone={() => done("Pembayaran dicatat.")} />
     </>
   );
 }

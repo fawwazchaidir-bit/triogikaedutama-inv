@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { PrismaClient } from "@prisma/client";
 import { E2E_PASSWORD } from "./global-setup";
 
 export const USERS = { admin: "admin@trilogika.test", finance: "finance@trilogika.test", staff: "staff@trilogika.test" } as const;
@@ -29,4 +30,47 @@ export async function moneyAccounts(page: Page): Promise<{ bank: string; kas: st
   // Akun bawaan (isDefault) = Bank Mandiri IDR / Kas Kecil dari data demo (saldo awal 90 hari lalu); akun lain yang dibuat spesifikasi lain (mis. Bank E2E BCA, saldo awal HARI INI) sengaja dihindari.
   const pick = (kind: string) => (all.find((a) => a.kind === kind && a.isDefault) ?? all.find((a) => a.kind === kind))!.id;
   return { bank: pick("BANK"), kas: pick("KAS"), all };
+}
+
+/**
+ * Tanggal mulai buku akrual di DB uji. E2E berjalan dengan `null` (perilaku buku kas lama, tidak bergantung tanggal hari ini — lihat global-setup);
+ * spesifikasi buku akrual menyalakannya sendiri di beforeAll dan mengembalikannya ke `null` di afterAll (workers: 1, berurutan).
+ */
+/** Hapus jurnal & templat akrual sisa spec (sebelum S dikosongkan lagi), agar db:reconcile pada DB uji tetap bersih. */
+export async function purgeAccrualJournals() {
+  const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
+  try {
+    await prisma.$executeRawUnsafe(`TRUNCATE accrual_journal_lines, accrual_journals, accrual_templates`);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+/** Kosongkan tagihan pemasok (WP-07) sebelum S dikembalikan — entri kas pembayarannya tetap (entri biasa). */
+export async function purgeVendorBills() {
+  const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
+  try {
+    await prisma.$executeRawUnsafe(`TRUNCATE vendor_bill_payments, vendor_bill_lines, vendor_bills, vendors`);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+/** Kosongkan jadwal beban dibayar di muka (WP-08) sebelum S dikembalikan — entri kasnya tetap (entri biasa). */
+export async function purgePrepaidSchedules() {
+  const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
+  try {
+    await prisma.$executeRawUnsafe(`TRUNCATE prepaid_schedules`);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+export async function setAccrualStartDate(iso: string | null) {
+  const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
+  try {
+    await prisma.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: iso ? new Date(`${iso}T00:00:00.000Z`) : null } });
+  } finally {
+    await prisma.$disconnect();
+  }
 }

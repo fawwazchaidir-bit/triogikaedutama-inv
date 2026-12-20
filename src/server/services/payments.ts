@@ -21,6 +21,7 @@ import { isoToDate, dateToIso } from "../json";
 import { assertBooksOpen } from "./books-lock";
 import { assertNotMatchedToBank } from "./bank-match-guard";
 import { recordReversalDecisionTx } from "./reversal-review";
+import { cancelRefundCreditNoteTx, createRefundCreditNoteTx } from "./credit-notes";
 import { isoDate, optionalText, requiredText, rupiah, uuid } from "@/lib/validation/common";
 import type { Paged, PaymentDto } from "@/lib/types";
 
@@ -40,6 +41,9 @@ import type { Paged, PaymentDto } from "@/lib/types";
  * PPN untuk pembayaran baru pada invoice ini (dipanggil di dalam transaksi, SETELAH lockInvoice).
  * Memakai total/PPN invoice dan Σ pembayaran sebelumnya; hasilnya dibekukan pada baris pembayaran.
  */
+/** SOP K-11 (8 Des 2026): pelanggan mentransfer melebihi sisa tagihan setelah nota kredit. */
+const K11_SOP = "Bila pelanggan sudah mentransfer lebih: nota kredit keliru → minta Finance Manager membatalkannya lalu catat pembayarannya; nota kredit benar → kelebihan dikembalikan ke pelanggan.";
+
 export async function vatForNewPayment(tx: Tx, invoiceId: string, settled: number): Promise<number> {
   const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { totalAmount: true, taxAmount: true } });
   if (Number(inv.taxAmount) <= 0) return 0;
@@ -193,10 +197,15 @@ export async function recordPayment(actor: Actor, raw: unknown, opts: { requireK
     }
     const balance = Number(inv.balanceAmount);
     if (balance <= 0) throw Errors.conflict("Invoice ini sudah lunas.");
+    // Nota kredit terbit (buku akrual WP-05) sudah mengurangi tagihan: yang masih dapat dibayar = sisa tagihan − nota kredit. Pagar akhir: trigger payments_credit_notes.
+    const credited = Number((await tx.creditNote.aggregate({ where: { invoiceId: inv.id, status: "ISSUED" }, _sum: { amount: true } }))._sum.amount ?? 0n);
+    const payable = balance - credited;
+    if (payable <= 0) throw Errors.conflict(`Sisa tagihan invoice ini sudah habis oleh nota kredit (${formatRupiah(credited, "PLAIN")}); tidak ada yang perlu dibayar. Sisa tagihan setelah nota kredit ${formatRupiah(0, "PLAIN")}. ${K11_SOP}`, { reason: "SETTLED_BY_CREDIT_NOTE" });
     const settled = input.amount + input.withholdingAmount;
-    if (settled > balance) {
-      throw Errors.validation(`Nominal${input.withholdingAmount ? " + PPh dipotong" : ""} melebihi sisa tagihan (${formatRupiah(balance, "PLAIN")}).`, {
-        [input.withholdingAmount ? "withholdingAmount" : "amount"]: `Maksimal ${formatRupiah(balance, "PLAIN")}${input.withholdingAmount ? " (uang + PPh dipotong)" : ""}`,
+    if (settled > payable) {
+      const lbl = credited > 0 ? "sisa tagihan setelah nota kredit" : "sisa tagihan";
+      throw Errors.validation(`Nominal${input.withholdingAmount ? " + PPh dipotong" : ""} melebihi ${lbl} (${formatRupiah(payable, "PLAIN")}).${credited > 0 ? ` ${K11_SOP}` : ""}`, {
+        [input.withholdingAmount ? "withholdingAmount" : "amount"]: `Maksimal ${formatRupiah(payable, "PLAIN")}${input.withholdingAmount ? " (uang + PPh dipotong)" : ""}`,
       });
     }
     if (input.withholdingAmount > 0) {
@@ -343,6 +352,20 @@ async function reverseRefundTx(tx: Tx, actor: Actor, orig: Prisma.PaymentGetPayl
   if (paidAfter > Number(inv.totalAmount)) {
     throw Errors.conflict(`Refund ini tidak dapat dibalikkan: total dibayar akan menjadi ${formatRupiah(paidAfter, "PLAIN")}, melebihi tagihan ${formatRupiah(Number(inv.totalAmount), "PLAIN")}, karena sudah ada pembayaran lain setelah refund. Balikkan pembayaran yang berlebih lebih dulu.`, { reason: "REFUND_REVERSAL_OVERPAID", paidAfter, total: Number(inv.totalAmount) });
   }
+  // Buku akrual (WP-05): nota kredit terbit LAIN (bukan nota kredit refund ini, yang ikut batal) sudah mengurangi tagihan → dibayar + nota kredit ≤ total.
+  const creditedOther = Number((await tx.creditNote.aggregate({
+    where: { invoiceId: orig.invoiceId, status: "ISSUED", OR: [{ refundPaymentId: null }, { refundPaymentId: { not: orig.id } }] }, _sum: { amount: true },
+  }))._sum.amount ?? 0n);
+  if (creditedOther > 0 && paidAfter + creditedOther > Number(inv.totalAmount)) {
+    // P0-7 (C-06/K-11): sebutkan nota kredit yang menghalangi (nomor) dan sisa ruang nota kredit setelah pembalikan.
+    const blocking = await tx.creditNote.findMany({
+      where: { invoiceId: orig.invoiceId, status: "ISSUED", OR: [{ refundPaymentId: null }, { refundPaymentId: { not: orig.id } }] },
+      orderBy: [{ creditNoteDate: "asc" }, { number: "asc" }], select: { number: true, amount: true },
+    });
+    const room = Math.max(0, Number(inv.totalAmount) - paidAfter);
+    const list = blocking.map((n) => `${n.number ?? "—"} (${formatRupiah(Number(n.amount), "PLAIN")})`).join(", ");
+    throw Errors.conflict(`Refund ini tidak dapat dibalikkan: dibayar ${formatRupiah(paidAfter, "PLAIN")} + nota kredit ${formatRupiah(creditedOther, "PLAIN")} akan melebihi tagihan ${formatRupiah(Number(inv.totalAmount), "PLAIN")}. Nota kredit yang menghalangi: ${list}; sisa ruang nota kredit setelah pembalikan ${formatRupiah(room, "PLAIN")}. Batalkan nota kredit yang berlebih lebih dulu (Finance Manager).`, { reason: "REFUND_REVERSAL_OVER_CREDIT", paidAfter, credited: creditedOther, total: Number(inv.totalAmount), blocking: blocking.map((n) => n.number), room });
+  }
   const p = await tx.payment.create({
     data: {
       invoiceId: orig.invoiceId, entryType: "REFUND_REVERSAL", reversesPaymentId: orig.id, refundsPaymentId: orig.refundsPaymentId, paymentDate: isoToDate(today),
@@ -351,15 +374,17 @@ async function reverseRefundTx(tx: Tx, actor: Actor, orig: Prisma.PaymentGetPayl
     },
     include: paymentInclude,
   });
+  // Buku akrual (WP-05): nota kredit refund ini batal bersama pembalikannya (jurnal balik bertanggal pembalikan). Dijaga constraint trigger payments_credit_notes.
+  const creditNoteNumber = await cancelRefundCreditNoteTx(tx, actor, orig.id, { id: p.id, paymentDate: p.paymentDate }, reason);
   const after = await applyLedger(tx, orig.invoiceId);
   await writeAudit(tx, actor, {
     action: "payment.refund_reverse", entityType: "Invoice", entityId: orig.invoiceId,
     summary: `Refund ${formatRupiah(-Number(orig.amount), "PLAIN")}${Number(orig.withholdingAmount) !== 0 ? ` (+ PPh ${formatRupiah(-Number(orig.withholdingAmount), "PLAIN")})` : ""} pada invoice ${inv.number} dibalikkan (salah catat)`,
     before: { refundId: orig.id, paymentId: orig.refundsPaymentId, paid: Number(inv.paidAmount), balance: Number(inv.balanceAmount), paymentStatus: inv.paymentStatus },
-    after: { reversalId: p.id, paid: after.paid, balance: after.balance, paymentStatus: after.status },
+    after: { reversalId: p.id, paid: after.paid, balance: after.balance, paymentStatus: after.status, ...(creditNoteNumber ? { creditNoteCancelled: creditNoteNumber } : {}) },
     reason,
   });
-  return toPaymentDto(p);
+  return { ...toPaymentDto(p), creditNoteNumber };
 }
 
 // ───────────────────────────── Refund ─────────────────────────────
@@ -420,7 +445,8 @@ export async function refundPayment(actor: Actor, paymentId: string, raw: unknow
         if (prev.recordedById !== actor.userId || prev.refundsPaymentId !== paymentId || prev.requestHash !== hash) {
           throw Errors.conflict("ID permintaan ini sudah dipakai untuk refund lain (nominal atau isi berbeda). Periksa daftar pembayaran invoice sebelum mengirim ulang.", { reason: "REQUEST_KEY_MISMATCH" });
         }
-        return { ...toPaymentDto(prev), replayed: true };
+        const cn = await tx.creditNote.findUnique({ where: { refundPaymentId: prev.id }, select: { number: true } });
+        return { ...toPaymentDto(prev), creditNoteNumber: cn?.number ?? null, replayed: true };
       }
     }
     const orig = await tx.payment.findUniqueOrThrow({ where: { id: paymentId }, include: { reversal: { select: { id: true } }, refunds: { select: { amount: true, withholdingAmount: true, vatAmount: true } } } });
@@ -473,6 +499,8 @@ export async function refundPayment(actor: Actor, paymentId: string, raw: unknow
       },
       include: paymentInclude,
     });
+    // Buku akrual (WP-05): refund ≥ tanggal mulai buku akrual dan ≥ tanggal invoice membuat nota kredit TERBIT dalam transaksi yang sama (cermin baris refund).
+    const creditNoteNumber = await createRefundCreditNoteTx(tx, actor, row);
     const after = await applyLedger(tx, orig.invoiceId);
     let replacementId: string | null = null;
     if (input.cancelInvoice) {
@@ -486,10 +514,10 @@ export async function refundPayment(actor: Actor, paymentId: string, raw: unknow
       action: "payment.refund", entityType: "Invoice", entityId: orig.invoiceId,
       summary: `${input.amount > 0 ? `Refund ${formatRupiah(input.amount, "PLAIN")}${input.withholdingAmount > 0 ? ` (+ PPh ${formatRupiah(input.withholdingAmount, "PLAIN")} dibatalkan)` : ""}` : `Pembatalan PPh dipotong ${formatRupiah(input.withholdingAmount, "PLAIN")} (tanpa uang keluar)`} atas pembayaran ${formatRupiah(Number(orig.amount), "PLAIN")} pada invoice ${inv.number}${input.cancelInvoice ? " — invoice dibatalkan" : ""}`,
       before: { paymentId: orig.id, paid: Number(inv.paidAmount), balance: Number(inv.balanceAmount), paymentStatus: inv.paymentStatus, refundedBefore: refundedCash },
-      after: { refundId: row.id, amount: input.amount, withholding: input.withholdingAmount, vat: Math.max(vatRow, 0), paid: after.paid, balance: after.balance, paymentStatus: after.status, cashAccountId, ...(similar ? { duplicateOverride: { ofRefundId: similar.id, reason: input.duplicateReason!.trim() } } : {}), ...(input.cancelInvoice ? { invoiceCancelled: true, replacementId } : {}) },
+      after: { refundId: row.id, amount: input.amount, withholding: input.withholdingAmount, vat: Math.max(vatRow, 0), paid: after.paid, balance: after.balance, paymentStatus: after.status, cashAccountId, ...(similar ? { duplicateOverride: { ofRefundId: similar.id, reason: input.duplicateReason!.trim() } } : {}), ...(input.cancelInvoice ? { invoiceCancelled: true, replacementId } : {}), ...(creditNoteNumber ? { creditNoteNumber } : {}) },
       reason: input.reason,
     });
-    return { ...toPaymentDto(row), ...(input.cancelInvoice ? { invoiceCancelled: true, replacementId } : {}) };
+    return { ...toPaymentDto(row), creditNoteNumber, ...(input.cancelInvoice ? { invoiceCancelled: true, replacementId } : {}) };
   });
 }
 

@@ -1,0 +1,24 @@
+import { route } from "@/server/http";
+import { renderCreditNotePdf } from "@/server/pdf/render";
+import { writeAudit } from "@/server/audit";
+import { prisma } from "@/server/db";
+import { uuid } from "@/lib/validation/common";
+
+/** GET /api/credit-notes/:id/pdf → pratinjau inline; ?download=1 → unduh (dicatat di audit log). */
+export const GET = route<{ id: string }>(async ({ req, actor, params }) => {
+  const id = uuid.parse(params.id);
+  const { buffer, doc } = await renderCreditNotePdf(actor, id);
+  const download = new URL(req.url).searchParams.get("download") === "1";
+  if (download) {
+    await writeAudit(prisma, actor, { action: "creditnote.pdf_download", entityType: "CreditNote", entityId: id, summary: doc.number ? `PDF nota kredit ${doc.number} diunduh` : "PDF DRAFT nota kredit (berwatermark) diunduh" });
+  }
+  return new Response(new Uint8Array(buffer), {
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Length": String(buffer.byteLength),
+      "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${doc.filename}"; filename*=UTF-8''${encodeURIComponent(doc.filename)}`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+});

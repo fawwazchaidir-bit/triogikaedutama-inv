@@ -17,6 +17,7 @@ import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { hashPassword, validatePasswordStrength } from "../src/server/auth/password";
 import { seedCoa } from "../src/server/services/finance-coa";
+import { ACCRUAL_START_DATE_DEFAULT } from "../src/lib/accounting/accrual/accounts";
 
 export const prisma = new PrismaClient();
 
@@ -89,6 +90,8 @@ export async function seedBase() {
         showSignature: false,
         rupiahStyle: "REFERENCE",
         terbilangSource: "TOTAL",
+        // K-1 (keputusan #68): buku akrual mulai 1 Januari 2027 — sama dengan nilai yang diisi migrasi pada instalasi yang sudah berjalan.
+        accrualStartDate: new Date(`${ACCRUAL_START_DATE_DEFAULT}T00:00:00.000Z`),
       },
     });
     console.log("• Pengaturan perusahaan diinisialisasi (nomor invoice belum dikonfirmasi).");

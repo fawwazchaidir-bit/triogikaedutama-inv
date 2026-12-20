@@ -78,6 +78,9 @@ export async function runSmoke({ baseUrl, email, password, totpSecret, timeoutMs
   check("/api/me tanpa login → 401", me.status === 401, `HTTP ${me.status}`);
   const inv = await req("/api/invoices");
   check("/api/invoices tanpa login → 401", inv.status === 401, `HTTP ${inv.status}`);
+  // Rilis buku akrual (P0-8): route laporan basis akrual terpasang dan terlindungi — tanpa sesi 401/403, BUKAN 500.
+  const accr = await req("/api/finance/statements/balance-sheet?basis=accrual");
+  check("Neraca basis akrual tanpa login → 401/403 (bukan 500)", [401, 403].includes(accr.status), `HTTP ${accr.status}`);
 
   // 6. CSRF: asal lintas-situs ditolak
   const evil = await post("/api/auth/login", { email: "x@x.id", password: "x" }, { origin: "https://evil.example" });
@@ -122,6 +125,11 @@ export async function runSmoke({ baseUrl, email, password, totpSecret, timeoutMs
         check("Sesi sah: /api/me → 200", meR.status === 200 || (user?.mustChangePassword && meR.status === 403), `HTTP ${meR.status} ${meJ?.data?.email ?? ""}`);
         if (user?.mustChangePassword) add("Akun uji", "WARN", "masih wajib ganti password (mustChangePassword)");
         if (user?.mfaSetupRequired) add("Akun uji", "WARN", "peran ini wajib 2FA tetapi belum diaktifkan");
+        // Neraca basis akrual dengan sesi: 200 (S ≤ hari ini), 409 (buku akrual belum aktif) atau 422 (hari ini < S) — tidak pernah 5xx.
+        const bsR = await req("/api/finance/statements/balance-sheet?basis=accrual", { headers: { cookie } });
+        const bsJ = await bsR.json().catch(() => ({}));
+        if (bsR.status === 403 && user?.mustChangePassword) add("Neraca basis akrual (sesi)", "INFO", "dilewati: akun uji wajib ganti password");
+        else check("Neraca basis akrual (sesi) → 200/409/422, bukan 5xx", [200, 409, 422].includes(bsR.status), `HTTP ${bsR.status}${bsJ?.error?.message ? ` ${bsJ.error.message}` : ""}`);
         const lo = await post("/api/auth/logout", {}, { cookie });
         check("Logout berhasil", lo.status === 200, `HTTP ${lo.status}`);
         const after = await req("/api/me", { headers: { cookie } });

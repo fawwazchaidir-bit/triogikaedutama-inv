@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { env } from "../env";
 import { loadInvoicePaymentCash } from "./payment-cash";
+import { notCreditSettled } from "./credit-notes";
 import { assertCan, type Actor } from "../actor";
 import { isoToDate } from "../json";
 import { parseInput } from "../validate";
@@ -88,8 +89,10 @@ export async function getDashboard(actor: Actor, raw: unknown = {}): Promise<Das
     ...(f.q ? { number: { contains: f.q, mode: "insensitive" } } : {}),
   };
   const inPeriod: Prisma.InvoiceWhereInput = { ...base, invoiceDate: { gte: isoToDate(from), lte: isoToDate(to) } };
+  // Invoice yang sisa tagihannya habis oleh nota kredit (WP-05) tidak dihitung jatuh tempo.
+  const notSettled = await notCreditSettled();
   const pendingFilter = f.paymentStatus === "OVERDUE"
-    ? { balanceAmount: { gt: 0n }, dueDate: { lt: isoToDate(today) } }
+    ? { balanceAmount: { gt: 0n }, dueDate: { lt: isoToDate(today) }, ...notSettled }
     : f.paymentStatus ? { paymentStatus: f.paymentStatus } : {};
   const statusFilter = f.status ? { status: f.status } : {};
   const filtered: Prisma.InvoiceWhereInput = { ...inPeriod, ...statusFilter, ...(f.paymentStatus ? { status: f.status ?? "ISSUED" } : {}), ...pendingFilter };
@@ -108,7 +111,12 @@ export async function getDashboard(actor: Actor, raw: unknown = {}): Promise<Das
   const qSql = f.q ? Prisma.sql`AND i."number" ILIKE ${"%" + f.q + "%"}` : Prisma.empty;
 
   const sumTotal = { _sum: { totalAmount: true }, _count: { _all: true } } as const;
-  const notYetDue = { dueDate: { gte: isoToDate(today) } };
+  // Sebaran status = partisi: invoice lewat jatuh tempo yang sisa tagihannya habis oleh nota kredit (bukan "Jatuh tempo") tetap dihitung pada
+  // Belum dibayar / Sebagian menurut status pembayarannya (sama dengan derivedStatus).
+  const settledIds = "id" in notSettled ? (notSettled.id as { notIn: string[] }).notIn : [];
+  const notYetDue: Prisma.InvoiceWhereInput = settledIds.length
+    ? { OR: [{ dueDate: { gte: isoToDate(today) } }, { id: { in: settledIds } }] }
+    : { dueDate: { gte: isoToDate(today) } };
   const [monthAgg, yearAgg, issuedAgg, unpaid, partial, paid, overdueAgg, cancelled, drafts, pending, pc, invTrend, unpaidOnly, partialOnly, paidAgg, cancelledAgg, draftAgg, pendingAgg] = await Promise.all([
     prisma.invoice.aggregate({ where: { ...base, status: "ISSUED", invoiceDate: { gte: monthStart, lte: todayDate } }, _sum: { totalAmount: true } }),
     prisma.invoice.aggregate({ where: { ...base, status: "ISSUED", invoiceDate: { gte: yearStart, lte: todayDate } }, _sum: { totalAmount: true } }),
@@ -116,7 +124,7 @@ export async function getDashboard(actor: Actor, raw: unknown = {}): Promise<Das
     prisma.invoice.count({ where: { ...issuedBase, paymentStatus: "UNPAID" } }),
     prisma.invoice.count({ where: { ...issuedBase, paymentStatus: "PARTIALLY_PAID" } }),
     prisma.invoice.count({ where: { ...issuedBase, paymentStatus: "PAID" } }),
-    prisma.invoice.aggregate({ where: { ...issuedBase, balanceAmount: { gt: 0n }, dueDate: { lt: isoToDate(today) } }, _sum: { balanceAmount: true, totalAmount: true }, _count: { _all: true } }),
+    prisma.invoice.aggregate({ where: { ...issuedBase, balanceAmount: { gt: 0n }, dueDate: { lt: isoToDate(today) }, ...notSettled }, _sum: { balanceAmount: true, totalAmount: true }, _count: { _all: true } }),
     prisma.invoice.count({ where: { ...inPeriod, status: "CANCELLED" } }),
     prisma.invoice.count({ where: { ...inPeriod, status: "DRAFT" } }),
     prisma.invoice.count({ where: { ...inPeriod, status: "SUBMITTED" } }),

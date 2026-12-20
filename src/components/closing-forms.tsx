@@ -20,13 +20,57 @@ function useAction(done: string) {
   async function run(fn: () => Promise<unknown>): Promise<boolean> {
     setBusy(true); setError(null); setFe({});
     try { await fn(); toast.success(done); router.refresh(); return true; }
-    catch (e) { const f = e instanceof ApiClientError ? e.fieldErrors : {}; setFe(f); setError(Object.keys(f).length ? null : errorMessage(e)); return false; }
+    catch (e) {
+      const f = e instanceof ApiClientError ? e.fieldErrors : {};
+      setFe(f);
+      // Peringatan yang belum diakui tidak punya kolom sendiri: tampilkan pesan lengkap (menyebut peringatannya) sebagai banner.
+      setError(Object.keys(f).length && !f.acknowledge ? null : errorMessage(e));
+      return false;
+    }
     finally { setBusy(false); }
   }
   return { busy, error, fe, run };
 }
 
 interface Checklist { label: string; checks: CheckItem[]; closable: boolean }
+
+const ACCRUAL = "accrual-";
+
+function CheckRows({ checks, ack, toggle }: { checks: CheckItem[]; ack: string[]; toggle: (id: string) => void }) {
+  return (
+    <>
+      {checks.map((c) => (
+        <li key={c.id} className="flex items-start gap-3 px-4 py-3" data-check={c.id} data-ok={c.ok}>
+          {c.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-label="Lolos" />
+            : c.severity === "HARD" ? <XCircle className="mt-0.5 size-4 shrink-0 text-brand-700" aria-label="Menghalangi" />
+              : <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" aria-label="Peringatan" />}
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">{c.label}{c.severity === "SOFT" && <span className="ml-2 text-xs font-normal text-muted">peringatan</span>}</p>
+            <p className={c.ok ? "text-muted" : c.severity === "HARD" ? "text-brand-700" : "text-ink-soft"}>{c.detail}</p>
+            {!c.ok && c.severity === "SOFT" && (
+              <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" name={`ack-${c.id}`} checked={ack.includes(c.id)} onChange={() => toggle(c.id)} /> Saya sudah meninjau dan menerima ini</label>
+            )}
+          </div>
+        </li>
+      ))}
+    </>
+  );
+}
+
+/** Daftar periksa; bila ada pemeriksaan buku akrual (id `accrual-…`, WP-10) ditampilkan dalam dua kelompok: buku kas lalu buku akrual. */
+function CheckList({ checks, ack, toggle }: { checks: CheckItem[]; ack: string[]; toggle: (id: string) => void }) {
+  const cash = checks.filter((c) => !c.id.startsWith(ACCRUAL));
+  const accrual = checks.filter((c) => c.id.startsWith(ACCRUAL));
+  const head = (t: string) => <li className="bg-canvas px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted">{t}</li>;
+  return (
+    <ul className="divide-y divide-line rounded-lg border border-line text-sm" aria-label="Daftar periksa penutupan">
+      {accrual.length > 0 && cash.length > 0 && head("Buku kas")}
+      <CheckRows checks={cash} ack={ack} toggle={toggle} />
+      {accrual.length > 0 && cash.length > 0 && head("Buku akrual")}
+      <CheckRows checks={accrual} ack={ack} toggle={toggle} />
+    </ul>
+  );
+}
 
 /** Tutup bulan: periksa daftar periksa langsung dari server, akui peringatan satu per satu, wajib catatan. */
 export function ClosePeriodButton({ year, month, label }: { year: number; month: number; label: string }) {
@@ -64,24 +108,7 @@ export function ClosePeriodButton({ year, month, label }: { year: number; month:
             {a.error && <Notice tone="danger">{a.error}</Notice>}
             {loadError && <Notice tone="danger">{loadError}</Notice>}
             {!list && !loadError && <p className="text-sm text-muted">Memeriksa pembukuan…</p>}
-            {list && (
-              <ul className="divide-y divide-line rounded-lg border border-line text-sm" aria-label="Daftar periksa penutupan">
-                {list.checks.map((c) => (
-                  <li key={c.id} className="flex items-start gap-3 px-4 py-3" data-check={c.id} data-ok={c.ok}>
-                    {c.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-label="Lolos" />
-                      : c.severity === "HARD" ? <XCircle className="mt-0.5 size-4 shrink-0 text-brand-700" aria-label="Menghalangi" />
-                        : <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" aria-label="Peringatan" />}
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium">{c.label}{c.severity === "SOFT" && <span className="ml-2 text-xs font-normal text-muted">peringatan</span>}</p>
-                      <p className={c.ok ? "text-muted" : c.severity === "HARD" ? "text-brand-700" : "text-ink-soft"}>{c.detail}</p>
-                      {!c.ok && c.severity === "SOFT" && (
-                        <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" name={`ack-${c.id}`} checked={ack.includes(c.id)} onChange={() => toggle(c.id)} /> Saya sudah meninjau dan menerima ini</label>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+            {list && <CheckList checks={list.checks} ack={ack} toggle={toggle} />}
             {list && !list.closable && <Notice tone="warn">Ada syarat wajib yang belum terpenuhi. Selesaikan dulu, lalu buka dialog ini lagi.</Notice>}
             <TextAreaField label="Catatan penutupan" required rows={2} name="note" value={note} onChange={(e) => setNote(e.target.value)} error={a.fe.note}
               placeholder="mis. Laporan Oktober direview Finance Manager, rekonsiliasi BCA selesai" />
@@ -93,7 +120,7 @@ export function ClosePeriodButton({ year, month, label }: { year: number; month:
 }
 
 /** Buka kembali periode terakhir yang ditutup (alasan wajib; tercatat di audit). */
-export function ReopenPeriodButton({ year, month, label }: { year: number; month: number; label: string }) {
+export function ReopenPeriodButton({ year, month, label, accrualFrozen = false }: { year: number; month: number; label: string; accrualFrozen?: boolean }) {
   const [open, setOpen] = useState(false);
   const a = useAction(`${label} dibuka kembali.`);
   const [reason, setReason] = useState("");
@@ -102,13 +129,66 @@ export function ReopenPeriodButton({ year, month, label }: { year: number; month
       <Button size="sm" onClick={() => { setReason(""); setOpen(true); }}>Buka kembali</Button>
       {open && (
         <Dialog open onClose={() => !a.busy && setOpen(false)} title={`Buka kembali ${label}`}
-          description="Hanya periode terakhir yang ditutup yang dapat dibuka. Foto penutupan lama tetap tercatat di audit; menutup ulang membuat foto baru."
+          description={`Hanya periode terakhir yang ditutup yang dapat dibuka. Foto penutupan lama tetap tercatat di audit; menutup ulang membuat foto baru.${accrualFrozen ? " Buku akrual bulan ini ikut dibuka: fotonya ditandai tidak berlaku dan dibuat ulang saat bulan ini ditutup lagi." : ""}`}
           footer={<><Button onClick={() => setOpen(false)} disabled={a.busy}>Batal</Button>
             <Button variant="danger" loading={a.busy} disabled={reason.trim().length < 5}
               onClick={async () => { if (await a.run(() => api("/api/finance/periods/reopen", { method: "POST", body: { year, month, reason } }))) setOpen(false); }}>Buka kembali</Button></>}>
           <div className="space-y-4">
             {a.error && <Notice tone="danger">{a.error}</Notice>}
             <TextAreaField label="Alasan" required rows={2} name="reason" value={reason} onChange={(e) => setReason(e.target.value)} error={a.fe.reason} placeholder="mis. Koreksi akrual yang terlewat" />
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+interface FreezeChecklist { label: string; checks: CheckItem[]; freezable: boolean; blockedReason: string | null }
+
+/**
+ * "Bekukan buku akrual bulan …" (WP-10): untuk bulan yang buku kasnya SUDAH ditutup sebelum saldo awal akrual dikunci. Berurutan dari bulan mulai
+ * buku akrual; syarat wajib akrual harus lolos, peringatan diakui satu per satu, alasan wajib. Buku kas bulan itu tidak berubah.
+ */
+export function FreezeAccrualButton({ year, month, label }: { year: number; month: number; label: string }) {
+  const [open, setOpen] = useState(false);
+  const a = useAction(`Buku akrual ${label} dibekukan.`);
+  const [list, setList] = useState<FreezeChecklist | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [ack, setAck] = useState<string[]>([]);
+  const [reason, setReason] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    api<FreezeChecklist>(`/api/finance/periods/accrual-checklist?year=${year}&month=${month}`)
+      .then((r) => { if (!cancelled) { setList(r); setLoadError(null); } })
+      .catch((e) => { if (!cancelled) setLoadError(errorMessage(e)); });
+    return () => { cancelled = true; };
+  }, [open, year, month]);
+
+  const soft = list?.checks.filter((c) => c.severity === "SOFT" && !c.ok) ?? [];
+  const allAcked = soft.every((c) => ack.includes(c.id));
+  const toggle = (id: string) => setAck((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  const ready = !!list?.freezable && allAcked && reason.trim().length >= 5;
+
+  return (
+    <>
+      <Button size="sm" onClick={() => { setList(null); setLoadError(null); setAck([]); setReason(""); setOpen(true); }}>Bekukan buku akrual</Button>
+      {open && (
+        <Dialog open size="lg" onClose={() => !a.busy && setOpen(false)} title={`Bekukan buku akrual ${label}`}
+          description="Buku kas bulan ini sudah ditutup. Membekukan buku akrualnya menyimpan foto neraca saldo akrual + hash; setelah itu transaksi akrual (jadwal program, nota kredit, tagihan pemasok, jadwal prabayar, jurnal akrual) bertanggal sampai akhir bulan ini ditolak."
+          footer={<><Button onClick={() => setOpen(false)} disabled={a.busy}>Batal</Button>
+            <Button variant="primary" loading={a.busy} disabled={!ready}
+              onClick={async () => { if (await a.run(() => api("/api/finance/periods/accrual-freeze", { method: "POST", body: { year, month, acknowledge: ack, reason } }))) setOpen(false); }}>Bekukan {label}</Button></>}>
+          <div className="space-y-4">
+            {a.error && <Notice tone="danger">{a.error}</Notice>}
+            {loadError && <Notice tone="danger">{loadError}</Notice>}
+            {list?.blockedReason && <Notice tone="warn">{list.blockedReason}</Notice>}
+            {!list && !loadError && <p className="text-sm text-muted">Memeriksa buku akrual…</p>}
+            {list && <CheckList checks={list.checks} ack={ack} toggle={toggle} />}
+            {list && !list.freezable && !list.blockedReason && <Notice tone="warn">Ada syarat wajib yang belum terpenuhi. Selesaikan dulu, lalu buka dialog ini lagi.</Notice>}
+            <TextAreaField label="Alasan" required rows={2} name="reason" value={reason} onChange={(e) => setReason(e.target.value)} error={a.fe.reason}
+              placeholder="mis. Oktober ditutup sebelum saldo awal akrual dikunci; laporan akrual Oktober direview" />
           </div>
         </Dialog>
       )}

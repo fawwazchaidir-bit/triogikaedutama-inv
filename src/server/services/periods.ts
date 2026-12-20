@@ -1,10 +1,9 @@
 import "server-only";
-import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma, transaction } from "../db";
 import { env } from "../env";
-import { Errors } from "../errors";
+import { AppError, Errors } from "../errors";
 import { parseInput } from "../validate";
 import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
@@ -17,6 +16,10 @@ import { balanceSheet, glIncome, trialBalance, CODE_UNALLOCATED } from "@/lib/ac
 import { accountBalance } from "@/lib/accounting/statements";
 import { nextPeriod, periodEnd, periodHasEnded, periodIndex, periodKey, periodLabel, periodStart, periodsBetween, prevPeriod, type CheckItem, type PeriodDto } from "@/lib/accounting/periods";
 import { formatRupiah } from "@/lib/finance/money";
+import { hashTb } from "./period-hash";
+import { ACCRUAL_CHECK_PREFIX, accrualPeriodStatus, computeAccrualChecks, insertAccrualSnapshot, verifyAccrualSnapshots, type AccrualPeriodSnapshot } from "./accrual-periods";
+import { getAccrualLockedThrough } from "./accrual-period-lock";
+import { getAccrualStartDate } from "./accrual-settings";
 import { todayIso } from "@/lib/format";
 import { requiredText } from "@/lib/validation/common";
 
@@ -37,8 +40,7 @@ interface Snapshot {
   month: { revenue: number; profitBeforeTax: number };
 }
 const R = (n: number) => formatRupiah(n, "PLAIN");
-const hashTb = (asOf: string, rows: { code: string; net: number }[]) =>
-  createHash("sha256").update(JSON.stringify({ asOf, rows: [...rows].sort((a, b) => a.code.localeCompare(b.code)).map((r) => [r.code, r.net]) })).digest("hex");
+export { hashTb };
 
 async function bookkeepingStartMonth(db: Client): Promise<{ year: number; month: number } | null> {
   const r = await db.cashAccount.aggregate({ _min: { openingDate: true } });
@@ -47,7 +49,7 @@ async function bookkeepingStartMonth(db: Client): Promise<{ year: number; month:
   return { year: Number(iso.slice(0, 4)), month: Number(iso.slice(5, 7)) };
 }
 
-async function computeChecks(db: Client, year: number, month: number): Promise<{ checks: CheckItem[]; snapshot: Snapshot }> {
+async function computeChecks(db: Client, year: number, month: number): Promise<{ checks: CheckItem[]; snapshot: Snapshot; accrual: Awaited<ReturnType<typeof computeAccrualChecks>>["snapshot"] }> {
   const today = todayIso(env().APP_TIMEZONE);
   const start = periodStart(year, month), end = periodEnd(year, month);
   const first = await bookkeepingStartMonth(db);
@@ -123,11 +125,15 @@ async function computeChecks(db: Client, year: number, month: number): Promise<{
     } catch { /* estimasi tidak tersedia untuk periode ini */ }
   }
 
+  // WP-10: daftar periksa buku akrual (id `accrual-…`) untuk bulan ≥ S — foto akrual dibuat dalam transaksi tutup buku yang sama.
+  const accrual = await computeAccrualChecks(db, year, month);
+  checks.push(...accrual.checks);
+
   const snapshot: Snapshot = {
     version: 1, asOf: end, trialBalance: tb.rows.map((r) => ({ code: r.code, net: r.net })), totalDebit: tb.totalDebit, totalCredit: tb.totalCredit,
     balanceSheet: { assets: bs.totalAssets, liabilities: bs.totalLiabilities, equity: bs.totalEquity }, month: { revenue: pl.totalRevenue, profitBeforeTax: pl.profitBeforeTax },
   };
-  return { checks, snapshot };
+  return { checks, snapshot, accrual: accrual.snapshot };
 }
 
 // ───────────────────────────── Daftar periode ─────────────────────────────
@@ -139,6 +145,11 @@ export interface PeriodList {
   lockedThrough: string | null;
   /** Kunci buku seharusnya = akhir bulan periode CLOSED terakhir; false bila ada yang mengubahnya di luar prosedur. */
   lockConsistent: boolean;
+  /** WP-10: tanggal mulai buku akrual (null = belum aktif) dan akhir bulan akrual terakhir yang dibekukan. */
+  accrualStartDate: string | null;
+  accrualLockedThrough: string | null;
+  /** Saldo awal akrual sudah dikunci (aksi Bekukan hanya tersedia setelahnya). */
+  accrualOpeningLocked: boolean;
 }
 
 export async function listPeriods(actor: Actor): Promise<PeriodList> {
@@ -146,6 +157,8 @@ export async function listPeriods(actor: Actor): Promise<PeriodList> {
   const today = todayIso(env().APP_TIMEZONE);
   const first = await bookkeepingStartMonth(prisma);
   const cur = { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) };
+  const S = await getAccrualStartDate(prisma);
+  const openingLocked = S ? (await accrualPeriodStatus(prisma, Number(S.slice(0, 4)), Number(S.slice(5, 7)))).kind !== "OPENING_UNLOCKED" : false;
   const rows = await prisma.accountingPeriod.findMany({ include: { closedBy: { select: { name: true } } } });
   const byKey = new Map(rows.map((r) => [periodKey(r.year, r.month), r]));
   const lockedThrough = (await prisma.companySettings.findUnique({ where: { id: 1 }, select: { booksLockedThrough: true } }))?.booksLockedThrough;
@@ -159,6 +172,19 @@ export async function listPeriods(actor: Actor): Promise<PeriodList> {
       const lastY = Math.floor((lastClosed - 1) / 12), lastM = ((lastClosed - 1) % 12) + 1;
       const { lines, coa } = await loadGl(periodEnd(lastY, lastM));
       verify = (end) => trialBalance(lines, coa, end);
+    }
+    // WP-10: foto buku akrual aktif per bulan + verifikasi (satu muat buku akrual sampai bulan beku terakhir).
+    const accrualRows = S ? await prisma.accountingPeriodAccrualSnapshot.findMany({ where: { supersededAt: null }, include: { createdBy: { select: { name: true } } } }) : [];
+    const accrualByKey = new Map(accrualRows.map((r) => [periodKey(r.year, r.month), r]));
+    let accrualVerified: Map<string, boolean> | null = null;
+    if (accrualRows.length) {
+      // Buku akrual tidak dapat dihitung ulang (data rusak) = bukti perubahan juga: tampilkan "Foto akrual berubah!", bukan menyembunyikannya.
+      try { accrualVerified = new Map((await verifyAccrualSnapshots())!.map((v) => [v.key, v.ok])); }
+      // Hanya galat deterministik (buku akrual tidak dapat disusun = AppError) yang ditandai "berubah"; galat sementara (koneksi/batas waktu) → tidak diperiksa.
+      catch (e) {
+        console.error("[periods] verifikasi foto akrual gagal:", e);
+        accrualVerified = e instanceof AppError ? new Map(accrualRows.map((r) => [periodKey(r.year, r.month), false])) : null;
+      }
     }
     for (const p of periodsBetween(first, cur)) {
       const k = periodKey(p.year, p.month);
@@ -177,12 +203,28 @@ export async function listPeriods(actor: Actor): Promise<PeriodList> {
         snapshot: closed && snap ? { totalDebit: snap.totalDebit, assets: snap.balanceSheet.assets, liabilities: snap.balanceSheet.liabilities, equity: snap.balanceSheet.equity, revenue: snap.month.revenue, profitBeforeTax: snap.month.profitBeforeTax } : null,
         canClose: !closed && periodHasEnded(p.year, p.month, today) && prevOk,
         canReopen: closed && lastClosed === periodIndex(p.year, p.month),
+        accrual: !S || periodStart(p.year, p.month) < `${S.slice(0, 7)}-01` ? null : (() => {
+          const a = accrualByKey.get(k);
+          const snap = a?.snapshot as AccrualPeriodSnapshot | undefined;
+          const prevKey = periodKey(prevPeriod(p.year, p.month).year, prevPeriod(p.year, p.month).month);
+          const isFirst = periodStart(p.year, p.month) === `${S.slice(0, 7)}-01`;
+          return {
+            frozen: !!a, source: (a?.source as "CLOSE" | "FREEZE" | undefined) ?? null, frozenAt: a?.createdAt.toISOString() ?? null, frozenByName: a?.createdBy.name ?? null,
+            note: a?.note ?? null, acknowledged: (a?.acknowledged as { id: string; label: string; detail: string }[] | undefined) ?? [],
+            verified: a ? accrualVerified?.get(k) ?? null : null,
+            snapshot: snap ? { assets: snap.balanceSheet.assets, revenue: snap.month.revenue, profitBeforeTax: snap.month.profitBeforeTax } : null,
+            canFreeze: closed && !a && openingLocked && (isFirst || accrualByKey.has(prevKey)),
+          };
+        })(),
       });
     }
   }
   const closedEnds = rows.filter((r) => r.status === "CLOSED").map((r) => periodEnd(r.year, r.month)).sort();
   const locked = lockedThrough ? dateToIso(lockedThrough) : null;
-  return { periods: out.reverse(), lockedThrough: locked, lockConsistent: locked === (closedEnds.at(-1) ?? null) };
+  return {
+    periods: out.reverse(), lockedThrough: locked, lockConsistent: locked === (closedEnds.at(-1) ?? null),
+    accrualStartDate: S, accrualLockedThrough: S ? await getAccrualLockedThrough(prisma) : null, accrualOpeningLocked: openingLocked,
+  };
 }
 
 export const monthSchema = z.object({ year: z.coerce.number().int().min(2000).max(2200), month: z.coerce.number().int().min(1).max(12) });
@@ -190,7 +232,7 @@ export const monthSchema = z.object({ year: z.coerce.number().int().min(2000).ma
 export async function getPeriodChecklist(actor: Actor, raw: unknown): Promise<{ year: number; month: number; label: string; checks: CheckItem[]; closable: boolean }> {
   assertCan(actor, "finance:view");
   const { year, month } = parseInput(monthSchema, raw);
-  const { checks } = await computeChecks(prisma, year, month);
+  const { checks } = await prisma.$transaction((tx) => computeChecks(tx, year, month), { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 90_000 });
   return { year, month, label: periodLabel(year, month), checks, closable: checks.filter((c) => c.severity === "HARD").every((c) => c.ok) };
 }
 
@@ -204,26 +246,34 @@ export const closePeriodSchema = monthSchema.extend({
 export async function closePeriod(actor: Actor, raw: unknown): Promise<PeriodDto> {
   assertCan(actor, "books:lock");
   const input = parseInput(closePeriodSchema, raw);
-  await transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('books_lock'))`; // menunggu transaksi pencatatan yang sedang berjalan
     const existing = await tx.accountingPeriod.findUnique({ where: { year_month: { year: input.year, month: input.month } } });
     if (existing?.status === "CLOSED") throw Errors.conflict(`${periodLabel(input.year, input.month)} sudah ditutup.`);
-    const { checks, snapshot } = await computeChecks(tx, input.year, input.month);
+    const { checks, snapshot, accrual } = await computeChecks(tx, input.year, input.month);
     const hard = checks.filter((c) => c.severity === "HARD" && !c.ok);
     if (hard.length) throw Errors.conflict(`Belum dapat ditutup: ${hard.map((c) => `${c.label} (${c.detail})`).join("; ")}.`);
     const soft = checks.filter((c) => c.severity === "SOFT" && !c.ok);
     const unack = soft.filter((c) => !input.acknowledge.includes(c.id));
     if (unack.length) throw Errors.validation(`Akui peringatan berikut sebelum menutup: ${unack.map((c) => c.label).join("; ")}.`, { acknowledge: "Ada peringatan yang belum diakui" });
-    const ack = soft.map((c) => ({ id: c.id, label: c.label, detail: c.detail }));
+    // Peringatan akrual yang diakui disimpan di foto akrual (bila ada); periode kas menyimpan peringatannya sendiri seperti sebelum WP-10.
+    const ack = soft.filter((c) => !accrual || !c.id.startsWith(ACCRUAL_CHECK_PREFIX)).map((c) => ({ id: c.id, label: c.label, detail: c.detail }));
     const hash = hashTb(snapshot.asOf, snapshot.trialBalance);
     const data = { status: "CLOSED" as const, closedAt: new Date(), closedById: actor.userId, note: input.note, acknowledged: ack as unknown as Prisma.InputJsonValue, snapshot: snapshot as unknown as Prisma.InputJsonValue, snapshotHash: hash };
     if (existing) await tx.accountingPeriod.update({ where: { id: existing.id }, data });
     else await tx.accountingPeriod.create({ data: { year: input.year, month: input.month, ...data } });
+    const accrualRow = accrual
+      ? await insertAccrualSnapshot(tx, actor, { year: input.year, month: input.month, source: "CLOSE", note: input.note, checks: checks.filter((c) => c.id.startsWith(ACCRUAL_CHECK_PREFIX)), built: accrual })
+      : null;
     await writeAudit(tx, actor, {
-      action: "period.close", entityType: "AccountingPeriod", entityId: periodKey(input.year, input.month), summary: `${periodLabel(input.year, input.month)} ditutup`,
-      after: { hash, totalDebit: snapshot.totalDebit, assets: snapshot.balanceSheet.assets, acknowledged: ack.map((a) => a.id) }, reason: input.note,
+      action: "period.close", entityType: "AccountingPeriod", entityId: periodKey(input.year, input.month),
+      summary: `${periodLabel(input.year, input.month)} ditutup${accrualRow ? " (buku kas & buku akrual)" : ""}`,
+      after: {
+        hash, totalDebit: snapshot.totalDebit, assets: snapshot.balanceSheet.assets, acknowledged: soft.map((a) => a.id),
+        ...(accrual && accrualRow ? { accrualHash: accrualRow.hash, accrualAssets: accrual.snapshot.balanceSheet.assets } : {}),
+      }, reason: input.note,
     });
-  });
+  }, { maxWait: 10_000, timeout: 90_000 });
   return (await listPeriods(actor)).periods.find((p) => p.year === input.year && p.month === input.month)!;
 }
 
@@ -237,8 +287,14 @@ export async function reopenPeriod(actor: Actor, raw: unknown): Promise<PeriodDt
     if (!r || r.status !== "CLOSED") throw Errors.conflict(`${periodLabel(input.year, input.month)} belum ditutup.`);
     const later = await tx.accountingPeriod.findMany({ where: { status: "CLOSED" } });
     if (later.some((x) => periodIndex(x.year, x.month) > periodIndex(r.year, r.month))) throw Errors.conflict("Buka kembali dimulai dari periode terakhir yang ditutup.");
+    const frozen = await tx.accountingPeriodAccrualSnapshot.findFirst({ where: { year: r.year, month: r.month, supersededAt: null }, select: { snapshotHash: true } });
+    // Trigger `accounting_periods_zz_accrual_supersede` menandai foto akrual bulan ini tidak berlaku (WP-10).
     await tx.accountingPeriod.update({ where: { id: r.id }, data: { status: "OPEN", reopenedAt: new Date(), reopenedById: actor.userId, reopenReason: input.reason } });
-    await writeAudit(tx, actor, { action: "period.reopen", entityType: "AccountingPeriod", entityId: periodKey(input.year, input.month), summary: `${periodLabel(input.year, input.month)} dibuka kembali`, reason: input.reason });
+    await writeAudit(tx, actor, {
+      action: "period.reopen", entityType: "AccountingPeriod", entityId: periodKey(input.year, input.month),
+      summary: `${periodLabel(input.year, input.month)} dibuka kembali${frozen ? " (foto buku akrual bulan ini tidak berlaku lagi)" : ""}`, reason: input.reason,
+      ...(frozen ? { before: { accrualHash: frozen.snapshotHash } } : {}),
+    });
   });
   return (await listPeriods(actor)).periods.find((p) => p.year === input.year && p.month === input.month)!;
 }
