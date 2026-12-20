@@ -3,6 +3,8 @@
 Dipakai bersama [STAGING.md](STAGING.md) §8–§9. **P0** = wajib lulus untuk go-live; **P1** = harus lulus atau diterima tertulis oleh pemilik. Isi kolom *Hasil*
 (✔ lulus / ✘ gagal + nomor temuan) beserta tanggal dan penguji. Satu skenario = satu pelaku; catat **bukti** (tangkapan layar/nomor invoice) untuk yang gagal.
 
+> **Buku akrual (mulai 1 Januari 2027):** uji paralel bulan Januari 2027 — hitungan manual akuntan vs laporan sistem, kriteria go-live selisih 0 — ada di lembar terpisah [UAT-AKRUAL-JANUARI-2027.md](UAT-AKRUAL-JANUARI-2027.md).
+
 ## A. Akses & keamanan — P0
 
 | ID | Pelaku | Skenario | Hasil yang diharapkan | Hasil |

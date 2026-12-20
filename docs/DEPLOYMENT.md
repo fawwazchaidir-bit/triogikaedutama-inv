@@ -101,6 +101,7 @@ cp .env.staging.example .env && chmod 600 .env     # isi APP_URL, ADMIN_EMAIL, d
 bash scripts/gen-secrets.sh                        # nilai acak untuk POSTGRES_PASSWORD, DATA_ENCRYPTION_KEY, ADMIN_PASSWORD
 docker compose up -d --build                       # db -> migrate+seed (idempoten) -> app (127.0.0.1:3000) + backup harian ke ./backups
 SMOKE_URL=https://domain-anda node scripts/smoke.mjs
+# opsional: SMOKE_EMAIL/SMOKE_PASSWORD (cek sesi + laporan akrual), SMOKE_SLOW_MS=10000 (ambang PERINGATAN waktu respons laporan akrual)
 ```
 
 Pasang reverse proxy HTTPS di depan `127.0.0.1:3000`: contoh siap pakai `deploy/Caddyfile` (sertifikat otomatis) atau `deploy/nginx.conf` (+ certbot).
@@ -258,6 +259,10 @@ Laporan audit menyebut "13 migrasi akrual"; daftar aktual adalah **12 migrasi ak
 5. **Smoke test:** `SMOKE_URL=https://domain-anda node scripts/smoke.mjs` (tambahkan `SMOKE_EMAIL`/`SMOKE_PASSWORD`[/`SMOKE_TOTP_SECRET`] untuk cek sesi).
    Selain cek keamanan yang sudah ada, smoke memanggil `GET /api/finance/statements/balance-sheet?basis=accrual`: tanpa sesi harus **401/403**, dengan sesi
    **200/409/422** (409 = buku akrual belum aktif, 422 = hari ini < `S`) — **tidak pernah 5xx**. Kode keluar 0 = lulus.
+   **WP-12:** bila neraca akrual dengan sesi = 200, smoke juga membuka laba rugi, neraca, dan neraca saldo basis akrual (hanya GET, format JSON → tanpa
+   entri audit ekspor). **GAGAL** bila: bukan 200/JSON (atau > 60 dtk), neraca saldo tidak seimbang, neraca tidak seimbang, atau ada pemeriksaan silang
+   "TIDAK COCOK". **PERINGATAN** bila: spanduk "Data perlu ditinjau", waktu respons > `SMOKE_SLOW_MS` (bawaan 10 dtk), atau 409 selain "belum diaktifkan"
+   (mis. bagan akun belum siap). **INFO** bila buku akrual belum diaktifkan / hari ini < `S` — wajar sebelum 1 Januari 2027.
 6. Cek `GET /api/health`, lalu catatan rilis: arsip backup, log migrasi + daftar `NOTICE`, keluaran reconcile (termasuk peringatan), hasil smoke, hasil langkah 0.
 
 ### 7.5 Jadwal gerbang rilis (K-10)

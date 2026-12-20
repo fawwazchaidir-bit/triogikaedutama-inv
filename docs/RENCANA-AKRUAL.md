@@ -1,7 +1,7 @@
 # Instruksi Pengerjaan — Buku Basis Akrual (berdampingan dengan Basis Kas)
 
 > **Status (17 Desember 2026):** keputusan pimpinan **sudah final** (§1, §1b). WP-00 … WP-10 **selesai** di branch pengembangan; perbaikan audit
-> P0 selesai 15 Des, P1 selesai 16 Des, P2 (C-01 … C-19, push B-12) dikerjakan 17 Des (keputusan #90–#93); WP-11 selesai 19 Des (#94, #95); WP-12 belum. ~~Status 8 Des 2026:
+> P0 selesai 15 Des, P1 selesai 16 Des, P2 (C-01 … C-19, push B-12) dikerjakan 17 Des (keputusan #90–#93); WP-11 selesai 19 Des (#94, #95); WP-12 (panduan, UAT, smoke) selesai 20 Des. ~~Status 8 Des 2026:
 > WP-00 … WP-10 selesai, belum di-merge.~~ Hasil audit: [`AUDIT-BUKU-AKRUAL-2026-12-08.md`](AUDIT-BUKU-AKRUAL-2026-12-08.md); perbaikan wajib sebelum rilis:
 > [`INSTRUKSI-P0-AUDIT-AKRUAL.md`](INSTRUKSI-P0-AUDIT-AKRUAL.md). Setiap paket kerja (WP) dapat dikerjakan di sesi terpisah dengan perintah
 > *"Baca `docs/RENCANA-AKRUAL.md` lalu kerjakan WP-xx"*.
@@ -516,6 +516,10 @@ Format tiap WP: **Tujuan · Lingkup · Skema · Aturan · Test & kriteria selesa
 - Notifikasi push (kategori baru di `notification-catalog.ts`): `bill.pending`, `creditnote.submitted`.
 
 ### WP-12 — Panduan, UAT, rilis · 3 hari
+
+> **Status:** selesai 20 Des 2026 (sisi perangkat lunak & dokumen). Bab 23–28 di `docs/panduan/bab/` (PDF tiga peran dibangun ulang);
+> lembar [UAT-AKRUAL-JANUARI-2027.md](UAT-AKRUAL-JANUARI-2027.md) (ditautkan dari `UAT.md`); smoke akrual di `scripts/smoke.mjs` (hanya-baca, DEPLOYMENT langkah 5).
+> **UAT paralel Januari 2027 sendiri belum dijalankan** — dilaksanakan setelah tutup bulan Januari bersama akuntan eksternal; kriteria go-live selisih 0.
 
 - Bab panduan baru di `docs/panduan/bab/`:
   - 23 Buku akrual & cara membaca dua laporan;

@@ -1,9 +1,13 @@
 #!/usr/bin/env node
-// Smoke test pasca-deploy untuk Financial Management System — cek cepat (± 5 detik) bahwa instalasi sehat DAN aman.
+// Smoke test pasca-deploy untuk Financial Management System — cek cepat (± 5 detik; + beberapa detik bila buku akrual aktif) bahwa instalasi sehat DAN aman.
 // Tanpa dependensi (Node ≥ 18). Tidak mengubah data apa pun; percobaan login salah memakai email palsu (tidak mengunci akun asli).
 //
 //   SMOKE_URL=https://fms-staging.example.id node scripts/smoke.mjs
 //   SMOKE_URL=… SMOKE_EMAIL=finance@… SMOKE_PASSWORD=… [SMOKE_TOTP_SECRET=BASE32…] node scripts/smoke.mjs   # + cek sesi & cookie
+//   … SMOKE_SLOW_MS=10000 node scripts/smoke.mjs   # ambang PERINGATAN waktu respons per laporan akrual (bawaan 10 dtk)
+//
+// Dengan sesi dan buku akrual aktif (hari ini ≥ tanggal mulai buku akrual), smoke juga membuka laba rugi, neraca, dan neraca saldo basis akrual
+// (hanya-baca): 200 + JSON, neraca saldo seimbang, pemeriksaan silang neraca "✓ cocok", tanpa spanduk "Data perlu ditinjau" (PERINGATAN), waktu respons.
 //
 // Kode keluar: 0 = semua LULUS (peringatan boleh ada), 1 = ada yang GAGAL.
 import { createHmac } from "node:crypto";
@@ -19,7 +23,7 @@ function totp(secretB32, now = Date.now()) {
 }
 
 /** @returns {Promise<{ ok: boolean, checks: { name: string, status: "PASS"|"FAIL"|"WARN"|"INFO", detail: string }[] }>} */
-export async function runSmoke({ baseUrl, email, password, totpSecret, timeoutMs = 15000 }) {
+export async function runSmoke({ baseUrl, email, password, totpSecret, timeoutMs = 15000, accrualSlowMs = 10000, accrualTimeoutMs = 60000 }) {
   const base = new URL(baseUrl);
   const origin = base.origin;
   const isHttps = base.protocol === "https:";
@@ -130,6 +134,73 @@ export async function runSmoke({ baseUrl, email, password, totpSecret, timeoutMs
         const bsJ = await bsR.json().catch(() => ({}));
         if (bsR.status === 403 && user?.mustChangePassword) add("Neraca basis akrual (sesi)", "INFO", "dilewati: akun uji wajib ganti password");
         else check("Neraca basis akrual (sesi) → 200/409/422, bukan 5xx", [200, 409, 422].includes(bsR.status), `HTTP ${bsR.status}${bsJ?.error?.message ? ` ${bsJ.error.message}` : ""}`);
+        // 9b. Laporan buku akrual (WP-12) — hanya GET, tanpa mengubah data. Hanya bila neraca akrual di atas = 200 (peran punya izin lihat laporan
+        //     keuangan, buku akrual aktif, hari ini ≥ tanggal mulai).
+        //     409 "Buku akrual belum diaktifkan…" / 422 "Buku akrual dimulai …" → INFO (wajar sebelum go-live / sebelum 1 Jan 2027).
+        //     409 lain (mis. "Bagan akun belum siap …" padahal tanggal mulai sudah diisi) → PERINGATAN: laporan akrual tidak dapat dibuka.
+        if (bsR.status === 422 || (bsR.status === 409 && /belum diaktifkan/.test(bsJ?.error?.message ?? ""))) {
+          add("Buku akrual aktif", "INFO", `belum — ${bsJ?.error?.message ?? `HTTP ${bsR.status}`} (pemeriksaan laporan akrual dilewati)`);
+        } else if (bsR.status === 409) {
+          add("Buku akrual aktif", "WARN", `laporan akrual tidak dapat disusun — ${bsJ?.error?.message ?? "HTTP 409"} (pemeriksaan laporan akrual dilewati)`);
+        } else if (bsR.status === 200) {
+          add("Buku akrual aktif", "PASS", `neraca basis akrual tersedia (${bsJ?.data?.periodLabel ?? "hari ini"})`);
+          const accrualReport = async (type) => {
+            const t0 = Date.now();
+            try {
+              // Waktu habis sendiri (lebih longgar dari timeoutMs): laporan lambat → PERINGATAN, bukan putus koneksi.
+              const r = await req(`/api/finance/statements/${type}?basis=accrual`, { headers: { cookie }, signal: AbortSignal.timeout(Math.max(timeoutMs, accrualTimeoutMs)) });
+              const isJson = /application\/json/.test(r.headers.get("content-type") ?? "");
+              const j = isJson ? await r.json().catch(() => null) : null;
+              return { status: r.status, isJson, ms: Date.now() - t0, data: j?.data ?? null, error: j?.error?.message ?? "" };
+            } catch (e) {
+              return { status: 0, isJson: false, ms: Date.now() - t0, data: null, error: `tidak selesai: ${e.message}` };
+            }
+          };
+          const REPORTS = [["income-statement", "Laba rugi"], ["balance-sheet", "Neraca"], ["trial-balance", "Neraca saldo"]];
+          const got = {};
+          for (const [type, label] of REPORTS) {
+            const r = await accrualReport(type); // berurutan: tidak membebani server dengan tiga penyusunan buku sekaligus
+            got[type] = r;
+            const shapeOk = r.status === 200 && r.isJson && typeof r.data?.title === "string" && /Basis Akrual/.test(r.data.title) && Array.isArray(r.data?.rows);
+            check(`Laporan akrual: ${label} → 200 + JSON`, shapeOk, `HTTP ${r.status}${r.data?.title ? ` "${r.data.title}"` : ""}${r.error ? ` ${r.error}` : ""}`);
+            if (r.status === 200) {
+              const slow = r.ms > accrualSlowMs;
+              add(`Laporan akrual: ${label} — waktu respons`, slow ? "WARN" : "PASS", `${(r.ms / 1000).toFixed(1)} dtk${slow ? ` (> ${(accrualSlowMs / 1000).toFixed(0)} dtk — periksa beban server/basis data)` : ""}`);
+            }
+          }
+
+          // Neraca saldo: status "Seimbang" (balanced) DAN total debit = total kredit (baris TOTAL: { code: "TOTAL", debit, credit }).
+          const tb = got["trial-balance"]?.data;
+          if (tb) {
+            const debit = tb.totals?.debit, credit = tb.totals?.credit;
+            check("Neraca saldo akrual: Seimbang (debit = kredit)", tb.balanced === true && typeof debit === "number" && debit === credit, `balanced=${tb.balanced} debit=${debit} kredit=${credit}`);
+          }
+
+          // Neraca: baris "Selisih (aset − liabilitas − ekuitas); harus 0" = 0, dan seluruh baris pemeriksaan silang "(harus 0) ✓ cocok"
+          // (kas & bank, piutang usaha, utang usaha, beban dibayar di muka; baris "Jurnal buku akrual seimbang — TIDAK COCOK" hanya muncul bila gagal).
+          const bs = got["balance-sheet"]?.data;
+          if (bs) {
+            const rows = Array.isArray(bs.rows) ? bs.rows : [];
+            const item = (r) => String(r.item ?? "");
+            const diff = rows.find((r) => item(r).startsWith("Selisih (aset"));
+            check("Neraca akrual: aset = liabilitas + ekuitas", Boolean(diff) && diff.amount === 0, diff ? `selisih ${diff.amount}` : "baris selisih tidak ditemukan");
+            const cross = rows.filter((r) => /\(harus 0\)/.test(item(r)) || /TIDAK COCOK/.test(item(r)));
+            const bad = cross.filter((r) => /TIDAK COCOK/.test(item(r)) || !/✓ cocok/.test(item(r)));
+            check(
+              "Neraca akrual: pemeriksaan silang ✓ cocok (kas, piutang, utang usaha, beban dibayar di muka, jurnal seimbang)",
+              cross.length >= 4 && bad.length === 0,
+              bad.length ? bad.map((r) => `${item(r).trim()} [${r.amount ?? "-"}]`).join("; ") : `${cross.length} baris cocok`,
+            );
+          }
+
+          // Spanduk "Data perlu ditinjau" (diagnostik buku akrual): laporan tetap tampil memakai perlakuan aman sementara → PERINGATAN, bukan GAGAL.
+          const alerts = REPORTS.map(([type, label]) => [label, got[type]?.data?.alert]).filter(([, a]) => typeof a === "string" && a);
+          add(
+            "Laporan akrual: tanpa spanduk \"Data perlu ditinjau\"",
+            alerts.length ? "WARN" : (REPORTS.every(([type]) => got[type]?.data) ? "PASS" : "INFO"),
+            alerts.length ? `${alerts[0][1].slice(0, 240)}${alerts[0][1].length > 240 ? "…" : ""} — tinjau daftar periksa Tutup Buku / hubungi Administrator` : "",
+          );
+        }
         const lo = await post("/api/auth/logout", {}, { cookie });
         check("Logout berhasil", lo.status === 200, `HTTP ${lo.status}`);
         const after = await req("/api/me", { headers: { cookie } });
@@ -144,7 +215,10 @@ export async function runSmoke({ baseUrl, email, password, totpSecret, timeoutMs
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const baseUrl = process.env.SMOKE_URL ?? process.argv[2];
   if (!baseUrl) { console.error("Pakai: SMOKE_URL=https://domain node scripts/smoke.mjs"); process.exit(2); }
-  const { ok, checks } = await runSmoke({ baseUrl, email: process.env.SMOKE_EMAIL, password: process.env.SMOKE_PASSWORD, totpSecret: process.env.SMOKE_TOTP_SECRET });
+  const { ok, checks } = await runSmoke({
+    baseUrl, email: process.env.SMOKE_EMAIL, password: process.env.SMOKE_PASSWORD, totpSecret: process.env.SMOKE_TOTP_SECRET,
+    accrualSlowMs: Number(process.env.SMOKE_SLOW_MS) > 0 ? Number(process.env.SMOKE_SLOW_MS) : undefined,
+  });
   const icon = { PASS: "✔", FAIL: "✘", WARN: "!", INFO: "·" };
   for (const c of checks) console.log(`${icon[c.status]} [${c.status}] ${c.name}${c.detail ? ` — ${c.detail}` : ""}`);
   const n = (s) => checks.filter((c) => c.status === s).length;

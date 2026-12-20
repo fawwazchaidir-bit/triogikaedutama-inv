@@ -37,6 +37,16 @@ export async function moneyAccounts(page: Page): Promise<{ bank: string; kas: st
  * spesifikasi buku akrual menyalakannya sendiri di beforeAll dan mengembalikannya ke `null` di afterAll (workers: 1, berurutan).
  */
 /** Hapus jurnal & templat akrual sisa spec (sebelum S dikosongkan lagi), agar db:reconcile pada DB uji tetap bersih. */
+/** Hapus bucket batas percobaan login (smoke test memakai satu login salah per jalan; beberapa jalan berturut-turut → 429). */
+export async function clearLoginRateLimits() {
+  const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
+  try {
+    await prisma.rateLimitBucket.deleteMany({ where: { key: { startsWith: "login:" } } });
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
 export async function purgeAccrualJournals() {
   const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
   try {
