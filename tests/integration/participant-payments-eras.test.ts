@@ -35,11 +35,15 @@ import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, type Fixtures } from "../helpers/db";
 import { lockBooksThrough } from "../helpers/lock";
 import type { MachineCreds } from "../helpers/machine";
-import { D, GO_LIVE, OPENING, TODAY, addDays, extIdOf, makeCallers, merge, next, orderOf, payload, type Json } from "../helpers/participant-payload";
+import {
+  CROSS_END, CROSS_MONTH_END, CROSS_START, D, GO_LIVE, OPENING, PROG_BEFORE_END, PROG_END, PROG_MONTH_END, PROG_START, TODAY, addDays, extIdOf, makeCallers, merge, next, orderOf, payloadAhead as payload, type Json,
+} from "../helpers/participant-payload";
 import { ERAS, setAccrualStart } from "../helpers/accrual-era";
 import { createApiClient } from "@/server/services/integration-clients";
 import { updateProduct } from "@/server/services/products";
 import { recordPayment, refundPayment } from "@/server/services/payments";
+import { cancelInvoice } from "@/server/services/invoices";
+import { getAccrualStartDate } from "@/server/services/accrual-settings";
 import { cancelCreditNote, createCreditNote, issueCreditNote } from "@/server/services/credit-notes";
 import { reprocessIntegrationException } from "@/server/services/integration-exceptions";
 import { getTrialBalance } from "@/server/services/finance-ledger";
@@ -162,7 +166,13 @@ const FAR = addDays(TODAY, 400);
 
 describe.each(ERAS)("inti alur identik di $name", (era) => {
   const mapped = era.start !== null;
-  beforeEach(async () => { await setupWorld(); await setAccrualStart(era.start); });
+  beforeEach(async () => {
+    await setupWorld();
+    await setAccrualStart(era.start);
+    // era benar-benar menyala: tanpa ini, tes "dua era" bisa lulus diam-diam di era yang sama (UPDATE tak berlaku)
+    expect(await getAccrualStartDate(), `accrualStartDate harus ${era.start}`).toBe(era.start);
+    expect(await prisma.revenueRecognitionPlan.count()).toBe(0);
+  });
 
   it("DP: 201 dengan DTO yang SAMA di semua era; hanya kolom periode/rencana (dan audit programPeriod) yang berbeda menurut era", async () => {
     const p = payload();
@@ -177,7 +187,7 @@ describe.each(ERAS)("inti alur identik di $name", (era) => {
     expect(d.payment).toMatchObject({ externalId: extIdOf(p), amount: 1_000_000, paidAt: `${D(2)}T14:03:22+07:00` });
     // satu-satunya selisih antar era: periode baris & rencana pengakuan
     expect(await periodOf(orderOf(p))).toEqual(mapped
-      ? { programStart: "2027-02-15", programEnd: "2027-02-19", recognition: "PROGRAM", plans: [{ seq: 1, recognition: "PROGRAM", programStart: "2027-02-15", programEnd: "2027-02-19", effectiveFrom: D(2) }] }
+      ? { programStart: PROG_START, programEnd: PROG_END, recognition: "PROGRAM", plans: [{ seq: 1, recognition: "PROGRAM", programStart: PROG_START, programEnd: PROG_END, effectiveFrom: D(2) }] }
       : { programStart: null, programEnd: null, recognition: "PROGRAM", plans: [] });
     expect((await recordedAudit())[0]).toMatchObject({ orderId: orderOf(p), invoiceId: d.invoice.id, programPeriod: mapped ? "web" : "none" });
     // buku kas tidak berubah oleh era: Dr akun penerima / Cr 4-1100 sebesar nominal
@@ -289,12 +299,12 @@ describe("matriks periode program — era akrual (S = D(45)), baris demi baris",
     return r;
   }
 
-  it("jadwal sah (15–19 Feb 2027) → dipetakan ke baris, rencana seq 1, audit programPeriod web", async () => {
+  it("jadwal sah (tgl 15–19, bulan ke-2 di depan) → dipetakan ke baris, rencana seq 1, audit programPeriod web", async () => {
     const p = payload();
     expect((await post(p)).status).toBe(201);
     expect(await periodOf(orderOf(p))).toEqual({
-      programStart: "2027-02-15", programEnd: "2027-02-19", recognition: "PROGRAM",
-      plans: [{ seq: 1, recognition: "PROGRAM", programStart: "2027-02-15", programEnd: "2027-02-19", effectiveFrom: D(2) }],
+      programStart: PROG_START, programEnd: PROG_END, recognition: "PROGRAM",
+      plans: [{ seq: 1, recognition: "PROGRAM", programStart: PROG_START, programEnd: PROG_END, effectiveFrom: D(2) }],
     });
     expect((await recordedAudit())[0]).toMatchObject({ programPeriod: "web" });
     await expectAccrualBookClean();
@@ -312,13 +322,13 @@ describe("matriks periode program — era akrual (S = D(45)), baris demi baris",
   });
 
   it("satu sisi (hanya mulai / hanya selesai) → REQUIRED (bukan 'sehari'); kosong keduanya (null eksplisit) → REQUIRED", async () => {
-    await expectPeriodRejected(sched("2027-02-15", undefined), "PROGRAM_PERIOD_REQUIRED", "registration.program.scheduleStart");
-    await expectPeriodRejected(sched(undefined, "2027-02-19"), "PROGRAM_PERIOD_REQUIRED", "registration.program.scheduleStart");
+    await expectPeriodRejected(sched(PROG_START, undefined), "PROGRAM_PERIOD_REQUIRED", "registration.program.scheduleStart");
+    await expectPeriodRejected(sched(undefined, PROG_END), "PROGRAM_PERIOD_REQUIRED", "registration.program.scheduleStart");
     await expectPeriodRejected(sched(null, null), "PROGRAM_PERIOD_REQUIRED", "registration.program.scheduleStart");
   });
 
   it("terbalik (selesai < mulai) → PROGRAM_PERIOD_INVALID (fieldErrors scheduleEnd); bila produk kemudian ditandai AT_ISSUE, baris 3b mendahului 3c → Proses ulang berhasil sebagai AT_ISSUE", async () => {
-    const p = sched("2027-02-19", "2027-02-15");
+    const p = sched(PROG_END, PROG_START);
     await expectPeriodRejected(p, "PROGRAM_PERIOD_INVALID", "registration.program.scheduleEnd");
     const [ev] = await eventsOf(extIdOf(p));
     await markAtIssue();
@@ -328,7 +338,7 @@ describe("matriks periode program — era akrual (S = D(45)), baris demi baris",
   });
 
   it("PROGRAM_PERIOD_INVALID tanpa penandaan produk: Proses ulang ditolak lagi dengan alasan yang sama (bukan perbaikan di FMS); attempts 2", async () => {
-    const p = sched("2027-02-19", "2027-02-15");
+    const p = sched(PROG_END, PROG_START);
     await expectPeriodRejected(p, "PROGRAM_PERIOD_INVALID", "registration.program.scheduleEnd");
     const [ev] = await eventsOf(extIdOf(p));
     const e = await err(reprocessIntegrationException(fx.finance, ev!.id, {}));
@@ -358,7 +368,7 @@ describe("matriks periode program — era akrual (S = D(45)), baris demi baris",
     // jadwal sah pada produk AT_ISSUE → tetap dipetakan (PROGRAM)
     const q = payload();
     expect((await post(q)).status).toBe(201);
-    expect(await periodOf(orderOf(q))).toMatchObject({ programStart: "2027-02-15", recognition: "PROGRAM" });
+    expect(await periodOf(orderOf(q))).toMatchObject({ programStart: PROG_START, recognition: "PROGRAM" });
     expect((await recordedAudit()).at(-1)).toMatchObject({ programPeriod: "web" });
     await expectAccrualBookClean();
   });
@@ -409,10 +419,24 @@ describe("matriks periode program — era akrual (S = D(45)), baris demi baris",
     const a = await post(payload());
     expect(a.status).toBe(422);
     expect(a.body.error).toMatchObject({ reason: "PROGRAM_PERIOD_INVALID" });
+    hooks.draftFailure = new AppError("VALIDATION", "Baris 1: Isi tanggal mulai program (atau kosongkan keduanya).", { "lines.0.programStart": "Isi tanggal mulai program (atau kosongkan keduanya)" });
+    const c = await post(payload());
+    expect(c.body.error).toMatchObject({ reason: "PROGRAM_PERIOD_INVALID" }); // sisi mulai juga galat periode, bukan harga
     hooks.draftFailure = new AppError("VALIDATION", "Baris 1: diskon melebihi harga.", { "lines.0": "diskon melebihi harga" });
     const b = await post(payload());
     expect(b.body.error).toMatchObject({ reason: "PRICE_MISMATCH" });
     hooks.draftFailure = null;
+  });
+
+  it("event kedua pada invoice AT_ISSUE: sumber periode di audit dibaca dari baris tersimpan ('AT_ISSUE'), jadwal event kedua tidak dievaluasi", async () => {
+    expect((await post(sched(undefined, undefined))).status).toBe(422); // membuat produk WEB-17 (PROGRAM)
+    await markAtIssue();
+    const p = sched(undefined, undefined);
+    expect((await post(p)).status).toBe(201);
+    const second = next(p, { registration: { program: { scheduleStart: "2027-05-30", scheduleEnd: "2027-05-01" } }, payment: { amount: 500_000, serviceFee: 0, grossAmount: 500_000 } });
+    expect((await post(second)).status).toBe(201);
+    expect((await recordedAudit()).map((a) => a.programPeriod)).toEqual(["AT_ISSUE", "AT_ISSUE"]);
+    expect(await periodOf(orderOf(p))).toMatchObject({ programStart: null, recognition: "AT_ISSUE" });
   });
 
   it("sabuk pengaman penerbitan: bendera produk berubah DI SELA proses (AT_ISSUE → PROGRAM setelah draft) → penerbitan menolak tanpa reason → dijawab PROGRAM_PERIOD_REQUIRED (bukan 422 bisu), rollback total", async () => {
@@ -434,7 +458,7 @@ describe("matriks periode program — invoice < S dan S kosong (era kas): tidak 
 
   it("S kosong: tanpa jadwal / satu sisi / terbalik / terlalu panjang → semua 201 tanpa periode dan tanpa rencana", async () => {
     await setAccrualStart(null);
-    for (const [s, e] of [[undefined, undefined], ["2027-02-15", undefined], ["2027-02-19", "2027-02-15"], ["2027-01-01", "2028-06-01"]] as const) {
+    for (const [s, e] of [[undefined, undefined], [PROG_START, undefined], [PROG_END, PROG_START], ["2027-01-01", "2028-06-01"]] as const) {
       const p = sched(s, e);
       expect((await post(p)).status, `${s}..${e}`).toBe(201);
       expect(await periodOf(orderOf(p))).toEqual({ programStart: null, programEnd: null, recognition: "PROGRAM", plans: [] });
@@ -442,23 +466,40 @@ describe("matriks periode program — invoice < S dan S kosong (era kas): tidak 
     expect(await prisma.revenueRecognitionPlan.count()).toBe(0);
   });
 
+  it("S kosong + produk 'diakui saat terbit': baris AT_ISSUE tanpa periode dan rencana AT_ISSUE seq 1 tetap dibuat (trigger penerbitan mensyaratkannya untuk setiap baris AT_ISSUE, apa pun S) — tanpa efek pada buku kas", async () => {
+    await setAccrualStart(null);
+    expect((await post(payload())).status).toBe(201); // membuat produk WEB-17 (PROGRAM)
+    await markAtIssue();
+    const p = sched(undefined, undefined);
+    expect((await post(p)).status).toBe(201);
+    expect(await periodOf(orderOf(p))).toEqual({
+      programStart: null, programEnd: null, recognition: "AT_ISSUE",
+      plans: [{ seq: 1, recognition: "AT_ISSUE", programStart: null, programEnd: null, effectiveFrom: D(2) }],
+    });
+    expect((await recordedAudit()).at(-1)).toMatchObject({ programPeriod: "AT_ISSUE" });
+    expect(await checkRunningAccrualBook()).toBeNull(); // buku akrual belum berjalan
+    const tb = await getTrialBalance(fx.finance, { to: TODAY });
+    expect(tb.totalDebit).toBe(tb.totalCredit);
+    expect(tb.rows.find((x) => x.code === "4-1100")).toMatchObject({ credit: 2_000_000 }); // dua DP Rp1.000.000 = pendapatan buku kas
+  });
+
   it("tanggal invoice < S, program menyentuh S → rencana seq 1 dan MUNCUL di inventarisasi saldo awal (2-1300 awal = nilai yang belum diakui per S)", async () => {
     await setAccrualStart(addDays(TODAY, 1)); // S = besok; invoice D(2) < S
     const p = payload();
     expect((await post(p)).status).toBe(201);
     expect(await periodOf(orderOf(p))).toEqual({
-      programStart: "2027-02-15", programEnd: "2027-02-19", recognition: "PROGRAM",
-      plans: [{ seq: 1, recognition: "PROGRAM", programStart: "2027-02-15", programEnd: "2027-02-19", effectiveFrom: D(2) }],
+      programStart: PROG_START, programEnd: PROG_END, recognition: "PROGRAM",
+      plans: [{ seq: 1, recognition: "PROGRAM", programStart: PROG_START, programEnd: PROG_END, effectiveFrom: D(2) }],
     });
     const wiz = await getAccrualOpeningWizard(fx.finance);
     const line = wiz.inventory?.lines.find((l) => l.invoiceNumber === "00434");
-    expect(line).toMatchObject({ group: "PRE", dpp: 3_250_000, deferredAtStart: 3_250_000, plan: { seq: 1, recognition: "PROGRAM", programStart: "2027-02-15", programEnd: "2027-02-19" } });
+    expect(line).toMatchObject({ group: "PRE", dpp: 3_250_000, deferredAtStart: 3_250_000, plan: { seq: 1, recognition: "PROGRAM", programStart: PROG_START, programEnd: PROG_END } });
     expect(wiz.inventory?.withoutPlan).toBe(0);
   });
 
   it("tanggal invoice < S, program TIDAK menyentuh S (selesai < S), jadwal tak lengkap, atau terbalik → tanpa periode dan tanpa rencana; tidak masuk inventarisasi", async () => {
     await setAccrualStart(addDays(TODAY, 1));
-    for (const [s, e] of [[D(10), D(5)], [undefined, undefined], ["2027-02-15", undefined], ["2027-02-19", "2027-02-15"], ["2027-01-01", "2028-06-01"]] as const) {
+    for (const [s, e] of [[D(10), D(5)], [undefined, undefined], [PROG_START, undefined], [PROG_END, PROG_START], ["2027-01-01", "2028-06-01"]] as const) {
       const p = sched(s, e);
       expect((await post(p)).status, `${s}..${e}`).toBe(201);
       expect(await periodOf(orderOf(p))).toEqual({ programStart: null, programEnd: null, recognition: "PROGRAM", plans: [] });
@@ -471,27 +512,27 @@ describe("matriks periode program — invoice < S dan S kosong (era kas): tidak 
 
 describe("HITUNG TANGAN buku akrual (keputusan #70/#71) — angka dihitung dari aturan, bukan disalin dari keluaran kode", () => {
   beforeEach(async () => { await setupWorld(); await setAccrualStart(S_AKRUAL); });
-  const dates = () => [D(2), addDays(TODAY, 20), "2026-12-31", "2027-01-31", "2027-02-18", "2027-02-19", "2027-02-28", "2027-03-03", "2027-03-31"].filter((d) => d >= S_AKRUAL).sort();
+  const dates = () => [D(2), addDays(TODAY, 20), addDays(PROG_START, -20), PROG_BEFORE_END, PROG_END, PROG_MONTH_END, CROSS_START, CROSS_END, CROSS_MONTH_END].filter((d) => d >= S_AKRUAL).sort();
   const invariants = (gl: AccrualGl) => expect(checkAccrualInvariants(gl.input, gl.result, dates())).toEqual([]);
 
-  it("contoh kontrak: 3.500.000 − 250.000 = 3.250.000, DP 1.000.000, program 15–19 Feb 2027 (5 hari, semuanya Februari)", async () => {
+  it("contoh kontrak: 3.500.000 − 250.000 = 3.250.000, DP 1.000.000, program tgl 15–19 (5 hari dalam satu bulan; PROG_START..PROG_END)", async () => {
     // terbit pada D(2): Dr 1-1300 3.250.000 / Cr 2-1300 3.250.000 (porsi hari program ≤ tanggal invoice = 0 hari → Cr 4-1100 0)
     // bayar DP pada D(2): Dr akun Midtrans 1.000.000 / Cr 1-1300 1.000.000
-    // 19 Feb 2027 (akhir segmen tunggal, 5 hari × 650.000): Dr 2-1300 3.250.000 / Cr 4-1100 3.250.000
+    // tgl 19 (akhir segmen tunggal, 5 hari × 650.000): Dr 2-1300 3.250.000 / Cr 4-1100 3.250.000
     await post(payload());
-    const gl = await loadAccrualGl("2027-02-28");
+    const gl = await loadAccrualGl(PROG_MONTH_END);
     expect(movement(gl, "INVOICE_ISSUE", D(2))).toEqual({ "1-1300": 3_250_000, "2-1300": -3_250_000 });
     expect(movement(gl, "INVOICE_PAYMENT", D(2))).toEqual({ "1-1210": 1_000_000, "1-1300": -1_000_000 });
-    expect(movement(gl, "REVENUE_RECOGNITION", "2027-02-19")).toEqual({ "2-1300": 3_250_000, "4-1100": -3_250_000 });
-    // saldo per D(2) … 18 Feb
-    for (const d of [D(2), "2027-01-15", "2027-02-18"]) {
+    expect(movement(gl, "REVENUE_RECOGNITION", PROG_END)).toEqual({ "2-1300": 3_250_000, "4-1100": -3_250_000 });
+    // saldo per D(2) … tgl 18
+    for (const d of [D(2), addDays(PROG_START, -20), PROG_BEFORE_END]) {
       expect(bal(gl, "1-1300", d), `1-1300 @ ${d}`).toBe(2_250_000);
       expect(bal(gl, "2-1300", d), `2-1300 @ ${d}`).toBe(3_250_000);
       expect(bal(gl, "4-1100", d), `4-1100 @ ${d}`).toBe(0);
       expect(bal(gl, "1-1210", d), `Midtrans @ ${d}`).toBe(1_000_000);
     }
-    // per 19 Feb … 28 Feb
-    for (const d of ["2027-02-19", "2027-02-28"]) {
+    // per tgl 19 … akhir bulan program
+    for (const d of [PROG_END, PROG_MONTH_END]) {
       expect(bal(gl, "2-1300", d)).toBe(0);
       expect(bal(gl, "4-1100", d)).toBe(3_250_000);
       expect(bal(gl, "1-1300", d)).toBe(2_250_000);
@@ -506,12 +547,12 @@ describe("HITUNG TANGAN buku akrual (keputusan #70/#71) — angka dihitung dari 
 
   it("pembayaran penuh 3.250.000: terbit Dr 1-1300 / Cr 2-1300; bayar Dr Midtrans 3.250.000 / Cr 1-1300 (piutang 0); pendapatan tetap menunggu program", async () => {
     await post(payload({ payment: { kind: "penuh", amount: 3_250_000, serviceFee: 0, grossAmount: 3_250_000 } }));
-    const gl = await loadAccrualGl("2027-02-28");
+    const gl = await loadAccrualGl(PROG_MONTH_END);
     expect(movement(gl, "INVOICE_PAYMENT", D(2))).toEqual({ "1-1210": 3_250_000, "1-1300": -3_250_000 });
     expect(bal(gl, "1-1300", D(2))).toBe(0);
-    expect(bal(gl, "2-1300", "2027-02-18")).toBe(3_250_000);
-    expect(bal(gl, "4-1100", "2027-02-18")).toBe(0);
-    expect(bal(gl, "4-1100", "2027-02-19")).toBe(3_250_000);
+    expect(bal(gl, "2-1300", PROG_BEFORE_END)).toBe(3_250_000);
+    expect(bal(gl, "4-1100", PROG_BEFORE_END)).toBe(0);
+    expect(bal(gl, "4-1100", PROG_END)).toBe(3_250_000);
     invariants(gl);
     await expectAccrualBookClean();
   });
@@ -541,15 +582,15 @@ describe("HITUNG TANGAN buku akrual (keputusan #70/#71) — angka dihitung dari 
     await expectAccrualBookClean();
   });
 
-  it("program lintas bulan 28 Feb–3 Mar 2027 (4 hari): 28 Feb ⌊3.250.000 × 1 / 4⌋ = 812.500; 3 Mar sisa 2.437.500", async () => {
-    await post(sched("2027-02-28", "2027-03-03"));
-    const gl = await loadAccrualGl("2027-03-31");
-    expect(movement(gl, "REVENUE_RECOGNITION", "2027-02-28")).toEqual({ "2-1300": 812_500, "4-1100": -812_500 });
-    expect(movement(gl, "REVENUE_RECOGNITION", "2027-03-03")).toEqual({ "2-1300": 2_437_500, "4-1100": -2_437_500 });
-    expect(bal(gl, "4-1100", "2027-02-28")).toBe(812_500);
-    expect(bal(gl, "2-1300", "2027-02-28")).toBe(2_437_500);
-    expect(bal(gl, "4-1100", "2027-03-03")).toBe(3_250_000);
-    expect(bal(gl, "2-1300", "2027-03-03")).toBe(0);
+  it("program lintas bulan (hari terakhir bulan + tgl 1–3 bulan berikutnya = 4 hari, di mana pun tanggalnya): hari ke-1 ⌊3.250.000 × 1 / 4⌋ = 812.500; akhir program sisa 2.437.500", async () => {
+    await post(sched(CROSS_START, CROSS_END));
+    const gl = await loadAccrualGl(CROSS_MONTH_END);
+    expect(movement(gl, "REVENUE_RECOGNITION", CROSS_START)).toEqual({ "2-1300": 812_500, "4-1100": -812_500 });
+    expect(movement(gl, "REVENUE_RECOGNITION", CROSS_END)).toEqual({ "2-1300": 2_437_500, "4-1100": -2_437_500 });
+    expect(bal(gl, "4-1100", CROSS_START)).toBe(812_500);
+    expect(bal(gl, "2-1300", CROSS_START)).toBe(2_437_500);
+    expect(bal(gl, "4-1100", CROSS_END)).toBe(3_250_000);
+    expect(bal(gl, "2-1300", CROSS_END)).toBe(0);
     invariants(gl);
     await expectAccrualBookClean();
   });
@@ -644,6 +685,20 @@ describe("nota kredit: pembayaran web setelah nota kredit, DTO kredit-sadar, ref
     await expectAccrualBookClean();
   });
 
+  it("refund lalu invoice dibatalkan: DTO CANCELLED → balance 0, payable 0, settledByCreditNote FALSE walau nota kredit refund tetap tercatat; pembayaran baru → 409 INVOICE_CANCELLED", async () => {
+    const p = payload();
+    const first = dataOf(await post(p));
+    await refundPayment(fx.finance, first.payment.id, { amount: 1_000_000, cashAccountId: midtransAcct, refundDate: TODAY, method: "Transfer", reason: "Peserta mengundurkan diri", requestKey: randomUUID() }, { requireKey: true });
+    await cancelInvoice(fx.finance, first.invoice.id, { reason: "Dibatalkan setelah refund penuh", createReplacement: false });
+    expect((await statusOf(orderOf(p))).invoice).toMatchObject({ status: "CANCELLED", paid: 0, balance: 0, credited: 1_000_000, payable: 0, settledByCreditNote: false });
+    const before = await counts();
+    const r = await post(next(p, { payment: { amount: 100_000, serviceFee: 0, grossAmount: 100_000 } }));
+    expect(r.status).toBe(409);
+    expect(r.body.error).toMatchObject({ code: "CONFLICT", reason: "INVOICE_CANCELLED" });
+    expect(await counts()).toEqual(before);
+    await expectAccrualBookClean();
+  });
+
   it("SQL langsung menyisipkan pembayaran melebihi sisa → trigger payments_credit_notes menolak saat COMMIT dan teksnya diterjemahkan ke SETTLED_BY_CREDIT_NOTE (409)", async () => {
     const p = payload();
     const first = dataOf(await post(p));
@@ -683,6 +738,117 @@ describe("nota kredit: pembayaran web setelah nota kredit, DTO kredit-sadar, ref
     const settled = await err(recordPayment(fx.finance, { invoiceId: first.invoice.id, paymentDate: TODAY, amount: 1, method: "Transfer", cashAccountId: midtransAcct, requestKey: randomUUID() }));
     expect(settled).toMatchObject({ code: "CONFLICT", extra: { reason: "SETTLED_BY_CREDIT_NOTE" } });
     expect((await statusOf(orderOf(p))).payments).toHaveLength(2); // pembayaran manual Finance ikut tampil (externalId null)
+  });
+});
+
+// ═══════════════════════════ URUTAN PRA-CEK & ERA CAMPURAN (tinjauan FA2) ═══════════════════════════
+
+describe("urutan pra-cek (kontrak §6): setiap pemeriksaan SEBELUM 'periode program' menang atas PROGRAM_PERIOD_REQUIRED — dan tidak meninggalkan apa pun", () => {
+  beforeEach(async () => { await setupWorld(); await setAccrualStart(S_AKRUAL); });
+
+  /** Kirim `p`: ditolak dengan `reason` pemeriksaan yang lebih awal; tak ada yang tersisa (produk WEB-<id> pun tidak — itu hanya untuk penolakan periode). */
+  async function expectEarlier(p: Json, status: number, reason: string) {
+    const before = await counts();
+    const r = await post(p);
+    expect(r.status, JSON.stringify(r.body)).toBe(status);
+    expect(r.body.error?.reason).toBe(reason);
+    expect(await counts()).toEqual(before);
+    expect((await eventsOf(extIdOf(p)))[0]).toMatchObject({ status: "OPEN", reason });
+  }
+
+  it("jenis & nominal (KIND_MISMATCH, OVERPAYMENT) mendahului periode: pesanan TANPA jadwal tetap ditolak karena jenis/nominalnya", async () => {
+    await expectEarlier(sched(undefined, undefined, { payment: { kind: "penuh", amount: 1_000_000, serviceFee: 0, grossAmount: 1_000_000 } }), 422, "KIND_MISMATCH");
+    await expectEarlier(sched(undefined, undefined, { payment: { amount: 4_000_000, serviceFee: 0, grossAmount: 4_000_000 } }), 422, "OVERPAYMENT");
+  });
+
+  it("konfigurasi & pembukuan (BOOKS_CLOSED, NUMBERING_NOT_CONFIRMED, ACCOUNT_OPENING_DATE, ACCOUNT_NOT_CONFIGURED) mendahului periode; setelah semuanya dipulihkan barulah periode yang menolak", async () => {
+    await lockBooksThrough(D(2));
+    await expectEarlier(sched(undefined, undefined), 409, "BOOKS_CLOSED");
+    await lockBooksThrough(null);
+    await prisma.companySettings.update({ where: { id: 1 }, data: { invoiceNumberConfirmedAt: null } });
+    await expectEarlier(sched(undefined, undefined), 409, "NUMBERING_NOT_CONFIRMED");
+    await prisma.companySettings.update({ where: { id: 1 }, data: { invoiceNumberConfirmedAt: new Date() } });
+    await prisma.cashAccount.update({ where: { id: midtransAcct }, data: { openingDate: new Date(`${D(2)}T00:00:00.000Z`) } });
+    await expectEarlier(sched(undefined, undefined), 409, "ACCOUNT_OPENING_DATE");
+    await prisma.cashAccount.update({ where: { id: midtransAcct }, data: { openingDate: new Date(`${OPENING}T00:00:00.000Z`) } });
+    await prisma.apiClient.update({ where: { id: creds.id }, data: { receivingCashAccountId: null } });
+    await expectEarlier(sched(undefined, undefined), 409, "ACCOUNT_NOT_CONFIGURED");
+    await prisma.apiClient.update({ where: { id: creds.id }, data: { receivingCashAccountId: midtransAcct } });
+    expect((await post(sched(undefined, undefined))).body.error).toMatchObject({ code: "VALIDATION", reason: "PROGRAM_PERIOD_REQUIRED" });
+  });
+
+  it("dedupe mendahului periode: externalId yang sudah tercatat dijawab 200 walau kiriman ulangnya tanpa jadwal; invoice & rencana tidak berubah", async () => {
+    const p = payload();
+    expect((await post(p)).status).toBe(201);
+    const before = await periodOf(orderOf(p));
+    const resend = merge(p, { registration: { program: { scheduleStart: null, scheduleEnd: null } } });
+    const r = await post(resend, { idem: `wp:${extIdOf(p)}:r2` });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(dataOf(r).created).toEqual({ invoice: false, payment: false, customer: false, product: false });
+    expect(await periodOf(orderOf(p))).toEqual(before);
+  });
+});
+
+describe("era campuran (hitung tangan): invoice era kas dibayar sesudah S, dan pembayaran bertanggal sebelum S pada invoice era akrual", () => {
+  beforeEach(async () => { await setupWorld(); });
+  const invariants = (gl: AccrualGl, S: string) =>
+    expect(checkAccrualInvariants(gl.input, gl.result, [S, D(2), D(1), TODAY, PROG_BEFORE_END, PROG_END, PROG_MONTH_END].filter((d) => d >= S).sort())).toEqual([]);
+
+  it("invoice D(5) < S = D(3) (program tgl 15–19 menyentuh S → rencana), DP 1.000.000 pada D(5), pembayaran ke-2 500.000 pada D(1) ≥ S", async () => {
+    // Hitung tangan: invoice < S tidak dijurnal terbit (tanpa INVOICE_ISSUE); pada S saldo awal: piutang 1-1300 = 3.250.000 − DP 1.000.000 = 2.250.000,
+    // pendapatan diterima di muka 2-1300 = 3.250.000 (program belum berjalan), kas Midtrans 1.000.000. Pembayaran ke-2 (≥ S): Dr Midtrans 500.000 / Cr 1-1300 500.000.
+    // Pendapatan 4-1100 baru diakui tgl 19 bulan program (5 hari, satu segmen): 3.250.000. Buku KAS: pendapatan = uang masuk = 1.500.000.
+    await setAccrualStart(D(3));
+    const p = payload({ payment: { paidAt: `${D(5)}T14:03:22+07:00` } });
+    expect((await post(p)).status).toBe(201);
+    expect((await periodOf(orderOf(p))).plans).toHaveLength(1);
+    const second = next(p, { payment: { amount: 500_000, serviceFee: 0, grossAmount: 500_000, paidAt: `${D(1)}T10:00:00+07:00` } });
+    const r = await post(second);
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(dataOf(r).invoice).toMatchObject({ issuedAt: D(5), paid: 1_500_000, balance: 1_750_000, payable: 1_750_000, paymentStatus: "PARTIAL" });
+    const gl = await loadAccrualGl(PROG_MONTH_END);
+    expect(movement(gl, "INVOICE_ISSUE", D(5))).toEqual({});
+    expect(bal(gl, "1-1300", D(3))).toBe(2_250_000);
+    expect(bal(gl, "2-1300", D(3))).toBe(3_250_000);
+    expect(bal(gl, "1-1210", D(3))).toBe(1_000_000);
+    expect(movement(gl, "INVOICE_PAYMENT", D(1))).toEqual({ "1-1210": 500_000, "1-1300": -500_000 });
+    expect(bal(gl, "1-1300", D(1))).toBe(1_750_000);
+    expect(bal(gl, "1-1210", D(1))).toBe(1_500_000);
+    expect(bal(gl, "4-1100", PROG_BEFORE_END)).toBe(0);
+    expect(bal(gl, "2-1300", PROG_BEFORE_END)).toBe(3_250_000);
+    expect(bal(gl, "4-1100", PROG_END)).toBe(3_250_000);
+    expect(bal(gl, "2-1300", PROG_END)).toBe(0);
+    invariants(gl, D(3));
+    await expectAccrualBookClean();
+    const tb = await getTrialBalance(fx.finance, { to: TODAY });
+    expect(tb.rows.find((x) => x.code === "4-1100")).toMatchObject({ credit: 1_500_000 });
+    expect(tb.rows.find((x) => x.code === "1-1210")).toMatchObject({ debit: 1_500_000 });
+  });
+
+  it("invoice D(2) ≥ S = D(3) dengan pembayaran ke-2 500.000 bertanggal D(4) < S (kiriman tidak berurutan): uang muka 2-1310 sampai tanggal invoice, lalu disilangkan ke piutang", async () => {
+    // Hitung tangan: saldo awal pada S memuat uang muka 500.000 (Cr 2-1310) dan kas Midtrans 500.000. Terbit pada D(2): Dr 1-1300 3.250.000 / Cr 2-1300 3.250.000,
+    // lalu uang muka mengurangi piutang: Dr 2-1310 500.000 / Cr 1-1300 500.000 (net 1-1300 +2.750.000). DP 1.000.000 pada D(2): Dr Midtrans / Cr 1-1300.
+    // Piutang D(2) = 3.250.000 − 500.000 − 1.000.000 = 1.750.000; kas Midtrans = 1.500.000.
+    await setAccrualStart(D(3));
+    const p = payload({ payment: { paidAt: `${D(2)}T14:03:22+07:00` } });
+    expect((await post(p)).status).toBe(201);
+    const early = next(p, { payment: { amount: 500_000, serviceFee: 0, grossAmount: 500_000, paidAt: `${D(4)}T10:00:00+07:00` } });
+    const r = await post(early);
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(dataOf(r).invoice).toMatchObject({ issuedAt: D(2), paid: 1_500_000, balance: 1_750_000 });
+    expect((await periodOf(orderOf(p))).plans).toHaveLength(1);
+    const gl = await loadAccrualGl(PROG_MONTH_END);
+    expect(movement(gl, "INVOICE_ISSUE", D(2))).toEqual({ "1-1300": 2_750_000, "2-1300": -3_250_000, "2-1310": 500_000 });
+    expect(movement(gl, "INVOICE_PAYMENT", D(2))).toEqual({ "1-1210": 1_000_000, "1-1300": -1_000_000 });
+    expect(bal(gl, "2-1310", D(3))).toBe(500_000);
+    expect(bal(gl, "2-1310", D(2))).toBe(0);
+    expect(bal(gl, "1-1210", D(3))).toBe(500_000);
+    expect(bal(gl, "1-1300", D(2))).toBe(1_750_000);
+    expect(bal(gl, "1-1210", D(2))).toBe(1_500_000);
+    expect(bal(gl, "4-1100", PROG_BEFORE_END)).toBe(0);
+    expect(bal(gl, "4-1100", PROG_END)).toBe(3_250_000);
+    invariants(gl, D(3));
+    await expectAccrualBookClean();
   });
 });
 
