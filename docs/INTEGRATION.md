@@ -12,7 +12,7 @@ Semua di bawah `https://<domain>/api/integration/v1`. Otentikasi **bukan cookie*
 | Metode & path | Scope | Fungsi |
 |---|---|---|
 | `GET /ping` | (kredensial sah, tanpa scope) | Uji tanda tangan & koneksi |
-| `POST /participant-payments` | `participant-payments:write` | Web utama melaporkan SATU pembayaran peserta (Midtrans) yang sudah terverifikasi → satu transaksi: pelanggan (kunci email) + produk `WEB-<id>` + invoice terbit + pembayaran ke akun penerima kredensial. `Idempotency-Key` wajib. `201` baru, `200` bila `externalId` sudah tercatat. Penolakan bisnis `409`/`422` dengan `error.reason` (katalog: INTEGRASI-WEB-UTAMA.md §7); alasan tertentu masuk kotak **Pengecualian integrasi** Finance |
+| `POST /participant-payments` | `participant-payments:write` | Web utama melaporkan SATU pembayaran peserta (Midtrans) yang sudah terverifikasi → satu transaksi: pelanggan (kunci email) + produk `WEB-<id>` + invoice terbit + pembayaran ke akun penerima kredensial. `Idempotency-Key` wajib. `201` baru, `200` bila `externalId` sudah tercatat. Penolakan bisnis `409`/`422` dengan `error.reason` (katalog: INTEGRASI-WEB-UTAMA.md §7; **16 alasan** masuk kotak pada kontrak v1.1, termasuk `PROGRAM_PERIOD_REQUIRED`, `PROGRAM_PERIOD_INVALID`, `SETTLED_BY_CREDIT_NOTE` untuk era buku akrual); alasan tertentu masuk kotak **Pengecualian integrasi** Finance |
 | `GET /participant-payments/{orderId}` | `participant-payments:read` | Status ringkas: invoice + daftar pembayaran + `lastChangedAt` (`404` `reason: INVOICE_NOT_FOUND` bila belum ada invoice) |
 | `GET /participant-payments/{orderId}/pdf` | `participant-payments:read` | PDF TERKINI (INVOICE bila belum lunas, KWITANSI + LUNAS bila lunas) sebagai JSON base64 (`filename`, `documentType`, `invoiceNumber`, `paymentStatus`, `sha256`, `paidAsOf`, `contentBase64`) |
 | _(belum ada)_ | `reimbursements:write` · `reimbursements:read` | Portal HRIS — scope terdaftar, endpoint ditunda |
@@ -135,7 +135,7 @@ Aturan: (1) scope baru didaftarkan di `src/lib/integration/scopes.ts` **bersama*
 
 Pelajaran dari endpoint pembayaran peserta (`src/server/services/participant-payments.ts`):
 (6) **galat Prisma dan pesan trigger database tidak diterjemahkan** oleh `machineRoute` (jadi `500`, kunci idempotensi dibebaskan, dan pengirim mengulang tanpa akhir) —
-periksa semua kondisi di muka di service, tangkap `P2002` pada kunci alami sendiri, dan lempar `AppError` ber-`reason` (`new AppError("CONFLICT", pesan, undefined, { reason })`);
+periksa semua kondisi di muka di service, tangkap `P2002` pada kunci alami sendiri, dan lempar `AppError` ber-`reason` (`new AppError("CONFLICT", pesan, undefined, { reason })`); pesan trigger yang tetap dapat kalah balapan (tutup buku kas/akrual, saldo awal akrual terkunci, nota kredit melebihi sisa, periode wajib) diterjemahkan di `translateKnownError` — string-nya SALINAN PERSIS dari migrasi dan dikunci tes unit, jadi menambah/mengubah pesan trigger berarti memperbarui keduanya;
 (7) **BigInt** harus dikonversi ke `Number` sebelum dikembalikan (respons dan kolom JSON idempotensi tidak dapat menyerialisasinya);
 (8) respons sukses hanya JSON (`{ data }`) tanpa header kustom dan tanpa badan biner — PDF dikirim sebagai base64;
 (9) penolakan bisnis yang perlu ditindaklanjuti manusia ditulis ke tabel terpisah **setelah** transaksi gagal (transaksi yang di-rollback tidak dapat menyimpannya) lalu galat dilempar ulang;

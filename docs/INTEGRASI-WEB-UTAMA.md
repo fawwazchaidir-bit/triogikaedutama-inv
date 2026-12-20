@@ -1,15 +1,15 @@
 # Integrasi Web Utama → FMS: invoice otomatis dari pembayaran Midtrans
 
-> **Versi dokumen: v1.1 — revisi 2026-12-20.** v1.1 adalah **SPESIFIKASI** penyesuaian kontrak untuk **era buku akrual**. **Implementasi FMS-nya menyusul pada commit
-> berikutnya di branch yang sama** (branch kerja integrasi web utama); commit yang memuat revisi ini hanya mengubah dokumen (tanpa kode, skema, atau tes).
-> Mengubah kontrak = merevisi dokumen ini (naikkan versi) **lebih dulu**, baru kode — revisi ini mengikuti aturan itu. Butir yang baru atau berubah pada v1.1 ditandai **[v1.1]**.
+> **Versi dokumen: v1.1 — revisi 2026-12-20; sisi FMS terimplementasi dan teruji (tahap FA1).** v1.1 menyesuaikan kontrak untuk **era buku akrual**. Kontrak (spesifikasi) dinaikkan lebih
+> dulu, lalu diimplementasikan di FMS pada commit berikutnya di branch yang sama; penyimpangan yang ditemukan saat implementasi dicatat sebagai **deviasi implementasi** di §15b (butir 33–38) dan §8.9.
+> Mengubah kontrak = merevisi dokumen ini (naikkan versi) **lebih dulu**, baru kode. Butir yang baru atau berubah pada v1.1 ditandai **[v1.1]**.
 >
 > **Status per era (jujur soal apa yang sudah ada):**
 >
 > | Era | Definisi | Status |
 > |---|---|---|
 > | **Era kas** | tanggal invoice < `company_settings.accrualStartDate` (disingkat `S`), atau `S` kosong | **Terimplementasi dan teruji (v1.0)**; disetujui pemilik 2026-12-19, termasuk sembilan pertanyaan terbuka di §14 (semuanya sesuai usulan). Tes: `tests/integration/participant-payments*.test.ts`, `integration-exceptions*.test.ts`, `integration-settings.test.ts`, `web-customers.test.ts`, `system-user.test.ts`, E2E `integration-exceptions.spec.ts`. v1.1 **tidak mengubah** perilaku era kas. |
-> | **Era akrual** | tanggal invoice ≥ `S` (produksi: 2027-01-01, keputusan #68) | **Spesifikasi v1.1 (dokumen ini); belum terimplementasi.** Sampai commit implementasi mendarat, FMS menolak penerbitan otomatis di era ini dengan `422 VALIDATION` **tanpa `reason`** (tidak masuk kotak Pengecualian). Jangan menerima pembayaran peserta bertanggal ≥ `S` sebelum implementasi mendarat dan baris ini diubah menjadi "terimplementasi". |
+> | **Era akrual** | tanggal invoice ≥ `S` (produksi: 2027-01-01, keputusan #68) | **Terimplementasi dan teruji (v1.1, tahap FA1).** Pemetaan jadwal → periode baris, tiga alasan pengecualian baru, terjemahan galat trigger akrual, bidang aditif nota kredit/refund, dan butir PERINGATAN tutup periode sudah berjalan. Tes: `participant-payments-eras.test.ts` (inti alur di dua era, matriks tabel keputusan, hitung tangan buku akrual, nota kredit), `participant-payments-accrual-race.test.ts` (tutup buku kas + akrual sungguhan di sela pemrosesan, pesan trigger nyata), `period-integration-exceptions.test.ts` (K-9), unit `participant-payments-translate.test.ts` dan `exception-reasons.test.ts`. **K-1 dan K-2 tetap default yang menunggu persetujuan pemilik (§14b).** |
 > | **Sisi web utama** (`web-trilogika-utama`) | outbox, pengirim, email, panel admin (§9) | **Belum dibangun**; repositori web tidak diubah. §9 tetap berupa tanggung jawab yang diusulkan (diperbarui di v1.1). |
 >
 > **Kompatibilitas: v1.1 ADITIF terhadap v1.0.** Web v1.0 yang mengabaikan field tak dikenal (§3 butir 7) tetap berjalan. Yang bertambah: (a) aturan isi `program.scheduleStart/scheduleEnd` (§5.1);
@@ -17,14 +17,14 @@
 > `refunded` pada `payments[]` (§5.1, §5.2); (e) koreksi uraian efek pembukuan menjadi dua buku (§6, §10). Satu-satunya perubahan yang dapat terasa oleh web v1.0: pada era akrual, kiriman tanpa
 > jadwal yang dapat dipakai, yang semula ditolak `422` tanpa `reason`, kini ditolak `422` **dengan** `reason` (`PROGRAM_PERIOD_*`) — keduanya permanen bagi web (§7).
 >
-> Dokumen ini adalah acuan kontrak: setiap aturan di §6 dan setiap error di §7 punya (untuk era kas) atau akan punya (untuk butir **[v1.1]**) tes. Perbedaan antara draf v0.1 dan kenyataan
+> Dokumen ini adalah acuan kontrak: setiap aturan di §6 dan setiap error di §7 punya tes (era kas: v1.0; butir **[v1.1]**: tahap FA1). Perbedaan antara draf v0.1 dan kenyataan
 > dirangkum di §15 (dan perubahan v1.0 → v1.1 di §15b); yang belum ada di §16; panduan uji untuk tim web di §17.
 >
 > | Versi | Tanggal | Perubahan |
 > |---|---|---|
 > | v0.1 | sebelum 2026-12-19 | Draf awal (selisih terhadap v1.0 dirangkum di §15). |
 > | v1.0 | 2026-12-19 | Kontrak disetujui pemilik; fase 1 sisi FMS terimplementasi untuk era kas. |
-> | v1.1 | 2026-12-20 | Aditif, era buku akrual: jadwal program → periode baris (§5.1, §6); katalog alasan 13 → 16 (§7); bidang aditif nota kredit/refund (§5.1, §5.2); efek pembukuan dua buku dengan contoh hitung tangan (§6, §10); rekomendasi go-live dan penandaan produk "diakui saat terbit" (§8.5, §11); tugas web (§9); deviasi dan batasan (§15b, §16); panduan uji era akrual (§17). Keputusan: `BUSINESS-DECISIONS.md` #89. |
+> | v1.1 | 2026-12-20 | Aditif, era buku akrual (**terimplementasi di FMS pada tahap FA1**; deviasi implementasi di §15b): jadwal program → periode baris (§5.1, §6); katalog alasan 13 → 16 (§7); bidang aditif nota kredit/refund (§5.1, §5.2); efek pembukuan dua buku dengan contoh hitung tangan (§6, §10); rekomendasi go-live dan penandaan produk "diakui saat terbit" (§8.5, §11); tugas web (§9); deviasi dan batasan (§15b, §16); panduan uji era akrual (§17). Keputusan: `BUSINESS-DECISIONS.md` #89. |
 >
 > Dasar teknis yang dipakai: lapisan integrasi mesin-ke-mesin FMS (`docs/INTEGRATION.md`, `machineRoute`, HMAC `FMS1-HMAC-SHA256`, `Idempotency-Key`, scope).
 > Keputusan bisnis: `docs/BUSINESS-DECISIONS.md` nomor 88 (integrasi) dan **89** (era buku akrual; K-1 dan K-2 masih menunggu persetujuan pemilik, §14b). Daftar endpoint: `docs/API.md`. Klien contoh: `docs/examples/fms-client.php`, `docs/examples/fms-client.mjs`.
@@ -61,7 +61,7 @@ Web utama: webhook Midtrans → re-fetch status → PembayaranService::catatDari
 Web utama: tulis baris OUTBOX (event "pembayaran peserta")            ← baru, di web (BELUM dibangun)
         │  command terjadwal mengirim (retry dengan backoff)
         ▼
-FMS  POST /api/integration/v1/participant-payments                    ← era kas: TERIMPLEMENTASI; era akrual: v1.1 (spesifikasi)
+FMS  POST /api/integration/v1/participant-payments                    ← era kas (v1.0) dan era akrual (v1.1): TERIMPLEMENTASI
         │  satu transaksi: upsert pelanggan + produk → [v1.1] tentukan periode program → buat & terbitkan invoice
         │                  → catat pembayaran ke akun penerima kredensial
         │  ditolak aturan pembukuan? → kotak masuk "Pengecualian integrasi" (Finance memperbaiki → Proses ulang)
@@ -455,7 +455,7 @@ Daftar kode `reason` yang masuk kotak masuk (**16** pada v1.1; 13 pada v1.0): `A
 
 ---
 
-## 8. Perubahan di FMS (§8.1–§8.8 terimplementasi untuk era kas; §8.9 = rencana implementasi v1.1)
+## 8. Perubahan di FMS (§8.1–§8.8 terimplementasi untuk era kas; §8.9 = realisasi implementasi v1.1)
 
 ### 8.1 Skema (migrasi `20261220000000_integration_participant_payments`)
 - `invoices`, `payments`, `customers`: `externalSource String?` + `externalRef String?` — keduanya NULL (data biasa) atau keduanya terisi (CHECK), **unik** berpasangan: invoice `("web-utama", orderId)`, pembayaran `("web-utama", externalId)`, pelanggan `("web-utama", email huruf kecil)`. Trigger kecil terpisah melarang mengubah/mengosongkan asal eksternal `invoices` dan `customers` setelah terisi (`payments` sudah append-only).
@@ -508,21 +508,21 @@ Daftar kode `reason` yang masuk kotak masuk (**16** pada v1.1; 13 pada v1.0): `A
 | `integration.exception.reprocess`, `integration.exception.reprocess_failed`, `integration.exception.dismiss` | Finance/Administrator | `requestId`, status sebelum/sesudah, alasan |
 | `integration.client.create` / `.update` / `.rotate` / `.revoke`, `integration.system_user.create` | Administrator / sistem | pengaturan kredensial (akun penerima, go-live) beserta nilai lama/baru |
 
-### 8.9 Rencana implementasi FMS untuk v1.1 (BELUM terimplementasi)
+### 8.9 Realisasi implementasi FMS untuk v1.1 (terimplementasi, tahap FA1)
 
-Daftar perubahan sisi FMS yang akan dikerjakan pada commit berikutnya di branch yang sama. Kontrak di atas adalah acuannya; bila implementasi menemukan butir yang tidak dapat dipenuhi, **revisi dokumen ini lebih dulu**.
+Peta butir kontrak → kode dan tes. Penyimpangan dari teks v1.1 sebelumnya dicatat di §15b (butir 33–38).
 
-1. **Pemetaan jadwal → periode baris** sesuai tabel "Periode program" (§6), sebagai pra-cek murni langkah 12: setelah jenis/nominal dan sebelum pemeriksaan nomor invoice berikutnya; memakai validasi periode yang sama dengan form invoice manual.
-2. **Produk `WEB-<id>` tetap tersimpan** pada penolakan karena periode (dibuat di luar transaksi yang di-rollback); pembaruan produk oleh web tidak menimpa bendera pengakuan (dijaga dengan tes).
-3. **Galat isian periode tidak lagi dilabel `PRICE_MISMATCH`**; galat trigger akrual diterjemahkan (§6 "Penerjemahan galat trigger akrual").
-4. **Pemeriksaan sisa setelah nota kredit dipakai bersama** oleh pencatatan pembayaran manual dan jalur web (tidak diduplikasi): jalur web menerjemahkannya menjadi `SETTLED_BY_CREDIT_NOTE` (409) atau `OVERPAYMENT` (422).
-5. **Katalog alasan 13 → 16** beserta tes yang mengunci daftar dan himpunan `fixableInFms` (`PROGRAM_PERIOD_REQUIRED` dan `SETTLED_BY_CREDIT_NOTE`: dapat diperbaiki di FMS; `PROGRAM_PERIOD_INVALID`: tidak).
-6. **DTO status kredit-sadar:** `credited`, `payable`, `settledByCreditNote` pada `invoice` dan `refunded` pada `payments[]` (K-6, §5.1, §5.2). Tidak ada kolom basis data baru.
-7. **Pemeriksaan tutup periode (K-9):** butir **PERINGATAN** (bukan butir wajib) "pengecualian integrasi `OPEN` bertanggal pembayaran ≤ akhir bulan yang akan ditutup", yang harus diakui satu per satu beserta catatan seperti peringatan tutup buku lainnya (keputusan #46). Alasannya: pengecualian yang diselesaikan sesudah bulan ditutup memaksa pembukaan kembali bulan itu, dan membuka kembali bulan akrual yang sudah beku itu mahal (foto penutupan akrual dibatalkan dan harus dibekukan ulang berurutan).
-8. **Audit mesin** memuat `programPeriod` (§8.8).
-9. **Dokumen pendamping** diperbarui pada commit implementasi: `docs/API.md`, `docs/INTEGRATION.md`, `docs/ARCHITECTURE.md`, panduan (bab Pengecualian Integrasi dan lampiran alasan; penomoran bab perlu dikoordinasikan dengan rencana bab akrual di `RENCANA-AKRUAL.md`), `docs/STAGING.md`, serta komentar kode yang masih menyebut "basis kas" saja.
+1. **Pemetaan jadwal → periode baris** (pra-cek murni langkah 12): `decideProgramPeriod` / `resolveProgramPeriod` di `services/participant-payments.ts`, dipanggil setelah jenis/nominal dan **sebelum** `peekNextInvoiceNumber`; validasi periode memakai `programPeriodErrors` yang sama dengan form invoice manual. Tes: tabel keputusan baris demi baris di `participant-payments-eras.test.ts` + unit `decideProgramPeriod`.
+2. **Produk `WEB-<id>` tetap tersimpan** pada penolakan `PROGRAM_PERIOD_REQUIRED`/`PROGRAM_PERIOD_INVALID`: `keepWebProductAfterRejection` (transaksi terpisah setelah rollback, atas nama pengguna sistem, audit `product.create`); `upsertWebProduct` tidak menyentuh `revenueRecognition`. Berlaku juga bagi "Proses ulang" yang gagal lagi, karena ada di `processParticipantPayment`.
+3. **Galat periode tidak lagi dilabel `PRICE_MISMATCH`** (`mapDraftError`; hanya galat hitungan baris `lines.N` yang tetap `PRICE_MISMATCH`); sabuk pengaman penerbitan (`mapIssueError`): galat periode tak ber-reason dari `issueInvoiceTx` → `PROGRAM_PERIOD_REQUIRED`. Galat trigger akrual diterjemahkan oleh `translateKnownError` (terekspor; AppError maupun galat Prisma mentah, string persis dari migrasi).
+4. **Pemeriksaan sisa setelah nota kredit dipakai bersama:** `assertPayableAfterCredit` dan `insertPaymentRowTx` (PPN pembayaran + baris `payments` + `applyLedger`) diekstrak ke `services/payments.ts`; `recordPayment` (manual) dan jalur web memakainya (perilaku dan pesan manual identik; tes lama tetap lulus). Jalur web: `SETTLED_BY_CREDIT_NOTE` (409) / `OVERPAYMENT` (422) memakai sisa setelah nota kredit.
+5. **Katalog alasan 13 → 16** (`lib/integration/exception-reasons.ts`): `PROGRAM_PERIOD_REQUIRED` (dapat diperbaiki di FMS), `PROGRAM_PERIOD_INVALID` (tidak), `SETTLED_BY_CREDIT_NOTE` (dapat diperbaiki di FMS). Tes unit mengunci daftar persis dan himpunan `fixableInFms`; filter alasan di halaman kotak masuk mengikuti katalog otomatis.
+6. **DTO kredit-sadar:** `credited`, `payable`, `settledByCreditNote` pada `invoice` (POST, GET) dan `refunded` pada `payments[]` (GET); satu agregat nota kredit terbit per permintaan (`creditedAmountOf`). Bidang lama tidak berubah.
+7. **Pemeriksaan tutup periode (K-9):** butir PERINGATAN `integration-exceptions` di `services/periods.ts` (`computeChecks`): pengecualian `OPEN` bertanggal bayar (WIB, dari payload tersimpan; cadangan tanggal pertama terlihat) ≤ akhir bulan. Tes: `period-integration-exceptions.test.ts`.
+8. **Audit mesin** `recorded` memuat `programPeriod` (`web` | `AT_ISSUE` | `none`); untuk event berikutnya pada invoice yang sudah ada, nilainya dibaca dari baris invoice tersimpan; audit `invoice.create_draft` juga memuatnya.
+9. **Dokumen pendamping** diperbarui: `docs/API.md`, `docs/INTEGRATION.md`, `docs/ARCHITECTURE.md` §10i, `docs/STAGING.md` (menyalakan `accrualStartDate` untuk uji), keputusan #89, panduan (bab Pengecualian Integrasi **dipindah ke nomor 29** agar tidak bentrok dengan bab 23–28 rencana buku akrual WP-12; lampiran dan bab Integrasi Administrator ikut diperbarui), dan docstring `participant-payments.ts` (kalimat "invoice terbit tidak menjurnal apa pun" hanya benar untuk buku kas).
 
-Tidak ada perubahan skema basis data (tabel, kolom, atau trigger baru) yang direncanakan; implementasi memakai kolom dan mekanisme yang sudah ada (periode baris invoice, rencana pengakuan, bendera produk, nota kredit, kotak pengecualian).
+Tidak ada perubahan skema basis data (tabel, kolom, atau trigger baru); implementasi memakai kolom dan mekanisme yang sudah ada (periode baris invoice, rencana pengakuan, bendera produk, nota kredit, kotak pengecualian).
 
 ---
 
@@ -587,7 +587,7 @@ Laporan **resmi** (bank, mitra, tender) memakai basis **akrual** (keputusan #69)
 
 Langkah nyata di FMS (peran dalam kurung). Ikuti urutannya; checklist kesiapan di **Pengaturan → Integrasi** (langkah 6) menunjukkan yang masih kurang.
 
-- [ ] **[v1.1] Implementasi era akrual sudah mendarat dan teruji** (tim teknis): kepala dokumen ini sudah menyatakan era akrual "terimplementasi". Selama belum, jangan go-live yang dapat menerima pembayaran bertanggal ≥ `accrualStartDate`.
+- [x] **[v1.1] Implementasi era akrual sudah mendarat dan teruji** (tim teknis): kepala dokumen ini menyatakan era akrual "terimplementasi" (tahap FA1). Jalankan juga skenario §17.6b di staging sebelum go-live.
 - [ ] **[v1.1] Keputusan pemilik atas K-1 dan K-2 sudah ada** (pemilik): kedua butir masih **default yang dipakai** (§14b). Bila pemilik memutuskan lain, revisi dokumen ini lebih dulu.
 - [ ] **Server** (tim teknis): `INTEGRATION_MASTER_KEY` terpasang (`docs/INTEGRATION.md` §1); `TRUST_PROXY` benar bila memakai daftar IP; kunci VAPID terpasang bila notifikasi desktop pengecualian diinginkan (`npm run push:keys`); jam server akurat (NTP).
 - [ ] **Akun bagan akun untuk Midtrans** (Administrator): **Pengaturan → Keuangan → Bagan akun → Tambah akun** — kode aset yang belum dipakai (mis. `1-1210`), nama "Midtrans (dalam penyelesaian)", jenis **Aset**, dan **hilangkan centang** "Dapat dipilih pada pencatatan kas manual" (akun yang dapat dipilih manual ditolak sebagai akun kas/bank).
@@ -610,7 +610,7 @@ Langkah nyata di FMS (peran dalam kurung). Ikuti urutannya; checklist kesiapan d
 | Fase | Isi | Status |
 |------|-----|--------|
 | **1 — sisi FMS, era kas** | Pembayaran Midtrans pertama (DP/penuh) → invoice terbit + PDF + kotak masuk pengecualian | **Terimplementasi (v1.0)** |
-| **1 — sisi FMS, era akrual** | Jadwal program → periode baris, tiga alasan pengecualian baru, DTO kredit-sadar, peringatan tutup periode, koreksi dua buku (§5.1, §6, §7, §8.9) | **v1.1: spesifikasi (dokumen ini); implementasi menyusul pada commit berikutnya** |
+| **1 — sisi FMS, era akrual** | Jadwal program → periode baris, tiga alasan pengecualian baru, DTO kredit-sadar, peringatan tutup periode, koreksi dua buku (§5.1, §6, §7, §8.9) | **Terimplementasi (v1.1, tahap FA1)**; K-1 dan K-2 menunggu persetujuan pemilik |
 | 1 — sisi web | Outbox, pengirim terjadwal, email peserta, status di panel admin (§9) | Belum dibangun |
 | 2 | Pelunasan DP (manual admin / online), refund, void, pembatalan pendaftaran → sinkron ke FMS (§5.4); keputusan pesanan manual & data migrasi | Direncanakan; kontrak dicadangkan |
 | 3 | Laporan pengecualian lanjutan + rekonsiliasi pencairan Midtrans ke BCA (pencocokan settlement report vs saldo akun Midtrans) | Direncanakan |
@@ -700,7 +700,7 @@ Hal-hal yang berbeda antara draf v0.1 dan implementasi; **yang tertulis di dokum
 
 ### 15b. Perubahan v1.0 → v1.1 (deviasi baru)
 
-Hal-hal yang berbeda antara v1.0 dan v1.1; **yang tertulis di dokumen ini (v1.1) yang berlaku** untuk era akrual (era kas tetap seperti v1.0). Implementasi FMS-nya menyusul pada commit berikutnya.
+Hal-hal yang berbeda antara v1.0 dan v1.1; **yang tertulis di dokumen ini (v1.1) yang berlaku** untuk era akrual (era kas tetap seperti v1.0). Butir 21–32 adalah perubahan kontrak; butir 33–38 adalah **deviasi implementasi** yang ditemukan saat FA1 (kenyataan kode yang lebih sempit atau lebih rinci daripada teks spesifikasi).
 
 | # | v1.0 | v1.1 | Alasan |
 |---|------|------|--------|
@@ -716,12 +716,18 @@ Hal-hal yang berbeda antara v1.0 dan v1.1; **yang tertulis di dokumen ini (v1.1)
 | 30 | Pemeriksaan tutup periode tidak mengenal kotak Pengecualian | Butir PERINGATAN "pengecualian integrasi `OPEN` bertanggal ≤ akhir bulan" (§8.9) | Membuka kembali bulan akrual yang beku mahal |
 | 31 | Audit mesin tanpa sumber periode | `programPeriod` (`web`, `AT_ISSUE`, `none`) (§8.8) | Penelusuran asal pengakuan pendapatan |
 | 32 | Go-live: saldo awal akun < go-live (tanpa rekomendasi tanggal) | Rekomendasi go-live ≥ 2027-01-01 dan saldo awal akun Midtrans ≤ 2026-12-31 (§8.5, §11) — **aturan tidak berubah**, hanya rekomendasi | Menghindari invoice era kas yang programnya menyentuh 2027 dan jendela pembekuan 23 Des – 5 Jan |
+| 33 | Teks spesifikasi: galat trigger akrual "yang kalah balapan" diterjemahkan (kesan: dapat terjadi pada jalur web) | **Pesan "Buku akrual sudah ditutup sampai …" tidak dapat muncul pada jalur web dalam praktik**: UPDATE invoice → terbit memegang kunci bersama `books_lock` dan trigger `invoices_zz_issue_lock` menolak tanggal ≤ kunci kas (pesan buku KAS) **sebelum** rencana pengakuan disisipkan; tutup buku yang menang balapan selalu menjawab `409 BOOKS_CLOSED`. Penerjemahan pesan trigger akrual tetap dipasang sebagai pertahanan terakhir dan diuji dengan pesan trigger nyata | Kunci akrual ⊆ kunci kas; diverifikasi `participant-payments-accrual-race.test.ts` |
+| 34 | Pemrosesan pertama setelah penolakan periode menghasilkan `created.product = true` (kesan spesifikasi: produk dibuat pada pemrosesan itu) | Karena produk `WEB-<id>` **tetap tersimpan** pada penolakan periode, pemrosesan berikutnya (Proses ulang atau kiriman ulang) menjawab `created.product = false` | §6 "produk tetap tersimpan" |
+| 35 | Sabuk pengaman penerbitan memetakan "galat tak ber-reason dari `assertProgramPeriods`/`assertNoInclusiveTax`" | Hanya galat **periode** yang dipetakan (`PROGRAM_PERIOD_REQUIRED`). Galat pajak INCLUSIVE tidak dipetakan: baris web tidak pernah berpajak (keputusan #88(4)), jadi tidak dapat terjadi, dan katalog tidak punya alasan yang cocok | Menghindari alasan baru di luar katalog 16 |
+| 36 | `payable` pada `assertKindFits`: "sisa setelah nota kredit" untuk invoice yang ada | Pada invoice yang sudah **lunas oleh pembayaran** (`balance = 0`) jawabannya tetap `OVERPAYMENT` ("sudah lunas") seperti v1.0, bukan `SETTLED_BY_CREDIT_NOTE`; `SETTLED_BY_CREDIT_NOTE` hanya bila `balance > 0` dan `payable ≤ 0`. Pesan `SETTLED_BY_CREDIT_NOTE` memuat kalimat SOP K-11 pencatatan manual (sama dengan pesan manual Finance) | Satu sumber pesan: `assertPayableAfterCredit` di `payments.ts` |
+| 37 | Audit `programPeriod` untuk event berikutnya tidak disebut | Dibaca dari baris invoice tersimpan (`web` bila baris berperiode, `AT_ISSUE`, selain itu `none`); audit `invoice.create_draft` juga memuat `programPeriod` | Penelusuran asal pengakuan pendapatan |
+| 38 | Butir PERINGATAN K-9: "pengecualian OPEN bertanggal pembayaran ≤ akhir bulan" | Tanggal diambil dari `payment.paidAt` (WIB) pada payload tersimpan; bila tidak terbaca, dari tanggal pertama terlihat (`firstSeenAt`). Id butir: `integration-exceptions` | Baris kotak masuk tidak punya kolom tanggal bayar |
 
 ---
 
 ## 16. Yang BELUM dibangun (fase 2/3) dan batasan v1.1
 
-> **[v1.1]** Butir "era buku akrual belum didukung" pada v1.0 **dihapus dari daftar ini**: era akrual kini dicakup oleh spesifikasi v1.1 (§5–§8). Perlu diingat bahwa butir bertanda **[v1.1]** berstatus **spesifikasi** sampai commit implementasi mendarat (kepala dokumen, §8.9). Yang tercantum di bawah adalah hal yang **di luar cakupan** v1.1.
+> **[v1.1]** Butir "era buku akrual belum didukung" pada v1.0 **dihapus dari daftar ini**: era akrual kini dicakup oleh spesifikasi v1.1 (§5–§8). Butir bertanda **[v1.1]** sudah terimplementasi (§8.9, tahap FA1). Yang tercantum di bawah adalah hal yang **di luar cakupan** v1.1.
 
 **Di FMS**
 - **Pelunasan** otomatis (`kind = pelunasan` → `422 KIND_NOT_SUPPORTED`, masuk Pengecualian; Finance mencatat manual lalu menandai selesai), **refund**, **void**, dan **pembatalan pendaftaran** (§5.4).
@@ -993,4 +999,4 @@ UPDATE company_settings SET "accrualStartDate" = DATE '2027-01-01';
 
 ---
 
-_Dokumen ini dibuat dari pembacaan kode FMS dan pembacaan read-only repositori web utama (commit `dd449f0`); v1.0 menyesuaikannya dengan implementasi FMS fase 1; v1.1 (2026-12-20) menambahkan spesifikasi era buku akrual berdasarkan pembacaan kode FMS sesudah penggabungan dengan `main` (commit merge `567e810`) dan pembacaan read-only model jadwal program di repositori web utama. Tidak ada perubahan pada repositori web utama._
+_Dokumen ini dibuat dari pembacaan kode FMS dan pembacaan read-only repositori web utama (commit `dd449f0`); v1.0 menyesuaikannya dengan implementasi FMS fase 1; v1.1 (2026-12-20) menambahkan spesifikasi era buku akrual (kemudian diimplementasikan pada tahap FA1; deviasi di §15b) berdasarkan pembacaan kode FMS sesudah penggabungan dengan `main` (commit merge `567e810`) dan pembacaan read-only model jadwal program di repositori web utama. Tidak ada perubahan pada repositori web utama._

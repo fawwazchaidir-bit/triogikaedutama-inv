@@ -1,13 +1,13 @@
 <!--roles:FINANCE,ADMIN-->
-# Bab 23 — Pengecualian Integrasi: Pembayaran Peserta dari Website
+# Bab 29 — Pengecualian Integrasi: Pembayaran Peserta dari Website
 
 > **Peran:** Finance Manager ✔ · Administrator ✔ (lihat, **Proses ulang**, **Tandai selesai**) · Staf Administrasi Keuangan: tidak ada menu maupun akses
 
 Website pendaftaran program mengirim setiap **pembayaran peserta yang sudah terverifikasi** (Midtrans) ke FMS. FMS mengerjakannya **otomatis**: membuat atau memakai pelanggan peserta, menerbitkan invoice bernomor, lalu mencatat pembayarannya ke akun penerima (mis. "Midtrans (dalam penyelesaian)"). Pada keadaan normal **Anda tidak perlu berbuat apa-apa**.
 
-Bab ini membahas yang terjadi bila FMS **menolak** sebuah pembayaran karena aturan pembukuan, dan apa yang Anda lakukan.
+Bab ini membahas yang terjadi bila FMS **menolak** sebuah pembayaran karena aturan pembukuan, dan apa yang Anda lakukan. Sejak buku akrual berlaku (1 Januari 2027) ada tiga alasan penolakan tambahan — jadwal program dan nota kredit — dan satu hal yang perlu Anda pahami lebih dulu: **laporan resmi memakai basis akrual, sehingga pembayaran peserta tidak langsung menjadi pendapatan** (bagian 29.7).
 
-## 23.1 Apa itu pengecualian integrasi?
+## 29.1 Apa itu pengecualian integrasi?
 
 Bila sebuah pembayaran peserta tidak dapat dibukukan (misalnya buku periodenya sudah ditutup, atau penomoran invoice belum dikonfirmasi), FMS **tidak membuat apa pun** — tidak ada invoice, tidak ada pembayaran, tidak ada nomor yang terpakai. Pembayaran itu masuk ke **Pengecualian integrasi**. **Uang peserta tidak hilang:** seluruh data kiriman tersimpan penuh di FMS sampai Anda menanganinya.
 
@@ -19,7 +19,7 @@ Anda diberi tahu lewat tiga cara:
 
 Tidak semua penolakan masuk ke sini. **Yang tidak masuk** (cukup tercatat di audit log): pembayaran **sebelum tanggal go-live** (memang tidak dibuatkan invoice; website seharusnya sudah menyaringnya), dua kiriman yang bertabrakan bersamaan (website mengirim ulang dan berhasil), serta kiriman yang bentuk datanya salah (kesalahan program website, bukan masalah pembukuan).
 
-## 23.2 Membaca halaman
+## 29.2 Membaca halaman
 
 Buka **Pengecualian integrasi**. Tiga tab menunjukkan jumlahnya:
 
@@ -37,7 +37,7 @@ Gunakan **kotak pencarian** (nama peserta, email, program, atau ID pesanan/pemba
 
 Nomor telepon, instansi, dan kode promo peserta **tidak** ditampilkan, meskipun tersimpan di server untuk keperluan Proses ulang.
 
-## 23.3 Penyebab dan cara memperbaiki
+## 29.3 Penyebab dan cara memperbaiki
 
 Tabel ini sama dengan teks yang tampil di halaman. Kolom terakhir menunjukkan apakah **Proses ulang** dapat berhasil setelah penyebabnya diperbaiki **di FMS**; bila tidak, perbaikannya di website (mereka mengirim ulang) atau Anda menangani manual lalu **Tandai selesai**.
 
@@ -51,11 +51,14 @@ Tabel ini sama dengan teks yang tampil di halaman. Kolom terakhir menunjukkan ap
 | **Waktu pembayaran di masa depan** (`PAID_AT_IN_FUTURE`) | Waktu bayar yang dilaporkan lebih dari 5 menit di depan jam server FMS | Periksa jam server website. Begitu waktunya sudah lewat menurut jam FMS, Proses ulang | ya |
 | **Total tagihan tidak sama dengan harga dikurangi diskon** (`PRICE_MISMATCH`) | Harga, diskon, dan total dari website tidak konsisten | Perbaiki pendaftaran di website, minta website mengirim ulang. Bila uang sudah diterima dan pesanan sah: tangani manual, Tandai selesai | tidak |
 | **Data pendaftaran berbeda dari pembayaran pertama** (`REGISTRATION_MISMATCH`) | Harga, diskon, program, atau email pada kiriman ini berbeda dari invoice pesanan yang sama | Bandingkan invoice di FMS dengan data website, samakan di website, minta kirim ulang. Bila kiriman ini yang keliru: Tandai selesai | tidak |
-| **Pembayaran melebihi sisa tagihan** (`OVERPAYMENT`) | Nominal melebihi sisa tagihan (mis. pembayaran ganda) | Periksa riwayat di website dan Midtrans. Kelebihan tidak dibukukan otomatis: lakukan refund/penyesuaian manual, lalu Tandai selesai | tidak |
+| **Pembayaran melebihi sisa tagihan** (`OVERPAYMENT`) | Nominal melebihi sisa tagihan **setelah nota kredit** (mis. pembayaran ganda) | Periksa riwayat di website dan Midtrans. Kelebihan tidak dibukukan otomatis: lakukan refund/penyesuaian manual, lalu Tandai selesai | tidak |
 | **ID pembayaran dipakai ulang dengan isi berbeda** (`EXTERNAL_ID_REUSED`) | ID pembayaran yang sama dikirim lagi dengan nominal, waktu, atau pesanan berbeda | Pembayaran asli tetap tercatat apa adanya. Periksa kiriman website (kemungkinan kesalahan program); Tandai selesai beserta alasan | tidak |
 | **Jenis pembayaran tidak sesuai nominal** (`KIND_MISMATCH`) | Pembayaran *penuh* harus sebesar total (dan menjadi pembayaran pertama); *DP* harus kurang dari sisa tagihan | Periksa di website, minta kirim ulang dengan jenis yang benar; atau tangani manual lalu Tandai selesai | tidak |
 | **Jenis pembayaran belum didukung** (`KIND_NOT_SUPPORTED`) | **Pelunasan** DP belum diotomasi | Catat pelunasan secara manual pada invoice pesanannya (menu Pembayaran), lalu **Tandai selesai** beserta alasan | tidak |
 | **Invoice pesanan ini sudah dibatalkan** (`INVOICE_CANCELLED`) | Ada pembayaran baru untuk pesanan yang invoicenya sudah Anda batalkan | Periksa dengan website; tangani manual (mis. terbitkan invoice baru dan catat pembayarannya, atau refund), lalu Tandai selesai | tidak |
+| **Jadwal program tidak ada/tidak lengkap (era buku akrual)** (`PROGRAM_PERIOD_REQUIRED`) | Invoice bertanggal pada era buku akrual wajib berperiode pelaksanaan program (pendapatan diakui saat program berjalan), tetapi kiriman tidak membawa jadwal yang dapat dipakai: kosong, hanya satu tanggal, atau lebih dari 366 hari (mis. program belajar mandiri). FMS **tidak memilih tanggal sendiri** | Bila program memang berjadwal: perbaiki jadwal di website lalu minta website mengirim ulang (kunci idempotensi baru). Bila pendapatan produk ini memang diakui saat terbit: **Administrator atau Finance Manager menandai produk `WEB-<id>`** (Produk → ubah **Pengakuan pendapatan (buku akrual)** menjadi "Bukan program — diakui saat invoice terbit"), lalu **Proses ulang** — keputusan akuntansi per produk, lihat 29.4 | ya |
+| **Jadwal program terbalik (selesai sebelum mulai)** (`PROGRAM_PERIOD_INVALID`) | Tanggal selesai lebih awal daripada tanggal mulai pada invoice era buku akrual | Perbaiki data jadwal di website (tanggal kalender WIB), minta kirim ulang. Bila uang sudah diterima dan perlu ditangani manual: Tandai selesai | tidak |
+| **Sisa tagihan sudah habis oleh nota kredit** (`SETTLED_BY_CREDIT_NOTE`) | Invoice pesanan ini sudah punya nota kredit terbit sehingga sisa yang masih dapat dibayar (sisa tagihan dikurangi nota kredit) nol atau lebih kecil daripada pembayaran ini | Bila nota kredit **keliru**: Finance Manager membatalkannya (menu Nota Kredit), lalu **Proses ulang**. Bila nota kredit **benar**: kembalikan uang peserta (Refund), lalu **Tandai selesai** beserta alasan | ya |
 
 <!--role:FINANCE-->
 Langkah Finance Manager pada tabel di atas ada di: **Tutup Buku → Membuka kembali** (Bab {{ref:14.3}}), **Pembayaran** untuk mencatat manual (Bab {{ref:6.1}}), dan **Refund** (Bab {{ref:6.7}}). Hal yang menjadi wewenang **Administrator** (akun penerima, go-live, penomoran, saldo awal akun) Anda teruskan kepadanya.
@@ -66,26 +69,38 @@ Langkah Administrator pada tabel di atas ada di: Pengaturan → **Integrasi** (B
 
 Alasan di luar daftar ini kadang muncul pada baris yang sudah ada (mis. **Proses ulang** gagal karena tanggal go-live digeser ke setelah tanggal pembayaran — `BEFORE_GO_LIVE`). Halaman selalu menampilkan pesan penolakan FMS dan petunjuk umum untuk kasus itu.
 
-## 23.4 Memperbaiki: Proses ulang
+## 29.4 Memperbaiki: Proses ulang
 
 **Proses ulang** menjalankan **kembali pemrosesan yang sama persis** seperti saat kiriman asli datang: pelanggan, produk, invoice terbit, lalu pembayaran dicatat ke akun penerima. Datanya diambil dari kiriman yang tersimpan, atas nama kredensial pengirim (pelakunya tampil sebagai `Integrasi: <nama kredensial>`), dengan **pengaturan kredensial saat ini** (akun penerima dan go-live yang baru Anda perbaiki).
 
-1. Pastikan penyebabnya sudah diperbaiki (tabel 23.3).
+1. Pastikan penyebabnya sudah diperbaiki (tabel 29.3).
 2. Pada baris yang bersangkutan klik **Proses ulang**. Dialog menampilkan peserta, alasan penolakan terakhir, dan cara memperbaikinya.
 3. Klik **Proses ulang sekarang**.
 4. Hasilnya:
    - **Berhasil** — muncul pemberitahuan "Pembayaran dicatat pada invoice …; pengecualian selesai." Baris pindah ke tab *Sudah diproses*; invoice terbit dan pembayaran tercatat di akun penerima. Bila ternyata pembayaran itu **sudah tercatat sebelumnya** (mis. website sempat mengirim ulang dan berhasil), muncul pemberitahuan bahwa pengecualian ditutup — pembayaran **tidak pernah dicatat dua kali**.
    - **Belum berhasil** — dialog tetap terbuka dengan alasan terbaru ("Belum berhasil (KODE): …"). Baris tetap *Menunggu penanganan* dan **Percobaan** bertambah. Perbaiki penyebab yang disebut, lalu coba lagi.
 
+### Pesanan tanpa jadwal (era buku akrual): tandai produk, lalu Proses ulang
+
+Mulai 1 Januari 2027 setiap invoice wajib berperiode pelaksanaan program, karena pendapatan pelatihan diakui **saat program berjalan** (bukan saat uang masuk). Bila website mengirim pesanan **tanpa jadwal yang dapat dipakai** (kosong, hanya satu tanggal, atau berentang lebih dari 366 hari seperti program belajar mandiri), FMS **menolaknya ke Pengecualian** dengan alasan *Jadwal program tidak ada/tidak lengkap* — FMS **tidak pernah memilih tanggal sendiri**, karena itu akan menggeser laba antar bulan. Yang Anda lakukan:
+
+1. **Akuntan memutuskan per produk** bagaimana pendapatan produk itu diakui. Program yang sebenarnya berjadwal: minta website memperbaiki jadwalnya dan mengirim ulang.
+2. Bila pendapatan produk itu **memang diakui saat invoice terbit** (mis. belajar mandiri): **Administrator atau Finance Manager** membuka **Produk**, mencari produk `WEB-<id program>` (produk ini **tetap tersimpan** walau pesanannya ditolak, jadi Anda dapat langsung menandainya), memilih **Ubah**, lalu pada **Pengakuan pendapatan (buku akrual)** pilih **Bukan program — diakui saat invoice terbit** dan simpan. Hanya Administrator dan Finance Manager yang dapat mengubah pilihan ini.
+3. Kembali ke **Pengecualian integrasi** dan klik **Proses ulang**. FMS membaca ulang penandaan produk saat Proses ulang, sehingga pesanan kini diterbitkan dan pendapatannya diakui penuh pada tanggal invoice. Pesanan lain dari produk yang sama ikut berhasil begitu dikirim/diproses ulang.
+
+Anda **tidak** mengisi tanggal program saat Proses ulang (tidak ada layar untuk itu): jalannya hanya dua — website memperbaiki jadwal dan mengirim ulang, atau produk ditandai. Jadwal yang sah **selalu dipakai** walau produknya bertanda "diakui saat terbit". Perubahan jadwal oleh website **sesudah** invoice terbit tidak otomatis: ubah manual lewat **Ubah jadwal** pada invoicenya (izin Administrator/Finance Manager).
+
+> **Status keputusan:** perlakuan di atas (pesanan tanpa jadwal ditolak ke Pengecualian dan akuntan memutuskan per produk) adalah **default yang dipakai dan perlu persetujuan pemilik** (kontrak integrasi v1.1, butir K-1). Bila pemilik memutuskan lain, bab ini diperbarui.
+
 Hal yang perlu diketahui:
 
-- Pada alasan yang **tidak dapat diperbaiki di FMS** (kolom terakhir tabel 23.3 "tidak"), dialog memberi peringatan: memproses ulang isi yang sama akan ditolak lagi kecuali keadaan di FMS ikut berubah. Pilihan yang benar biasanya website mengirim ulang data yang sudah dibetulkan, atau **Tandai selesai**.
+- Pada alasan yang **tidak dapat diperbaiki di FMS** (kolom terakhir tabel 29.3 "tidak"), dialog memberi peringatan: memproses ulang isi yang sama akan ditolak lagi kecuali keadaan di FMS ikut berubah. Pilihan yang benar biasanya website mengirim ulang data yang sudah dibetulkan, atau **Tandai selesai**.
 - Tombol **Proses ulang** **nonaktif** bila kredensial pengirim sudah **dicabut** (Pengaturan → Integrasi). Gunakan **Tandai selesai**.
 - Bila dua orang menekan hampir bersamaan, yang kedua mendapat pemberitahuan bahwa pembayaran itu sudah tercatat atau pengecualiannya sudah ditangani; tidak pernah ada pencatatan ganda.
 - Setiap Proses ulang — berhasil atau gagal — tercatat di **Audit Log** (siapa, kapan, hasil).
 - **FMS tidak memberi tahu website** secara otomatis. Bila website menunggu untuk mengirim email invoice ke peserta, sampaikan kepada admin website bahwa pengecualian sudah diproses agar mereka menekan *Kirim ulang* (kiriman ulang itu dijawab "sudah tercatat" tanpa membuat apa pun yang baru).
 
-## 23.5 Menangani di luar jalur: Tandai selesai
+## 29.5 Menangani di luar jalur: Tandai selesai
 
 Pakai **Tandai selesai** bila pembayaran itu sudah Anda tangani **di luar** jalur otomatis, atau memang tidak perlu dibukukan — misalnya sudah dicatat manual pada invoice yang benar, pelunasan DP yang Anda catat sendiri, atau kiriman yang keliru sementara pembayaran pertamanya sudah benar.
 
@@ -105,20 +120,22 @@ Pakai **Tandai selesai** bila pembayaran itu sudah Anda tangani **di luar** jalu
 | Bila gagal | Tetap menunggu, percobaan bertambah | Tidak ada (satu keputusan) |
 | Hasil | *Sudah diproses* | *Ditandai selesai* |
 
-## 23.6 Setelah itu: penutupan otomatis dan kiriman ulang website
+## 29.6 Setelah itu: penutupan otomatis dan kiriman ulang website
 
 - Bila website **mengirim ulang** pembayaran yang sama dan **berhasil** (mis. setelah Anda memperbaiki penyebabnya), baris *Menunggu penanganan* menutup **sendiri** menjadi *Sudah diproses* (tertulis "kiriman ulang web").
 - Baris *Ditandai selesai* **tidak berubah** oleh kiriman yang berhasil — keputusan Anda dihormati.
 - Bila website mengirim ulang pembayaran yang sama dan **ditolak lagi**, baris yang sudah ditutup **dibuka kembali** dan **Percobaan** bertambah.
 - Satu pembayaran hanya satu baris, berapa pun kali dikirim ulang.
 
-## 23.7 Hasil di menu lain
+## 29.7 Hasil di menu lain — dan mengapa pendapatan belum muncul
 
 Pembayaran peserta yang berhasil dibukukan tampil seperti biasa:
 
 - **Pelanggan:** peserta dibuat otomatis. Daftar Pelanggan secara bawaan menampilkan pelanggan yang Anda input; pilih **Sumber → Web utama** (atau **Semua**) untuk melihat peserta, yang bertanda lencana **Web**. Satu email = satu pelanggan; nama pelanggan yang sudah ada tidak ditimpa.
 - **Invoice:** terbit otomatis dengan satu baris (`<program> — Peserta: <nama> — Jadwal: …`), tanpa PPN, bertanggal sama dengan tanggal bayar. DP menghasilkan invoice berstatus *Sebagian* (PDF: Pembayaran diterima dan Sisa Tagihan); pembayaran penuh langsung *Lunas* (PDF berjudul KWITANSI). Pembuatnya tertulis `Integrasi: <nama kredensial>`.
 - **Pembayaran** dan **Kas & Bank:** pembayaran bermetode "Midtrans – …" masuk ke akun penerima sebesar **nominal program saja** — biaya layanan Midtrans tidak dibukukan di FMS.
+- **Laporan akrual (resmi) dan laporan kas (manajemen) berbeda — itu wajar.** Laporan **resmi** memakai basis **akrual**: saat invoice terbit, nilainya dibukukan sebagai *Pendapatan Diterima di Muka* (2-1300) dan piutang (1-1300); pembayaran peserta hanya mengurangi piutang dan menambah saldo akun Midtrans; **pendapatan (4-1100) baru diakui hari demi hari saat program berjalan** (atau penuh saat terbit bila produknya "diakui saat terbit", atau bagian hari program yang sudah lewat saat invoice terbit). Karena itu pada bulan peserta membayar, **uang sudah masuk akun Midtrans tetapi pendapatan laporan resmi bulan itu masih 0** — itu **bukan** pembayaran yang hilang. Laporan manajemen **basis kas** tetap menampilkan pendapatan saat uang diterima. Contoh: pesanan 3.250.000, DP 1.000.000 pada 10 Jan 2027, program 15–19 Feb 2027 → laba kas Januari 1.000.000 tetapi laba akrual Januari 0; 3.250.000 diakui pada 19 Feb. Total keduanya sama, **waktunya berbeda**. Jangan menjumlahkan keduanya, dan jangan menganggap selisihnya sebagai kesalahan.
+- **Nota kredit dan refund:** bila invoice pesanan sudah punya **nota kredit**, sisa yang masih dapat dibayar adalah sisa tagihan **dikurangi** nota kredit — pembayaran peserta yang melebihinya ditolak (*Pembayaran melebihi sisa tagihan* atau *Sisa tagihan sudah habis oleh nota kredit*). Status pesanan di website membaca nilai ini dari FMS (sisa yang dapat dibayar dan penanda "selesai (nota kredit)"); PDF invoice **tidak berubah** dan tetap menampilkan "Sisa Tagihan" menurut pembayaran.
 <!--role:FINANCE-->
 - **Pencairan ke bank:** saat Midtrans mencairkan dana, Anda mencatat **Transfer** dari akun Midtrans ke rekening bank (Bab {{ref:8.2}}). Selisih kecil antara biaya layanan dan jumlah cair dibereskan dengan entri kas pada akun Midtrans sebelum transfer. Pelunasan DP, refund, dan pembatalan dari website **belum otomatis**: dicatat manual di FMS.
 <!--/role-->
@@ -137,4 +154,6 @@ Pembayaran peserta yang berhasil dibukukan tampil seperti biasa:
 <!--/role-->
 - Jangan memakai **Tandai selesai** hanya untuk membersihkan daftar: tanpa pencatatan manual, pembayaran peserta itu tidak ada di pembukuan.
 - Jangan menonaktifkan akun penerima pembayaran selagi website masih mengirim; setiap pembayaran baru akan ditolak (*Akun penerima / go-live belum diatur*).
+- **Putuskan kebijakan pengakuan pendapatan per produk SEBELUM go-live** (khususnya program belajar mandiri): tanpa keputusan, pesanannya menumpuk di Pengecualian dengan alasan *Jadwal program tidak ada/tidak lengkap*. Produk `WEB-<id>` dapat dibuat dan ditandai Administrator lebih dulu.
+- Selesaikan pengecualian **sebelum menutup bulan**: pemeriksaan Tutup Buku memberi butir PERINGATAN "pengecualian integrasi menunggu penanganan bertanggal ≤ akhir bulan". Menyelesaikannya sesudah bulan ditutup memaksa bulan itu dibuka kembali — dan membuka kembali bulan akrual yang sudah dibekukan itu mahal (foto penutupan dibatalkan dan harus dibekukan ulang berurutan).
 - Pencarian membantu mengaitkan pengecualian dengan pesan peserta: cari dengan email atau delapan karakter pertama ID pesanan.

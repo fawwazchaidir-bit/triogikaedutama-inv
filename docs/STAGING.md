@@ -112,6 +112,30 @@ Migrasi `20261125000000_payment_test_data_reviews` hanya membuat tabel jejak + p
 3. **Finance Manager/Administrator** membuka **Kas & Bank → Pemeriksaan pembayaran**, mencari `00434`, klik **Tandai sebagai data uji — selesai diperiksa**, memeriksa isi dialog, mengisi alasan (contoh: *Transaksi uji coba awal. Tidak ada uang yang benar-benar diterima atau dikeluarkan. Pembayaran telah dibalik dan invoice dibatalkan dengan alasan contoh.*), mencentang pernyataan, lalu menyimpan.
 4. **Verifikasi:** kartu *Tanpa akun* dan *Sebelum/tepat saldo awal* turun satu; transaksi tampil di **Sudah ditinjau (data uji)** dengan alasan/pengguna/waktu; `db:audit-payments` menunjukkan angka yang sama dengan halaman; `db:reconcile` tetap bersih (tidak ada angka pembukuan yang berubah). Keliru? **Buka kembali pemeriksaan** (alasan wajib) — keputusan lama tetap sebagai riwayat.
 
+### 7.y Menyalakan buku akrual di staging untuk menguji integrasi web utama (kontrak v1.1)
+
+Staging berada di **era kas** sampai 1 Januari 2027 (keputusan #68: `accrualStartDate` produksi = 2027-01-01). Aturan periode program pada integrasi web utama (`PROGRAM_PERIOD_REQUIRED`, pemetaan jadwal → periode baris, rencana pengakuan) hanya berlaku untuk invoice bertanggal ≥ `accrualStartDate`, jadi untuk mengujinya operator FMS menyalakan buku akrual dengan tanggal mulai di masa lampau. **Tidak ada layar maupun API untuk ini** — hanya SQL oleh operator yang memegang akses basis data staging (pola yang sama dipakai tes otomatis: `tests/helpers/accrual-era.ts`).
+
+```sql
+-- HANYA di staging, dan HANYA sebelum saldo awal akrual dikunci / sebelum ada periode akrual yang dibekukan.
+-- Pilih tanggal <= tanggal bayar uji (paidAt) DAN <= tanggal go-live kredensial agar invoice uji berada di era akrual:
+UPDATE company_settings SET "accrualStartDate" = DATE '2026-12-01' WHERE id = 1;
+
+-- Kembali ke era kas (buku akrual belum aktif):
+UPDATE company_settings SET "accrualStartDate" = NULL WHERE id = 1;
+-- Atau kembali ke bawaan produksi (keputusan #68):
+UPDATE company_settings SET "accrualStartDate" = DATE '2027-01-01' WHERE id = 1;
+```
+
+Syarat dan peringatan:
+
+- **Jangan di produksi.** Produksi memakai 2027-01-01 dan tidak diubah lewat SQL. Trigger basis data menolak mengubah `accrualStartDate` bila saldo awal akrual sudah dikunci atau sudah ada foto penutupan akrual — staging yang dipakai UAT buku akrual (§8) sebaiknya memakai basis data uji terpisah.
+- Bagan akun harus memuat akun sistem buku akrual (1-1300, 2-1300, 2-1310, 4-1100, dst.); bila tidak, laporan akrual menjawab "Bagan akun belum siap" — terapkan bagan akun usulan (Pengaturan → Keuangan).
+- Jangan mengunci saldo awal akrual atau menutup periode akrual di staging ini: itu mengunci `accrualStartDate` dan menutup jendela uji.
+- Skenario uji era akrual dan hasil yang diharapkan: `docs/INTEGRASI-WEB-UTAMA.md` §17.6b dan §17.9. Hasil buku besar dapat dicocokkan dengan hitung tangan di §10.1 (saldo 1-1300, 2-1300, 4-1100, dan akun Midtrans pada **Laporan → Keuangan basis akrual**).
+- **Rekomendasi tanggal go-live produksi (K-2, keputusan #89 — default yang dipakai, perlu persetujuan pemilik):** go-live ≥ 2027-01-01; akun kas Midtrans dibuat **sebelum Desember 2026 ditutup** dengan tanggal saldo awal ≤ 2026-12-31, atau (bila dibuat sesudahnya) tanggal saldo awal ≥ 2027-01-01 dan go-live ≥ 2027-01-02. Ini rekomendasi, bukan batasan sistem.
+- Putuskan kebijakan pengakuan pendapatan per program (K-1, default yang dipakai: pesanan tanpa jadwal ditolak ke Pengecualian sampai akuntan menandai produk `WEB-<id>` "diakui saat terbit") **sebelum** go-live — lihat kontrak §11.
+
 ## 8. Uji paralel (UAT) — 2 sampai 4 minggu
 
 Jalankan sistem baru **berdampingan** dengan proses lama (Word/Excel). Prinsip: **proses lama tetap dokumen resmi**, sistem baru dibuktikan angkanya sama.

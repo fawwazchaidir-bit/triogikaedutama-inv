@@ -1,7 +1,7 @@
 <!--roles:ADMIN-->
 # Bab 20 — Integrasi dengan Sistem Lain
 
-> **Peran:** hanya **Administrator** (Pengaturan → Integrasi). Pembayaran peserta yang ditolak ditangani Finance Manager **dan** Administrator di menu *Pengecualian integrasi* (Bab {{ref:23}}).
+> **Peran:** hanya **Administrator** (Pengaturan → Integrasi). Pembayaran peserta yang ditolak ditangani Finance Manager **dan** Administrator di menu *Pengecualian integrasi* (Bab {{ref:29}}).
 
 Tab **Integrasi** mengelola **kredensial mesin-ke-mesin** untuk sistem lain, misalnya website pendaftaran dan Trilogika Internal Portal/HRIS, yang memanggil FMS secara otomatis. Lapisan ini berupa **fondasi keamanan** — setiap permintaan ditandatangani HMAC, berlaku **sekali** (anti-replay), dibatasi per **scope**, dan tercatat di audit log — ditambah satu fitur bisnis yang sudah berjalan: **pembayaran peserta dari website menjadi invoice otomatis** (Midtrans). Spesifikasi teknis untuk pengembang ada di `docs/INTEGRATION.md`; kontrak pembayaran peserta (alur, aturan, katalog galat, panduan uji) di `docs/INTEGRASI-WEB-UTAMA.md`.
 
@@ -62,7 +62,7 @@ Akibat bagi pembayaran peserta: pengecualian yang masih *Menunggu penanganan* at
 
 Daftar kredensial menampilkan **Nama**, **Key ID**, **Scope** (beserta akun penerima dan go-live bila diatur), **Batas** permintaan per menit, **Terakhir dipakai**, dan **Status**; tombol **Ubah**, **Rotasi rahasia**, dan **Cabut** ada pada kolom Aksi. Pembuatan, perubahan (termasuk akun penerima dan go-live), rotasi, dan pencabutan tercatat di Audit Log dengan aksi berawalan `integration.` (Bab {{ref:21}}); pembayaran peserta yang diproses atau ditolak tercatat dengan aksi `integration.participant-payment.*` atas nama `api:<Key ID>`.
 
-Pantau juga **lonceng** dan menu **Pengecualian integrasi** (Bab {{ref:23}}): setiap penolakan pembayaran peserta muncul di sana.
+Pantau juga **lonceng** dan menu **Pengecualian integrasi** (Bab {{ref:29}}): setiap penolakan pembayaran peserta muncul di sana.
 
 ## 20.6 Menyiapkan penerimaan pembayaran peserta (go-live)
 
@@ -79,19 +79,25 @@ Urutan kerja Administrator sebelum website mulai mengirim pembayaran sungguhan. 
 | 7 | **Buat kredensial** website (kedua scope, IP server website), pilih **Akun penerima pembayaran** dan **Tanggal go-live**; serahkan Key ID dan Rahasia kepada tim website secara aman | Bagian 20.2 |
 | 8 | Pastikan keempat butir **Kesiapan penerimaan pembayaran** hijau; minta Finance Manager **tidak menutup buku melewati tanggal go-live** sebelum kotak pengecualian bersih | Bagian 20.2 |
 | 9 | Uji ujung ke ujung bersama tim website di staging (DP, pembayaran penuh, kegagalan lalu pemulihan) | `docs/INTEGRASI-WEB-UTAMA.md` §17 |
-| 10 | Pastikan Finance Manager dan Anda tahu cara menangani pengecualian | Bab {{ref:23}} |
+| 10 | **Putuskan bersama akuntan kebijakan pengakuan pendapatan per program** yang dijual online: program **berjadwal** → website wajib mengirim jadwalnya; program **tanpa jadwal / belajar mandiri** → bila pendapatannya diakui saat terbit, **buat produk `WEB-<id program>` lebih dulu** (nama, satuan "Peserta", tanpa pajak) dan **tandai "Bukan program — diakui saat invoice terbit"** sebelum pesanan pertama. Tanpa keputusan, pesanannya masuk Pengecualian *Jadwal program tidak ada/tidak lengkap* | Menu Produk → Ubah → Pengakuan pendapatan; Bab {{ref:29}} |
+| 11 | Pastikan Finance Manager memahami bahwa **laporan resmi = akrual**: pembayaran peserta **tidak menjadi pendapatan sampai program berjalan**, jadi laba kas dan laba akrual berbeda | Bab {{ref:29}} (bagian "mengapa pendapatan belum muncul") |
+| 12 | Pastikan Finance Manager dan Anda tahu cara menangani pengecualian | Bab {{ref:29}} |
+
+> **Rekomendasi tanggal go-live pada era buku akrual (default yang dipakai, perlu persetujuan pemilik).** Pilih **tanggal go-live 1 Januari 2027 atau sesudahnya**, dan buat akun kas "Midtrans (dalam penyelesaian)" **sebelum Desember 2026 ditutup** dengan **tanggal saldo awal 31 Desember 2026 atau sebelumnya**. Bila akun terpaksa dibuat sesudah Desember 2026 ditutup, tanggal saldo awalnya tidak boleh jatuh di periode tertutup (paling awal 1 Januari 2027), sehingga go-live paling awal **2 Januari 2027** (aturan "saldo awal akun sebelum go-live" tidak berubah). Alasannya: menghindari invoice era kas yang programnya menyentuh tahun 2027 (harus diinventarisasi ke saldo awal akrual) dan jendela pembekuan perubahan 23 Des 2026 – 5 Jan 2027. Ini rekomendasi, bukan batasan sistem.
 
 > **Peringatan — snapshot logo, cap, dan tanda tangan.** Gambar dan teks perusahaan diambil sebagai *salinan beku* **pada saat invoice terbit**, dan invoice yang sudah terbit **tidak dapat diperbaiki**. Karena invoice otomatis terbit tanpa Anda melihatnya lebih dulu, **simpan langkah 5 sebelum pembayaran peserta pertama masuk** — invoice otomatis pertama yang terbit tanpa cap atau tanda tangan akan selamanya tanpa keduanya. Periksa PDF contoh (pratinjau draft) terlebih dahulu.
 
 ## 20.7 Pengecualian integrasi: bagian Administrator
 
-Pembayaran peserta yang ditolak aturan pembukuan tidak hilang: ia masuk ke **Pengecualian integrasi** dan ditangani lewat **Proses ulang** atau **Tandai selesai** (Bab {{ref:23}}; Finance Manager dan Administrator sama-sama dapat melakukannya). Penyebab yang **memerlukan Anda**:
+Pembayaran peserta yang ditolak aturan pembukuan tidak hilang: ia masuk ke **Pengecualian integrasi** dan ditangani lewat **Proses ulang** atau **Tandai selesai** (Bab {{ref:29}}; Finance Manager dan Administrator sama-sama dapat melakukannya). Penyebab yang **memerlukan Anda**:
 
 | Alasan di halaman | Yang Anda lakukan |
 |---|---|
 | **Akun penerima / go-live belum diatur** | Isi **Akun penerima pembayaran** dan **Tanggal go-live** pada kredensial (**Ubah**) |
 | **Penomoran invoice belum dikonfirmasi** | Konfirmasi penomoran (Bab {{ref:17.3}}) |
 | **Tanggal pembayaran tidak setelah saldo awal akun** | Periksa tanggal saldo awal akun penerima (Bab {{ref:18.2}}); koreksi bila keliru |
+| **Jadwal program tidak ada/tidak lengkap (era buku akrual)** | Bersama akuntan putuskan pengakuan pendapatan produk itu; bila diakui saat terbit, **tandai produk `WEB-<id>`** (Produk → Pengakuan pendapatan) lalu Proses ulang (Bab {{ref:29}}); selain itu website memperbaiki jadwal dan mengirim ulang |
+| **Sisa tagihan sudah habis oleh nota kredit** | Finance Manager membatalkan nota kredit yang keliru lalu Proses ulang; bila benar, refund lalu Tandai selesai |
 
 Setelah diperbaiki, Finance Manager atau Anda menekan **Proses ulang** pada baris yang bersangkutan.
 

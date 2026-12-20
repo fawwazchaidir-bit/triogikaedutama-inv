@@ -84,7 +84,7 @@ Contoh satu siklus lengkap. **SAK** = Staf Administrasi Keuangan, **Anda** = Fin
 | Pembayaran lama tanpa akun / rekening diragukan | Anda **kaitkan/konfirmasi** dengan bukti — Bab {{ref:8.8}} |
 | Rekonsiliasi final tapi ada koreksi | Anda **buka kembali** (periode terakhir) |
 | Bulan sudah ditutup | Anda **buka kembali** periode terakhir, atau koreksi bertanggal hari ini |
-| Pembayaran peserta dari website ditolak (butir di lonceng: *pengecualian integrasi*) | Perbaiki penyebabnya lalu **Proses ulang**, atau **Tandai selesai** beserta alasan — Bab {{ref:23}} |
+| Pembayaran peserta dari website ditolak (butir di lonceng: *pengecualian integrasi*) | Perbaiki penyebabnya lalu **Proses ulang**, atau **Tandai selesai** beserta alasan — Bab {{ref:29}} |
 <!--/role-->
 <!--role:ADMIN-->
 Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Administrator **menyiapkan dan menjaga** fondasinya. Ringkasnya:
@@ -110,7 +110,7 @@ Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Adm
 | Salah saldo awal / akun kas baru | Pengaturan → Keuangan (sebelum ada transaksi atau pada periode yang belum ditutup) |
 | Format nomor invoice perlu diubah | Pengaturan → Penomoran invoice |
 | Kredensial integrasi bocor | Pengaturan → Integrasi → **Cabut** / rotasi rahasia |
-| Pembayaran peserta dari website ditolak (akun penerima, go-live, penomoran, atau saldo awal akun belum benar) | Perbaiki di Pengaturan → Integrasi / Penomoran / Keuangan, lalu **Proses ulang** di Pengecualian integrasi (Bab {{ref:23}}) |
+| Pembayaran peserta dari website ditolak (akun penerima, go-live, penomoran, atau saldo awal akun belum benar) | Perbaiki di Pengaturan → Integrasi / Penomoran / Keuangan, lalu **Proses ulang** di Pengecualian integrasi (Bab {{ref:29}}) |
 | "Foto berubah!" atau "KAS TIDAK COCOK" | Periksa Audit Log segera; jangan menutup buku sebelum jelas |
 <!--/role-->
 
@@ -290,7 +290,7 @@ Khusus Finance Manager (pemeriksaan pembayaran lama dan pembalikan):
 <!--/role-->
 <!--role:FINANCE,ADMIN-->
 
-Khusus pembayaran peserta dari website (menu **Pengecualian integrasi**, Bab {{ref:23}}):
+Khusus pembayaran peserta dari website (menu **Pengecualian integrasi**, Bab {{ref:29}}):
 
 | Pesan / gejala | Penyebab | Solusi |
 |---|---|---|
@@ -299,7 +299,10 @@ Khusus pembayaran peserta dari website (menu **Pengecualian integrasi**, Bab {{r
 | “… (INVOICE_NUMBER_COLLISION): Nomor invoice berikutnya (…) sudah dipakai invoice lain …” | Nomor berikutnya menurut pengaturan penomoran sama dengan nomor invoice yang sudah ada (mis. penghitung mulai lagi dari 1 di pergantian tahun/bulan pada format tanpa tahun/bulan) | Administrator: Pengaturan → Penomoran invoice, naikkan nomor berikutnya atau ubah format; lalu **Proses ulang** |
 | “… (ACCOUNT_NOT_CONFIGURED): Akun penerima pembayaran … belum diatur / tidak aktif” | Kredensial belum punya akun penerima atau go-live, atau akunnya nonaktif | Administrator: Pengaturan → Integrasi (**Ubah**); lalu **Proses ulang** |
 | “… (ACCOUNT_OPENING_DATE): Tanggal pembayaran … sama dengan atau sebelum saldo awal akun penerima …” | Saldo awal akun penerima bertanggal sama atau lebih akhir dari tanggal bayar | Administrator memeriksa tanggal saldo awal akun; koreksi bila keliru, lalu **Proses ulang** |
-| “… (OVERPAYMENT): Pembayaran … melebihi sisa tagihan …” | Nominal melebihi sisa invoice (mis. pembayaran ganda) | Refund atau penyesuaian manual; lalu **Tandai selesai** beserta alasan |
+| “… (OVERPAYMENT): Pembayaran … melebihi sisa tagihan [setelah nota kredit] …” | Nominal melebihi sisa invoice setelah nota kredit (mis. pembayaran ganda) | Refund atau penyesuaian manual; lalu **Tandai selesai** beserta alasan |
+| “… (PROGRAM_PERIOD_REQUIRED): Invoice bertanggal … wajib berperiode pelaksanaan program …” | Era buku akrual: pesanan tanpa jadwal yang dapat dipakai (kosong, satu tanggal, atau > 366 hari) dan produk belum "diakui saat terbit" | Website memperbaiki jadwal dan mengirim ulang; atau Administrator/Finance Manager menandai produk `WEB-<id>` "Bukan program — diakui saat invoice terbit" (Produk → Pengakuan pendapatan), lalu **Proses ulang** (Bab {{ref:29}}) |
+| “… (PROGRAM_PERIOD_INVALID): Jadwal program terbalik …” | Tanggal selesai sebelum tanggal mulai | Website memperbaiki jadwal dan mengirim ulang; atau **Tandai selesai** beserta alasan |
+| “… (SETTLED_BY_CREDIT_NOTE): Sisa tagihan invoice ini sudah habis oleh nota kredit …” | Nota kredit terbit menghabiskan sisa yang dapat dibayar | Finance Manager membatalkan nota kredit yang keliru lalu **Proses ulang**; bila benar, refund uang peserta lalu **Tandai selesai** |
 | “Kredensial integrasi … sudah dicabut, sehingga pembayaran ini tidak dapat diproses ulang …” | Kredensial pengirim sudah dicabut | **Tandai selesai** beserta alasan (catat manual dulu bila uang perlu dibukukan) |
 | “Pengecualian ini sudah diproses / ditandai selesai …” | Rekan lain sudah menanganinya | Muat ulang daftar; tidak ada tindakan |
 | “Pembayaran ini ternyata sudah tercatat sebelumnya; pengecualian ditutup” | Website sempat mengirim ulang dan berhasil | Tidak ada tindakan; pembayaran tidak dicatat dua kali |
@@ -340,7 +343,11 @@ Khusus pembayaran peserta dari website (menu **Pengecualian integrasi**, Bab {{r
 **Apakah isi pop-up memuat nominal atau alasan?** Tidak. Isinya sengaja singkat (nama pelanggan/pengaju) karena lewat layanan push peramban; rincian dibuka di aplikasi setelah masuk.
 
 <!--role:FINANCE,ADMIN-->
-**Pembayaran peserta dari website tidak muncul sebagai invoice. Mengapa?** Buka menu **Pengecualian integrasi** (atau butir merah di lonceng): bila FMS menolak pembayaran itu, alasan dan cara memperbaikinya tertulis di sana (Bab {{ref:23}}). Bila tidak ada di sana, kemungkinannya pembayaran dikirim sebelum tanggal go-live (memang tidak dibuatkan invoice), website belum mengirimnya, atau kiriman salah bentuk — periksa Audit Log (aksi `integration.participant-payment.rejected`) dan tanyakan ke tim website.
+**Pembayaran peserta dari website tidak muncul sebagai invoice. Mengapa?** Buka menu **Pengecualian integrasi** (atau butir merah di lonceng): bila FMS menolak pembayaran itu, alasan dan cara memperbaikinya tertulis di sana (Bab {{ref:29}}). Bila tidak ada di sana, kemungkinannya pembayaran dikirim sebelum tanggal go-live (memang tidak dibuatkan invoice), website belum mengirimnya, atau kiriman salah bentuk — periksa Audit Log (aksi `integration.participant-payment.rejected`) dan tanyakan ke tim website.
+<!--/role-->
+
+<!--role:FINANCE,ADMIN-->
+**Peserta sudah membayar bulan ini, mengapa pendapatan laporan resmi bulan itu 0?** Laporan resmi memakai basis **akrual**: uang peserta masuk akun Midtrans dan mengurangi piutang, tetapi **pendapatan baru diakui saat program berjalan** (atau saat terbit bagi produk "diakui saat terbit"). Laporan manajemen basis kas menampilkan pendapatan saat uang diterima, sehingga **laba kas dan laba akrual berbeda** pada bulan yang sama. Total jangka panjangnya sama; ini bukan pembayaran yang hilang (Bab {{ref:29}}).
 <!--/role-->
 
 **Apakah gambar di panduan sama persis dengan layar saya?** Tata letak sama; data pada gambar adalah data contoh, dan menu/tombol mengikuti peran Anda.
