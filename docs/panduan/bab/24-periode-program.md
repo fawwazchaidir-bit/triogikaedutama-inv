@@ -64,7 +64,7 @@ Saat **verifikasi**, periode setiap baris tampil di kolom **Periode pelaksanaan*
 Satu program sering ditagih dalam beberapa baris (biaya pelatihan, transport, administrasi). Supaya tidak mengetik tanggal berulang-ulang:
 
 1. Isi **Mulai** dan **Selesai** pada satu baris.
-2. Klik **Terapkan ke semua baris** di kotak periode baris itu. Tombol ini muncul bila invoice punya lebih dari satu baris dan periode baris itu sudah terisi.
+2. Klik **Terapkan ke semua baris** di kotak periode baris itu. Tombol ini muncul bila invoice punya lebih dari satu baris dan **Mulai** atau **Selesai** baris itu sudah diisi. Pastikan keduanya terisi sebelum menekannya — isian periode di baris lain akan ditimpa.
 3. Periode yang sama tersalin ke **semua** baris dan menimpa isian sebelumnya.
 
 > Bila ada baris yang programnya berbeda, atau baris produk "diakui saat terbit" yang tidak perlu berperiode, perbaiki atau kosongkan baris itu **setelah** menekan tombol. Produk "diakui saat terbit" yang tetap diberi periode akan diakui sepanjang periode tersebut, bukan sekaligus.
@@ -170,7 +170,7 @@ Tombol **Ubah jadwal** hanya tersedia untuk **Finance Manager** dan **Administra
 | Baris "diakui saat terbit" | Tidak ikut dalam dialog karena sudah diakui penuh saat terbit. |
 | Baris invoice 2026 yang belum berperiode | Diisi lewat inventarisasi periode program pada wizard saldo awal akrual, bukan di sini. |
 
-> Waktu terbaik mengubah jadwal adalah **sebelum menutup buku** bulan itu. Daftar periksa tutup buku akrual memuat butir peringatan **"Program terlaksana di bulan ini sesuai jadwal"**, yang menyebut baris program bernilai ≥ Rp500.000 yang berjadwal di bulan tersebut: *"terlaksana sesuai jadwal? Bila tertunda, ubah jadwal sebelum menutup."* Tentang tutup buku, lihat Bab {{ref:14}}.
+> Waktu terbaik mengubah jadwal adalah **sebelum menutup buku** bulan itu. Daftar periksa tutup buku akrual memuat butir peringatan **"Program terlaksana di bulan ini sesuai jadwal"**, yang menyebut baris program bernilai ≥ Rp500.000 yang berjadwal di bulan tersebut: *"terlaksana sesuai jadwal? Bila tertunda, ubah jadwal sebelum menutup."* Tentang tutup buku, lihat Bab {{ref:14}} dan {{ref:28.9}}.
 <!--/role-->
 
 <!--role:FINANCE-->

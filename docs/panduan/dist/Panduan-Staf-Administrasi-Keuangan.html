@@ -1236,7 +1236,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <li>Jurnal buku akrual <strong>diturunkan otomatis</strong> dari transaksi sumbernya (saldo awal akrual, invoice terbit, pengakuan pendapatan, nota kredit, pembatalan invoice, tagihan pemasok, amortisasi beban dibayar di muka, pembayaran, dan seluruh jurnal kas lain). Jurnal ini <strong>tidak dapat diubah langsung</strong>; perbaikan selalu dilakukan pada transaksi sumbernya.</li>
 </ul>
 <h2 id="s-96">15.2 Laporan yang sama di kedua basis</h2>
-<p>Pada basis akrual, lima laporan biasa tetap ada; judulnya bertanda &quot;(Basis Akrual)&quot;:</p>
+<p>Pada basis akrual, kelima laporan biasa tetap ada. Laba Rugi, Neraca, Neraca Saldo, dan Buku Besar judulnya bertanda &quot;(Basis Akrual)&quot;; Arus Kas tetap dari buku kas:</p>
 <table>
 <thead>
 <tr>
@@ -1510,7 +1510,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <p>Satu program sering ditagih dalam beberapa baris (biaya pelatihan, transport, administrasi). Supaya tidak mengetik tanggal berulang-ulang:</p>
 <ol>
 <li>Isi <strong>Mulai</strong> dan <strong>Selesai</strong> pada satu baris.</li>
-<li>Klik <strong>Terapkan ke semua baris</strong> di kotak periode baris itu. Tombol ini muncul bila invoice punya lebih dari satu baris dan periode baris itu sudah terisi.</li>
+<li>Klik <strong>Terapkan ke semua baris</strong> di kotak periode baris itu. Tombol ini muncul bila invoice punya lebih dari satu baris dan <strong>Mulai</strong> atau <strong>Selesai</strong> baris itu sudah diisi. Pastikan keduanya terisi sebelum menekannya — isian periode di baris lain akan ditimpa.</li>
 <li>Periode yang sama tersalin ke <strong>semua</strong> baris dan menimpa isian sebelumnya.</li>
 </ol>
 <blockquote>
@@ -1789,7 +1789,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 </ul>
 <p>Hasil keputusan dapat Anda lihat di kartu <strong>Nota kredit</strong> pada invoice, atau di daftar nota kredit (17.9).</p>
 <p>Nota kredit yang <strong>sudah terbit tidak dapat Anda ubah atau batalkan</strong>. Bila ternyata keliru, laporkan ke Finance Manager.</p>
-<p>Ajuan yang masih <strong>menunggu persetujuan</strong> dengan tanggal di suatu bulan akan <strong>menghalangi tutup buku</strong> bulan itu (Bab 13). Ajukan nota kredit sedini mungkin, dan jangan biarkan ajuan menggantung menjelang akhir bulan.</p>
+<p>Ajuan yang masih <strong>menunggu persetujuan</strong> dengan tanggal di suatu bulan akan <strong>menghalangi tutup buku</strong> bulan itu setelah saldo awal akrual dikunci (20.7). Ajukan nota kredit sedini mungkin, dan jangan biarkan ajuan menggantung menjelang akhir bulan.</p>
 <h2 id="s-116">17.6 Nota kredit otomatis dari refund</h2>
 <p>Mulai 1 Januari 2027, setiap <strong>refund</strong> pembayaran invoice otomatis membuat nota kredit berstatus <strong>Terbit</strong> pada saat yang sama. Tanggal, PPN, dan alasannya diambil dari refund tersebut. Nilainya sama dengan uang yang dikembalikan ditambah PPh dipotong yang ikut dibatalkan. Di daftar, nota kredit ini bertanda <strong>Dari refund</strong>. Angka kas refund tidak berubah karena nota kredit ini.</p>
 <p>Refund <strong>tidak</strong> membuat nota kredit bila tanggal refund sebelum 1 Januari 2027, atau sebelum tanggal invoice (pengembalian uang muka).</p>
@@ -1961,7 +1961,8 @@ Disetujui, belum ada pembayaran ──► (Finance Manager) Batalkan tagihan ─
 </ol>
 <p>Pencegahan pemasok ganda:</p>
 <ul>
-<li><strong>Nama yang sama tidak dapat dicatat dua kali.</strong> Bila pemasok itu ternyata sudah diarsipkan, pesan meminta Anda mengaktifkannya kembali.</li>
+<li><strong>Nama yang sama tidak dapat dicatat dua kali.</strong> Bila pemasok itu ternyata sudah diarsipkan, pesan meminta pemasok itu diaktifkan kembali.
+Mengaktifkan kembali pemasok adalah wewenang Finance Manager — minta Finance Manager mengaktifkannya.</li>
 <li>Bila ada pemasok lain dengan <strong>NPWP atau email yang sama</strong>, sistem menampilkan daftarnya. Periksa dulu; bila memang pemasok berbeda, klik <strong>Tetap simpan (pemasok berbeda)</strong>.</li>
 </ul>
 <h3>Mengubah data pemasok</h3>
@@ -2058,7 +2059,8 @@ Disetujui, belum ada pembayaran ──► (Finance Manager) Batalkan tagihan ─
 </tr>
 </tbody></table>
 <blockquote>
-<p><strong>Membalik entri pembayaran membuat tagihan terbuka lagi.</strong> Bila entri pembayaran salah kategori, balikkan entrinya lalu bayar ulang dari halaman tagihan.</p>
+<p><strong>Membalik entri pembayaran membuat tagihan terbuka lagi.</strong> Bila entri pembayaran salah kategori, balikkan entrinya lalu bayar ulang dari halaman tagihan.
+Membalik entri yang sudah berlaku adalah wewenang Finance Manager — minta Finance Manager membaliknya. Entri yang masih menunggu cukup dibatalkan pengajuannya di halaman Pengeluaran.</p>
 </blockquote>
 <h2 id="s-129">18.6 Daftar utang usaha &amp; umur utang</h2>
 <p>Laporan ini menunjukkan tagihan yang <strong>disetujui dan belum lunas</strong> per tanggal tertentu.</p>
@@ -2392,7 +2394,7 @@ Disetujui, belum ada pembayaran ──► (Finance Manager) Batalkan tagihan ─
 </thead>
 <tbody><tr>
 <td>1</td>
-<td><strong>Pindahan buku kas per 31 Des 2026</strong></td>
+<td><strong>Pindahan buku kas per 31/12/2026</strong></td>
 <td>Saldo akun neraca buku kas dipindahkan apa adanya; seluruh laba rugi buku kas sampai 31 Des 2026 masuk 3-2100 Laba Ditahan</td>
 <td>Otomatis</td>
 </tr>

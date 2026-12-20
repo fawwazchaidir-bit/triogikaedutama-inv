@@ -59,7 +59,7 @@ Halaman **Jurnal Penyesuaian Akrual** tidak ada di menu samping. Bukanya dari me
 4. Bila ada, pilih **Templat berulang** (muncul untuk jenis beban/pendapatan masih harus dibayar/diterima bila ada templat aktif yang sejenis) — baris jurnal terisi otomatis dari templat.
 5. Periksa kotak **Balik otomatis pada …** (bawaan tercentang untuk beban/pendapatan masih harus dibayar/diterima; tidak tercentang untuk penyesuaian akrual lain).
 6. Isi **Keterangan** (mis. *Gaji Januari 2027 dibayar Februari*).
-7. Isi baris: **Akun**, **Debit** atau **Kredit** (salah satu saja per baris), dan **Catatan** (opsional). Klik **Tambah baris** bila perlu. Jurnal minimal memakai dua akun berbeda. Hanya akun pendapatan/beban, 1-1310, dan 2-1400 yang dapat dipilih; akun lain (kas/bank, piutang, utang, pendapatan diterima di muka, dan sebagainya) tidak tersedia, karena akun-akun itu hanya berubah lewat transaksinya sendiri.
+7. Isi baris: **Akun**, **Debit** atau **Kredit** (salah satu saja per baris), dan **Catatan** (opsional). Klik **Tambah baris** bila perlu. Jurnal minimal memakai dua akun berbeda. Hanya akun pendapatan/beban (kecuali 4-1900 Pengurang Pendapatan), 1-1310, dan 2-1400 yang dapat dipilih; akun lain (kas/bank, piutang, utang, pendapatan diterima di muka, dan sebagainya) tidak tersedia, karena akun-akun itu hanya berubah lewat transaksinya sendiri.
 8. Tunggu tulisan **Seimbang ✓** di bawah tabel, lalu klik **Simpan jurnal**.
 
 | Tampilan | Artinya |
@@ -86,7 +86,7 @@ Beban rutin (gaji, honor instruktur/asesor, sewa, utilitas) sebaiknya dibuat **t
 2. Templat aktif bertanda **Belum dicatat** (kuning) atau **Sudah dicatat** (hijau) untuk bulan itu.
 3. Klik **Catat** pada templat yang belum dicatat. Formulir terisi: tanggal akhir bulan (paling lambat hari ini), keterangan (nama templat + bulan), akun, dan perkiraan nominal. **Sesuaikan nominal dengan angka sebenarnya**, lalu **Simpan jurnal**.
 
-**Pengingat saat tutup buku.** Daftar periksa akrual di halaman **Tutup Buku** memuat butir **"Templat beban akrual bulan ini sudah dicatat"**. Bila ada templat yang belum dicatat, namanya disebut dan butir itu berstatus **peringatan** — Anda boleh melanjutkan penutupan setelah mencentang **Saya sudah meninjau dan menerima ini** (mis. bulan itu memang tidak ada honor). Daftar periksa juga memuat pernyataan **"Tidak ada program terlaksana ≥ Rp500.000 yang belum diinvoice"** yang selalu perlu Anda akui; bila ada program seperti itu, catat dulu jurnal *Pendapatan masih harus diterima*. Lihat {{ref:14.2}}.
+**Pengingat saat tutup buku.** Daftar periksa akrual di halaman **Tutup Buku** memuat butir **"Templat beban akrual bulan ini sudah dicatat"**. Bila ada templat yang belum dicatat, namanya disebut dan butir itu berstatus **peringatan** — Anda boleh melanjutkan penutupan setelah mencentang **Saya sudah meninjau dan menerima ini** (mis. bulan itu memang tidak ada honor). Daftar periksa juga memuat pernyataan **"Tidak ada program terlaksana ≥ Rp500.000 yang belum diinvoice"** yang selalu perlu Anda akui; bila ada program seperti itu, catat dulu jurnal *Pendapatan masih harus diterima*. Butir-butir ini muncul setelah saldo awal akrual dikunci; lihat {{ref:14.2}} dan {{ref:28.9}}.
 
 ## 27.4 Membalikkan jurnal penyesuaian akrual
 
@@ -101,6 +101,8 @@ Tombol **Balikkan** tidak muncul bila:
 - jurnal itu sudah pernah dibalikkan, atau jurnal itu sendiri adalah jurnal pembalik;
 - jurnal itu sudah **dibalik otomatis** (hari ini sudah tanggal 1 bulan berikutnya atau sesudahnya) — pembalik otomatis sudah menetralkannya; bila nominalnya salah, catat jurnal koreksi;
 - tanggal pembaliknya (hari ini; untuk jenis pembuka 1 Januari 2027) jatuh pada bulan yang **sudah ditutup** di Tutup Buku.
+
+Jurnal jenis **pembuka** hanya dapat dicatat atau dibalikkan selama saldo awal akrual **belum dikunci** ({{ref:28}}); setelah terkunci, tombol **Balikkan** masih tampil tetapi tindakannya ditolak.
 <!--/role-->
 
 ## 27.5 Beban dibayar di muka — pertanyaan pada pengeluaran
@@ -148,7 +150,7 @@ Klik **Jadwal prabayar** pada baris pengeluaran. Dialog **Jadwal beban dibayar d
 Anda dapat **mengisi atau mengubah** jadwal hanya pada pengeluaran **milik Anda yang masih menunggu persetujuan** (tombol **Simpan jadwal** / **Simpan perubahan**). Jadwal pada pengeluaran lain yang sudah berjadwal hanya dapat Anda **lihat**. Perubahan jadwal pengeluaran yang sudah disetujui dilakukan oleh Finance Manager — sampaikan bila periode manfaat berubah (mis. sewa dihentikan lebih awal).
 <!--/role-->
 <!--role:FINANCE-->
-Anda dapat mengisi atau mengubah jadwal pada pengeluaran mana pun (yang menunggu maupun sudah berlaku). Pada pengeluaran yang sudah berlaku, jadwal baru langsung berlaku di buku akrual. Pengisian pertama memakai tombol **Simpan jadwal**.
+Anda dapat mengisi atau mengubah jadwal pada pengeluaran mana pun (yang menunggu maupun sudah berlaku), kecuali jadwal pertama pada pengeluaran yang tanggalnya jatuh di bulan yang buku akrualnya sudah dibekukan. Pada pengeluaran yang sudah berlaku, jadwal baru langsung berlaku di buku akrual. Pengisian pertama memakai tombol **Simpan jadwal**.
 
 **Mengubah jadwal**
 

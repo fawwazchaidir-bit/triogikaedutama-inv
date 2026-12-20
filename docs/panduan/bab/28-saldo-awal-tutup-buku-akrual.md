@@ -58,7 +58,7 @@ Halaman terdiri dari sembilan bagian bernomor:
 
 | No. | Bagian | Isi | Cara terisi |
 |---|---|---|---|
-| 1 | **Pindahan buku kas per 31 Des 2026** | Saldo akun neraca buku kas dipindahkan apa adanya; seluruh laba rugi buku kas sampai 31 Des 2026 masuk 3-2100 Laba Ditahan | Otomatis |
+| 1 | **Pindahan buku kas per 31/12/2026** | Saldo akun neraca buku kas dipindahkan apa adanya; seluruh laba rugi buku kas sampai 31 Des 2026 masuk 3-2100 Laba Ditahan | Otomatis |
 | 2 | **Piutang usaha per invoice** | Piutang = total invoice − pembayaran sebelum 1 Jan 2027, untuk invoice terbit sebelum tanggal itu yang tidak batal sebelumnya. Saldo 1-1300 buku kas diganti saldo per invoice ini. Ditampilkan juga PPN keluaran belum dibayar (2-1210) | Otomatis; klik **Rincian … invoice** untuk daftar lengkap |
 | 3 | **Inventarisasi periode program** | Baris invoice sebelum 1 Jan 2027 yang programnya berlangsung pada/setelah tanggal itu, dan invoice 2027 yang terbit tanpa periode. Totalnya menjadi **Pendapatan diterima di muka** (2-1300) | Diisi per baris atau diimpor (G0-1) |
 | 4 | **Uang muka pelanggan** | Pembayaran sebelum 1 Jan 2027 atas invoice bertanggal 2027 (2-1310) | Otomatis |

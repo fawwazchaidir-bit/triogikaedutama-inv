@@ -75,7 +75,13 @@ Klik **Pemasok** di halaman Tagihan Pemasok untuk membuka daftar pemasok. Kolomn
 
 Pencegahan pemasok ganda:
 
-- **Nama yang sama tidak dapat dicatat dua kali.** Bila pemasok itu ternyata sudah diarsipkan, pesan meminta Anda mengaktifkannya kembali.
+- **Nama yang sama tidak dapat dicatat dua kali.** Bila pemasok itu ternyata sudah diarsipkan, pesan meminta pemasok itu diaktifkan kembali.
+<!--role:STAFF-->
+  Mengaktifkan kembali pemasok adalah wewenang Finance Manager — minta Finance Manager mengaktifkannya.
+<!--/role-->
+<!--role:FINANCE-->
+  Aktifkan kembali lewat tombol **Aktifkan** di daftar pemasok.
+<!--/role-->
 - Bila ada pemasok lain dengan **NPWP atau email yang sama**, sistem menampilkan daftarnya. Periksa dulu; bila memang pemasok berbeda, klik **Tetap simpan (pemasok berbeda)**.
 
 ### Mengubah data pemasok
@@ -221,6 +227,9 @@ Kartu **Pembayaran** menampilkan **Dibayar (berlaku)**, **Menunggu persetujuan**
 | Entri dibalik … — tidak berlaku / Entri ditolak — tidak berlaku | Tidak mengurangi utang; bila sebelumnya berlaku, tagihan terbuka lagi |
 
 > **Membalik entri pembayaran membuat tagihan terbuka lagi.** Bila entri pembayaran salah kategori, balikkan entrinya lalu bayar ulang dari halaman tagihan.
+<!--role:STAFF-->
+> Membalik entri yang sudah berlaku adalah wewenang Finance Manager — minta Finance Manager membaliknya. Entri yang masih menunggu cukup dibatalkan pengajuannya di halaman Pengeluaran.
+<!--/role-->
 
 <!--role:FINANCE-->
 Entri kas yang tertaut ke tagihan **tidak dapat dikoreksi** lewat Koreksi di Rekonsiliasi (Bab {{ref:10}}); sistem meminta Anda membalik entri lalu membayar ulang dari halaman tagihan.

@@ -84,7 +84,7 @@ Ekspor sistem hanya boleh dipakai sebagai daftar periksa kelengkapan (jumlah dok
 | ID | Pelaku | Skenario | Hasil yang diharapkan | Hasil |
 |---|---|---|---|---|
 | AP1 | Finance | Buka **Tutup Buku**; periksa status Desember 2026 | Desember 2026 **sudah ditutup** (foto + hash tercatat) | |
-| AP2 | Finance | Buka **Saldo Awal Akrual** (tautan di halaman Tutup Buku) | Pemberitahuan "Saldo awal akrual **terkunci** … cocok dengan hitung ulang hari ini"; pembukaan buku akrual per 1 Januari 2027 | |
+| AP2 | Finance | Buka **Saldo Awal Akrual** (alamat `/accruals/opening`, atau tautan "Saldo Awal Akrual" di halaman Jurnal Penyesuaian Akrual — setelah terkunci, tautan di Tutup Buku tidak tampil lagi) | Pemberitahuan "Saldo awal akrual **terkunci** … cocok dengan hitung ulang hari ini"; pembukaan buku akrual per 1 Januari 2027 | |
 | AP3 | Admin | Backup database sebelum UAT (`npm run db:backup`), salin keluar server; jalankan `npm run db:reconcile` | Berkas backup + `.sha256` ada; reconcile berakhir "✔ Rekonsiliasi bersih: tidak ada ketidakcocokan." | |
 | AP4 | Finance | Pastikan semua transaksi Januari sudah diputuskan: tidak ada pengeluaran atau tagihan pemasok Januari berstatus **Menunggu persetujuan**, dan tidak ada nota kredit Januari berstatus **Menunggu persetujuan** | Daftar tunggu kosong untuk tanggal ≤ 31 Jan. Bila masih ada, putuskan dulu | |
 | AP5 | Akuntan | Serahkan lembar kerja W1–W8 lengkap (tanggal penyusunan, paraf) kepada Finance | Lembar kerja tersedia sebelum pencocokan dan disusun dari dokumen sumber | |
@@ -139,12 +139,12 @@ Dari data nyata, pilih **minimal satu invoice** untuk setiap kasus di bawah, bil
 
 | ID | Pelaku | Skenario | Hasil yang diharapkan | Hasil |
 |---|---|---|---|---|
-| TP1 | Akuntan | Setiap tagihan pemasok ≥ Rp500.000 Januari (W5) vs halaman **Tagihan Pemasok** (tombol **Tagihan pemasok** di halaman Pengeluaran) | Semua tercatat dan berstatus **Disetujui**. *Tanggal tagihan* = tanggal tagihan pemasok (bukan tanggal bayar). Nominal & PPN masukan sama | |
+| TP1 | Akuntan | Setiap tagihan pemasok ≥ Rp500.000 Januari (W5) vs halaman **Tagihan Pemasok** (tombol **Tagihan pemasok** di halaman Pengeluaran) | Semua tercatat dan disetujui (saring Status = "Disetujui": semua tagihan Januari muncul; di detail, baris "Disetujui" berisi nama penyetuju). *Tanggal tagihan* = tanggal tagihan pemasok (bukan tanggal bayar). Nominal & PPN masukan sama | |
 | TP2 | Akuntan | Beban dari tagihan Januari per akun (W5) vs Laba Rugi Akrual | Beban masuk Januari menurut tanggal tagihan, walau dibayar Februari | |
 | TP3 | Akuntan | Tagihan **pembuka** (G0-3) yang dibayar Januari lewat **Bayar tagihan** | Di buku akrual, pembayaran mengurangi Utang Usaha (2-1100) dan **tidak** menambah beban Januari. Di buku kas, beban tetap dicatat saat bayar | |
 | TP4 | Akuntan | Sisa utang per pemasok & umur utang per 31 Jan (W5) vs tab **Utang Usaha & Umur Utang** | Kolom *Sisa utang* dan *Umur utang* per tagihan sama. Di **Pemeriksaan silang**, terhadap saldo 2-1100: "Selisih (harus 0) ✓ cocok" | |
 | TP5 | Akuntan | PPN masukan tagihan Januari (W5) vs mutasi Januari akun 1-1410 PPN Masukan di **Buku Besar** Akrual | Sama (selisihnya hanya PPN masukan dari entri kas biasa, bila ada, dan harus dapat dijelaskan) | |
-| TP6 | Staf, lalu Finance | Staf mencatat tagihan pemasok; Finance membukanya dan klik **Setujui**. Bandingkan dengan tagihan yang dicatat Finance sendiri | Tagihan Staf berstatus **Menunggu persetujuan** sampai disetujui Finance. Tagihan yang dicatat Finance langsung **Disetujui**. Tagihan hanya dapat disetujui oleh orang selain pencatatnya | |
+| TP6 | Staf, lalu Finance | Staf mencatat tagihan pemasok; Finance membukanya dan klik **Setujui**. Bandingkan dengan tagihan yang dicatat Finance sendiri | Tagihan Staf berstatus **Menunggu persetujuan** sampai disetujui Finance. Tagihan yang dicatat Finance langsung disetujui (baris "Disetujui" bertanda "(langsung berlaku)"). Tagihan hanya dapat disetujui oleh orang selain pencatatnya | |
 | TP7 | Akuntan | **(P1)** Tagihan < Rp500.000 yang dicatat sebagai pengeluaran kas biasa | Diterima (batas materialitas K-7); dicatat di W5 sebagai "di bawah materialitas" | |
 
 ## F. Beban dibayar di muka — P0
@@ -224,7 +224,7 @@ Butir peringatan buku akrual yang dapat muncul di TB2:
 |---|---|---|---|---|
 | RC1 | Admin | `npm run db:reconcile` **sebelum** Januari ditutup | "✔ Rekonsiliasi bersih: tidak ada ketidakcocokan." (kode keluar 0). Baris "ℹ INFO (keputusan #91)" tentang selisih pembulatan PPN setelah nota kredit boleh muncul; catat bila ada | |
 | RC2 | Admin | `npm run db:reconcile` **setelah** Januari ditutup, dan setiap hari selama UAT | Bersih setiap hari | |
-| RC3 | Admin | Smoke test pasca-deploy `node scripts/smoke.mjs` pada URL staging/produksi, dengan `SMOKE_EMAIL`/`SMOKE_PASSWORD` akun Finance | "SMOKE TEST LULUS", termasuk pemeriksaan "Neraca basis akrual (sesi)" | |
+| RC3 | Admin | Smoke test pasca-deploy `node scripts/smoke.mjs` pada URL staging/produksi, dengan `SMOKE_EMAIL`/`SMOKE_PASSWORD` akun Finance (+ `SMOKE_TOTP_SECRET` bila akun ber-2FA) | "SMOKE TEST LULUS" **dan** "Buku akrual aktif" = PASS; semua "Laporan akrual: …", "Neraca saldo akrual …", "Neraca akrual …" = PASS; tanpa PERINGATAN "Login akun uji" atau "Data perlu ditinjau" | |
 | RC4 | Admin | Latihan restore backup terbaru ke database baru → `db:reconcile` → buka Laba Rugi & Neraca Akrual Januari | Bersih; angka sama dengan produksi | |
 
 ## K. Dashboard & lonceng — P1
@@ -243,7 +243,7 @@ Butir peringatan buku akrual yang dapat muncul di TB2:
 | ID | Pelaku | Skenario | Hasil yang diharapkan | Hasil |
 |---|---|---|---|---|
 | PR1 | Staf | Buka **Laporan Keuangan** basis Akrual (semua tab) | Dapat **melihat** dan mengekspor; angkanya sama dengan yang dilihat Finance | |
-| PR2 | Staf | Buka **Saldo Awal Akrual** | Pemberitahuan "Anda melihat wizard ini hanya-baca …"; tidak ada tombol kunci/buka kunci/impor; tindakan lewat API ditolak (403) | |
+| PR2 | Staf | Buka **Saldo Awal Akrual** (ketik alamat `/accruals/opening`) | Pemberitahuan "Anda melihat wizard ini hanya-baca …"; tidak ada tombol kunci/buka kunci/impor; tindakan lewat API ditolak (403) | |
 | PR3 | Staf | Buka **Tutup Buku** | Hanya ada tombol **Lihat daftar periksa** / **Lihat daftar periksa akrual** (hanya-baca); tidak ada **Tutup bulan**, **Bekukan buku akrual**, atau **Buka kembali**; API ditolak | |
 | PR4 | Staf | Buka **Jurnal** basis Akrual; lalu coba buka alamat Jurnal Penyesuaian Akrual (`/accruals`) | Jurnal akrual dapat **dibaca** (K-14). Halaman Jurnal Penyesuaian Akrual tidak ditemukan (404). Pencatatan jurnal lewat API ditolak | |
 | PR5 | Staf | Ajukan nota kredit; catat tagihan pemasok | Nota kredit berstatus **Menunggu persetujuan** (tidak dapat diterbitkan sendiri). Tagihan berstatus **Menunggu persetujuan**. Tidak ada tombol **Terbitkan** / **Setujui**; API ditolak | |

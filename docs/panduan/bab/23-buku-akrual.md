@@ -45,7 +45,7 @@ Hal yang perlu diingat:
 
 ## 23.2 Laporan yang sama di kedua basis
 
-Pada basis akrual, lima laporan biasa tetap ada; judulnya bertanda "(Basis Akrual)":
+Pada basis akrual, kelima laporan biasa tetap ada. Laba Rugi, Neraca, Neraca Saldo, dan Buku Besar judulnya bertanda "(Basis Akrual)"; Arus Kas tetap dari buku kas:
 
 | Laporan | Yang berbeda pada basis akrual |
 |---|---|

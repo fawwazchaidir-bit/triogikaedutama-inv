@@ -104,7 +104,7 @@ Hasil keputusan dapat Anda lihat di kartu **Nota kredit** pada invoice, atau di 
 
 Nota kredit yang **sudah terbit tidak dapat Anda ubah atau batalkan**. Bila ternyata keliru, laporkan ke Finance Manager.
 
-Ajuan yang masih **menunggu persetujuan** dengan tanggal di suatu bulan akan **menghalangi tutup buku** bulan itu (Bab {{ref:14}}). Ajukan nota kredit sedini mungkin, dan jangan biarkan ajuan menggantung menjelang akhir bulan.
+Ajuan yang masih **menunggu persetujuan** dengan tanggal di suatu bulan akan **menghalangi tutup buku** bulan itu setelah saldo awal akrual dikunci ({{ref:28.9}}). Ajukan nota kredit sedini mungkin, dan jangan biarkan ajuan menggantung menjelang akhir bulan.
 <!--/role-->
 <!--role:FINANCE-->
 ## 25.5 Menyetujui: Terbitkan atau Kembalikan (Finance Manager)
@@ -119,7 +119,7 @@ Bila nota kredit sempat diubah setelah Anda membuka halaman, penerbitan ditolak 
 
 Nota kredit **tidak mensyaratkan** pembuat dan penyetuju berbeda orang. Anda boleh menerbitkan nota kredit yang Anda buat sendiri, baik langsung dari Draft maupun setelah diajukan.
 
-Ajuan yang masih **Menunggu persetujuan** dengan tanggal ≤ akhir bulan menjadi butir **WAJIB** saat tutup buku: *"Tidak ada tagihan pemasok menunggu / nota kredit diajukan bertanggal ≤ akhir bulan"* (Bab {{ref:14}}). Putuskan semua ajuan sebelum menutup bulan.
+Ajuan yang masih **Menunggu persetujuan** dengan tanggal ≤ akhir bulan menjadi butir **WAJIB** saat tutup buku (setelah saldo awal akrual dikunci): *"Tidak ada tagihan pemasok menunggu / nota kredit diajukan bertanggal ≤ akhir bulan"* ({{ref:28.9}}). Putuskan semua ajuan sebelum menutup bulan.
 
 **Apa yang terjadi di pembukuan saat nota kredit terbit (buku akrual)**
 

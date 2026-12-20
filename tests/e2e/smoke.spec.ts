@@ -27,7 +27,8 @@ test.describe("smoke test pasca-deploy (scripts/smoke.mjs)", () => {
       expect(full.checks.find((c: { name: string }) => c.name === name)?.status, name).toBe("PASS");
     }
     // WP-12: buku akrual belum aktif (mode biasa) → INFO; mode konfigurasi produksi (S terisi) → PASS.
-    expect(full.checks.find((c: { name: string }) => c.name === "Buku akrual aktif")?.status).toBe(e2eAccrualStart() ? "PASS" : "INFO");
+    const S = e2eAccrualStart(), today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+    expect(full.checks.find((c: { name: string }) => c.name === "Buku akrual aktif")?.status).toBe(S && S <= today ? "PASS" : "INFO");
   });
 
   test("mendeteksi masalah nyata: server tak terjangkau → GAGAL; HTTP non-lokal → GAGAL; kredensial salah → GAGAL", async () => {

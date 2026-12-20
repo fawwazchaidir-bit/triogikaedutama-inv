@@ -1613,7 +1613,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Pengecualian: <strong>jurnal penyesuaian akrual</strong> (beban/pendapatan masih harus dibayar/diterima) dicatat oleh Finance Manager/Administrator di halaman <strong>Jurnal Penyesuaian Akrual</strong>; tautannya ada pada pemberitahuan di halaman Jurnal.</li>
 </ul>
 <h2 id="s-116">16.2 Laporan yang sama di kedua basis</h2>
-<p>Pada basis akrual, lima laporan biasa tetap ada; judulnya bertanda &quot;(Basis Akrual)&quot;:</p>
+<p>Pada basis akrual, kelima laporan biasa tetap ada. Laba Rugi, Neraca, Neraca Saldo, dan Buku Besar judulnya bertanda &quot;(Basis Akrual)&quot;; Arus Kas tetap dari buku kas:</p>
 <table>
 <thead>
 <tr>
@@ -1936,7 +1936,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <p>Satu program sering ditagih dalam beberapa baris (biaya pelatihan, transport, administrasi). Supaya tidak mengetik tanggal berulang-ulang:</p>
 <ol>
 <li>Isi <strong>Mulai</strong> dan <strong>Selesai</strong> pada satu baris.</li>
-<li>Klik <strong>Terapkan ke semua baris</strong> di kotak periode baris itu. Tombol ini muncul bila invoice punya lebih dari satu baris dan periode baris itu sudah terisi.</li>
+<li>Klik <strong>Terapkan ke semua baris</strong> di kotak periode baris itu. Tombol ini muncul bila invoice punya lebih dari satu baris dan <strong>Mulai</strong> atau <strong>Selesai</strong> baris itu sudah diisi. Pastikan keduanya terisi sebelum menekannya — isian periode di baris lain akan ditimpa.</li>
 <li>Periode yang sama tersalin ke <strong>semua</strong> baris dan menimpa isian sebelumnya.</li>
 </ol>
 <blockquote>
@@ -2108,7 +2108,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <blockquote>
-<p>Waktu terbaik mengubah jadwal adalah <strong>sebelum menutup buku</strong> bulan itu. Daftar periksa tutup buku akrual memuat butir peringatan <strong>&quot;Program terlaksana di bulan ini sesuai jadwal&quot;</strong>, yang menyebut baris program bernilai ≥ Rp500.000 yang berjadwal di bulan tersebut: <em>&quot;terlaksana sesuai jadwal? Bila tertunda, ubah jadwal sebelum menutup.&quot;</em> Tentang tutup buku, lihat Bab 14.</p>
+<p>Waktu terbaik mengubah jadwal adalah <strong>sebelum menutup buku</strong> bulan itu. Daftar periksa tutup buku akrual memuat butir peringatan <strong>&quot;Program terlaksana di bulan ini sesuai jadwal&quot;</strong>, yang menyebut baris program bernilai ≥ Rp500.000 yang berjadwal di bulan tersebut: <em>&quot;terlaksana sesuai jadwal? Bila tertunda, ubah jadwal sebelum menutup.&quot;</em> Tentang tutup buku, lihat Bab 14 dan 21.9.</p>
 </blockquote>
 <h2 id="s-130">17.7 Lonceng &quot;program berakhir&quot; &amp; saringan daftar invoice</h2>
 <p>Lonceng ini adalah <strong>pengingat tutup buku</strong> untuk buku akrual. Penerimanya <strong>Finance Manager</strong> dan <strong>Administrator</strong>. Staf Administrasi Keuangan tidak menerimanya.</p>
@@ -2281,7 +2281,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </ol>
 <p>Bila nota kredit sempat diubah setelah Anda membuka halaman, penerbitan ditolak dengan pesan <em>&quot;Nota kredit ini sudah diubah sejak Anda membukanya…&quot;</em>. Muat ulang halaman dan periksa nilainya sekali lagi. Ini mencegah Anda menerbitkan isi yang belum Anda tinjau. Klik ganda atau dua penyetuju yang menekan <strong>Terbitkan</strong> bersamaan tidak membuat nomor ganda.</p>
 <p>Nota kredit <strong>tidak mensyaratkan</strong> pembuat dan penyetuju berbeda orang. Anda boleh menerbitkan nota kredit yang Anda buat sendiri, baik langsung dari Draft maupun setelah diajukan.</p>
-<p>Ajuan yang masih <strong>Menunggu persetujuan</strong> dengan tanggal ≤ akhir bulan menjadi butir <strong>WAJIB</strong> saat tutup buku: <em>&quot;Tidak ada tagihan pemasok menunggu / nota kredit diajukan bertanggal ≤ akhir bulan&quot;</em> (Bab 14). Putuskan semua ajuan sebelum menutup bulan.</p>
+<p>Ajuan yang masih <strong>Menunggu persetujuan</strong> dengan tanggal ≤ akhir bulan menjadi butir <strong>WAJIB</strong> saat tutup buku (setelah saldo awal akrual dikunci): <em>&quot;Tidak ada tagihan pemasok menunggu / nota kredit diajukan bertanggal ≤ akhir bulan&quot;</em> (21.9). Putuskan semua ajuan sebelum menutup bulan.</p>
 <p><strong>Apa yang terjadi di pembukuan saat nota kredit terbit (buku akrual)</strong></p>
 <table>
 <thead>
@@ -2520,7 +2520,8 @@ Disetujui, belum ada pembayaran ──► (Finance Manager) Batalkan tagihan ─
 </ol>
 <p>Pencegahan pemasok ganda:</p>
 <ul>
-<li><strong>Nama yang sama tidak dapat dicatat dua kali.</strong> Bila pemasok itu ternyata sudah diarsipkan, pesan meminta Anda mengaktifkannya kembali.</li>
+<li><strong>Nama yang sama tidak dapat dicatat dua kali.</strong> Bila pemasok itu ternyata sudah diarsipkan, pesan meminta pemasok itu diaktifkan kembali.
+Aktifkan kembali lewat tombol <strong>Aktifkan</strong> di daftar pemasok.</li>
 <li>Bila ada pemasok lain dengan <strong>NPWP atau email yang sama</strong>, sistem menampilkan daftarnya. Periksa dulu; bila memang pemasok berbeda, klik <strong>Tetap simpan (pemasok berbeda)</strong>.</li>
 </ul>
 <h3>Mengubah data pemasok</h3>
@@ -2771,7 +2772,7 @@ Disetujui, belum ada pembayaran ──► (Finance Manager) Batalkan tagihan ─
 <li>Bila ada, pilih <strong>Templat berulang</strong> (muncul untuk jenis beban/pendapatan masih harus dibayar/diterima bila ada templat aktif yang sejenis) — baris jurnal terisi otomatis dari templat.</li>
 <li>Periksa kotak <strong>Balik otomatis pada …</strong> (bawaan tercentang untuk beban/pendapatan masih harus dibayar/diterima; tidak tercentang untuk penyesuaian akrual lain).</li>
 <li>Isi <strong>Keterangan</strong> (mis. <em>Gaji Januari 2027 dibayar Februari</em>).</li>
-<li>Isi baris: <strong>Akun</strong>, <strong>Debit</strong> atau <strong>Kredit</strong> (salah satu saja per baris), dan <strong>Catatan</strong> (opsional). Klik <strong>Tambah baris</strong> bila perlu. Jurnal minimal memakai dua akun berbeda. Hanya akun pendapatan/beban, 1-1310, dan 2-1400 yang dapat dipilih; akun lain (kas/bank, piutang, utang, pendapatan diterima di muka, dan sebagainya) tidak tersedia, karena akun-akun itu hanya berubah lewat transaksinya sendiri.</li>
+<li>Isi baris: <strong>Akun</strong>, <strong>Debit</strong> atau <strong>Kredit</strong> (salah satu saja per baris), dan <strong>Catatan</strong> (opsional). Klik <strong>Tambah baris</strong> bila perlu. Jurnal minimal memakai dua akun berbeda. Hanya akun pendapatan/beban (kecuali 4-1900 Pengurang Pendapatan), 1-1310, dan 2-1400 yang dapat dipilih; akun lain (kas/bank, piutang, utang, pendapatan diterima di muka, dan sebagainya) tidak tersedia, karena akun-akun itu hanya berubah lewat transaksinya sendiri.</li>
 <li>Tunggu tulisan <strong>Seimbang ✓</strong> di bawah tabel, lalu klik <strong>Simpan jurnal</strong>.</li>
 </ol>
 <table>
@@ -2809,7 +2810,7 @@ Disetujui, belum ada pembayaran ──► (Finance Manager) Batalkan tagihan ─
 <li>Templat aktif bertanda <strong>Belum dicatat</strong> (kuning) atau <strong>Sudah dicatat</strong> (hijau) untuk bulan itu.</li>
 <li>Klik <strong>Catat</strong> pada templat yang belum dicatat. Formulir terisi: tanggal akhir bulan (paling lambat hari ini), keterangan (nama templat + bulan), akun, dan perkiraan nominal. <strong>Sesuaikan nominal dengan angka sebenarnya</strong>, lalu <strong>Simpan jurnal</strong>.</li>
 </ol>
-<p><strong>Pengingat saat tutup buku.</strong> Daftar periksa akrual di halaman <strong>Tutup Buku</strong> memuat butir <strong>&quot;Templat beban akrual bulan ini sudah dicatat&quot;</strong>. Bila ada templat yang belum dicatat, namanya disebut dan butir itu berstatus <strong>peringatan</strong> — Anda boleh melanjutkan penutupan setelah mencentang <strong>Saya sudah meninjau dan menerima ini</strong> (mis. bulan itu memang tidak ada honor). Daftar periksa juga memuat pernyataan <strong>&quot;Tidak ada program terlaksana ≥ Rp500.000 yang belum diinvoice&quot;</strong> yang selalu perlu Anda akui; bila ada program seperti itu, catat dulu jurnal <em>Pendapatan masih harus diterima</em>. Lihat 14.2.</p>
+<p><strong>Pengingat saat tutup buku.</strong> Daftar periksa akrual di halaman <strong>Tutup Buku</strong> memuat butir <strong>&quot;Templat beban akrual bulan ini sudah dicatat&quot;</strong>. Bila ada templat yang belum dicatat, namanya disebut dan butir itu berstatus <strong>peringatan</strong> — Anda boleh melanjutkan penutupan setelah mencentang <strong>Saya sudah meninjau dan menerima ini</strong> (mis. bulan itu memang tidak ada honor). Daftar periksa juga memuat pernyataan <strong>&quot;Tidak ada program terlaksana ≥ Rp500.000 yang belum diinvoice&quot;</strong> yang selalu perlu Anda akui; bila ada program seperti itu, catat dulu jurnal <em>Pendapatan masih harus diterima</em>. Butir-butir ini muncul setelah saldo awal akrual dikunci; lihat 14.2 dan 21.9.</p>
 <h2 id="s-159">20.4 Membalikkan jurnal penyesuaian akrual</h2>
 <p>Gunakan bila jurnal keliru (nominal, akun, atau bulan salah).</p>
 <ol>
@@ -2824,6 +2825,7 @@ Disetujui, belum ada pembayaran ──► (Finance Manager) Batalkan tagihan ─
 <li>jurnal itu sudah <strong>dibalik otomatis</strong> (hari ini sudah tanggal 1 bulan berikutnya atau sesudahnya) — pembalik otomatis sudah menetralkannya; bila nominalnya salah, catat jurnal koreksi;</li>
 <li>tanggal pembaliknya (hari ini; untuk jenis pembuka 1 Januari 2027) jatuh pada bulan yang <strong>sudah ditutup</strong> di Tutup Buku.</li>
 </ul>
+<p>Jurnal jenis <strong>pembuka</strong> hanya dapat dicatat atau dibalikkan selama saldo awal akrual <strong>belum dikunci</strong> (21); setelah terkunci, tombol <strong>Balikkan</strong> masih tampil tetapi tindakannya ditolak.</p>
 <h2 id="s-160">20.5 Beban dibayar di muka — pertanyaan pada pengeluaran</h2>
 <p>Setelah buku akrual diaktifkan, formulir <strong>Catat pengeluaran</strong> (lihat 7.3) menampilkan pertanyaan wajib bila <strong>Nominal ≥ Rp500.000</strong>:</p>
 <blockquote>
@@ -2885,7 +2887,7 @@ Disetujui, belum ada pembayaran ──► (Finance Manager) Batalkan tagihan ─
 <li><strong>Riwayat jadwal</strong> — setiap versi jadwal (periode manfaat, nominal, alasan, pembuat);</li>
 <li><strong>Rencana amortisasi (jadwal berlaku)</strong> — tanggal, jenis mutasi, nilai, sisa dibayar di muka, dan status <strong>Dibukukan</strong> / <strong>Terjadwal</strong>.</li>
 </ul>
-<p>Anda dapat mengisi atau mengubah jadwal pada pengeluaran mana pun (yang menunggu maupun sudah berlaku). Pada pengeluaran yang sudah berlaku, jadwal baru langsung berlaku di buku akrual. Pengisian pertama memakai tombol <strong>Simpan jadwal</strong>.</p>
+<p>Anda dapat mengisi atau mengubah jadwal pada pengeluaran mana pun (yang menunggu maupun sudah berlaku), kecuali jadwal pertama pada pengeluaran yang tanggalnya jatuh di bulan yang buku akrualnya sudah dibekukan. Pada pengeluaran yang sudah berlaku, jadwal baru langsung berlaku di buku akrual. Pengisian pertama memakai tombol <strong>Simpan jadwal</strong>.</p>
 <p><strong>Mengubah jadwal</strong></p>
 <ol>
 <li>Isi <strong>Awal manfaat</strong>, <strong>Akhir manfaat</strong>, dan <strong>Nominal dijadwalkan</strong> yang baru.</li>
@@ -3040,7 +3042,7 @@ Disetujui, belum ada pembayaran ──► (Finance Manager) Batalkan tagihan ─
 </thead>
 <tbody><tr>
 <td>1</td>
-<td><strong>Pindahan buku kas per 31 Des 2026</strong></td>
+<td><strong>Pindahan buku kas per 31/12/2026</strong></td>
 <td>Saldo akun neraca buku kas dipindahkan apa adanya; seluruh laba rugi buku kas sampai 31 Des 2026 masuk 3-2100 Laba Ditahan</td>
 <td>Otomatis</td>
 </tr>
