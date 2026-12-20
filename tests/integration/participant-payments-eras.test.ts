@@ -396,6 +396,14 @@ describe("matriks periode program — era akrual (S = D(45)), baris demi baris",
     await expectAccrualBookClean();
   });
 
+  it("urutan pra-cek: periode program (murni) MENDAHULUI pemeriksaan nomor invoice berikutnya — tanpa jadwal + nomor bentrok → PROGRAM_PERIOD_REQUIRED; berjadwal + nomor bentrok → INVOICE_NUMBER_COLLISION", async () => {
+    expect((await post(payload())).status).toBe(201); // 00434
+    await prisma.invoiceNumberSequence.update({ where: { scopeKey: "ALL" }, data: { nextValue: 434 } }); // nomor berikutnya = 00434 yang sudah dipakai
+    const noSchedule = sched(undefined, undefined);
+    expect((await post(noSchedule)).body.error).toMatchObject({ code: "VALIDATION", reason: "PROGRAM_PERIOD_REQUIRED" });
+    expect((await post(payload())).body.error).toMatchObject({ code: "CONFLICT", reason: "INVOICE_NUMBER_COLLISION" });
+  });
+
   it("PRICE_MISMATCH TIDAK dipakai untuk galat periode: galat draft ber-fieldErrors periode → PROGRAM_PERIOD_INVALID; galat hitungan baris (lines.N) → tetap PRICE_MISMATCH", async () => {
     hooks.draftFailure = new AppError("VALIDATION", "Baris 1: Tanggal selesai tidak boleh sebelum tanggal mulai.", { "lines.0.programEnd": "Tanggal selesai tidak boleh sebelum tanggal mulai" });
     const a = await post(payload());
