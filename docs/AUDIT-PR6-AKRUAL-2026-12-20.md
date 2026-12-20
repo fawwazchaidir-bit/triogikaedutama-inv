@@ -45,15 +45,17 @@ Namun **PR #6 belum layak di-merge maupun di-deploy**, karena tata kelolanya ber
 
 ## 2. Hasil verifikasi otomatis (replika `ci.yml`, independen, database kosong)
 
+Semua angka klaim PR **terbukti sama persis** pada replika audit. Yang tidak terbukti hanyalah CI GitHub, yang memang tidak pernah berjalan.
+
 | Langkah | Hasil audit | Klaim PR |
 |---|---|---|
 | Migrasi (database kosong) | ✅ | — |
 | Lint · typecheck | ✅ 0 error · ✅ | ok |
-| Unit + integrasi + cakupan (`test:coverage`) | ⏳ sedang berjalan saat commit ini — diperbarui di commit berikutnya | 142 file / 1.556 test; cakupan cabang 99,43% |
-| Build produksi | ⏳ menunggu | ok |
-| E2E penuh (`test:e2e`) | ⏳ menunggu | 136 lulus |
-| Integrasi lama dengan S aktif (`test:prod-config`) | ⏳ menunggu | 81 file / 876 test |
-| E2E dengan S = hari ini (`test:e2e:prod-config`) | ⏳ menunggu | 115 lulus |
+| Unit + integrasi + cakupan (`test:coverage`) | ✅ **142 file / 1.556 test**; cakupan mesin akrual stmt 99,86% · cabang 99,43% · fungsi 99,71% · baris 100% (ambang terpenuhi) | 142 file / 1.556 test; cakupan cabang 99,43% |
+| Build produksi | ✅ | ok |
+| E2E penuh (`test:e2e`) | ✅ **136 lulus** | 136 lulus |
+| Integrasi lama dengan S aktif (`test:prod-config`) | ✅ **81 file / 876 test** (dengan 13 file dikecualikan — lihat A-04) | 81 file / 876 test |
+| E2E dengan S = hari ini (`test:e2e:prod-config`) | ✅ **115 lulus** (spesifikasi akrual dilewati — lihat A-04) | 115 lulus |
 | CI GitHub Actions | ❌ **gagal di semua run** PR #6 (`50493605506`, `50493600884`, …): job ditolak karena billing akun | "tidak dapat berjalan" |
 | Uji mutasi | tidak dijalankan audit | 29/29 mati (di `80e3e88`, bukan head) |
 
