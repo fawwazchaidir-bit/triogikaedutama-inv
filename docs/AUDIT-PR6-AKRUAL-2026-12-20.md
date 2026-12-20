@@ -201,6 +201,8 @@ Semua angka klaim PR **terbukti sama persis** pada replika audit. Yang tidak ter
 
 ## 6. Keputusan yang dibutuhkan dari CEO
 
+> Lembar isian untuk CEO (jawab per nomor): [`KEPUTUSAN-CEO-2026-12-20.md`](KEPUTUSAN-CEO-2026-12-20.md).
+
 | # | Pertanyaan | Rekomendasi auditor |
 |---|---|---|
 | 1 | Konfirmasi atau tolak keputusan #88–#95 satu per satu. | **Konfirmasi:** #88 (I-4/I-5/I-7 sebagai peringatan, sesuai rekomendasi audit), #92 (Jurnal berbawaan akrual, sesuai rekomendasi audit), #94 (dashboard). **Konfirmasi dengan syarat:** #90 dan #93 (pengecualian test), setelah daftar §2.4 dilengkapi (A-05). **#95:** konfirmasi bila Bapak setuju lonceng menyasar "bulan terlama yang belum ditutup" dan hanya nilai ≥ Rp500.000. **#89 dan #91:** **tunda** sampai akuntan dan konsultan pajak mengesahkan secara tertulis. |
