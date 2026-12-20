@@ -54,6 +54,59 @@ export async function vatForNewPayment(tx: Tx, invoiceId: string, settled: numbe
   });
 }
 
+/**
+ * Sisa yang masih dapat dibayar setelah nota kredit (buku akrual WP-05): nota kredit terbit sudah mengurangi tagihan tetapi TIDAK mengubah cache
+ * `balanceAmount` (= total − dibayar bersih). `payable = balance − Σ nota kredit terbit`. Satu agregat; dipakai pencatatan manual, jalur integrasi web,
+ * dan DTO status — agar ketiganya tidak pernah berbeda pendapat tentang "sisa". Panggil SETELAH lockInvoice bila hasilnya dipakai menulis.
+ */
+export async function creditedAmountOf(db: Pick<Tx, "creditNote">, invoiceId: string): Promise<number> {
+  return Number((await db.creditNote.aggregate({ where: { invoiceId, status: "ISSUED" }, _sum: { amount: true } }))._sum.amount ?? 0n);
+}
+
+export interface PayableAfterCredit { balance: number; credited: number; payable: number }
+
+/**
+ * Pemeriksaan "sisa setelah nota kredit" untuk pembayaran BARU senilai `settled` (uang + PPh dipotong), dipakai bersama oleh `recordPayment` (manual)
+ * dan jalur integrasi web (`participant-payments.ts`):
+ *  • invoice sudah lunas (sisa ledger ≤ 0) → 409 tanpa reason;
+ *  • sisa ledger masih ada tetapi habis oleh nota kredit → 409 `SETTLED_BY_CREDIT_NOTE`;
+ *  • `settled` melebihi sisa setelah nota kredit → 422 (field `amount`/`withholdingAmount`).
+ * Pagar akhirnya trigger `payments_credit_notes` (saat COMMIT). Pesan manusia dipertahankan persis seperti sebelum diekstrak.
+ * `inv` harus baris invoice yang SUDAH dikunci (lockInvoice) dan dibaca setelah kunci.
+ */
+export async function assertPayableAfterCredit(
+  tx: Tx, inv: { id: string; balanceAmount: bigint }, settled: { amount: number; withholding?: number },
+): Promise<PayableAfterCredit> {
+  const balance = Number(inv.balanceAmount);
+  if (balance <= 0) throw Errors.conflict("Invoice ini sudah lunas.");
+  // Nota kredit terbit (buku akrual WP-05) sudah mengurangi tagihan: yang masih dapat dibayar = sisa tagihan − nota kredit. Pagar akhir: trigger payments_credit_notes.
+  const credited = await creditedAmountOf(tx, inv.id);
+  const payable = balance - credited;
+  if (payable <= 0) throw Errors.conflict(`Sisa tagihan invoice ini sudah habis oleh nota kredit (${formatRupiah(credited, "PLAIN")}); tidak ada yang perlu dibayar. Sisa tagihan setelah nota kredit ${formatRupiah(0, "PLAIN")}. ${K11_SOP}`, { reason: "SETTLED_BY_CREDIT_NOTE" });
+  const withholding = settled.withholding ?? 0;
+  if (settled.amount + withholding > payable) {
+    const lbl = credited > 0 ? "sisa tagihan setelah nota kredit" : "sisa tagihan";
+    throw Errors.validation(`Nominal${withholding ? " + PPh dipotong" : ""} melebihi ${lbl} (${formatRupiah(payable, "PLAIN")}).${credited > 0 ? ` ${K11_SOP}` : ""}`, {
+      [withholding ? "withholdingAmount" : "amount"]: `Maksimal ${formatRupiah(payable, "PLAIN")}${withholding ? " (uang + PPh dipotong)" : ""}`,
+    });
+  }
+  return { balance, credited, payable };
+}
+
+/**
+ * Langkah sisip baris pembayaran yang DIPAKAI BERSAMA pencatatan manual dan integrasi web: PPN pembayaran dibekukan (`vatForNewPayment`), baris `payments`
+ * dibuat, lalu cache invoice dihitung ulang dari ledger. Pemanggil sudah memegang kunci invoice dan memeriksa semua syarat (buku, sisa, akun, duplikat).
+ * `data` = kolom khas pemanggil (tanggal, nominal, metode, akun, pencatat, kunci eksternal, ...); `settled` = uang + PPh dipotong (dasar PPN).
+ */
+export async function insertPaymentRowTx(
+  tx: Tx, a: { invoiceId: string; settled: number; data: Omit<Prisma.PaymentUncheckedCreateInput, "invoiceId" | "entryType" | "vatAmount"> },
+): Promise<{ payment: Prisma.PaymentGetPayload<Record<string, never>>; vatAmount: number; after: Awaited<ReturnType<typeof applyLedger>> }> {
+  const vatAmount = await vatForNewPayment(tx, a.invoiceId, a.settled);
+  const payment = await tx.payment.create({ data: { ...a.data, invoiceId: a.invoiceId, entryType: "PAYMENT", vatAmount: BigInt(vatAmount) } });
+  const after = await applyLedger(tx, a.invoiceId);
+  return { payment, vatAmount, after };
+}
+
 /** Hitung ulang cache invoice dari ledger. Panggil di dalam transaksi, SETELAH lockInvoice. */
 export async function applyLedger(tx: Tx, invoiceId: string): Promise<{ paid: number; balance: number; status: "UNPAID" | "PARTIALLY_PAID" | "PAID" }> {
   const agg = await tx.payment.aggregate({ where: { invoiceId }, _sum: { amount: true, withholdingAmount: true } });
@@ -195,19 +248,8 @@ export async function recordPayment(actor: Actor, raw: unknown, opts: { requireK
     if (inv.status !== "ISSUED") {
       throw Errors.conflict(inv.status === "DRAFT" || inv.status === "SUBMITTED" ? "Pembayaran hanya dapat dicatat pada invoice yang sudah diterbitkan." : "Invoice sudah dibatalkan; pembayaran tidak dapat dicatat.");
     }
-    const balance = Number(inv.balanceAmount);
-    if (balance <= 0) throw Errors.conflict("Invoice ini sudah lunas.");
-    // Nota kredit terbit (buku akrual WP-05) sudah mengurangi tagihan: yang masih dapat dibayar = sisa tagihan − nota kredit. Pagar akhir: trigger payments_credit_notes.
-    const credited = Number((await tx.creditNote.aggregate({ where: { invoiceId: inv.id, status: "ISSUED" }, _sum: { amount: true } }))._sum.amount ?? 0n);
-    const payable = balance - credited;
-    if (payable <= 0) throw Errors.conflict(`Sisa tagihan invoice ini sudah habis oleh nota kredit (${formatRupiah(credited, "PLAIN")}); tidak ada yang perlu dibayar. Sisa tagihan setelah nota kredit ${formatRupiah(0, "PLAIN")}. ${K11_SOP}`, { reason: "SETTLED_BY_CREDIT_NOTE" });
+    const { balance } = await assertPayableAfterCredit(tx, inv, { amount: input.amount, withholding: input.withholdingAmount });
     const settled = input.amount + input.withholdingAmount;
-    if (settled > payable) {
-      const lbl = credited > 0 ? "sisa tagihan setelah nota kredit" : "sisa tagihan";
-      throw Errors.validation(`Nominal${input.withholdingAmount ? " + PPh dipotong" : ""} melebihi ${lbl} (${formatRupiah(payable, "PLAIN")}).${credited > 0 ? ` ${K11_SOP}` : ""}`, {
-        [input.withholdingAmount ? "withholdingAmount" : "amount"]: `Maksimal ${formatRupiah(payable, "PLAIN")}${input.withholdingAmount ? " (uang + PPh dipotong)" : ""}`,
-      });
-    }
     if (input.withholdingAmount > 0) {
       // Pemotongan tidak mungkin melebihi nilai jasa sebelum PPN (total − PPN). Tarif TIDAK diasumsikan; ketepatan nilai mengikuti bukti potong.
       const cap = Number(inv.totalAmount) - Number(inv.taxAmount);
@@ -242,17 +284,17 @@ export async function recordPayment(actor: Actor, raw: unknown, opts: { requireK
     }
     const overrideReason = anySimilar ? input.duplicateReason!.trim() : null;
     const cashAccountId = (await requireMoneyAccount(tx, input.cashAccountId, input.paymentDate, { noun: "penerimaan pembayaran", confirmOpeningDate: input.confirmOpeningDate })).id;
-    const vatAmount = await vatForNewPayment(tx, inv.id, settled);
-    const p = await tx.payment.create({
+    const row = await insertPaymentRowTx(tx, {
+      invoiceId: inv.id, settled,
       data: {
         requestKey: input.requestKey ?? null, requestHash: input.requestKey ? hash : null, duplicateOverrideReason: overrideReason,
-        invoiceId: inv.id, entryType: "PAYMENT", paymentDate: isoToDate(input.paymentDate), amount: BigInt(input.amount),
-        withholdingAmount: BigInt(input.withholdingAmount), withholdingRef: input.withholdingAmount > 0 ? input.withholdingRef : null, vatAmount: BigInt(vatAmount),
+        paymentDate: isoToDate(input.paymentDate), amount: BigInt(input.amount),
+        withholdingAmount: BigInt(input.withholdingAmount), withholdingRef: input.withholdingAmount > 0 ? input.withholdingRef : null,
         method: input.method, reference: input.reference, note: input.note, proofFileId: input.proofFileId, cashAccountId, recordedById: actor.userId,
       },
-      include: paymentInclude,
     });
-    const after = await applyLedger(tx, inv.id);
+    const { vatAmount, after } = row;
+    const p = await tx.payment.findUniqueOrThrow({ where: { id: row.payment.id }, include: paymentInclude });
     await writeAudit(tx, actor, {
       action: "payment.record", entityType: "Invoice", entityId: inv.id,
       summary: `Pembayaran ${formatRupiah(input.amount, "PLAIN")} dicatat pada invoice ${inv.number}`,
