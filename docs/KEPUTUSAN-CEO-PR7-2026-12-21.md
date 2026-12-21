@@ -2,9 +2,16 @@
 
 > **Untuk:** Fawwaz Chaidir, S.Psi. (CEO)
 > **Dasar:** [`AUDIT-PR6-PR7-PR8-2026-12-21.md`](AUDIT-PR6-PR7-PR8-2026-12-21.md) §4; kontrak integrasi `docs/INTEGRASI-WEB-UTAMA.md` (di branch PR #7).
-> **Mengapa perlu:** PR #7 berisi "keputusan pemilik" yang dicatat sesi developer (#88 dan #89 versi PR #7, kontrak v1.0/v1.1, sembilan pertanyaan terbuka). Bapak belum pernah mengonfirmasinya di daftar keputusan resmi. Nomornya juga bentrok dengan #88/#89 yang sudah Bapak konfirmasi untuk buku akrual. Jawaban Bapak di lembar ini akan dicatat sesi audit sebagai **#104 dst.**
+> **Mengapa perlu:** PR #7 berisi "keputusan pemilik" yang dicatat sesi developer (#88 dan #89 versi PR #7, kontrak v1.0/v1.1, sembilan pertanyaan terbuka). Bapak belum pernah mengonfirmasinya di daftar keputusan resmi. Nomornya juga bentrok dengan #88/#89 yang sudah Bapak konfirmasi untuk buku akrual. Jawaban Bapak di lembar ini dicatat sesi audit sebagai **#104 dst.**
 > **Cara menjawab:** balas per nomor, misalnya *"1a setuju, 2d tolak — …"*. Butir yang Bapak tidak tahu jawabannya boleh dikosongkan.
 > **Tidak mendesak:** PR #7 baru dikerjakan lagi setelah PR #6 terpasang (6–20 Jan 2027). Jawaban paling lambat **8 Januari 2027** sudah cukup.
+
+
+> **✅ DIJAWAB CEO 21 Des 2026, dicatat sebagai #104–#116** (`BUSINESS-DECISIONS.md`):
+> 1a ya, dimajukan → target per rekomendasi (setelah tutup buku Januari 2027 & PR #6 terpasang), #104 · 1b setuju → #105 · 1c **CEO** → #106 ·
+> 2a setuju bersyarat → #107 · 2b → #108 · 2c → #109 · 2d setuju + pengaman → #110 · 2e → #111 · 2f → #112 · 2g → #113 ·
+> 3.1–3.9 setuju → #114 (3.6 juga #109) · 4a → #115 · 4b ikuti 1a → #104 · 4c → #116 · 4d ikuti 2a → #107 ·
+> 5a **non-PKP** → #110 · 5b **Alfina Nur Atika** → #107 · 5c **Alfina Nur Atika** → #113.
 
 ---
 
