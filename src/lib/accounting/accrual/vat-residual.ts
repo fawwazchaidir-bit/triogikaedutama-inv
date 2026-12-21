@@ -3,8 +3,15 @@
  * (buku kas, `vatForNewPayment`, tidak memperhitungkan nota kredit) dibulatkan ke bawah sehingga Σ PPN pembayaran + Σ PPN nota kredit dapat kurang
  * ≤ Rp1 dari pajak invoice. Buku kas dan aturan jurnal TIDAK diubah; selisih ini hanya DIBERI LABEL (Rekonsiliasi Laba) dan dilaporkan
  * `db:reconcile` sebagai informasi. Pelunasan terakhir berupa nota kredit selalu tepat (PPN nota kredit memperhitungkan pembayaran).
+ * R6-A5 (audit PR #6 A-09, catatan auditor #91): hanya |selisih| ≤ Rp1 per invoice (`VAT_ROUNDING_LIMIT`) yang berlabel pembulatan; selisih yang
+ * lebih besar = GALAT `db:reconcile`, PERINGATAN tutup buku, dan baris "Selisih PPN di luar pembulatan" di laporan Rekonsiliasi Laba.
  */
 import type { AccrualInput } from "./types";
+
+/** Batas selisih PPN per invoice yang masih berlabel pembulatan (#91). */
+export const VAT_ROUNDING_LIMIT = 1;
+/** |selisih| ≤ Rp1 = pembulatan (#91); di atas itu bukan pembulatan. */
+export const isVatRounding = (r: { residual: number }) => Math.abs(r.residual) <= VAT_ROUNDING_LIMIT;
 
 export interface VatRoundingResidual { invoiceId: string; label: string; tax: number; paymentVat: number; creditNoteVat: number; residual: number }
 

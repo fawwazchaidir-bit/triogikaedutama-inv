@@ -447,5 +447,35 @@
         "file": "tests/integration/r6-a1-i8-real-book.test.ts"
       }
     ]
+  },
+  {
+    "id": "R6-A5-reconcile-limit",
+    "why": "db:reconcile kembali menganggap setiap selisih PPN setelah nota kredit sebagai pembulatan (INFO)",
+    "file": "scripts/reconcile.ts",
+    "find": "Math.abs(Number(r.residual)) <= 1;",
+    "replace": "Math.abs(Number(r.residual)) <= 1_000_000;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/r6-a5-vat-residual.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R6-A5-rounding-limit",
+    "why": "batas pembulatan #91 dilonggarkan menjadi Rp2",
+    "file": "src/lib/accounting/accrual/vat-residual.ts",
+    "find": "export const VAT_ROUNDING_LIMIT = 1;",
+    "replace": "export const VAT_ROUNDING_LIMIT = 2;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/r6-a5-vat-rounding-limit.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/r6-a5-vat-residual.test.ts"
+      }
+    ]
   }
 ]

@@ -1,5 +1,5 @@
 import "server-only";
-import { vatRoundingResiduals } from "@/lib/accounting/accrual/vat-residual";
+import { isVatRounding, vatRoundingResiduals } from "@/lib/accounting/accrual/vat-residual";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "../db";
 import { env } from "../env";
@@ -270,9 +270,16 @@ async function buildAccrual(type: AccrualStatementType, p: { from: string; to: s
       ...(b.taxBySource.length ? [head("Rincian selisih pengakuan pajak menurut sumber"), ...b.taxBySource.map((r) => line(`      · ${r.label}`, r.amount))] : []),
       // Keputusan #91 (C-13): selisih pembulatan PPN setelah nota kredit (≤ Rp1/invoice) pada invoice yang LUNAS di periode ini — buku kas tidak
       // diubah; diberi label, tidak dijumlah (informasi).
+      // R6-A5: selisih > Rp1 bukan pembulatan — baris tersendiri tanpa label pembulatan.
       ...(() => {
-        const v = vatRoundingResiduals(g.input, to, from);
-        return v.length ? [line(`      Informasi: selisih pembulatan PPN nota kredit pada invoice yang lunas di periode ini (${v.length} invoice: ${v.slice(0, 5).map((x) => x.label).join(", ")}${v.length > 5 ? ", …" : ""}; keputusan #91 — buku kas tidak diubah)`, v.reduce((s, x) => s + x.residual, 0))] : [];
+        const all = vatRoundingResiduals(g.input, to, from);
+        const list = (v: typeof all) => `${v.length} invoice: ${v.slice(0, 5).map((x) => x.label).join(", ")}${v.length > 5 ? ", …" : ""}`;
+        const sum = (v: typeof all) => v.reduce((s, x) => s + x.residual, 0);
+        const rounding = all.filter(isVatRounding), beyond = all.filter((x) => !isVatRounding(x));
+        return [
+          ...(rounding.length ? [line(`      Informasi: selisih pembulatan PPN nota kredit pada invoice yang lunas di periode ini (${list(rounding)}; keputusan #91 — buku kas tidak diubah)`, sum(rounding))] : []),
+          ...(beyond.length ? [line(`      Selisih PPN di luar pembulatan pada invoice yang lunas di periode ini (${list(beyond)}) — hubungi Administrator`, sum(beyond))] : []),
+        ];
       })(),
       ...(b.otherAccounts.length ? [head("Akun neraca lain yang berbeda antara kedua buku (seharusnya tidak ada)"), ...itemLines(b.otherAccounts)] : []),
       line(ok(b.unexplained === 0, "Selisih tidak terjelaskan"), b.unexplained),

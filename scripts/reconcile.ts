@@ -552,6 +552,7 @@ async function main() {
   for (const g of vatGap) warnings.push(`invoice lunas ${g.ref}: ${g.detail} (selisih pembulatan/pembayaran lama; tinjau di rekap PPN)`);
   // Keputusan #91 (C-13, opsi A) — INFORMASI (bukan galat/peringatan): invoice lunas dengan nota kredit terbit yang Σ PPN pembayaran + Σ PPN nota
   // kredit ≠ pajak invoice (pelunasan terakhir berupa pembayaran setelah nota kredit, ≤ Rp1/invoice). Buku kas tidak diubah; SQL independen.
+  // R6-A5: selisih > Rp1 = GALAT (bukan pembulatan).
   const vatResidual = await q<{ ref: string; residual: bigint }>(`
     SELECT COALESCE(i."number", i."id"::text) AS ref, i."taxAmount" - COALESCE(p.vat, 0) - n.vat AS residual
       FROM invoices i
@@ -565,7 +566,11 @@ async function main() {
     SELECT COALESCE("number", "id"::text) AS ref FROM credit_notes
      WHERE "refundPaymentId" IS NULL AND (length(btrim("reason")) < 5 OR ("cancelReason" IS NOT NULL AND length(btrim("cancelReason")) < 5))`);
   if (shortReason.length) warnings.push(`${shortReason.length} nota kredit manual beralasan < 5 karakter (${shortReason.slice(0, 10).map((r) => r.ref).join(", ")}) — constraint credit_notes_reason_min5 belum tervalidasi; lengkapi alasannya lewat Administrator`);
-  if (vatResidual.length) console.log(`ℹ INFO (keputusan #91): ${vatResidual.length} invoice lunas dengan selisih pembulatan PPN setelah nota kredit (buku kas tidak diubah): ${vatResidual.slice(0, 10).map((r) => `${r.ref}=${r.residual}`).join(", ")}${vatResidual.length > 10 ? ", …" : ""}`);
+  // R6-A5 (audit PR #6 A-09): hanya |selisih| ≤ Rp1 per invoice yang berlabel pembulatan (#91, INFO); di atas itu = GALAT.
+  const isRounding = (r: { residual: unknown }) => Math.abs(Number(r.residual)) <= 1; // SUM(bigint) = numeric → Decimal/bigint/string; dibandingkan sebagai angka
+  const rounding = vatResidual.filter(isRounding), beyondRounding = vatResidual.filter((r) => !isRounding(r));
+  for (const r of beyondRounding) problems.push({ check: "PPN: selisih di luar pembulatan setelah nota kredit (> Rp1, bukan pembulatan #91)", ref: r.ref, detail: `pajak − Σ PPN pembayaran − Σ PPN nota kredit = ${r.residual}` });
+  if (rounding.length) console.log(`ℹ INFO (keputusan #91): ${rounding.length} invoice lunas dengan selisih pembulatan PPN setelah nota kredit (≤ Rp1; buku kas tidak diubah): ${rounding.slice(0, 10).map((r) => `${r.ref}=${r.residual}`).join(", ")}${rounding.length > 10 ? ", …" : ""}`);
   const unalloc = await q<{ n: bigint; total: bigint | null }>(`SELECT COUNT(*) AS n, SUM("amount") AS total FROM payments WHERE "cashAccountId" IS NULL`);
   if (unalloc[0] && unalloc[0].n > 0n) warnings.push(`${unalloc[0].n} baris pembayaran invoice belum dialokasikan ke akun kas/bank (saldo penampung 1-1450 = ${unalloc[0].total})`);
   const preOpen = await q<{ n: bigint }>(`SELECT COUNT(*) AS n FROM payments p JOIN cash_accounts a ON a."id" = p."cashAccountId" WHERE p."paymentDate" < a."openingDate"`);
