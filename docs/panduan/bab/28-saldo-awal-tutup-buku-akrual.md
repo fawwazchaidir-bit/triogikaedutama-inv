@@ -234,6 +234,8 @@ Butir buku kas yang WAJIB tetap sama seperti sebelumnya (bulan sudah berakhir, b
 | **Uang muka pelanggan cocok dengan sub-buku pembayaran (I-4)** | Pembayaran yang diterima sebelum tanggal invoice; hubungi Administrator bila tidak jelas |
 | **Kekekalan pendapatan per baris invoice (I-5)** | Hubungi Administrator bila muncul |
 | **Rekonsiliasi laba kas ↔ akrual bulan ini terjelaskan (I-7)** | Lihat laporan Rekonsiliasi Laba Kas ↔ Akrual |
+| **PPN keluaran 2-1210 cocok dengan sub-buku per sumber (I-8)** | PPN di buku akrual tidak sama dengan yang seharusnya menurut invoice, nota kredit, dan pembayaran bulan itu (mis. PPN terposting ke pendapatan). **Hubungi Administrator** sebelum mengakui butir ini |
+| **Selisih PPN setelah nota kredit pada invoice yang lunas bulan ini tidak melebihi pembulatan Rp 1** | Invoice yang Σ PPN pembayaran + Σ PPN nota kredit berbeda lebih dari Rp1 dari pajak invoice (bukan pembulatan, keputusan #91). **Hubungi Administrator**; bila invoice punya pembayaran sebelum 1 Jan 2027, periksa juga PPN pembayaran lama |
 
 Peringatan buku kas (rekonsiliasi bank final, penerimaan belum dialokasikan, invoice draft/diajukan, dll.) tetap ada seperti sebelumnya.
 

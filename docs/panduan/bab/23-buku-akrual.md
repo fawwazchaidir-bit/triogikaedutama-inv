@@ -115,11 +115,11 @@ Setiap laporan akrual memeriksa dirinya sendiri. Yang harus Anda lihat:
 | Laporan | Tanda normal | Tanda bermasalah |
 |---|---|---|
 | **Neraca Saldo** (kedua basis) | **Seimbang ✓** di bawah tabel (total debit = total kredit) | **TIDAK SEIMBANG — hubungi Administrator** |
-| **Neraca** basis akrual — bagian *Pemeriksaan silang buku akrual* | Selisih kas, piutang, utang usaha, dan beban dibayar di muka masing-masing **(harus 0) ✓ cocok** | **(harus 0) — TIDAK COCOK, hubungi Administrator** |
+| **Neraca** basis akrual — bagian *Pemeriksaan silang buku akrual* | Selisih kas, piutang, utang usaha, beban dibayar di muka, dan **PPN keluaran** masing-masing **(harus 0) ✓ cocok** | **(harus 0) — TIDAK COCOK, hubungi Administrator** |
 | **Pendapatan Diterima di Muka**, **Uang Muka Pelanggan**, **Utang Usaha & Umur Utang**, **Beban Dibayar di Muka** — bagian *Pemeriksaan silang* di bawah tabel | **Selisih (harus 0) ✓ cocok** antara jumlah per baris dan saldo akunnya | **Selisih (harus 0) — TIDAK COCOK, hubungi Administrator** |
-| **Rekonsiliasi Laba** | **Selisih tidak terjelaskan (harus 0) ✓ cocok** | **TIDAK COCOK, hubungi Administrator** |
+| **Rekonsiliasi Laba** | **Selisih tidak terjelaskan (harus 0) ✓ cocok**. Baris *Informasi: selisih pembulatan PPN nota kredit* (≤ Rp1 per invoice, keputusan #91) boleh muncul | **TIDAK COCOK, hubungi Administrator**; baris **Selisih PPN di luar pembulatan … — hubungi Administrator** (selisih PPN setelah nota kredit > Rp1 per invoice) |
 
-Pemeriksaan silang pada Neraca akrual membandingkan: saldo kas & bank buku akrual vs buku kas, piutang usaha (1-1300) vs sub-buku invoice, utang usaha (2-1100) vs sub-buku tagihan pemasok, dan beban dibayar di muka (1-1500) vs jadwal prabayar. Kas di kedua buku **selalu sama** — buku akrual hanya menggeser waktu pengakuan, tidak mengubah uang.
+Pemeriksaan silang pada Neraca akrual membandingkan: saldo kas & bank buku akrual vs buku kas, piutang usaha (1-1300) vs sub-buku invoice, utang usaha (2-1100) vs sub-buku tagihan pemasok, beban dibayar di muka (1-1500) vs jadwal prabayar, dan **PPN keluaran (2-1210) vs sub-buku PPN per sumber** (invoice terbit, nota kredit, pembatalan, saldo awal, setoran PPN). Baris PPN ini menangkap PPN yang terposting ke akun yang salah (mis. ke pendapatan). Kas di kedua buku **selalu sama** — buku akrual hanya menggeser waktu pengakuan, tidak mengubah uang.
 
 ## 23.6 Spanduk "Data perlu ditinjau"
 

@@ -98,7 +98,7 @@ Ekspor sistem hanya boleh dipakai sebagai daftar periksa kelengkapan (jumlah dok
 | SA3 | Akuntan | Piutang per invoice per 31 Des 2026 (W1/W4) vs bagian **2. Piutang usaha per invoice** | Jumlah invoice, piutang, dan PPN belum dibayar per invoice sama | |
 | SA4 | Akuntan | Pendapatan diterima di muka per 1 Jan 2027 (W2, invoice 2026 yang programnya berlangsung ≥ 1 Jan) vs bagian **3. Inventarisasi periode program**, saringan **"Ditangguhkan per tanggal mulai"** | Setiap baris invoice dan kolom *Ditangguhkan* sama. Saringan **"Tanpa periode"** kosong. Tidak ada program 2026 yang terlewat (bandingkan dengan daftar G0-1 bertanda tangan) | |
 | SA5 | Akuntan | Utang usaha, beban masih harus dibayar, dan beban dibayar di muka pembuka (W5/W6/W7) vs bagian 5, 6, dan 7 Saldo Awal Akrual | Nominal per tagihan/jurnal/jadwal sama dengan daftar G0-3, G0-4, G0-5 | |
-| SA6 | Finance | Pada Neraca basis **Akrual** per 1 Jan 2027, baca bagian **Pemeriksaan silang buku akrual** | Selisih kas, selisih piutang, selisih utang usaha, dan selisih beban dibayar di muka masing-masing "(harus 0) ✓ cocok" | |
+| SA6 | Finance | Pada Neraca basis **Akrual** per 1 Jan 2027, baca bagian **Pemeriksaan silang buku akrual** | Selisih kas, selisih piutang, selisih utang usaha, selisih beban dibayar di muka, dan **selisih PPN keluaran** (I-8) masing-masing "(harus 0) ✓ cocok" | |
 | SA7 | Finance | Coba catat atau ubah transaksi bertanggal Desember 2026 (mis. pengeluaran 31 Des) | Ditolak (periode Desember sudah ditutup); saldo awal tidak berubah | |
 | SA8 | Finance | Coba **Buka kembali** Desember 2026 di Tutup Buku | Ditolak dengan pesan bahwa saldo awal akrual sudah dikunci, sehingga periode sebelum 1 Jan 2027 tidak dapat dibuka kembali (buka kunci saldo awal akrual dulu) | |
 | SA9 | Akuntan | **(P1)** Bila ada pembalikan (dicatat ≥ 1 Jan 2027) atas jurnal manual 2026 yang menyentuh Piutang/Utang Usaha (K-9): periksa tab Rekonsiliasi Laba Kas ↔ Akrual Januari | Pembalikan tidak masuk laba rugi Januari. Tampil di baris **"Koreksi periode lalu (pembalik jurnal sebelum tanggal mulai buku akrual)"** (3-2100). Untuk pembalikan piutang–pendapatan, 3-2100 menerima debit & kredit sama besar, bersih 0 (#83). Akuntan mengesahkan angkanya | |
@@ -177,9 +177,9 @@ Klik tombol **Catat jurnal akrual**, pilih jenis jurnal, lalu klik **Simpan jurn
 | LP1 | Akuntan + Finance | **Laba Rugi** Akrual 1–31 Jan 2027 vs hitungan akuntan, **per baris** (isi lembar §M.1) | Setiap baris selisih 0 | |
 | LP2 | Akuntan + Finance | **Neraca** Akrual per 31 Jan 2027 vs hitungan akuntan, **per akun** (isi lembar §M.2) | Setiap akun selisih 0; baris **"Selisih (aset − liabilitas − ekuitas); harus 0"** bernilai 0 | |
 | LP3 | Finance | **Neraca Saldo** Akrual per 31 Jan 2027 | Total debit = total kredit; tampil **"Seimbang ✓"** | |
-| LP4 | Finance | **Pemeriksaan silang buku akrual** di bawah Neraca Akrual per 31 Jan | Selisih kas, piutang, utang usaha, dan beban dibayar di muka semuanya "(harus 0) ✓ cocok" | |
+| LP4 | Finance | **Pemeriksaan silang buku akrual** di bawah Neraca Akrual per 31 Jan | Selisih kas, piutang, utang usaha, beban dibayar di muka, dan **PPN keluaran** (baris "PPN keluaran (2-1210) menurut buku besar" = "menurut sub-buku per sumber (I-8)") semuanya "(harus 0) ✓ cocok" | |
 | LP5 | Akuntan | Saldo setiap rekening & kas per 31 Jan (W8) vs Neraca Akrual **dan** Neraca Kas | Ketiganya sama (buku akrual tidak mengubah kas) | |
-| LP6 | Finance | Tab **Rekonsiliasi Laba Kas ↔ Akrual** 1–31 Jan | Baris **"Selisih tidak terjelaskan (harus 0) ✓ cocok"**. Tidak ada bagian "Akun neraca lain yang berbeda antara kedua buku (seharusnya tidak ada)" | |
+| LP6 | Finance | Tab **Rekonsiliasi Laba Kas ↔ Akrual** 1–31 Jan | Baris **"Selisih tidak terjelaskan (harus 0) ✓ cocok"**. Tidak ada bagian "Akun neraca lain yang berbeda antara kedua buku (seharusnya tidak ada)". Tidak ada baris **"Selisih PPN di luar pembulatan …"** (baris "Informasi: selisih pembulatan PPN nota kredit" ≤ Rp1 per invoice boleh ada — catat) | |
 | LP7 | Akuntan | Pada LP6, cocokkan setiap baris penjelas dengan selisih saldo awal–akhir di W1 vs §M.2 | Setiap baris sama; *Laba (rugi) bersih — buku kas* = Laba Rugi basis **Kas (internal)** Januari; *Laba (rugi) bersih — buku akrual* = LP1 | |
 | LP8 | Finance | Ekspor **CSV**, **Excel**, dan **PDF** untuk Laba Rugi, Neraca, dan Rekonsiliasi Laba Kas ↔ Akrual basis akrual | Angka identik dengan layar; penafian basis akrual tercantum di setiap berkas | |
 | LP9 | Finance | Basis **Kas (internal)** Januari: Laba Rugi dan Neraca; lalu tab Arus Kas | Laba Rugi & Neraca tetap tersedia dengan label "Laporan Manajemen — Basis Kas (internal)." dan angkanya tidak bergeser karena buku akrual. Arus Kas menampilkan "Laporan arus kas selalu disusun dari buku kas (basis tidak berlaku)." | |
@@ -216,13 +216,15 @@ Butir peringatan buku akrual yang dapat muncul di TB2:
 - "Uang muka pelanggan cocok dengan sub-buku pembayaran (I-4)"
 - "Kekekalan pendapatan per baris invoice (I-5) …"
 - "Rekonsiliasi laba kas ↔ akrual bulan ini terjelaskan (I-7)"
+- "PPN keluaran 2-1210 cocok dengan sub-buku per sumber (I-8)" — **harus ✓ cocok** pada UAT; bila muncul sebagai peringatan, catat sebagai temuan §K dan hubungi Administrator (jangan sekadar diakui)
+- "Selisih PPN setelah nota kredit pada invoice yang lunas bulan ini tidak melebihi pembulatan Rp 1" — **harus ✓** pada UAT; bila muncul, catat sebagai temuan
 - peringatan buku kas yang biasa
 
 ## J. Pemeriksaan integritas — P0
 
 | ID | Pelaku | Skenario | Hasil yang diharapkan | Hasil |
 |---|---|---|---|---|
-| RC1 | Admin | `npm run db:reconcile` **sebelum** Januari ditutup | "✔ Rekonsiliasi bersih: tidak ada ketidakcocokan." (kode keluar 0). Baris "ℹ INFO (keputusan #91)" tentang selisih pembulatan PPN setelah nota kredit boleh muncul; catat bila ada | |
+| RC1 | Admin | `npm run db:reconcile` **sebelum** Januari ditutup | "✔ Rekonsiliasi bersih: tidak ada ketidakcocokan." (kode keluar 0); baris "Buku akrual berjalan per …" menyebut **0 galat invarian** (termasuk I-8 sub-buku PPN). Baris "ℹ INFO (keputusan #91)" tentang selisih pembulatan PPN setelah nota kredit (≤ Rp1) boleh muncul; catat bila ada. Galat "PPN: selisih di luar pembulatan setelah nota kredit (> Rp1 …)" = gagal (temuan §K) | |
 | RC2 | Admin | `npm run db:reconcile` **setelah** Januari ditutup, dan setiap hari selama UAT | Bersih setiap hari | |
 | RC3 | Admin | Smoke test pasca-deploy `node scripts/smoke.mjs` pada URL staging/produksi, dengan `SMOKE_EMAIL`/`SMOKE_PASSWORD` akun Finance (+ `SMOKE_TOTP_SECRET` bila akun ber-2FA) | "SMOKE TEST LULUS" **dan** "Buku akrual aktif" = PASS; semua "Laporan akrual: …", "Neraca saldo akrual …", "Neraca akrual …" = PASS; tanpa PERINGATAN "Login akun uji" atau "Data perlu ditinjau" | |
 | RC4 | Admin | Latihan restore backup terbaru ke database baru → `db:reconcile` → buka Laba Rugi & Neraca Akrual Januari | Bersih; angka sama dengan produksi | |
