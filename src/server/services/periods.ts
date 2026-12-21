@@ -118,7 +118,7 @@ async function computeChecks(db: Client, year: number, month: number): Promise<{
   const drafts = await db.invoice.count({ where: { status: { in: ["DRAFT", "SUBMITTED"] }, invoiceDate: { lte: isoToDate(end) } } });
   add("draft-invoices", "Tidak ada invoice draft/diajukan bertanggal ≤ akhir bulan", "SOFT", drafts === 0, drafts === 0 ? "Bersih" : `${drafts} invoice belum terbit — invoice ber-PPN tidak dapat diterbitkan bertanggal di bulan tertutup (ubah tanggalnya)`);
 
-  // K-9 (integrasi web utama, usulan W-2): pengecualian OPEN yang diselesaikan SESUDAH bulannya ditutup memaksa bulan itu dibuka kembali; membuka kembali bulan
+  // WI-9 (integrasi web utama, usulan W-2): pengecualian OPEN yang diselesaikan SESUDAH bulannya ditutup memaksa bulan itu dibuka kembali; membuka kembali bulan
   // akrual yang sudah beku itu mahal (foto akrual dibatalkan, dibekukan ulang berurutan). Tanggal = tanggal bayar (WIB) dari payload tersimpan, cadangan: tanggal pertama terlihat.
   const tz = env().APP_TIMEZONE;
   const openExceptions = (await db.integrationEvent.findMany({ where: { status: "OPEN" }, select: { requestBody: true, firstSeenAt: true } })).filter((e) => {

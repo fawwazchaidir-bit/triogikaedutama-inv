@@ -376,7 +376,7 @@ async function upsertWebProduct(tx: Tx, actor: Actor, program: ParticipantPaymen
   return { productId: found.id, created: false };
 }
 
-// ───────────────────────────── Periode program (v1.1: K-1, K-3, K-4) ─────────────────────────────
+// ───────────────────────────── Periode program (v1.1: WI-1, WI-3, WI-4) ─────────────────────────────
 
 export type ProgramPeriodSource = "web" | "AT_ISSUE" | "none";
 export interface ProgramPeriodDecision {
@@ -403,7 +403,7 @@ const periodRequired = (invoiceDate: string, accrualStart: string, why: string) 
  *      tidak dapat dipakai, produk AT_ISSUE         → tanpa periode (diakui penuh saat terbit).
  *      selesai < mulai                              → 422 PROGRAM_PERIOD_INVALID.
  *      kosong / satu sisi / > 366 hari              → 422 PROGRAM_PERIOD_REQUIRED.
- * FMS tidak pernah memilih tanggal sendiri (K-1). Rentang > 366 hari dianggap TIDAK ADA jadwal, tidak dipotong (K-3); satu sisi = tidak lengkap (K-4).
+ * FMS tidak pernah memilih tanggal sendiri (WI-1). Rentang > 366 hari dianggap TIDAK ADA jadwal, tidak dipotong (WI-3); satu sisi = tidak lengkap (WI-4).
  */
 export function decideProgramPeriod(a: {
   invoiceDate: string; accrualStartDate: string | null; scheduleStart: string | null | undefined; scheduleEnd: string | null | undefined; atIssueProduct: boolean;
@@ -529,7 +529,7 @@ export async function processParticipantPayment(db: PrismaClient, input: Partici
 
 /**
  * Penolakan karena periode program (`PROGRAM_PERIOD_*`) me-rollback pembuatan produk `WEB-<id>`. Tanpa produk itu Administrator/Finance Manager tidak dapat
- * menandainya "diakui saat terbit" (K-1) sebelum Proses ulang → dibuat/diperbarui di transaksi TERPISAH setelah rollback, atas nama pengguna sistem kredensial,
+ * menandainya "diakui saat terbit" (WI-1) sebelum Proses ulang → dibuat/diperbarui di transaksi TERPISAH setelah rollback, atas nama pengguna sistem kredensial,
  * dengan audit `product.create`. Tidak menimpa bendera pengakuan yang sudah ada (hanya nama/harga/aktif, seperti jalur normal). Tidak pernah melempar:
  * kegagalan di sini tidak boleh menutupi galat penolakan aslinya.
  */

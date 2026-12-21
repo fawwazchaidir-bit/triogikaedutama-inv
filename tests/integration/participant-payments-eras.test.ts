@@ -62,7 +62,7 @@ import { AppError } from "@/server/errors";
  *  • matriks tabel keputusan periode program (§6) baris demi baris; PRICE_MISMATCH tidak pernah muncul untuk galat periode; produk WEB-<id> tetap tersimpan;
  *  • oracle buku akrual (`checkRunningAccrualBook`, `checkAccrualInvariants`) + HITUNG TANGAN (keputusan #70/#71);
  *  • nota kredit (SETTLED_BY_CREDIT_NOTE / OVERPAYMENT atas sisa setelah nota kredit, DTO credited/payable/settledByCreditNote, refunded), terjemahan trigger;
- *  • butir PERINGATAN tutup periode (K-9).
+ *  • butir PERINGATAN tutup periode (WI-9).
  * Era disetel lewat UPDATE company_settings (tanpa memutar jam sistem); semua tanggal RELATIF terhadap hari ini kecuali jadwal program (Feb–Mar 2027, seperti kontrak).
  */
 const S_AKRUAL = D(45);
@@ -539,7 +539,7 @@ describe("HITUNG TANGAN buku akrual (keputusan #70/#71) — angka dihitung dari 
     }
     invariants(gl);
     await expectAccrualBookClean();
-    // buku KAS pada hari yang sama: laba kas = 1.000.000 (uang masuk) sedangkan laba akrual = 0 (K-11)
+    // buku KAS pada hari yang sama: laba kas = 1.000.000 (uang masuk) sedangkan laba akrual = 0 (WI-11)
     const tb = await getTrialBalance(fx.finance, { to: D(2) });
     expect(tb.rows.find((x) => x.code === "4-1100")).toMatchObject({ credit: 1_000_000 });
     expect(bal(gl, "4-1100", D(2))).toBe(0);

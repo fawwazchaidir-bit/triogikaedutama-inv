@@ -8,7 +8,7 @@ import { closePeriod, getPeriodChecklist } from "@/server/services/periods";
 import { todayIso } from "@/lib/format";
 
 /**
- * K-9 (usulan W-2): pemeriksaan tutup periode memuat butir PERINGATAN (SOFT) "pengecualian integrasi OPEN bertanggal ≤ akhir bulan". Pengecualian yang
+ * WI-9 (usulan W-2): pemeriksaan tutup periode memuat butir PERINGATAN (SOFT) "pengecualian integrasi OPEN bertanggal ≤ akhir bulan". Pengecualian yang
  * diselesaikan SESUDAH bulannya ditutup memaksa bulan itu dibuka kembali (dan membuka kembali bulan akrual yang beku itu mahal) — jadi Finance harus
  * mengakuinya satu per satu (dengan catatan, seperti peringatan tutup buku lainnya). Tanggal = tanggal bayar (WIB) dari payload tersimpan.
  * Baris kotak masuk dibuat langsung (isi payload minimal) agar tes ini tidak bergantung pada jalur pemrosesan pembayaran.
@@ -42,7 +42,7 @@ async function openEvent(paidDay: string, over: Record<string, unknown> = {}) {
   });
 }
 
-describe("K-9: butir PERINGATAN 'pengecualian integrasi OPEN bertanggal ≤ akhir bulan'", () => {
+describe("WI-9: butir PERINGATAN 'pengecualian integrasi OPEN bertanggal ≤ akhir bulan'", () => {
   it("bersih → ok (SOFT, bukan HARD); ada OPEN bertanggal bayar ≤ akhir bulan → gagal untuk bulan itu dan sesudahnya, tidak untuk bulan sebelumnya", async () => {
     expect(await checkOf(D(20))).toMatchObject({ id: ID, severity: "SOFT", ok: true, detail: "Bersih" });
     await openEvent(D(20));
