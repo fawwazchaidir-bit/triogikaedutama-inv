@@ -97,9 +97,11 @@ test.describe("integrasi mesin-ke-mesin (UI admin + API bertanda tangan)", () =>
     const accountSelect = recv.getByLabel("Akun penerima pembayaran");
     await accountSelect.selectOption(await accountSelect.locator("option", { hasText: "Bank Mandiri IDR" }).getAttribute("value"));
     await recv.getByLabel("Tanggal go-live").fill(new Date().toISOString().slice(0, 10));
+    await recv.getByLabel("Termin pembayaran invoice (hari kalender)").fill("7"); // R7-C6: jatuh tempo invoice web = terbit + 7 hari (kosong = bawaan Pengaturan perusahaan)
     await recv.getByRole("button", { name: "Simpan" }).click();
     await expect(row).toContainText("Akun penerima:");
     await expect(row).toContainText("Go-live:");
+    await expect(row).toContainText("Termin invoice: 7 hari");
     const ready = page.getByTestId(`readiness-${keyId}`);
     await expect(ready).toContainText("Kesiapan penerimaan pembayaran");
     await expect(ready.locator('[data-check="account"]')).toHaveAttribute("data-ok", "true");

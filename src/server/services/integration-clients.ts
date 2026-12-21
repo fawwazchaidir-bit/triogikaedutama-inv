@@ -36,6 +36,8 @@ export interface ApiClientDto {
   receivingCashAccountName: string | null;
   /** Pembayaran sebelum tanggal ini (00:00 WIB) tidak dibuatkan invoice (YYYY-MM-DD); null = belum diatur. */
   goLiveDate: string | null;
+  /** Termin pembayaran invoice yang dibuat otomatis (hari kalender, 0–365); null = ikut bawaan Pengaturan perusahaan saat invoice dibuat (R7-C6). */
+  invoiceTermDays: number | null;
   secretVersion: number;
   graceUntil: string | null;
   isActive: boolean;
@@ -54,6 +56,7 @@ const toDto = (c: Row): ApiClientDto => ({
   allowedIps: c.allowedIps, rateLimitPerMinute: c.rateLimitPerMinute,
   receivingCashAccountId: c.receivingCashAccountId, receivingCashAccountName: c.receivingCashAccount?.name ?? null,
   goLiveDate: c.goLiveDate ? dateToIso(c.goLiveDate) : null,
+  invoiceTermDays: c.invoiceTermDays,
   secretVersion: c.secretVersion,
   graceUntil: c.prevValidUntil && c.prevValidUntil.getTime() > Date.now() ? c.prevValidUntil.toISOString() : null,
   isActive: c.isActive, revokedAt: c.revokedAt?.toISOString() ?? null, revokeReason: c.revokeReason,
@@ -188,18 +191,19 @@ export async function createApiClient(actor: Actor, raw: unknown): Promise<{ cli
   }
   const receivingCashAccountId = input.receivingCashAccountId ?? null;
   const goLiveDate = input.goLiveDate ?? null;
+  const invoiceTermDays = input.invoiceTermDays ?? null;
   const row = await transaction(async (tx) => {
     await validateReceiving(tx, { receivingCashAccountId: null, goLiveDate: null }, { receivingCashAccountId, goLiveDate });
     const c = await tx.apiClient.create({
       data: {
         keyId: newKeyId(), name: input.name, description: input.description, scopes: input.scopes, allowedIps: input.allowedIps, rateLimitPerMinute: input.rateLimitPerMinute,
-        receivingCashAccountId, goLiveDate: goLiveDate ? isoToDate(goLiveDate) : null, createdById: actor.userId,
+        receivingCashAccountId, goLiveDate: goLiveDate ? isoToDate(goLiveDate) : null, invoiceTermDays, createdById: actor.userId,
       },
       include: clientInclude,
     });
     await writeAudit(tx, actor, {
       action: "integration.client.create", entityType: "ApiClient", entityId: c.id, summary: `Kredensial integrasi "${c.name}" dibuat (${c.keyId})`,
-      after: { name: c.name, keyId: c.keyId, scopes: c.scopes, allowedIps: c.allowedIps, rateLimitPerMinute: c.rateLimitPerMinute, ...receivingView(c), receivingCashAccountName: c.receivingCashAccount?.name ?? null },
+      after: { name: c.name, keyId: c.keyId, scopes: c.scopes, allowedIps: c.allowedIps, rateLimitPerMinute: c.rateLimitPerMinute, ...receivingView(c), receivingCashAccountName: c.receivingCashAccount?.name ?? null, invoiceTermDays: c.invoiceTermDays },
     });
     // Pengguna sistem (pelaku invoice/pembayaran/audit hasil integrasi) dibuat bersama kredensialnya, dalam transaksi yang sama.
     await ensureSystemUserTx(tx, c);
@@ -228,10 +232,11 @@ export async function updateApiClient(actor: Actor, id: string, raw: unknown): P
     // undefined = tidak berubah; null = hapus pengaturan.
     ...(input.receivingCashAccountId !== undefined ? { receivingCashAccountId: input.receivingCashAccountId } : {}),
     ...(input.goLiveDate !== undefined ? { goLiveDate: input.goLiveDate } : {}),
+    ...(input.invoiceTermDays !== undefined ? { invoiceTermDays: input.invoiceTermDays } : {}),
   };
   const d = diffFields({
     name: before.name, description: before.description, scopes: before.scopes, allowedIps: before.allowedIps, rateLimitPerMinute: before.rateLimitPerMinute,
-    ...receivingView(before),
+    ...receivingView(before), invoiceTermDays: before.invoiceTermDays,
   }, patch);
   if (d.changed.length === 0) return toDto(before);
   return transaction(async (tx) => {

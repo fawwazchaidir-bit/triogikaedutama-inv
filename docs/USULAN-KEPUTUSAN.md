@@ -157,6 +157,8 @@ Penyebab semua perubahan assertion lama sama: **satu izin baru** (`integration:e
 
 **Rekomendasi developer:** opsi A. Perilaku data lama terbukti setara (bukti di atas); semua pagar baru hanya menolak atau hanya berlaku untuk data bertanda eksternal.
 
+**Catatan tahap C (R7-C4 dan R7-C6, 21 Des 2026): tidak ada butir W-3 tambahan.** Akun penampung payment gateway (#108) disimpan di tabel **baru** milik integrasi `integration_clearing_accounts` (migrasi `20261224000000`), dan termin invoice web (temuan P7-5) di kolom **baru** `api_clients.invoiceTermDays` (migrasi `20261224000100`; `api_clients` adalah tabel integrasi, sudah tercakup di butir kolom `api_clients` di atas) — tidak ada kolom, trigger, atau indeks baru pada `cash_accounts`, `invoices`, `payments`, atau tabel lama lain. Test lama yang berubah karena tahap ini hanya dua jenis, keduanya milik PR #7 sendiri: tes integrasi yang kini menetapkan akun Midtrans sebagai akun penampung lebih dulu (`tests/helpers/clearing.ts`), dan `participant-payments*.test.ts` yang menegaskan jatuh tempo invoice web = tanggal terbit + termin (sebelumnya = tanggal terbit); tidak ada test `main` yang diubah. Kriteria yang tetap berlaku bagi tahap berikutnya: bila terpaksa menyentuh tabel lama, tambahkan butir di sini beserta bukti kesetaraan.
+
 **Jawaban CEO:** belum ada. Pencatatan sebagai keputusan bernomor di `BUSINESS-DECISIONS.md` dan baris pengecualian di RENCANA §2 mengikuti nomor itu (CEO/sesi audit, #98a). Status W-3 tetap **Menunggu CEO**.
 
 ---

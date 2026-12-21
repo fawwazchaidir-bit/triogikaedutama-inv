@@ -195,7 +195,7 @@ describe("sukses: DP pertama membuat pelanggan, produk, invoice terbit, dan pemb
     expect(r.res.headers.get("idempotent-replay")).toBeNull();
     const d = dataOf(r);
     expect(d.invoice).toMatchObject({
-      status: "ISSUED", number: "00434", documentType: "INVOICE", paymentStatus: "PARTIAL", issuedAt: D(2), dueDate: D(2),
+      status: "ISSUED", number: "00434", documentType: "INVOICE", paymentStatus: "PARTIAL", issuedAt: D(2), dueDate: addDays(D(2), 4), // R7-C6: termin bawaan Pengaturan perusahaan (4 hari), bukan 0
       total: 3_250_000, paid: 1_000_000, balance: 2_250_000,
     });
     expect(d.payment).toMatchObject({ externalId: extIdOf(p), amount: 1_000_000, paidAt: `${D(2)}T14:03:22+07:00` });
@@ -208,13 +208,13 @@ describe("sukses: DP pertama membuat pelanggan, produk, invoice terbit, dan pemb
     await post(p);
     const inv = await orderRow(orderOf(p));
     expect(inv).toMatchObject({
-      status: "ISSUED", number: "00434", externalSource: "web-utama", externalRef: orderOf(p), paymentMethod: "Midtrans – Transfer Bank", paymentTermDays: 0,
+      status: "ISSUED", number: "00434", externalSource: "web-utama", externalRef: orderOf(p), paymentMethod: "Midtrans – Transfer Bank", paymentTermDays: 4,
       dueDateBasis: "CALENDAR_DAYS", reference: orderOf(p), createdById: creds.systemUserId, issuedById: creds.systemUserId, paymentStatus: "PARTIALLY_PAID",
       downPaymentAmount: 0n, grossAmount: 3_500_000n, discountAmount: 250_000n, taxAmount: 0n, totalAmount: 3_250_000n, paidAmount: 1_000_000n, balanceAmount: 2_250_000n,
       remark: "Training of Trainers BNSP", bankLabel: "MANDIRI-IDR", dpProofFileId: null, dpCashAccountId: null,
     });
     expect(isoDay(inv.invoiceDate)).toBe(D(2));
-    expect(isoDay(inv.dueDate)).toBe(D(2));
+    expect(isoDay(inv.dueDate), "R7-C6: terbit + termin bawaan 4 hari kalender").toBe(addDays(D(2), 4));
     expect(inv.companySnapshot).not.toBeNull(); // snapshot perusahaan dibekukan saat terbit
 
     expect(inv.items).toHaveLength(1);

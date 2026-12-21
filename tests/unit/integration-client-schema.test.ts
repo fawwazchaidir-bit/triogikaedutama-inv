@@ -24,6 +24,16 @@ describe("apiClientUpdateSchema (PATCH parsial)", () => {
     }
   });
 
+  it("[R7-C6] invoiceTermDays: undefined = tidak berubah, null = hapus (ikut bawaan perusahaan), 0 dan 365 sah; bukan coerce (null tidak menjadi 0)", () => {
+    expect(Object.keys(apiClientUpdateSchema.parse({ name: "Nama baru" }))).not.toContain("invoiceTermDays");
+    expect(apiClientUpdateSchema.parse({ invoiceTermDays: null })).toEqual({ invoiceTermDays: null });
+    expect(apiClientUpdateSchema.parse({ invoiceTermDays: 0 })).toEqual({ invoiceTermDays: 0 });
+    expect(apiClientUpdateSchema.parse({ invoiceTermDays: 365 })).toEqual({ invoiceTermDays: 365 });
+    for (const bad of [-1, 366, 1.5, "5", "", Number.NaN, Number.POSITIVE_INFINITY, true, [], {}]) {
+      expect(apiClientUpdateSchema.safeParse({ invoiceTermDays: bad }).success, String(bad)).toBe(false);
+    }
+  });
+
   it("scope di luar katalog ditolak; scope baru (baca pembayaran peserta) diterima dan duplikat dibuang", () => {
     expect(apiClientUpdateSchema.safeParse({ scopes: ["admin:*"] }).success).toBe(false);
     expect(apiClientUpdateSchema.parse({ scopes: ["participant-payments:read", "participant-payments:read"] }).scopes).toEqual(["participant-payments:read"]);
@@ -37,6 +47,7 @@ describe("apiClientCreateSchema", () => {
     expect(r).toMatchObject({ name: "Klien", scopes: [], allowedIps: [], rateLimitPerMinute: 120, description: null });
     expect(r.receivingCashAccountId).toBeUndefined();
     expect(r.goLiveDate).toBeUndefined();
+    expect(r.invoiceTermDays).toBeUndefined(); // R7-C6: tidak diisi = ikut bawaan Pengaturan perusahaan (bukan 0)
   });
 
   it("aturan field tetap: nama ≥ 3, IP valid, batas laju 10–6000", () => {

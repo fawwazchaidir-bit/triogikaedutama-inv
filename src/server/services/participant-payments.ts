@@ -704,13 +704,16 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
     programPeriod = period.source;
     // Invoice baru butuh nomor baru: nomor berikutnya yang sudah dipakai invoice lain (penghitung mulai lagi dari 1 pada pergantian periode tanpa token tahun/bulan,
     // atau nomor diatur mundur) akan menggagalkan penerbitan — tolak di muka dengan alasan yang jelas, bukan lewat pelanggaran kunci unik di tengah transaksi.
-    const nextNumber = await peekNextInvoiceNumber(tx, await loadSettingsRow(tx), date);
+    const settingsRow = await loadSettingsRow(tx);
+    const nextNumber = await peekNextInvoiceNumber(tx, settingsRow, date);
     if (nextNumber.taken) throw numberCollision(nextNumber.number);
     const cust = await upsertWebCustomer(tx, actor, reg.participant);
     const prod = await upsertWebProduct(tx, actor, reg.program, reg.pricing.programPrice);
     const methodLabel = paymentMethodLabel(pay.method);
+    // [R7-C6, audit P7-5] Termin dari pengaturan kredensial (bawaan: Pengaturan perusahaan), BUKAN 0 hari: invoice DP tidak boleh langsung jatuh tempo dan tampil terlambat.
+    const term = resolveWebInvoiceTerm(client, settingsRow);
     const invoiceInput = invoiceInputSchema.parse({
-      customerId: cust.customer.id, invoiceDate: date, paymentMethod: methodLabel, paymentTermDays: 0, dueDateBasis: "CALENDAR_DAYS",
+      customerId: cust.customer.id, invoiceDate: date, paymentMethod: methodLabel, paymentTermDays: term.days, dueDateBasis: term.basis,
       reference: clip(orderId, MAX_REFERENCE), remark: null, internalNote: null, bankAccountId: null,
       lines: [{
         productId: prod.productId, description: invoiceLineDescription(reg.program.title, clip(reg.participant.name, MAX_NAME), reg.program.scheduleStart, reg.program.scheduleEnd),
@@ -753,6 +756,19 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
   const recorded: ParticipantPaymentResult = { status: 201, data: await buildResult(tx, invoiceId, payment, created) };
   await ctx.afterSuccess?.(tx, recorded);
   return recorded;
+}
+
+/**
+ * Termin pembayaran invoice yang dibuat otomatis dari pesanan web (R7-C6, audit P7-5). Pengaturan kredensial (`api_clients.invoiceTermDays`, hari KALENDER) bila diisi;
+ * bila kosong → bawaan Pengaturan perusahaan seperti invoice manual (`defaultPaymentTermDays` + `defaultDueDateBasis`), dibaca PADA SAAT invoice dibuat.
+ * Murni (tanpa DB); dipakai untuk DP maupun pembayaran penuh — invoice yang langsung lunas tidak terpengaruh (jatuh tempo hanya dinilai bila sisa tagihan > 0).
+ */
+export function resolveWebInvoiceTerm(
+  client: Pick<ApiClient, "invoiceTermDays">, company: { defaultPaymentTermDays: number; defaultDueDateBasis: "CALENDAR_DAYS" | "BUSINESS_DAYS" },
+): { days: number; basis: "CALENDAR_DAYS" | "BUSINESS_DAYS"; source: "client" | "company-default" } {
+  return client.invoiceTermDays !== null
+    ? { days: client.invoiceTermDays, basis: "CALENDAR_DAYS", source: "client" }
+    : { days: company.defaultPaymentTermDays, basis: company.defaultDueDateBasis, source: "company-default" };
 }
 
 /** Akun penerima (ada, aktif, akun penampung #108), go-live, waktu, penomoran, buku, saldo awal — urutan D9 (dedupe sudah dilakukan lebih dulu). */

@@ -1425,6 +1425,9 @@ model ApiClient {
   receivingCashAccountId String?   @db.Uuid
   /// Pembayaran sebelum tanggal ini (00:00 WIB) tidak dibuatkan invoice. Tanggal saldo awal akun penerima harus lebih awal dari tanggal ini.
   goLiveDate             DateTime? @db.Date
+  /// Termin pembayaran (hari kalender, 0–365; CHECK di DB) untuk invoice yang dibuat otomatis oleh kredensial ini. NULL = ikut bawaan Pengaturan perusahaan
+  /// (`defaultPaymentTermDays` + `defaultDueDateBasis`) saat invoice dibuat. Mencegah invoice DP web langsung "terlambat" (audit P7-5).
+  invoiceTermDays        Int?
 
   systemUser           User?              @relation("ApiClientSystemUser", fields: [systemUserId], references: [id], onDelete: Restrict)
   receivingCashAccount CashAccount?       @relation("ApiClientReceivingAccount", fields: [receivingCashAccountId], references: [id], onDelete: Restrict)

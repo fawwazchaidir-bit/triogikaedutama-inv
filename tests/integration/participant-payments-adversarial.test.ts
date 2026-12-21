@@ -486,7 +486,7 @@ describe("tanggal & zona waktu: paymentDate = tanggal WIB dari instan paidAt; ba
     const row = await orderRow(orderOf(p));
     expect(row.payments[0]!.paymentDate.toISOString().slice(0, 10)).toBe(want);
     expect(row.invoiceDate.toISOString().slice(0, 10)).toBe(want);
-    expect(row.dueDate.toISOString().slice(0, 10), "termin 0 → jatuh tempo = tanggal terbit").toBe(want);
+    expect(row.dueDate.toISOString().slice(0, 10), "R7-C6: termin bawaan 4 hari kalender → jatuh tempo = tanggal terbit + 4 (tanggal WIB, bukan UTC)").toBe(addDays(want, 4));
     expect(dataOf(r).invoice.issuedAt).toBe(want);
     expect(dataOf(r).payment.paidAt, "paidAt dikembalikan apa adanya").toBe(paidAt);
   });

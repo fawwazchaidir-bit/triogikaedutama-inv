@@ -20,6 +20,12 @@ const goLiveSchema = isoDate
   .nullable()
   .optional();
 
+/**
+ * Termin pembayaran (hari kalender) invoice yang dibuat otomatis oleh kredensial ini (R7-C6, audit P7-5): `null` = ikut bawaan Pengaturan perusahaan, `undefined` = tidak berubah.
+ * SENGAJA bukan `z.coerce` (coerce mengubah `null` menjadi 0) — angka bulat 0–365, sama dengan batas formulir invoice. Tanpa `.default()` (alasan sama dengan bidang penerimaan).
+ */
+const invoiceTermSchema = z.number({ error: "Isi jumlah hari (angka bulat)" }).int("Isi jumlah hari (angka bulat)").min(0, "Minimal 0 hari").max(365, "Maksimal 365 hari").nullable().optional();
+
 /** Bentuk dasar TANPA nilai bawaan: dipakai apa adanya oleh pembaruan parsial. */
 const clientShape = {
   name: z.string().trim().min(3, "Nama minimal 3 karakter").max(80),
@@ -29,6 +35,7 @@ const clientShape = {
   rateLimitPerMinute: rateLimitSchema,
   receivingCashAccountId: receivingAccountSchema,
   goLiveDate: goLiveSchema,
+  invoiceTermDays: invoiceTermSchema,
 };
 
 export const apiClientCreateSchema = z.object({

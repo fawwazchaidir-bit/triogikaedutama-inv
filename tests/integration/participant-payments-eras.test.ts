@@ -182,7 +182,7 @@ describe.each(ERAS)("inti alur identik di $name", (era) => {
     expect(r.status).toBe(201);
     const d = dataOf(r);
     expect(d.invoice).toMatchObject({
-      status: "ISSUED", number: "00434", documentType: "INVOICE", paymentStatus: "PARTIAL", issuedAt: D(2), dueDate: D(2), total: 3_250_000, paid: 1_000_000, balance: 2_250_000,
+      status: "ISSUED", number: "00434", documentType: "INVOICE", paymentStatus: "PARTIAL", issuedAt: D(2), dueDate: addDays(D(2), 4), total: 3_250_000, paid: 1_000_000, balance: 2_250_000,
       credited: 0, payable: 2_250_000, settledByCreditNote: false,
     });
     expect(d.created).toEqual({ invoice: true, payment: true, customer: true, product: true });

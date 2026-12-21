@@ -15,16 +15,20 @@ import type { CashAccountOptionDto } from "@/lib/finance-types";
 import type { ApiClientDto, IntegrationReadinessItem, IntegrationStatus } from "@/server/services/integration-clients";
 import type { ClearingAccountDto } from "@/server/services/integration-clearing-accounts";
 
-interface Form { id?: string; name: string; description: string; scopes: string[]; ips: string; rate: string; accountId: string; goLive: string }
-const blank: Form = { name: "", description: "", scopes: [], ips: "", rate: "120", accountId: "", goLive: "" };
+interface Form { id?: string; name: string; description: string; scopes: string[]; ips: string; rate: string; accountId: string; goLive: string; term: string }
+const blank: Form = { name: "", description: "", scopes: [], ips: "", rate: "120", accountId: "", goLive: "", term: "" };
+
+/** Bawaan Pengaturan perusahaan yang dipakai invoice web bila termin kredensial dikosongkan (R7-C6). */
+export interface CompanyTermDefault { days: number; basis: "CALENDAR_DAYS" | "BUSINESS_DAYS" }
 
 /**
  * `accounts` = akun kas/bank AKTIF (calon akun penampung); `clearingAccounts` = akun yang sudah ditetapkan sebagai akun penampung payment gateway (#108) —
  * hanya akun itu yang boleh dipilih sebagai akun penerima kredensial; `readiness` = checklist kesiapan per kredensial (dihitung di server),
  * hanya untuk kredensial aktif ber-scope `participant-payments:write`.
  */
-export function IntegrationManager({ status, items, accounts, readiness, clearingAccounts }: {
+export function IntegrationManager({ status, items, accounts, readiness, clearingAccounts, companyTerm }: {
   status: IntegrationStatus; items: ApiClientDto[]; accounts: CashAccountOptionDto[]; readiness: Record<string, IntegrationReadinessItem[]>; clearingAccounts: ClearingAccountDto[];
+  companyTerm: CompanyTermDefault;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -47,6 +51,7 @@ export function IntegrationManager({ status, items, accounts, readiness, clearin
     name: f.name, description: f.description || null, scopes: f.scopes,
     allowedIps: f.ips.split(/[\s,;]+/).filter(Boolean), rateLimitPerMinute: Number(f.rate),
     receivingCashAccountId: f.accountId || null, goLiveDate: f.goLive || null, // kosong = hapus pengaturan
+    invoiceTermDays: f.term.trim() === "" ? null : Number(f.term), // kosong = ikut bawaan Pengaturan perusahaan
   });
   // Akun penerima kredensial HANYA dari akun penampung yang aktif (#108); calon akun penampung = akun aktif yang belum bertanda.
   const clearingIds = new Set(clearingAccounts.map((c) => c.cashAccountId));
@@ -78,13 +83,13 @@ export function IntegrationManager({ status, items, accounts, readiness, clearin
               <tr data-testid={`client-${c.keyId}`}>
                 <Td className="font-medium">{c.name}{c.description && <span className="block text-xs font-normal text-muted">{c.description}</span>}</Td>
                 <Td mono>{c.keyId}</Td>
-                <Td><div className="flex max-w-xs flex-wrap gap-1">{c.scopes.length ? c.scopes.map((s) => <Badge key={s} tone="blue">{s}</Badge>) : <span className="text-muted">—</span>}</div>{c.allowedIps.length > 0 && <span className="mt-1 block text-xs text-muted">IP: {c.allowedIps.join(", ")}</span>}{c.receivingCashAccountName && <span className="mt-1 block text-xs text-muted">Akun penerima: {c.receivingCashAccountName}</span>}{c.goLiveDate && <span className="block text-xs text-muted">Go-live: {c.goLiveDate}</span>}</Td>
+                <Td><div className="flex max-w-xs flex-wrap gap-1">{c.scopes.length ? c.scopes.map((s) => <Badge key={s} tone="blue">{s}</Badge>) : <span className="text-muted">—</span>}</div>{c.allowedIps.length > 0 && <span className="mt-1 block text-xs text-muted">IP: {c.allowedIps.join(", ")}</span>}{c.receivingCashAccountName && <span className="mt-1 block text-xs text-muted">Akun penerima: {c.receivingCashAccountName}</span>}{c.goLiveDate && <span className="block text-xs text-muted">Go-live: {c.goLiveDate}</span>}{c.invoiceTermDays !== null && <span className="block text-xs text-muted">Termin invoice: {c.invoiceTermDays} hari</span>}</Td>
                 <Td className="tabular whitespace-nowrap">{c.rateLimitPerMinute}/menit</Td>
                 <Td className="whitespace-nowrap">{c.lastUsedAt ? <>{formatDateTime(c.lastUsedAt)}{c.lastUsedIp && <span className="block text-xs text-muted">{c.lastUsedIp}</span>}</> : <span className="text-muted">Belum pernah</span>}</Td>
                 <Td>{c.isActive ? <Badge tone="green">Aktif</Badge> : <Badge tone="dark" >Dicabut</Badge>}{c.isActive && c.graceUntil && <Badge tone="amber" className="ml-1">Rotasi berjalan</Badge>}{!c.isActive && c.revokeReason && <span className="mt-1 block text-xs text-muted">{c.revokeReason}</span>}</Td>
                 <Td align="right">{c.isActive && (
                   <div className="flex justify-end gap-2">
-                    <Button size="sm" onClick={() => { setError(null); setFe({}); setForm({ id: c.id, name: c.name, description: c.description ?? "", scopes: c.scopes, ips: c.allowedIps.join("\n"), rate: String(c.rateLimitPerMinute), accountId: c.receivingCashAccountId ?? "", goLive: c.goLiveDate ?? "" }); }}>Ubah</Button>
+                    <Button size="sm" onClick={() => { setError(null); setFe({}); setForm({ id: c.id, name: c.name, description: c.description ?? "", scopes: c.scopes, ips: c.allowedIps.join("\n"), rate: String(c.rateLimitPerMinute), accountId: c.receivingCashAccountId ?? "", goLive: c.goLiveDate ?? "", term: c.invoiceTermDays === null ? "" : String(c.invoiceTermDays) }); }}>Ubah</Button>
                     <Button size="sm" disabled={!status.enabled} onClick={() => { setError(null); setRotate({ id: c.id, name: c.name, grace: "0" }); }}>Rotasi rahasia</Button>
                     <Button size="sm" variant="danger" onClick={() => { setError(null); setRevoke({ id: c.id, name: c.name, reason: "" }); }}>Cabut</Button>
                   </div>
@@ -145,6 +150,8 @@ export function IntegrationManager({ status, items, accounts, readiness, clearin
           </SelectField>
           <TextField label="Tanggal go-live" type="date" value={form.goLive} onChange={(e) => setForm({ ...form, goLive: e.target.value })} error={fe.goLiveDate}
             hint="Pembayaran sebelum tanggal ini (00:00 WIB) tidak dibuatkan invoice. Tanggal saldo awal akun penerima harus lebih awal dari tanggal ini." />
+          <TextField label="Termin pembayaran invoice (hari kalender)" type="number" min={0} max={365} value={form.term} onChange={(e) => setForm({ ...form, term: e.target.value })} error={fe.invoiceTermDays}
+            hint={`Jatuh tempo invoice yang dibuat otomatis dari pesanan web = tanggal terbit + termin ini (invoice DP tidak langsung terlambat). Kosong = ikut Pengaturan perusahaan: ${companyTerm.days} hari ${companyTerm.basis === "BUSINESS_DAYS" ? "kerja" : "kalender"}.`} />
         </div>}
       </Dialog>
 

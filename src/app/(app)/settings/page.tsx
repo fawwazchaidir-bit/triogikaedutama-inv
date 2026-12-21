@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePagePermission } from "@/server/auth/current";
-import { getSettings, listBankAccounts } from "@/server/services/settings";
+import { getSettings, listBankAccounts, loadSettingsRow } from "@/server/services/settings";
 import { getNumberingStatus } from "@/server/services/numbering";
 import { listTaxConfigs } from "@/server/services/tax";
 import { listUsers } from "@/server/services/users";
@@ -28,8 +28,9 @@ export const dynamic = "force-dynamic";
 /** Tab Integrasi: daftar kredensial + opsi akun penerima + akun penampung payment gateway (#108) + checklist kesiapan (dihitung di server). */
 async function IntegrationTab({ user }: { user: Awaited<ReturnType<typeof requirePagePermission>> }) {
   const items = await listApiClients(user);
-  const [accounts, readiness, clearingAccounts] = await Promise.all([listCashAccountOptions(user), getIntegrationReadiness(user, items), listClearingAccounts(user)]);
-  return <IntegrationManager status={getIntegrationStatus(user)} items={items} accounts={accounts} readiness={readiness} clearingAccounts={clearingAccounts} />;
+  const [accounts, readiness, clearingAccounts, company] = await Promise.all([listCashAccountOptions(user), getIntegrationReadiness(user, items), listClearingAccounts(user), loadSettingsRow()]);
+  return <IntegrationManager status={getIntegrationStatus(user)} items={items} accounts={accounts} readiness={readiness} clearingAccounts={clearingAccounts}
+    companyTerm={{ days: company.defaultPaymentTermDays, basis: company.defaultDueDateBasis }} />;
 }
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
