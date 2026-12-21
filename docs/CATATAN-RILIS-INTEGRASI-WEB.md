@@ -144,6 +144,7 @@ Urutan ini **wajib**; **Tanggal go-live diisi paling akhir** karena go-live koso
 | R7-D2 | **Diisi tahap verifikasi** | Hasil test lengkap (§9). Belum terisi di dokumen ini | — |
 | R7-D3 | Selesai | [`RINGKASAN-REVIEWER-PR7.md`](RINGKASAN-REVIEWER-PR7.md) | `1c99d92` |
 | R7-D4 | Selesai | Kontrak ditandai v1.2, "disetujui" mengacu ke nomor resmi, konsistensi dokumen diperiksa programatik | `6cd8b2a` |
+| R7-review | Selesai | Tinjauan adversarial independen (tahap R) atas R7-B2…R7-D: (1) parser CSV settlement — waktu linear untuk sel berisi deret tanda kutip (sebelumnya kuadratik: berkas sebesar batas 1 juta karakter menahan seluruh server berpuluh menit) dan pemotongan teks tidak membelah emoji (sebelumnya impor gagal 500); (2) tes regresi: kunci idempotensi lintas kredensial, dan buku akrual + `db:reconcile` bersih sesudah impor serta pembalikannya; (3) usulan **W-5** (lonceng/ringkasan settlement tidak dapat dibersihkan sesudah pembayaran dibalik atau direfund di FMS; **menunggu CEO**); (4) rujukan "katalog 16" yang tertinggal diselaraskan ke 18 | `7fee581`, `56ff079` |
 
 ## 9. Hasil test (R7-D2) — **belum diisi; diganti angka nyata oleh tahap verifikasi**
 
@@ -174,7 +175,7 @@ setelah diubah (repositori web tidak diubah oleh PR ini).
 1. **Format CSV settlement Midtrans diasumsikan** (kontrak §14c, §13 butir 14). Gagal-aman (tidak pernah COCOK palsu) tetapi pencocokan harian bisa tidak berjalan sampai alias ditambahkan. UAT Alfina dengan berkas nyata = syarat go-live.
 2. **Sisi web di luar repositori ini:** perubahan `fraudStatus` ada di repositori web tetapi uji lintas sistem v1.2 belum tercatat, dan bukti webhook server (#105) belum ada; keduanya syarat go-live (kontrak §9 butir 13, §11).
 3. **W-3 dan W-4 menunggu CEO.** Selama W-3 belum dijawab, pengecualian aturan main §2 belum bernomor.
-4. **Peninjauan manual bergantung orang**: kotak Pengecualian bersih sebelum tutup buku dan tinjauan mingguan adalah prosedur; sistem hanya memberi PERINGATAN, bukan memblokir (#116). Sistem tidak menyimpan tanda "sudah ditinjau".
+4. **Peninjauan manual bergantung orang**: kotak Pengecualian bersih sebelum tutup buku dan tinjauan mingguan adalah prosedur; sistem hanya memberi PERINGATAN, bukan memblokir (#116). Sistem tidak menyimpan tanda "sudah ditinjau": akibatnya lonceng dan ringkasan settlement tetap menghitung pembayaran web yang sudah dibalik/direfund di FMS (usulan **W-5**, menunggu CEO).
 5. Penanda akun penampung adalah tindakan Administrator yang diaudit; sistem tidak dapat mengenali apakah akun yang ditandai benar-benar "dalam penyelesaian" — pengawasnya pencocokan settlement.
 6. Pelunasan, refund, void, dan pembatalan dari web belum otomatis (fase 2): angka FMS bisa tertinggal dari web sampai Finance mencatat manual (kontrak §13 butir 1).
 

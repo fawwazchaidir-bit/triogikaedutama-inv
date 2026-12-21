@@ -34,7 +34,7 @@ import { EXCEPTION_REASON_IDS } from "@/lib/integration/exception-reasons";
 import { AppError } from "@/server/errors";
 
 /**
- * R7-B2 (§3 butir 1): pesan trigger BARU/akrual dari main yang dapat tersentuh jalur POST pembayaran peserta diterjemahkan ke alasan katalog 16 (4xx stabil, masuk kotak
+ * R7-B2 (§3 butir 1): pesan trigger BARU/akrual dari main yang dapat tersentuh jalur POST pembayaran peserta diterjemahkan ke alasan katalog terdekat (4xx stabil, masuk kotak
  * Pengecualian), bukan 5xx yang diulang web tanpa akhir. Teks diambil dari basis data NYATA (migrasi main), dipicu lewat SQL sungguhan:
  *   • C-04 "Rencana pengakuan pertama harus berlaku sejak tanggal invoice (…)"       (20261217000000_p2_db_guards)
  *   • "Urutan rencana pengakuan harus …, bukan …"                                   (20261207000000, 20261217000000)

@@ -12,6 +12,7 @@
 | U-4 | 21 Des 2026 | R6-B1: penyesuaian berbatas mode pada 7 berkas test integrasi lama + 2 skip beralasan (perluasan pengecualian §2.4 #90(b)) | **Disetujui CEO 21 Des 2026: opsi A** — dicatat sesi audit sebagai **#103** |
 | W-3 | 21 Des 2026 | Pengecualian aturan main RENCANA-AKRUAL §2 oleh PR #7: kolom baru pada tabel lama `invoices` dan `payments` (§2.3), trigger baru pada tabel lama (`invoices_external_immutable`, `customers_external_immutable`; K-12), penggantian indeks unik pelanggan dengan indeks parsial, dan perubahan 14 berkas test lama (§2.4) (audit P7-G5) | **Menunggu CEO** — setelah dijawab, sesi audit menambahkannya ke RENCANA §2 dengan nomor keputusan |
 | W-4 | 21 Des 2026 | Retensi data pribadi pada `integration_events.requestBody` (audit P7-6; INSTRUKSI-PERBAIKAN-PR7 R7-C7(d)) | **Menunggu CEO** — pengerjaan menunggu keputusan |
+| W-5 | 21 Des 2026 | Pembayaran web yang sudah dibalik atau direfund di FMS tidak dapat "dibersihkan" dari lonceng dan ringkasan harian pencocokan settlement (tinjauan adversarial tahap R; kontrak §8.12 butir 3) | **Menunggu CEO** — pengerjaan menunggu keputusan |
 
 > **Catatan penomoran (R7-A1, revisi 21 Des 2026).** Usulan integrasi web utama dinomori mulai **W-3**: dua usulan awal sebelumnya (integrasi fase 1 beserta sembilan pertanyaan kontrak, dan ketetapan WI-1…WI-11 era buku akrual) sudah **dijawab CEO pada 21 Des 2026** dan dicatat sesi audit sebagai keputusan resmi **#104–#117** di [`BUSINESS-DECISIONS.md`](BUSINESS-DECISIONS.md), sehingga tidak ada lagi di daftar ini (lembar keputusan: [`KEPUTUSAN-CEO-PR7-2026-12-21.md`](KEPUTUSAN-CEO-PR7-2026-12-21.md); pemetaan label kontrak → nomor resmi: [`INTEGRASI-WEB-UTAMA.md`](INTEGRASI-WEB-UTAMA.md) §1.1). Nomor W-3 dan W-4 tidak diganti agar rujukan yang sudah beredar tetap berlaku.
 
@@ -192,3 +193,29 @@ Penyebab semua perubahan assertion lama sama: **satu izin baru** (`integration:e
 **Rekomendasi developer:** opsi A, dengan pekerja pembersih terjadwal (mengubah baris `integration_events` saja; bukan buku kas) dan test. **Pengerjaan menunggu keputusan** (#98c: tidak menambah fitur sebelum diputuskan); sampai itu perilaku tetap seperti sekarang.
 
 **Jawaban CEO:** belum ada. Status W-4 **Menunggu CEO**; pencatatan oleh CEO/sesi audit (#98a).
+
+---
+
+## W-5 · Lonceng/ringkasan settlement tidak punya cara "sudah ditangani" (tinjauan adversarial tahap R; kontrak §8.12 butir 3, catatan rilis §10 butir 4)
+
+**Pertanyaan.** Lonceng "N pembayaran web belum dicocokkan lebih dari 2 hari" dan "N selisih settlement belum ditinjau", serta ringkasan notifikasi desktop harian ke Administrator (Alfina Nur Atika) dan Finance Manager (Elva Aditya) (#113, #117), menghitung **semua** pembayaran berstatus `BELUM_DICOCOKKAN` yang umurnya > 2 hari dan **semua** berstatus `SELISIH`. Butir itu hanya hilang bila laporan settlement berikutnya membalikkan statusnya menjadi `COCOK`. Akibatnya, pembayaran yang **sudah ditangani** Finance tetap menyala selamanya:
+
+- *BELUM_DICOCOKKAN*: uang tidak pernah muncul di Midtrans, Finance membalik pembayarannya di FMS (Pembayaran → Balik) — pembayaran itu bukan lagi uang yang diharapkan, tetapi tetap dihitung "belum dicocokkan".
+- *SELISIH* karena `REFUND_CHARGEBACK`: petunjuk sistem sendiri berbunyi "tangani manual di FMS" (catat refund / balik pembayaran). Setelah itu baris laporan Midtrans tetap berstatus refund, sehingga laporan berikutnya tidak pernah membalikkannya ke `COCOK`.
+
+*Bukti (21 Des 2026, database uji, `countSettlementAttention`):* pembayaran web berumur 5 hari belum dicocokkan → `{ staleUnmatched: 1 }`; setelah `reversePayment` oleh Finance → tetap `{ staleUnmatched: 1 }`. Pembayaran web yang diimpor sebagai `refund` → `{ mismatch: 1 }`; setelah `reversePayment` → tetap `{ mismatch: 1 }`. Tidak ada tombol "tandai selesai/ditinjau" (sengaja tidak dibangun pada R7-C2 karena butuh keputusan dan tabel).
+
+*Dampak.* Peringatan harian yang tidak dapat dibersihkan melatih pembacanya mengabaikannya, padahal pencocokan harian adalah syarat go-live #107(1) dan #113. Tidak ada angka buku yang salah (pencocokan hanya bukti); yang terkikis adalah nilai sinyalnya.
+
+**Opsi.**
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (perilaku sekarang)** | Tidak diubah; Finance mencatat hasil tinjauan di catatan kerja di luar sistem (catatan rilis §10 butir 4) | Tidak ada pekerjaan baru; lonceng/ringkasan terus menghitung butir yang sudah ditangani |
+| B | Pembayaran web yang **sudah dibalik** atau **sudah direfund penuh** di FMS tidak dihitung di lonceng, ringkasan harian, dan filter "lebih dari 2 hari" (hanya penyaring baca; tetap tampil di tab statusnya) | Tanpa tabel baru; mengurangi derau untuk dua kasus di atas, tetapi "sudah ditangani" ditebak sistem (mis. refund sebagian tidak tercakup) |
+| C | **Catatan tinjauan** di tabel integrasi baru (status "ditinjau" + catatan ≥ 5 karakter + pelaku + waktu; append-only; dibuka kembali bila impor berikutnya mengubah alasan selisihnya); lonceng/ringkasan hanya menghitung yang belum ditinjau | Satu tabel baru (tidak menyentuh tabel lama) + layar + test + panduan; keputusan "sudah ditangani" dicatat manusia dengan alasan dan terlacak |
+| D | B + C | Paling lengkap; pekerjaan terbesar |
+
+**Rekomendasi developer:** opsi C (keputusan "sudah ditangani" sebaiknya tercatat atas nama manusia beserta alasannya, bukan ditebak sistem); B hanya bila CEO menghendaki otomatis. **Pengerjaan menunggu keputusan** (#98c: tidak menambah fitur sebelum diputuskan); sampai itu perilaku tetap seperti sekarang.
+
+**Jawaban CEO:** belum ada. Status W-5 **Menunggu CEO**; pencatatan oleh CEO/sesi audit (#98a).
