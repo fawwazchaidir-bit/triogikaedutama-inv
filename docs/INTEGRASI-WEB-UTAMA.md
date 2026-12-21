@@ -10,7 +10,7 @@
 > |---|---|---|
 > | **Era kas** | tanggal invoice < `company_settings.accrualStartDate` (disingkat `S`), atau `S` kosong | **Terimplementasi dan teruji (v1.0)**; disetujui pemilik 2026-12-19, termasuk sembilan pertanyaan terbuka di §14 (semuanya sesuai usulan). Tes: `tests/integration/participant-payments*.test.ts`, `integration-exceptions*.test.ts`, `integration-settings.test.ts`, `web-customers.test.ts`, `system-user.test.ts`, E2E `integration-exceptions.spec.ts`. v1.1 **tidak mengubah** perilaku era kas. |
 > | **Era akrual** | tanggal invoice ≥ `S` (produksi: 2027-01-01, keputusan #68) | **Terimplementasi dan teruji (v1.1, tahap FA1).** Pemetaan jadwal → periode baris, tiga alasan pengecualian baru, terjemahan galat trigger akrual, bidang aditif nota kredit/refund, dan butir PERINGATAN tutup periode sudah berjalan. Tes: `participant-payments-eras.test.ts` (inti alur di dua era, matriks tabel keputusan, hitung tangan buku akrual, nota kredit), `participant-payments-accrual-race.test.ts` (tutup buku kas + akrual sungguhan di sela pemrosesan, pesan trigger nyata), `period-integration-exceptions.test.ts` (K-9), unit `participant-payments-translate.test.ts` dan `exception-reasons.test.ts`. **K-1 dan K-2 tetap default yang menunggu persetujuan pemilik (§14b).** |
-> | **Sisi web utama** (`web-trilogika-utama`) | outbox, pengirim, email, panel admin (§9) | **Belum dibangun**; repositori web tidak diubah. §9 tetap berupa tanggung jawab yang diusulkan (diperbarui di v1.1). |
+> | **Sisi web utama** (`web-trilogika-utama`) | outbox, pengirim, email, panel admin (§9) | **Terimplementasi** di repositori web (branch `claude/fms-integration-ypdl2e`; tesnya memalsukan FMS) dan **terbukti selaras dengan FMS sungguhan** lewat HTTP nyata di mesin lokal pada tahap X1 (era kas dan era akrual, kegagalan dan pemulihan; §15b butir 39–41). Nama konfigurasi dan beberapa rincian berbeda dari usulan awal §9 (§15b butir 39); sakelar email `FMS_EMAIL_ENABLED` bawaannya mati sampai pemilik menyetujui teks email. |
 >
 > **Kompatibilitas: v1.1 ADITIF terhadap v1.0.** Web v1.0 yang mengabaikan field tak dikenal (§3 butir 7) tetap berjalan. Yang bertambah: (a) aturan isi `program.scheduleStart/scheduleEnd` (§5.1);
 > (b) langkah "periode program" (§6 langkah 12); (c) tiga alasan pengecualian baru, katalog 13 → 16 (§7); (d) bidang aditif `credited`, `payable`, `settledByCreditNote` pada `invoice` dan
@@ -58,7 +58,7 @@ Peserta daftar & bayar (Midtrans, rekening BCA)
 Web utama: webhook Midtrans → re-fetch status → PembayaranService::catatDariMidtrans (SUDAH ADA)
         │  commit DB sukses
         ▼
-Web utama: tulis baris OUTBOX (event "pembayaran peserta")            ← baru, di web (BELUM dibangun)
+Web utama: tulis baris OUTBOX (event "pembayaran peserta")            ← di web (terimplementasi; terbukti X1)
         │  command terjadwal mengirim (retry dengan backoff)
         ▼
 FMS  POST /api/integration/v1/participant-payments                    ← era kas (v1.0) dan era akrual (v1.1): TERIMPLEMENTASI
@@ -68,7 +68,7 @@ FMS  POST /api/integration/v1/participant-payments                    ← era ka
         ▼  201/200 {invoice, payment, customer, created}
 Web utama: GET …/participant-payments/{orderId}/pdf                   ← TERIMPLEMENTASI (sisi FMS)
         ▼
-Web utama: kirim email ke peserta (lampiran PDF)                      ← baru, di web (BELUM dibangun)
+Web utama: kirim email ke peserta (lampiran PDF)                      ← di web (terimplementasi; terbukti X1)
           • DP    → INVOICE (menampilkan "Pembayaran diterima / Sisa Tagihan")
           • Lunas → KWITANSI (watermark LUNAS)
 ```
@@ -528,14 +528,14 @@ Tidak ada perubahan skema basis data (tabel, kolom, atau trigger baru); implemen
 
 ## 9. Tanggung jawab web utama (`web-trilogika-utama`)
 
-> Diusulkan; **belum dibangun**. Web utama **tidak** diubah dalam pekerjaan FMS fase 1 (akses read-only).
+> **Terimplementasi** di repositori web (branch `claude/fms-integration-ypdl2e`) dan terbukti selaras dengan FMS lewat uji lintas sistem X1 (§15b butir 39–41). Butir di bawah tetap menjadi tanggung jawab yang disepakati; nama dan rincian yang berbeda dari usulan awal dicatat di §15b butir 39 (teks di bawah sudah disesuaikan).
 
-1. **Pemicu**: setelah `PembayaranService::catatDariMidtrans` ter-commit (`DB::afterCommit`), tulis satu baris **outbox** `fms_outbox` (`event_id` = `externalId`, `payload`, `status`, `attempts`, `next_attempt_at`, `last_error`). Tidak pernah memanggil FMS di dalam transaksi webhook.
+1. **Pemicu**: pada `PembayaranService::catatDariMidtrans`, tulis satu baris **outbox** `fms_outbox` (`event_id` = `externalId`, `payload` beku sebagai string JSON, `status_sinkron`, `percobaan`, `next_attempt_at`, `alasan`, `pesan_terakhir`). Web menulisnya **di dalam transaksi yang sama** dengan baris buku pembayaran (bukan `DB::afterCommit`: tidak ada celah crash antara commit dan callback; kegagalan menulis outbox tidak membatalkan pencatatan uang dan dipulihkan `fms:cocokkan-outbox`). Tidak pernah memanggil FMS di dalam transaksi webhook.
 2. **Pengirim**: command terjadwal (cron `schedule:run` sudah ada; `QUEUE_CONNECTION=sync` sehingga **tidak** memakai worker antrean) mengambil baris jatuh tempo, memanggil FMS (klien HMAC), menerapkan aturan retry §7. Kunci idempotensi `wp:<externalId>`; kirim ulang manual `wp:<externalId>:r<n>`.
-3. **Filter kelayakan** (di web, sebelum menulis outbox): `sumber=midtrans`, status dibayar, bukan gratis/manual/migrasi, `dibayar_at ≥ FMS_GO_LIVE_AT`, `void` kosong. Pendaftaran tanpa email valid tidak dikirim (§14-3).
+3. **Filter kelayakan** (di web, sebelum menulis outbox): `sumber=midtrans`, status dibayar, bukan gratis/manual/migrasi, `dibayar_at ≥ FMS_GO_LIVE_DATE` (00:00 WIB), `void` kosong. Pendaftaran tanpa email valid tidak dikirim (§14-3).
 4. **Email** (`Mailable` baru, kirim hanya **setelah** FMS merespons sukses **dan** PDF terambil): lampiran PDF; subjek/teks berbeda untuk DP vs lunas (pilih menurut `documentType` pada respons PDF, bukan menurut `kind`); penanda `invoice_email_sent_at` per event (cegah email ganda); kegagalan email di-retry terpisah dari pengiriman FMS.
 5. **Visibilitas admin**: panel pendaftaran menampilkan status "invoice terbit / tertunda / gagal (alasan)" + tombol "Kirim ulang".
-6. **Konfigurasi `.env` web**: `FMS_BASE_URL`, `FMS_KEY_ID`, `FMS_SECRET`, `FMS_GO_LIVE_AT`. Rahasia tidak di repo.
+6. **Konfigurasi `.env` web**: `FMS_ENABLED` (bawaan `false`), `FMS_BASE_URL` (origin tanpa path; produksi wajib https), `FMS_KEY_ID`, `FMS_SECRET`, `FMS_GO_LIVE_DATE` (tanggal `YYYY-MM-DD` zona WIB, harus **sama** dengan go-live kredensial di FMS; kosong = fitur mati) dan `FMS_EMAIL_ENABLED` (bawaan `false`). Rahasia tidak di repo. Nama variabel yang benar adalah `FMS_GO_LIVE_DATE`: variabel lain (mis. `FMS_GO_LIVE_AT` pada usulan awal) tidak dibaca web dan membuat fitur diam-diam tetap mati.
 7. **Data pribadi**: kirim hanya field di §5.1; log tidak boleh memuat badan permintaan lengkap.
 8. **FMS tidak memanggil balik web.** Setelah Finance berhasil menekan **Proses ulang**, outbox web masih `GAGAL` sampai web mengirim ulang (kunci baru → `200`) atau mengecek `GET …/{orderId}`; admin web diberi tahu oleh Finance (di luar sistem) atau web memeriksa berkala event yang `GAGAL`.
 9. **Jadwal program [v1.1]**: kirim `program.scheduleStart` / `scheduleEnd` sebagai **tanggal kalender WIB** (`YYYY-MM-DD`) yang diturunkan dari `start_time` / `end_time` (datetime) di zona Asia/Jakarta — jangan memotong string UTC (salah zona = salah satu hari pengakuan pendapatan). Kirim **keduanya atau tidak sama sekali**; `end_time` kosong → jangan kirim jadwal (satu sisi dianggap tidak lengkap, bukan satu hari). **Program berjadwal pada era akrual wajib mengirim jadwalnya.** **Hilangkan jadwal self-paced:** program belajar mandiri (mis. jadwal bawaan LMS yang berentang sekitar 10 tahun, atau rentang apa pun > 366 hari inklusif) dikirim **tanpa** jadwal — FMS menganggap rentang > 366 hari sebagai tidak ada jadwal dan tidak memotongnya (§5.1, §6).
@@ -601,7 +601,7 @@ Langkah nyata di FMS (peran dalam kurung). Ikuti urutannya; checklist kesiapan d
 - [ ] **[v1.1] Finance memahami dua buku** (Finance Manager): laporan resmi = akrual, jadi pembayaran web **tidak menjadi pendapatan sampai program berjalan** dan **laba kas ≠ laba akrual** (K-11, §10.3). Disampaikan lewat panduan dan checklist ini, sebelum laporan Januari 2027 dibaca.
 - [ ] **Finance & Administrator tahu cara menangani pengecualian** (Panduan Finance Manager, Bab "Pengecualian Integrasi"); notifikasi desktop diaktifkan di perangkat masing-masing (opsional).
 - [ ] **Uji coba** ujung ke ujung di **FMS staging** (`docs/STAGING.md`; invoice terbit tidak dapat dihapus dan nomornya tidak dipakai ulang, jadi jangan menguji di produksi): DP, penuh, QRIS, kegagalan FMS lalu pulih — panduan di §17. **[v1.1]** Staging berada di era kas sampai 2027-01-01; uji era akrual memerlukan `accrualStartDate` dinyalakan khusus di staging (§17.9). Tim web juga menguji dengan sandbox Midtrans.
-- [ ] Web: `.env` terisi, `schedule:run` aktif, email SMTP teruji (saat ini web belum mengirim email peserta sama sekali).
+- [ ] Web: `.env` terisi, `schedule:run` aktif, email SMTP teruji (web mengirim email peserta hanya bila `FMS_EMAIL_ENABLED=true`; bawaan mati sampai teks email disetujui pemilik).
 
 ---
 
@@ -611,7 +611,7 @@ Langkah nyata di FMS (peran dalam kurung). Ikuti urutannya; checklist kesiapan d
 |------|-----|--------|
 | **1 — sisi FMS, era kas** | Pembayaran Midtrans pertama (DP/penuh) → invoice terbit + PDF + kotak masuk pengecualian | **Terimplementasi (v1.0)** |
 | **1 — sisi FMS, era akrual** | Jadwal program → periode baris, tiga alasan pengecualian baru, DTO kredit-sadar, peringatan tutup periode, koreksi dua buku (§5.1, §6, §7, §8.9) | **Terimplementasi (v1.1, tahap FA1)**; K-1 dan K-2 menunggu persetujuan pemilik |
-| 1 — sisi web | Outbox, pengirim terjadwal, email peserta, status di panel admin (§9) | Belum dibangun |
+| 1 — sisi web | Outbox, pengirim terjadwal, email peserta, status di panel admin (§9) | **Terimplementasi** di repositori web; terbukti selaras dengan FMS sungguhan (tahap X1, §15b butir 41); teks email menunggu persetujuan pemilik |
 | 2 | Pelunasan DP (manual admin / online), refund, void, pembatalan pendaftaran → sinkron ke FMS (§5.4); keputusan pesanan manual & data migrasi | Direncanakan; kontrak dicadangkan |
 | 3 | Laporan pengecualian lanjutan + rekonsiliasi pencairan Midtrans ke BCA (pencocokan settlement report vs saldo akun Midtrans) | Direncanakan |
 | — | Reimbursement (`reimbursements:*`) | **Ditunda** — scope terdaftar, endpoint belum ada |
@@ -645,7 +645,7 @@ Pemilik telah menyetujui seluruh usulan di bawah. Kolom kanan menjelaskan bagaim
 | 2 | **Pengguna sistem**: satu pengguna sistem non-login per kredensial? | **Setuju** | §8.3 |
 | 3 | **Email peserta kosong/tidak valid**: web tetap kirim event? | **Tidak** — ditandai "perlu tindakan admin", tidak masuk FMS sampai email diperbaiki | Sisi web (§9 butir 3). FMS menolak email tidak sah dengan `422` (`registration.participant.email`) |
 | 4 | **Blok pembayaran di PDF**: rekening mana yang tampil di invoice DP? | **Rekening BCA lembaga** (tanpa catatan "sudah dibayar via Midtrans") | Rekening default yang aktif (§6, §11); tidak ada catatan pembayaran khusus integrasi |
-| 5 | **Pengirim & isi email** peserta | **Template disetujui pemilik** | Sisi web (belum dibangun) |
+| 5 | **Pengirim & isi email** peserta | **Template disetujui pemilik** | Sisi web (terimplementasi sebagai draf; `FMS_EMAIL_ENABLED` bawaan mati) |
 | 6 | **Residu pembulatan saat pencairan**: akun mana? | **4-2100 Pendapatan Lain-lain** (lebih) dan **6-1800 Administrasi & Biaya Bank** (kurang) | Fase 3 / manual Finance (§10); belum ada otomatisasi |
 | 7 | **Nama program berubah** setelah invoice terbit | **Invoice lama tidak berubah** (snapshot) | Produk `WEB-<id>` mengikuti nama/harga terbaru; invoice terbit tidak berubah (§6) |
 | 8 | **Kegagalan permanen lalu diperbaiki** | Kirim ulang memakai `Idempotency-Key` baru (`…:r<n>`); keamanan ganda dari `externalId` | §4, §7; `machineRoute` tidak diubah |
@@ -700,7 +700,7 @@ Hal-hal yang berbeda antara draf v0.1 dan implementasi; **yang tertulis di dokum
 
 ### 15b. Perubahan v1.0 → v1.1 (deviasi baru)
 
-Hal-hal yang berbeda antara v1.0 dan v1.1; **yang tertulis di dokumen ini (v1.1) yang berlaku** untuk era akrual (era kas tetap seperti v1.0). Butir 21–32 adalah perubahan kontrak; butir 33–38 adalah **deviasi implementasi** yang ditemukan saat FA1 (kenyataan kode yang lebih sempit atau lebih rinci daripada teks spesifikasi).
+Hal-hal yang berbeda antara v1.0 dan v1.1; **yang tertulis di dokumen ini (v1.1) yang berlaku** untuk era akrual (era kas tetap seperti v1.0). Butir 21–32 adalah perubahan kontrak; butir 33–38 adalah **deviasi implementasi** yang ditemukan saat FA1 (kenyataan kode yang lebih sempit atau lebih rinci daripada teks spesifikasi); butir 39–41 berasal dari uji lintas sistem X1 (web sungguhan menembak FMS sungguhan).
 
 | # | v1.0 | v1.1 | Alasan |
 |---|------|------|--------|
@@ -722,6 +722,9 @@ Hal-hal yang berbeda antara v1.0 dan v1.1; **yang tertulis di dokumen ini (v1.1)
 | 36 | `payable` pada `assertKindFits`: "sisa setelah nota kredit" untuk invoice yang ada | Pada invoice yang sudah **lunas oleh pembayaran** (`balance = 0`) jawabannya tetap `OVERPAYMENT` ("sudah lunas") seperti v1.0, bukan `SETTLED_BY_CREDIT_NOTE`; `SETTLED_BY_CREDIT_NOTE` hanya bila `balance > 0` dan `payable ≤ 0`. Pesan `SETTLED_BY_CREDIT_NOTE` memuat kalimat SOP K-11 pencatatan manual (sama dengan pesan manual Finance) | Satu sumber pesan: `assertPayableAfterCredit` di `payments.ts` |
 | 37 | Audit `programPeriod` untuk event berikutnya tidak disebut | Dibaca dari baris invoice tersimpan (`web` bila baris berperiode, `AT_ISSUE`, selain itu `none`); audit `invoice.create_draft` juga memuat `programPeriod` | Penelusuran asal pengakuan pendapatan |
 | 38 | Butir PERINGATAN K-9: "pengecualian OPEN bertanggal pembayaran ≤ akhir bulan" | Tanggal diambil dari `payment.paidAt` (WIB) pada payload tersimpan; bila tidak terbaca, dari tanggal pertama terlihat (`firstSeenAt`). Id butir: `integration-exceptions` | Baris kotak masuk tidak punya kolom tanggal bayar |
+| 39 | §9 (usulan awal, "belum dibangun"): outbox ditulis `DB::afterCommit`, kolom `status`/`attempts`/`last_error`, variabel `FMS_GO_LIVE_AT`, email "belum ada" | Web yang terimplementasi: baris outbox ditulis **dalam transaksi yang sama** dengan baris buku; kolom `status_sinkron`/`percobaan`/`alasan`/`pesan_terakhir`; variabel **`FMS_GO_LIVE_DATE`** (tanggal WIB), sakelar `FMS_ENABLED` dan `FMS_EMAIL_ENABLED`; penanda email terkirim `email_sent_at`. §9, §2, §11, §12 disesuaikan; perilaku di kabel (kontrak §3–§8) **tidak berubah** | Operator yang mengikuti teks lama akan mengisi `FMS_GO_LIVE_AT` yang tidak dibaca web, sehingga fitur diam-diam tetap mati. Ditemukan saat X1 |
+| 40 | §7: "hormati `Retry-After`" untuk `429` | Web menunda **15 menit** untuk respons tingkat sistem (`401`/`403`/`429`/`503`, atau tiga kegagalan koneksi beruntun) dengan membuka sakelar sirkuit, walau `Retry-After` FMS hanya 60 detik. Konservatif dan tetap memenuhi kontrak (15 menit ≥ 60 detik); baris yang sedang dikerjakan tidak menghabiskan urutan backoff | Melindungi kredensial dari blokir IP FMS (20 gagal-otentikasi per 5 menit) dan dari semburan kiriman. Teramati saat X1 (hanya satu permintaan gagal mencapai FMS; putaran berikutnya tanpa HTTP) |
+| 41 | — | **Hasil uji lintas sistem X1** (kontrak v1.1, HTTP nyata di mesin lokal; FMS `next start` terhadap PostgreSQL scratch, web `artisan fms:*` terhadap SQLite scratch, email ditangkap lewat `MAIL_MAILER=log`): era kas dan era akrual dijalankan bergantian; DP, penuh, mandiri tanpa jadwal, email tidak sah, jadwal terbalik/satu sisi/366 vs 367 hari, kode promo, nama berhuruf non-Latin, pembayaran 00:20 WIB; `PROGRAM_PERIOD_REQUIRED` lalu produk ditandai `AT_ISSUE` dan "Kirim ulang" `…:r2` (201 atau 200), "Proses ulang" di FMS lalu `fms:periksa-status`, rahasia salah (sirkuit terbuka, satu permintaan gagal), FMS dimatikan lalu dihidupkan (kunci sama, tanpa ganda), batas laju `429`, idempotensi (kunci sama `Idempotent-Replay`, kunci baru `200`, dua kiriman bersamaan satu invoice). Buku kas dan buku akrual seimbang, `checkRunningAccrualBook` bersih, lampiran email `%PDF` valid dengan templat INVOICE (DP) dan KWITANSI (penuh). **Tidak ada ketidakselarasan perilaku** pada kabel; hanya butir 39 (dokumen) | Bukti bahwa kedua sisi, yang diuji terpisah dengan tiruan, benar-benar selaras |
 
 ---
 
