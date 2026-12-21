@@ -51,7 +51,7 @@ Buku kas dan perilaku buku besar **tidak diubah**: test emas kas lulus tanpa mem
 
 ## 4. Yang terasa bagi tim web (kontrak v1.2) — penanggung jawab sisi website: CEO (#106)
 
-Bentuk kabel v1.1 tetap berlaku; v1.2 **aditif**, dengan **satu keharusan baru**. Rincian: kontrak §3 butir 7, §5–§9, §15c.
+Bentuk kabel v1.1 tetap berlaku; v1.2 **aditif**, dengan **satu keharusan baru** (`fraudStatus` untuk `capture`) dan **dua pengetatan penolakan** yang hanya mengenai kiriman tidak konsisten (pesanan milik kredensial lain; jadwal/isi pendaftaran berbeda dari kiriman pertama). Rincian: kontrak §3 butir 7, §5–§9, §15c.
 
 | Perubahan | Yang harus dilakukan web | Rujukan |
 |---|---|---|
@@ -140,10 +140,10 @@ Urutan ini **wajib**; **Tanggal go-live diisi paling akhir** karena go-live koso
 | R7-C6 | Selesai | Termin invoice web dari pengaturan kredensial (kolom `api_clients.invoiceTermDays`) | `dc3e95d` |
 | R7-C7 | Selesai (a)(b)(c); (d) = usulan W-4 | (a) Proses ulang memeriksa ulang scope; (b) awalan `WEB-` dicadangkan; (c) jadwal/pendaftaran berbeda → `REGISTRATION_MISMATCH`; (d) retensi **diusulkan**, pengerjaan menunggu CEO | `6ea57f6`, `056700b`, `21afda8`, `b7897e1`, `6681c4d` |
 | R7-C8 | Selesai | Checklist go-live (#104, #105, #106, #107, #110, #113, #117), SOP, `STAGING.md`, panduan Bab 20 dan 29 | `2a97516` |
-| R7-D1 | Selesai | Catatan rilis ini | commit "R7-D1" |
+| R7-D1 | Selesai | Catatan rilis ini | `10eb84d`, `6368bf1` |
 | R7-D2 | **Diisi tahap verifikasi** | Hasil test lengkap (§9). Belum terisi di dokumen ini | — |
-| R7-D3 | Selesai | [`RINGKASAN-REVIEWER-PR7.md`](RINGKASAN-REVIEWER-PR7.md) | commit "R7-D3" |
-| R7-D4 | Selesai | Kontrak ditandai v1.2, "disetujui" mengacu ke nomor resmi, konsistensi dokumen diperiksa programatik | commit "R7-D4" |
+| R7-D3 | Selesai | [`RINGKASAN-REVIEWER-PR7.md`](RINGKASAN-REVIEWER-PR7.md) | `1c99d92` |
+| R7-D4 | Selesai | Kontrak ditandai v1.2, "disetujui" mengacu ke nomor resmi, konsistensi dokumen diperiksa programatik | `6cd8b2a` |
 
 ## 9. Hasil test (R7-D2) — **belum diisi; diganti angka nyata oleh tahap verifikasi**
 
