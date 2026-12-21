@@ -689,14 +689,19 @@ trigger), `tests/unit/accrual-accounts.test.ts`, `tests/integration/cash-golden.
   jam aplikasi dengan `now()` basis data). Keterbatasan: `CURRENT_DATE`/`now()` basis data dan proses anak `db:reconcile` tetap jam nyata; E2E tidak punya
   mode prestart (`page.clock` tidak menggeser jam server). Perilaku khusus "S di masa depan" diuji tersendiri di `tests/integration/r6-b1-prestart.test.ts`
   (berjalan di semua mode). Skrip mencetak ringkasan per mode dari reporter JSON (`tests/.artifacts/prod-config-<mode>.json`).
-* **Cakupan (B-18):** `npm run test:coverage` (CI) mengukur `src/lib/accounting/accrual/**` dengan ambang sebagai penjaga regresi
-  (statements 99 / cabang 98 / fungsi 99 / baris 99). Terukur 16 Des 2026 (unit + integrasi): statements 99,9%, **cabang 99,7%** (1007/1010), fungsi
-  99,7% — target WP-02 cabang ≥ 95% **tercapai** (tes `tests/unit/b18-branches-*.test.ts`: diagnostik `bills.ts`/`prepaid.ts`/`opening.ts`, jalur langka
-  `derive.ts`/`invariants.ts`). Tiga cabang sisa adalah kode defensif yang tidak terjangkau dari masukan sah: `bills.ts` `linksOf.get(b.id) ?? []`
-  (setiap tagihan selalu diisi), `derive.ts` `e?.date ?? S` pada diagnostik PREPAID_AND_BILL_LINKED (kunci `linkedByEntry` hanya dari entri yang ada di buku), `prepaid.ts` `if (!e) continue` (jadwal tanpa
-  entri sudah ditolak validasi).
-* **Uji mutasi (B-18b):** `npm run test:mutation` — 27 mutan (`scripts/mutation/mutants.json`), termasuk 18 untuk mesin/layanan nota kredit,
-  tagihan pemasok, dan prabayar; semua mati.
+* **Cakupan (B-18, R6-B7):** `npm run test:coverage` (CI) mengukur `src/lib/accounting/accrual/**` dengan ambang sebagai penjaga regresi
+  (statements 99 / cabang 98 / fungsi 99 / baris 99). **Satu angka resmi** (R6-B7, audit A-14) = run CI lokal penuh terakhir, head `3a807e8`
+  (unit + integrasi, 156 file / 1.617 test): statements 99,93%, **cabang 99,49% (1.174/1.180)**, fungsi 100%, baris 100%. Angka yang sama dipakai
+  di deskripsi PR #6, catatan rilis, dan `vitest.config.mts`; perbarui ketiganya bersamaan dari run CI berikutnya. Enam cabang sisa: kode defensif
+  yang tidak terjangkau dari masukan sah — `bills.ts` `linksOf.get(b.id) ?? []`, `derive.ts` `e?.date ?? S` (PREPAID_AND_BILL_LINKED) dan
+  `PHASE_TAG[phase] ?? phase`, `prepaid.ts` `if (!e) continue` — serta dua jalur langka yang belum diuji khusus (`invariants.ts` daftar nota kredit
+  per invoice pada pemeriksa pembatalan, `prepaid.ts` akhiran `#n` posting prabayar ke-2 dst. dengan kunci sama).
+* **Uji mutasi (B-18b, R6-B2):** `npm run test:mutation` — 57 mutan (`scripts/mutation/mutants.json`): mesin/layanan akrual, nota kredit, tagihan,
+  prabayar, C-03/C-04/C-12, WP-11, I-8, R6-B8, dan 9 mutan **trigger/CHECK SQL** (`kind: "sql"`, diterapkan ke DB test lalu dipulihkan). Mutan mati
+  hanya bila test yang lulus di garis dasar gagal karena **assertion** (AssertionError / galat baku matcher `expect`); crash, timeout, galat berkas,
+  dan potongan teks yang tidak tepat 1× dilaporkan terpisah dan membuat exit ≠ 0. Mutan yang tertinggal karena runner dimatikan keras dicatat di
+  `scripts/mutation/out/pending-restore.json` dan dipulihkan di run berikutnya (hanya bila keadaan masih sama dengan teks mutan). Laporan:
+  `scripts/mutation/out/report.json`. Job CI `.github/workflows/mutation.yml` (mingguan, manual, dan PR yang mengubah mutan/migrasi).
 
 ### 10m-3. Paket P2 audit (17 Des 2026, keputusan #90–#93)
 

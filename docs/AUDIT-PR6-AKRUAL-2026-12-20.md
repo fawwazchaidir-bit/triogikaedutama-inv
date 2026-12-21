@@ -239,15 +239,15 @@ Semua angka klaim PR **terbukti sama persis** pada replika audit. Yang tidak ter
 | A-01 | R6-A1 | Diperbaiki: I-8 sub-buku PPN 2-1210 per sumber (PERINGATAN tutup buku, GALAT reconcile, baris neraca); test unit + Lampiran A a–e + fuzz 1.200 skenario + integrasi + 4 mutan. Tafsiran "sumber lain = 0" dicatat | `bef7e04`, `d1a43f6` |
 | A-02 | R6-A2 | Diperbaiki: blok pra-deploy §7.4 (4 skrip, C-18 penghenti keras, urutan dua tahap deploy gabungan 6 Jan) | `f4b58ce`, `d1a43f6` |
 | A-03 | R6-A3 | Diperbaiki: catatan rilis PR #6; kolom nota kredit di akhir (ekspor & laporan Daftar Invoice); #17 → usulan U-1 (menunggu CEO) | `d564b58`, `d1a43f6` |
-| A-04 | R6-B1 | Belum (Bagian B, ≤ 15 Jan 2027) | — |
+| A-04 | R6-B1 | ~~Belum (Bagian B, ≤ 15 Jan 2027)~~ Diperbaiki developer 21 Des: 7 file lama ikut mode S aktif (151 berjalan, 2 skip beralasan; U-4), mode prestart, jumlah per mode di catatan rilis §3b. B-18(c) dibuka kembali sampai diverifikasi auditor | `9c10c03`, `3a807e8` |
 | A-05 | R6-A4 | Diperbaiki: §2.2/§2.4 dilengkapi (#93, #90), rujukan #92 → #90(b), saringan scope tombstone; C-18 → usulan U-2 (menunggu CEO) | `516bfc2`, `ed9f392`, `d1a43f6` |
-| A-06 | R6-B2 | Sebagian: mutasi dijalankan di head (35/35 mati, `d1a43f6`); runner & mutan trigger = Bagian B | — |
+| A-06 | R6-B2 | ~~Sebagian: mutasi dijalankan di head (35/35 mati, `d1a43f6`); runner & mutan trigger = Bagian B~~ Diperbaiki developer 21 Des: runner mati-hanya-karena-assertion, 9 mutan SQL + C-03/C-04/C-12/WP-11/R6-B8, 57/57 mati di `d8e673e`, job CI terjadwal | `ed80006`, `d8e673e` |
 | A-07 | R6-A2 | Diperbaiki: skrip C-14 memakai hari WIB dan GREATEST(batal, tanggal invoice); test integrasi | `f4b58ce` |
 | A-08 | R6-A6 | Diperbaiki (prosedural): DEPLOYMENT §7.4a, catatan rilis §1, gerbang 11 | `c7d0926` |
 | A-09 | R6-A5 | Diperbaiki: \|residu\| > Rp1 = GALAT reconcile / PERINGATAN tutup buku / baris laporan ~~(peringatan bila invoice berpembayaran < S)~~ (P6-2: selalu galat; usulan U-3) | `77d26fc`, `d1a43f6` |
-| A-10 … A-16 | R6-B3 … R6-B9 | Belum (Bagian B) | — |
+| A-10 … A-16 | R6-B3 … R6-B9 | ~~Belum (Bagian B)~~ Diperbaiki developer 21 Des (rincian per paket: catatan rilis §3b) | `955e67d`, `c3a32d7`, `d7a86f5`, `0a46015`, `30d0cfe`, `518ce9a`, `3a807e8` |
 | G-3 | R6-A7 | Kolom isian disiapkan (catatan rilis P0 §2/§4, `GERBANG-RILIS-JANUARI-2027.md`); pelaksanaan oleh FM/Administrator — **terbuka** | `9d3e052` |
-| G-4 | R6-A7 | Terbuka: billing GitHub Actions belum pulih (semua run "job was not started"). Replika CI lokal di `d1a43f6`: lint, typecheck, unit+integrasi 149 file / 1.587 test (cakupan baris 100%, cabang 99,23%), prod-config 85 file / 888 test, build, E2E 139, E2E prod-config 118, mutasi 35/35 — semua lulus | — |
+| G-4 | R6-A7 | Terbuka: billing GitHub Actions belum pulih (semua run "job was not started"). Replika CI lokal di `d1a43f6`: lint, typecheck, unit+integrasi 149 file / 1.587 test (cakupan baris 100%, cabang 99,23%), prod-config 85 file / 888 test, build, E2E 139, E2E prod-config 118, mutasi 35/35 — semua lulus. Replika berikutnya di `3a807e8` (Bagian B): 156 file / 1.617 test (cabang 99,49%), prod-config S aktif 96 file / 1.059 test, prestart 97 file / 1.060 test, E2E 140, E2E prod-config 119, mutasi 57/57 (`d8e673e`) — semua lulus | — |
 
 ---
 

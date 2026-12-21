@@ -62,7 +62,7 @@ kredit; C-16 daftar periksa hanya-baca untuk Staf; C-18 urutan kode akun pada ha
 
 **WP-12 (20 Des):** panduan bab 23–28 + PDF, lembar UAT Januari 2027, smoke test laporan akrual.
 
-**Perbaikan audit PR #6 (R6-A1 … R6-A7, R6-B1 … R6-B9):** status Bagian A di §3a; Bagian B menyusul (≤ 15 Jan 2027). Instruksi:
+**Perbaikan audit PR #6 (R6-A1 … R6-A7, R6-B1 … R6-B9):** status Bagian A di §3a; ~~Bagian B menyusul (≤ 15 Jan 2027)~~ Bagian B di §3b (21 Des 2026). Instruksi:
 [`INSTRUKSI-PERBAIKAN-PR6.md`](INSTRUKSI-PERBAIKAN-PR6.md).
 
 ## 3a. Status perbaikan audit Bagian A (R6-A1 … R6-A7) dan penyimpangan dari teks instruksi
@@ -80,6 +80,34 @@ kredit; C-16 daftar periksa hanya-baca untuk Staf; C-18 urutan kode akun pada ha
 Perbaikan lanjutan atas audit 21 Des ([`AUDIT-PR6-PR7-PR8-2026-12-21.md`](AUDIT-PR6-PR7-PR8-2026-12-21.md) temuan P6-1 … P6-6): runbook mengambil
 skrip pra-deploy dari commit rilis PR #6 (blok 0.0); selisih PPN > Rp1 selalu galat (usulan U-3); panduan & lembar UAT mengikuti I-8; test smoke
 akrual dipisah ke spesifikasi baru; test I-8 memeriksa kode keluar `db:reconcile`; redaksi gerbang 2. Status: lampiran D laporan audit itu.
+
+## 3b. Status perbaikan audit Bagian B (R6-B1 … R6-B9)
+
+| Paket | Status | Catatan / penyimpangan (dicatat terbuka) | Commit |
+|---|---|---|---|
+| R6-B1 | Selesai | 7 file lama ikut mode S aktif dengan penyesuaian berbatas mode (U-4: perluasan #90(b), **disetujui CEO, nomor keputusan dicatat sesi audit**); 2 test di-skip beralasan (bayar ulang sesudah refund ≥ S ditolak K-11/#72). Dari ±151 test itu: **151 berjalan, 2 skip** (sebelumnya 29 gagal bila diikutkan). Mode ketiga **prestart** (S = 2027-01-01, hari ini < S) + `r6-b1-prestart.test.ts` (11 test, semua mode). Jumlah per mode di bawah | `9c10c03`, `3a807e8` |
+| R6-B2 | Selesai | Runner: mati hanya karena assertion (AssertionError / galat baku matcher `expect`); crash/timeout/invalid terpisah; mutan SQL (9) diterapkan ke DB test lalu dipulihkan; pemulihan sesudah kill keras. **57/57 mati karena assertion, head `d8e673e`** (laporan `scripts/mutation/out/report.json`). Job `.github/workflows/mutation.yml` (mingguan/manual/PR) | `ed80006`, `3a807e8`, `d8e673e` |
+| R6-B3 | Selesai | Indeks parsial + saringan ≤ 92 hari → 422; tanggal yang tidak ada di kalender → 422 (temuan review) | `955e67d`, `3a807e8` |
+| R6-B4 | Selesai | Opsi "samakan urutan": `lockInvoice` mengambil `books_lock` bersama sebelum baris invoice (semua pemanggil lewat helper itu) | `c3a32d7` |
+| R6-B5 | Selesai | `credit_notes_reason_min5` / `credit_notes_cancel_reason_min5` → 422 per kolom | `d7a86f5`, `850dae6` |
+| R6-B6 | Selesai | Dashboard: izin & masukan di dalam `try`; teks tile 4-1900 bertanda; katalog notifikasi menjelaskan #87 | `0a46015` |
+| R6-B7 | Selesai | Satu angka cakupan (run CI di bawah): **statements 99,93% · cabang 99,49% (1.174/1.180) · fungsi 100% · baris 100%** — sama di PR #6, catatan ini, `vitest.config.mts`, ARCHITECTURE 10m-2 | `30d0cfe` |
+| R6-B8 | Selesai | Ekspektasi kaki PPN R3c dari baris saldo awal b1 (+ fakta akun dibuka ≤ S, batal < S). ~~Dibatasi `vatSettled` b1~~ (dikoreksi review: angka neto setelah refund < S memberi I-7 palsu pada rantai refund → pembalikan refund → pembalik salah catat; batas dihapus, test rantai). Mutan predikat mesin → pemeriksa gagal | `518ce9a`, `3a807e8` |
+| R6-B9 | Selesai | Riwayat tidak di-rewrite (`24301b6`, `c4f591c`); deskripsi PR #6 diperbarui (WP-12, rujukan audit & instruksi, catatan squash) | — |
+
+**Verifikasi (CI lokal penuh, replika `ci.yml` pada DB kosong, head `3a807e8`; GitHub Actions tidak berjalan karena billing):**
+
+| Langkah | Hasil |
+|---|---|
+| lint · typecheck | ok (4 warning lama) |
+| Unit + integrasi + cakupan (mode biasa) | 156 file / **1.617 test** lulus; cakupan seperti R6-B7 |
+| Konfigurasi produksi — S aktif (`test:prod-config`) | **96 file / 1.059 test** (1.057 lulus, 2 skip beralasan) — sebelumnya 81 file / 876 |
+| Konfigurasi produksi — prestart (`test:prod-config:prestart`) | **97 file / 1.060 test** lulus |
+| Build · E2E · E2E konfigurasi produksi | ok · **140** · **119** lulus |
+| Uji mutasi (head `d8e673e`, hanya `run.ts` + dokumen sesudah `3a807e8`) | **57/57** mati karena assertion |
+| `db:reconcile` (DB pengembangan) | bersih |
+
+Review adversarial read-only atas diff Bagian B: 5 temuan terkonfirmasi, semua diperbaiki di `3a807e8`.
 
 ## 4. Migrasi baru (~~3~~ 4, semua aditif)
 

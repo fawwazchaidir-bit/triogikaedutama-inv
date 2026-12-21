@@ -10,8 +10,9 @@ const alias = {
 export default defineConfig({
   resolve: { alias },
   test: {
-    // B-18 (P1): cakupan mesin buku akrual (`npm run test:coverage`, unit + integrasi). Terukur 16 Des 2026: stmt 99,9 / cabang 99,7 / fungsi 99,7 —
-    // target WP-02 cabang ≥ 95% tercapai; ambang di bawah ini = penjaga regresi (3 cabang sisa = kode defensif tak terjangkau, lihat ARCHITECTURE 10m-2).
+    // B-18 (P1) + R6-B7: cakupan mesin buku akrual (`npm run test:coverage`, unit + integrasi). Angka resmi = run CI lokal terakhir (head 3a807e8):
+    // stmt 99,93 / cabang 99,49 (1174/1180) / fungsi 100 / baris 100 — sama dengan PR #6 & catatan rilis; ambang di bawah = penjaga regresi
+    // (cabang sisa: ARCHITECTURE 10m-2).
     coverage: {
       provider: "v8",
       include: ["src/lib/accounting/accrual/**"],
