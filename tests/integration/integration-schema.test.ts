@@ -6,7 +6,7 @@ import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { createApiClient } from "@/server/services/integration-clients";
 
 /**
- * Skema integrasi web utama → FMS (migrasi 20261220000000): kolom asal eksternal pada invoice & pembayaran, kotak masuk pengecualian (integration_events),
+ * Skema integrasi web utama → FMS (migrasi 20261223000000): kolom asal eksternal pada invoice & pembayaran, kotak masuk pengecualian (integration_events),
  * dan kolom pengaturan kredensial (akun penerima + go-live). Pagar-pagar ini dijaga DATABASE, bukan hanya layanan.
  */
 let fx: Fixtures;

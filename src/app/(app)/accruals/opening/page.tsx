@@ -72,7 +72,7 @@ export default async function AccrualOpeningPage({ searchParams }: { searchParam
           </Notice>
         ) : (
           <Notice tone="info">
-            <strong>Pratinjau</strong> — angka di bawah dihitung ulang setiap kali halaman dibuka. {w.canLock ? "Semua syarat terpenuhi; saldo awal dapat dikunci." : `Tombol kunci aktif setelah ${hard.length} syarat di bagian 9 terpenuhi.`}
+            <strong>Pratinjau</strong> — angka di bawah dihitung ulang setiap kali halaman dibuka. {hard.length === 0 ? "Semua syarat terpenuhi; saldo awal dapat dikunci." : `Tombol kunci aktif setelah ${hard.length} syarat di bagian 9 terpenuhi.`}
           </Notice>
         )}
         {!w.can.prepare && <Notice tone="info">Anda melihat wizard ini hanya-baca. Persiapan dan penguncian dilakukan Finance Manager/Administrator.</Notice>}

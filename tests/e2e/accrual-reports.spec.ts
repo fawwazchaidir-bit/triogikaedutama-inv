@@ -112,3 +112,34 @@ test("buku jurnal basis akrual; pajak: utang PPN menurut buku akrual; staf dapat
   await page.goto("/statements?type=profit-bridge");
   await expect(page.getByTestId("report-table")).toContainText("Selisih tidak terjelaskan (harus 0) ✓ cocok");
 });
+
+test("neraca saldo basis akrual: status Seimbang tampil seperti basis kas (total debit = total kredit, sama dengan API)", async ({ page }) => {
+  await login(page, "finance");
+  const t = (await (await page.request.get(`/api/finance/statements/trial-balance?${new URLSearchParams({ to: wib(), basis: "accrual" })}`)).json()).data as { balanced?: boolean; totals: { debit: number; credit: number } };
+  expect(t.balanced).toBe(true);
+  expect(t.totals.debit).toBe(t.totals.credit);
+  await page.goto("/statements?type=trial-balance&basis=accrual");
+  await expect(page.getByRole("heading", { name: "Neraca Saldo (Basis Akrual)" })).toBeVisible();
+  await expect(page.getByTestId("tb-balance-status")).toHaveText("Seimbang ✓");
+  await expect(page.getByRole("status").filter({ hasText: "Seimbang" })).toBeVisible();
+});
+
+test("halaman Jurnal: bawaan buku akrual untuk rentang ≥ S (keputusan #92), pengalih Akrual dulu, pemberitahuan jurnal sebelum S + tautan buku kas", async ({ page }) => {
+  await login(page, "finance");
+  await page.goto("/journals");
+  const sw = page.getByTestId("basis-switch");
+  await expect(sw.getByRole("link", { name: "Akrual (resmi)" })).toHaveAttribute("aria-current", "page");
+  expect(await sw.getByRole("link").allInnerTexts()).toEqual(["Akrual (resmi)", "Kas (internal)"]);
+  const notice = page.getByTestId("pre-start-notice");
+  await expect(notice).toContainText("Buku akrual dimulai");
+  await notice.getByRole("link", { name: "Kas (internal)" }).click();
+  await expect(page).toHaveURL(/basis=cash/);
+  await expect(sw.getByRole("link", { name: "Kas (internal)" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("pre-start-notice")).toHaveCount(0);
+  // rentang sebelum S tetap buku kas — juga lewat filter dari tampilan bawaan (basis tidak "terkunci" ke akrual)
+  await page.goto("/journals");
+  await page.getByLabel("Sampai tanggal").fill(`${Number(S.slice(0, 4)) - 1}-12-31`);
+  await page.getByRole("button", { name: "Terapkan" }).click();
+  await expect(page).not.toHaveURL(/basis=accrual/);
+  await expect(sw.getByRole("link", { name: "Kas (internal)" })).toHaveAttribute("aria-current", "page");
+});

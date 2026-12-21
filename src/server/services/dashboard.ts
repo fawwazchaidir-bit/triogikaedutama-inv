@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { env } from "../env";
 import { loadInvoicePaymentCash } from "./payment-cash";
-import { notCreditSettled } from "./credit-notes";
+import { creditedSum, notCreditSettled } from "./credit-notes";
 import { assertCan, type Actor } from "../actor";
 import { isoToDate } from "../json";
 import { parseInput } from "../validate";
@@ -53,12 +53,18 @@ export interface DashboardData {
     difference: number;
     notCounted: { beforeOpening: number; noAccount: number; skippedReversal: number };
   };
+  /** Sisa tagihan (Σ balanceAmount) invoice terbit pada periode/filter — tidak berubah oleh nota kredit. */
   outstandingAmount: number;
+  /** B-13 (WP-05): sisa tagihan setelah Σ nota kredit terbit (himpunan sama dengan laporan Daftar Piutang). */
+  outstandingAfterCreditNote: number;
   unpaidCount: number;
   partialCount: number;
   paidCount: number;
   overdueCount: number;
+  /** Sisa tagihan (Σ balanceAmount) invoice jatuh tempo — tidak berubah oleh nota kredit. */
   overdueAmount: number;
+  /** B-13 (WP-05): sisa tagihan invoice jatuh tempo setelah Σ nota kredit terbit. */
+  overdueAmountAfterCreditNote: number;
   cancelledCount: number;
   draftCount: number;
   /** Invoice menunggu verifikasi Finance Manager */
@@ -141,6 +147,11 @@ export async function getDashboard(actor: Actor, raw: unknown = {}): Promise<Das
     prisma.invoice.aggregate({ where: { ...inPeriod, status: "DRAFT" }, ...sumTotal }),
     prisma.invoice.aggregate({ where: { ...inPeriod, status: "SUBMITTED" }, ...sumTotal }),
   ]);
+  // B-13: Σ nota kredit terbit untuk sisa setelah nota kredit (dua agregat, tanpa N+1).
+  const [creditedOutstanding, creditedOverdue] = await Promise.all([
+    creditedSum(prisma, issued),
+    creditedSum(prisma, { ...issuedBase, balanceAmount: { gt: 0n }, dueDate: { lt: isoToDate(today) }, ...notSettled }),
+  ]);
 
   // Deret bulan kontinu (bulan tanpa transaksi tetap tampil sebagai 0).
   const months: string[] = [];
@@ -162,9 +173,9 @@ export async function getDashboard(actor: Actor, raw: unknown = {}): Promise<Das
       countedAmount: pc.total.counted.amount, difference: pc.total.difference,
       notCounted: { beforeOpening: pc.total.notCounted.BEFORE_OPENING.amount, noAccount: pc.total.notCounted.NO_ACCOUNT.amount, skippedReversal: pc.total.notCounted.SKIPPED_REVERSAL.amount },
     },
-    outstandingAmount: n(issuedAgg._sum.balanceAmount),
+    outstandingAmount: n(issuedAgg._sum.balanceAmount), outstandingAfterCreditNote: n(issuedAgg._sum.balanceAmount) - creditedOutstanding,
     unpaidCount: unpaid, partialCount: partial, paidCount: paid,
-    overdueCount: overdueAgg._count._all, overdueAmount: n(overdueAgg._sum.balanceAmount),
+    overdueCount: overdueAgg._count._all, overdueAmount: n(overdueAgg._sum.balanceAmount), overdueAmountAfterCreditNote: n(overdueAgg._sum.balanceAmount) - creditedOverdue,
     cancelledCount: cancelled, draftCount: drafts, pendingCount: pending,
     statuses: DERIVED_STATUS_ORDER.map((key) => {
       const a = { UNPAID: unpaidOnly, PARTIAL: partialOnly, PAID: paidAgg, OVERDUE: overdueAgg, PENDING: pendingAgg, DRAFT: draftAgg, CANCELLED: cancelledAgg }[key];

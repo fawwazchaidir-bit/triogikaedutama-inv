@@ -77,3 +77,12 @@ export function computeDueDate(
 export function diffDays(a: string, b: string): number {
   return Math.round((parseIsoDate(b).getTime() - parseIsoDate(a).getTime()) / 86_400_000);
 }
+
+/**
+ * Satu aturan jatuh tempo (P2 C-10): dokumen LEWAT jatuh tempo bila `dueDate < asOf` — jatuh tempo pada tanggal acuan itu sendiri belum lewat.
+ * Dipakai lonceng & daftar tagihan (`asOf` = hari ini), status invoice, laporan umur utang (umur 0 = belum jatuh tempo), dan daftar periksa
+ * tutup buku (`asOf` = akhir bulan yang ditutup).
+ */
+export function isPastDue(dueDate: string, asOf: string): boolean {
+  return dueDate < asOf;
+}

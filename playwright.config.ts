@@ -9,8 +9,18 @@ const VAPID = webpush.generateVAPIDKeys();
 const TEST_DB = process.env.TEST_DATABASE_URL;
 if (!TEST_DB) throw new Error("TEST_DATABASE_URL wajib diisi untuk E2E (database terpisah — isinya akan DIKOSONGKAN).");
 
+const PROD_CONFIG_IGNORE = [
+  "**/accrual-*.spec.ts",
+  "**/credit-notes.spec.ts",
+  "**/prepaid.spec.ts",
+  "**/vendor-bills.spec.ts",
+];
+
 export default defineConfig({
   testDir: "tests/e2e",
+  // B-18 (P1): mode konfigurasi produksi (E2E_ACCRUAL_START, `npm run test:e2e:prod-config`) menjalankan spesifikasi LAMA dengan S aktif.
+  // Spesifikasi buku akrual di bawah mengatur S sendiri (termasuk keadaan S kosong) sehingga dijalankan di mode biasa saja.
+  testIgnore: process.env.E2E_ACCRUAL_START ? PROD_CONFIG_IGNORE : undefined,
   outputDir: "tests/e2e/.artifacts",
   fullyParallel: false,
   workers: 1,

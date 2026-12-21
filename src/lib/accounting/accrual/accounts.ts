@@ -17,13 +17,18 @@ export const CODE_CUSTOMER_ADVANCE = "2-1310"; // Uang Muka Pelanggan
 export const CODE_ACCRUED_EXPENSE = "2-1400"; // Beban Masih Harus Dibayar
 export const CODE_REVENUE_CONTRA = "4-1900"; // Pengurang Pendapatan (Nota Kredit & Pembatalan)
 
+// P2 C-07: satu sumber kode akun sub-buku (sebelumnya di opening.ts / bridge.ts). Bukan akun khusus akrual (bukan ACCRUAL_ONLY_CODES).
+export const CODE_RECEIVABLE = "1-1300"; // Piutang Usaha
+export const CODE_PAYABLE = "2-1100"; // Utang Usaha
+export const CODE_VAT_IN = "1-1410"; // PPN Masukan
+
 /** Akun khusus buku akrual: SELALU ditolak pada jurnal manual kas dan sebagai akun lawan entri kas. */
 export const ACCRUAL_ONLY_CODES: readonly string[] = [
   CODE_ACCRUED_REVENUE, CODE_PREPAID_EXPENSE, CODE_DEFERRED_REVENUE, CODE_CUSTOMER_ADVANCE, CODE_ACCRUED_EXPENSE, CODE_REVENUE_CONTRA,
 ];
 
 /** Piutang usaha & utang usaha: mulai `accrualStartDate` dikelola sub-buku invoice/tagihan pemasok → ditolak pada jurnal manual kas bertanggal ≥ tanggal itu. */
-export const SUBLEDGER_CODES_FROM_ACCRUAL_START: readonly string[] = ["1-1300", "2-1100"];
+export const SUBLEDGER_CODES_FROM_ACCRUAL_START: readonly string[] = [CODE_RECEIVABLE, CODE_PAYABLE];
 
 /**
  * Alasan sebuah akun ditolak pada baris jurnal manual kas BARU (jenis ENTRY), atau `null` bila boleh.
@@ -35,7 +40,7 @@ export function cashJournalAccountBlock(code: string, journalDate: string, accru
     return `akun ${code} khusus buku akrual (dikelola otomatis oleh sub-bukunya) dan tidak boleh dijurnal manual di buku kas`;
   }
   if (accrualStartDate && journalDate >= accrualStartDate && SUBLEDGER_CODES_FROM_ACCRUAL_START.includes(code)) {
-    return `akun ${code} dikelola otomatis oleh sub-buku ${code === "1-1300" ? "invoice" : "tagihan pemasok"} mulai ${accrualStartDate} dan tidak boleh dijurnal manual`;
+    return `akun ${code} dikelola otomatis oleh sub-buku ${code === CODE_RECEIVABLE ? "invoice" : "tagihan pemasok"} mulai ${accrualStartDate} dan tidak boleh dijurnal manual`;
   }
   return null;
 }

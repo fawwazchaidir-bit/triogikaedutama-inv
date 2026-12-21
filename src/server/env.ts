@@ -8,7 +8,12 @@ const int = (def: number, min = 1, max = 1_000_000) =>
 const schema = z.object({
   DATABASE_URL: z.string().min(1, "DATABASE_URL wajib diisi"),
   APP_URL: z.string().url().default("http://localhost:3000"),
-  APP_TIMEZONE: z.string().default("Asia/Jakarta"),
+  /**
+   * B-17 (P1): trigger buku akrual meng-hard-code 'Asia/Jakarta' untuk tanggal batal invoice (migrasi 20261213000000, 20261214000100). Zona lain
+   * menggeser tanggal batal antara aplikasi dan database (pembatalan menjelang tengah malam masuk ke bulan yang sudah dibekukan) → ditolak.
+   */
+  APP_TIMEZONE: z.string().trim().optional().transform((v) => v || "Asia/Jakarta")
+    .refine((v) => v === "Asia/Jakarta", "APP_TIMEZONE harus \"Asia/Jakarta\" (atau dikosongkan): aturan buku akrual di database memakai zona itu (B-17)"),
   TRUST_PROXY: bool.default(false),
   LOGIN_MAX_ATTEMPTS: int(5, 1, 100),
   LOGIN_WINDOW_MINUTES: int(15, 1, 1440),

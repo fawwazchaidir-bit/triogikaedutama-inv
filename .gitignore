@@ -22,8 +22,11 @@ coverage/
 test-results/
 playwright-report/
 tests/e2e/.artifacts/
+tests/.artifacts/
 
 # os / editor
 .DS_Store
 .idea/
 .vscode/
+/bench-results
+scripts/mutation/out/

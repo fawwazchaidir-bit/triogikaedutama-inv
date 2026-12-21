@@ -108,15 +108,15 @@ Ada dua hal di laporan/instruksi saya yang ternyata keliru. Developer benar meng
 
 | ID | Temuan | Bukti | Rekomendasi | Status |
 |---|---|---|---|---|
-| P-05 | Pemeriksaan kebocoran R10a di reconcile tidak independen: daftar jurnal pembalik diambil dari pemuat yang sama. Bila pemuat melewatkan satu jurnal, kaki laba rugi yang bocor tidak terdeteksi (kaki 1-1300/2-1100 tetap tertangkap I-3/I-6). | `invariants.ts` `preStartReversalLeaks` | Reconcile mengambil daftar pembalik pra-S lewat SQL terpisah dan membandingkannya. | terbuka (P1) |
-| P-06 | P0-6: trigger memeriksa konfigurasi pajak **atau** snapshot baris, sedangkan service hanya konfigurasi. INSERT langsung invoice ISSUED tidak dijaga (masih dalam lingkup instruksi). | migrasi `20261215000200` | Samakan kriteria; dokumentasikan. | terbuka (P1) |
+| P-05 | Pemeriksaan kebocoran R10a di reconcile tidak independen: daftar jurnal pembalik diambil dari pemuat yang sama. Bila pemuat melewatkan satu jurnal, kaki laba rugi yang bocor tidak terdeteksi (kaki 1-1300/2-1100 tetap tertangkap I-3/I-6). | `invariants.ts` `preStartReversalLeaks` | Reconcile mengambil daftar pembalik pra-S lewat SQL terpisah dan membandingkannya. | ~~terbuka (P1)~~ selesai 16 Des 2026 (P1-P05) |
+| P-06 | P0-6: trigger memeriksa konfigurasi pajak **atau** snapshot baris, sedangkan service hanya konfigurasi. INSERT langsung invoice ISSUED tidak dijaga (masih dalam lingkup instruksi). | migrasi `20261215000200` | Samakan kriteria; dokumentasikan. | ~~terbuka (P1)~~ selesai 16 Des 2026: kesetaraan didokumentasikan + dikunci test (P1-P06) |
 | P-07 | Lonceng P0-5 tidak menghitung nota kredit yang diajukan FM sendiri. Padahal nota kredit **tidak** mensyaratkan maker ≠ checker, sehingga FM tunggal tidak diberi tahu tentang ajuannya sendiri yang memblokir tutup buku. Ini sesuai instruksi literal ("pola sama dengan `bill-pending`"); kelirunya ada di instruksi saya. | `notifications.ts`, `credit-notes.ts` | Hitung juga ajuan sendiri untuk nota kredit (lihat §6 butir 4). | ditutup — PB-2 (`991f52c`), keputusan #87 |
-| P-08 | Fungsi SQL amortisasi prabayar diuji terhadap mesin TS (bukan oracle independen) dan mengabaikan pembalikan entri. Sifatnya konservatif: lebih ketat daripada mesin. Logikanya sudah dicocokkan baris per baris oleh reviewer. | migrasi `20261215000000`, `accrual-diagnostics.test.ts` | Tambahkan beberapa kasus SQL hitung tangan; dokumentasikan sifat konservatifnya. | terbuka (P1) |
-| P-09 | Test P0-3 kasus "tanggal berbeda" juga lulus dengan kode lama (tidak tajam). Jalur **pembatalan** nota kredit manual/refund dengan flag menyala belum diuji. | `creditnote-backfill-gate.test.ts` | Assertion hanya pada pesan kunci buku; tambahkan dua test negatif jalur batal. | terbuka (P1) |
-| P-10 | Model ancaman P0-3: role pemilik tabel tetap dapat mematikan trigger di transaksi terpisah. Ini wajar, tetapi belum dicatat. | — | Catat di `DEPLOYMENT.md`: SQL ad-hoc di produksi jangan memakai role pemilik. | terbuka (P1) |
-| P-11 | Uji mutasi yang diklaim di catatan rilis tidak dapat direproduksi (tidak ada skrip/patch). Assertion yang dibaca reviewer memang akan gagal di bawah mutasi yang disebut. | catatan rilis §5 | Commit skrip mutasi kecil atau catat patch + nama test yang gagal. | sebagian — test yang gagal pada mutasi PA-1 dicatat di catatan rilis §5a; skrip mutasi tetap P1 |
-| P-12 | Teks SOP K-9 di wizard tidak beruji dan berbunyi "sesudah 1 Januari 2027" (seharusnya "pada atau sesudah"). | `accrual-opening.ts` `k9SopText` | Perbaiki redaksi + satu assertion. | terbuka (P1) |
-| P-13 | Kosmetik: konstanta `K11_SOP` menyela JSDoc `vatForNewPayment`; test P0-4 belum mencakup peringatan I-4/I-5 (harus keluar dengan kode 0). | `payments.ts`, `accrual-reconcile-running.test.ts` | Rapikan + satu kasus test. | sebagian — kasus peringatan I-4 ditambah (PA-2); kosmetik `K11_SOP` tetap P1 |
+| P-08 | Fungsi SQL amortisasi prabayar diuji terhadap mesin TS (bukan oracle independen) dan mengabaikan pembalikan entri. Sifatnya konservatif: lebih ketat daripada mesin. Logikanya sudah dicocokkan baris per baris oleh reviewer. | migrasi `20261215000000`, `accrual-diagnostics.test.ts` | Tambahkan beberapa kasus SQL hitung tangan; dokumentasikan sifat konservatifnya. | ~~terbuka (P1)~~ selesai 16 Des 2026: 9 kasus hitung tangan + sifat konservatif (P1-P08) |
+| P-09 | Test P0-3 kasus "tanggal berbeda" juga lulus dengan kode lama (tidak tajam). Jalur **pembatalan** nota kredit manual/refund dengan flag menyala belum diuji. | `creditnote-backfill-gate.test.ts` | Assertion hanya pada pesan kunci buku; tambahkan dua test negatif jalur batal. | ~~terbuka (P1)~~ selesai 16 Des 2026: test tajam + 2 test negatif jalur batal (P1-P09) |
+| P-10 | Model ancaman P0-3: role pemilik tabel tetap dapat mematikan trigger di transaksi terpisah. Ini wajar, tetapi belum dicatat. | — | Catat di `DEPLOYMENT.md`: SQL ad-hoc di produksi jangan memakai role pemilik. | ~~terbuka (P1)~~ selesai 16 Des 2026: DEPLOYMENT 7.7 (pembuatan role baca-saja menunggu keputusan Administrator) |
+| P-11 | Uji mutasi yang diklaim di catatan rilis tidak dapat direproduksi (tidak ada skrip/patch). Assertion yang dibaca reviewer memang akan gagal di bawah mutasi yang disebut. | catatan rilis §5 | Commit skrip mutasi kecil atau catat patch + nama test yang gagal. | ~~sebagian~~ selesai 16 Des 2026: `npm run test:mutation`, 7/7 mutan mati |
+| P-12 | Teks SOP K-9 di wizard tidak beruji dan berbunyi "sesudah 1 Januari 2027" (seharusnya "pada atau sesudah"). | `accrual-opening.ts` `k9SopText` | Perbaiki redaksi + satu assertion. | ~~terbuka (P1)~~ selesai 16 Des 2026 |
+| P-13 | Kosmetik: konstanta `K11_SOP` menyela JSDoc `vatForNewPayment`; test P0-4 belum mencakup peringatan I-4/I-5 (harus keluar dengan kode 0). | `payments.ts`, `accrual-reconcile-running.test.ts` | Rapikan + satu kasus test. | ~~sebagian~~ selesai 16 Des 2026: K11_SOP dirapikan |
 
 ---
 
@@ -133,12 +133,14 @@ Ada dua hal di laporan/instruksi saya yang ternyata keliru. Developer benar meng
 
 ## 6. Keputusan yang dibutuhkan dari CEO
 
-| # | Pertanyaan | Rekomendasi auditor |
-|---|---|---|
-| 1 | Benarkah tiga persetujuan 15 Des di G-02 berasal dari Bapak? | Bila ya, catat resmi sebagai #82–#84. |
-| 2 | Bila hasil cek produksi = cabang B (ada invoice 2026 berpajak inklusif), apakah blokir PPN inklusif tetap berlaku untuk 2027? | **Ya, tetap blokir.** Invoice "harga sudah termasuk PPN" tetap bisa dibuat dengan pajak eksklusif: DPP = harga ÷ 1,11 (selisih pembulatan maksimal Rp1, staf menyesuaikan baris). Hasilnya laporan resmi langsung benar tanpa menunggu P1. Pemisahan PPN inklusif di mesin (cabang B) tetap dikerjakan untuk membenahi invoice 2026 di saldo awal. |
-| 3 | Merge tanpa CI GitHub bila billing belum beres sebelum 18 Des? | Perbaiki billing dulu (5 menit). Bila tidak sempat, izinkan merge berdasarkan run lokal + run audit ini, dengan syarat CI dijalankan ulang segera setelah billing beres. |
-| 4 | Lonceng nota kredit: ikut menghitung ajuan FM sendiri? | **Ya.** Nota kredit tidak mensyaratkan maker ≠ checker, dan ajuan yang tertunda memblokir tutup buku. Perubahannya satu baris. |
+> **Status (15 Des 2026): keempat butir diputuskan CEO sesuai rekomendasi** — dicatat sebagai **K-15 … K-18** ([`RENCANA-AKRUAL.md`](RENCANA-AKRUAL.md) §1c) dan **#82 … #87** ([`BUSINESS-DECISIONS.md`](BUSINESS-DECISIONS.md)), dikonfirmasi langsung oleh CEO di sesi audit. Temuan G-02 ditutup.
+
+| # | Pertanyaan | Rekomendasi auditor | Keputusan |
+|---|---|---|---|
+| 1 | Benarkah tiga persetujuan 15 Des di G-02 berasal dari Bapak? | Bila ya, catat resmi sebagai #82–#84. | **K-15 / #82–#84** — disahkan |
+| 2 | Bila hasil cek produksi = cabang B (ada invoice 2026 berpajak inklusif), apakah blokir PPN inklusif tetap berlaku untuk 2027? | **Ya, tetap blokir.** Invoice "harga sudah termasuk PPN" tetap bisa dibuat dengan pajak eksklusif: DPP = harga ÷ 1,11 (selisih pembulatan maksimal Rp1, staf menyesuaikan baris). Hasilnya laporan resmi langsung benar tanpa menunggu P1. Pemisahan PPN inklusif di mesin (cabang B) tetap dikerjakan untuk membenahi invoice 2026 di saldo awal. | **K-16 / #85** — tetap blokir + SOP DPP = harga ÷ 1,11 |
+| 3 | Merge tanpa CI GitHub bila billing belum beres sebelum 18 Des? | Perbaiki billing dulu (5 menit). Bila tidak sempat, izinkan merge berdasarkan run lokal + run audit ini, dengan syarat CI dijalankan ulang segera setelah billing beres. | **K-17 / #86** — boleh, CI wajib dijalankan ulang setelah billing pulih |
+| 4 | Lonceng nota kredit: ikut menghitung ajuan FM sendiri? | **Ya.** Nota kredit tidak mensyaratkan maker ≠ checker, dan ajuan yang tertunda memblokir tutup buku. Perubahannya satu baris. | **K-18 / #87** — ya, ajuan sendiri dihitung |
 
 ---
 

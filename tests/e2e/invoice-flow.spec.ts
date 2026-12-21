@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type APIResponse, type Page } from "@playwright/test";
 import { login } from "./helpers";
+import { e2eAccrualStart } from "./global-setup";
 
 const ORIGIN = { Origin: "http://127.0.0.1:3100" };
 const dir = mkdtempSync(path.join(tmpdir(), "e2e-pdf-"));
@@ -28,6 +29,13 @@ async function fillDemiChefInvoice(page: Page, qty: string) {
   await page.getByRole("combobox", { name: "Produk baris 1" }).fill("Demi");
   await page.getByRole("option", { name: /Demi Chef/ }).click();
   await page.getByLabel("Kuantitas baris 1").fill(qty);
+  // B-18 mode konfigurasi produksi: invoice ≥ S wajib berperiode program (WP-03) — diisi seperti pengguna nyata.
+  const s = e2eAccrualStart();
+  if (s) {
+    const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+    await page.getByLabel("Mulai program baris 1").fill(today);
+    await page.getByLabel("Selesai program baris 1").fill(today);
+  }
 }
 
 test.describe.configure({ mode: "serial" });

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { login, moneyAccounts } from "./helpers";
+import { login, moneyAccounts, withProgramPeriod } from "./helpers";
 
 /**
  * Rincian DP di draft invoice + akun kas/bank WAJIB + tanggal saldo awal (UI + API pada build produksi).
@@ -22,11 +22,11 @@ async function ids(page: Page) {
     proof: (await up.json()).data.id as string,
   };
 }
-const draftBody = (c: { cust: string; prod: string; proof: string }, note: string, extra: Record<string, unknown> = {}) => ({
+const draftBody = (c: { cust: string; prod: string; proof: string }, note: string, extra: Record<string, unknown> = {}) => withProgramPeriod({
   customerId: c.cust, invoiceDate: wibDate(), paymentMethod: "Transfer", paymentTermDays: 7, dueDateBasis: "CALENDAR_DAYS",
   lines: [{ productId: c.prod, description: note, quantity: 1, unit: "Pax", unitPrice: 10_000_000, discount: 0, taxConfigId: null }],
   ...(Number(extra.downPayment ?? 0) > 0 && !("dpProofFileId" in extra) ? { dpProofFileId: c.proof } : {}), ...extra,
-});
+} as Record<string, unknown>);
 const payments = async (page: Page, invoiceId: string) => ((await (await page.request.get(`/api/payments?invoiceId=${invoiceId}&type=PAYMENT&pageSize=50`)).json()).data.items ?? []) as { id: string; amount: number; reference: string | null; isDownPayment: boolean; cashAccountName: string | null; paymentDate: string }[];
 
 test("API: bukti penerimaan DP WAJIB — tanpa bukti diajukan/diterbitkan ditolak (hanya dpProofFileId), referensi tetap opsional; dengan bukti lolos", async ({ page }) => {

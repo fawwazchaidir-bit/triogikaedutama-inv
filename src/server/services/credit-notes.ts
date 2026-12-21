@@ -1,4 +1,5 @@
 import "server-only";
+import { queueNotification } from "./push";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
@@ -87,6 +88,15 @@ export async function creditedByInvoice(db: Tx | typeof prisma, invoiceIds: stri
   return new Map(rows.map((r) => [r.invoiceId, Number(r._sum.amount ?? 0n)]));
 }
 
+/**
+ * B-13: Σ nota kredit TERBIT atas invoice yang memenuhi `where` dan masih bersisa (balance > 0) — himpunan yang sama dengan laporan Daftar Piutang,
+ * agar "sisa setelah nota kredit" di lonceng/dashboard = laporan. Satu query agregat (tanpa N+1).
+ */
+export async function creditedSum(db: Tx | typeof prisma, where: Prisma.InvoiceWhereInput): Promise<number> {
+  const r = await db.creditNote.aggregate({ where: { status: "ISSUED", invoice: { ...where, balanceAmount: { gt: 0n } } }, _sum: { amount: true } });
+  return Number(r._sum.amount ?? 0n);
+}
+
 /** Kolom tampilan invoice terkait nota kredit (paid/balance/paymentStatus tidak diubah). */
 export function creditNoteColumns(status: string, balance: number, credited: number) {
   const issued = status === "ISSUED";
@@ -130,7 +140,9 @@ export async function allocateCreditNoteNumber(tx: Tx, date: string): Promise<{ 
 
 // ───────────────────────────── validasi ─────────────────────────────
 
-const reasonText = z.string().trim().min(5, "Alasan nota kredit wajib diisi (minimal 5 karakter)").max(500, "Alasan maksimal 500 karakter");
+// Minimal 5 karakter dihitung per code point — sama dengan CHECK database `length(btrim(…)) >= 5` (C-04): emoji dihitung 1, bukan 2.
+const min5 = (s: string) => [...s].length >= 5;
+const reasonText = z.string().trim().refine(min5, "Alasan nota kredit wajib diisi (minimal 5 karakter)").pipe(z.string().max(500, "Alasan maksimal 500 karakter"));
 export const creditNoteInputSchema = z.object({
   invoiceId: uuid,
   creditNoteDate: isoDate.refine(isValidIsoDate, "Tanggal nota kredit tidak valid"),
@@ -141,7 +153,7 @@ export const creditNoteInputSchema = z.object({
 export const creditNoteUpdateSchema = creditNoteInputSchema.omit({ invoiceId: true, requestKey: true }).extend({
   expectedVersion: z.number().int().positive().optional(),
 });
-const reasonSchema = z.object({ reason: z.string().trim().min(5, "Alasan wajib diisi (minimal 5 karakter)").max(300) });
+const reasonSchema = z.object({ reason: z.string().trim().refine(min5, "Alasan wajib diisi (minimal 5 karakter)").pipe(z.string().max(300)) });
 
 const cnHash = (i: z.infer<typeof creditNoteInputSchema>) =>
   createHash("sha256").update(JSON.stringify([i.invoiceId, i.creditNoteDate, i.amount, i.reason.replace(/\s+/g, " ")])).digest("hex");
@@ -233,12 +245,23 @@ export async function createCreditNote(actor: Actor, raw: unknown): Promise<Cred
   const today = todayIso(env().APP_TIMEZONE);
   const hash = cnHash(input);
   return transaction(async (tx) => {
+    // P2 C-03: kunci per ID permintaan SEBELUM kunci invoice — ID yang sama dikirim serentak untuk dua invoice berbeda berakhir di
+    // REQUEST_KEY_MISMATCH (bukan galat unik generik).
+    if (input.requestKey) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`creditnote-request:${input.requestKey}`}, 0))`;
     await lockInvoice(tx, input.invoiceId);
     if (input.requestKey) {
+      const mismatch = () => Errors.conflict("ID permintaan ini sudah dipakai untuk nota kredit lain. Muat ulang halaman lalu periksa daftar nota kredit.", { reason: "REQUEST_KEY_MISMATCH" });
       const prev = await tx.creditNote.findUnique({ where: { requestKey: input.requestKey }, include: cnInclude });
       if (prev) {
-        if (prev.createdById !== actor.userId || prev.requestHash !== hash) throw Errors.conflict("ID permintaan ini sudah dipakai untuk nota kredit lain. Muat ulang halaman lalu periksa daftar nota kredit.", { reason: "REQUEST_KEY_MISMATCH" });
+        if (prev.createdById !== actor.userId || prev.requestHash !== hash) throw mismatch();
         return { ...toCreditNoteDto(prev), replayed: true };
+      }
+      // Draft yang sudah dihapus pencatatnya (jejak request_tombstones): kirim ulang tidak membuat draft baru (keputusan #93).
+      const gone = await tx.requestTombstone.findUnique({ where: { requestKey: input.requestKey } });
+      if (gone) {
+        // R6-A4: jejak entri kas yang dibatalkan (cakupan lain) = ID dipakai untuk dokumen lain.
+        if (gone.scope !== "CREDIT_NOTE" || gone.actorId !== actor.userId || (gone.requestHash && gone.requestHash !== hash)) throw mismatch();
+        throw Errors.conflict("Draft nota kredit ini sudah dihapus. Buat nota kredit baru bila masih diperlukan.", { reason: "REQUEST_CANCELLED" });
       }
     }
     const { vat, number } = await checkManual(tx, input.invoiceId, input.creditNoteDate, input.amount, undefined, today);
@@ -301,6 +324,9 @@ export async function deleteCreditNote(actor: Actor, id: string): Promise<void> 
     if (!canEdit(actor, cur)) throw notFound();
     if (cur.status !== "DRAFT") throw Errors.conflict("Hanya draft nota kredit yang dapat dihapus (yang terbit hanya dapat dibatalkan).");
     await tx.creditNote.delete({ where: { id } });
+    if (cur.requestKey) { // P2 C-03: jejak ID permintaan (kirim ulang → REQUEST_CANCELLED, bukan draft baru)
+      await tx.requestTombstone.create({ data: { requestKey: cur.requestKey, scope: "CREDIT_NOTE", actorId: cur.createdById, /* pemilik ID permintaan; penghapus tercatat di audit */ requestHash: cur.requestHash, outcome: "CANCELLED", summary: `Draft nota kredit ${formatRupiah(Number(cur.amount), "PLAIN")} dihapus`.slice(0, 300) } });
+    }
     await writeAudit(tx, actor, {
       action: "creditnote.delete", entityType: "CreditNote", entityId: id, summary: `Draft nota kredit ${formatRupiah(Number(cur.amount), "PLAIN")} dihapus`,
       before: { invoiceId: cur.invoiceId, amount: Number(cur.amount), reason: cur.reason },
@@ -325,6 +351,12 @@ export async function submitCreditNote(actor: Actor, id: string): Promise<Credit
       action: "creditnote.submit", entityType: "CreditNote", entityId: id,
       summary: `Nota kredit ${formatRupiah(Number(cur.amount), "PLAIN")} untuk invoice ${cur.invoice.number ?? ""} diajukan untuk persetujuan`,
       before: { status: "DRAFT" }, after: { status: "SUBMITTED", amount: Number(cur.amount), vatPreview: vat },
+    });
+    // B-12 (P2): notifikasi desktop untuk penyetuju — ikut transaksi (batal bersama pengajuan); tanpa nominal di isi push.
+    await queueNotification(tx, {
+      category: "creditnote.submitted", exceptUserId: actor.userId, title: "Nota kredit menunggu persetujuan",
+      body: `Invoice ${cur.invoice.number ?? ""} — diajukan oleh ${actor.name}`, url: "/credit-notes?status=SUBMITTED", tag: `creditnote-${id}`,
+      dedupeKey: `creditnote.submitted:${id}:${cur.version}`,
     });
     return toCreditNoteDto(row);
   });

@@ -27,7 +27,13 @@ Cabang B → laporkan ke CEO hari itu juga. Konfigurasi pajak INCLUSIVE yang mas
 |---|---|---|---|
 | `trilogika_dev` (pengembangan) | 0 | 0 | 15 Des 2026, developer |
 | `trilogika_upgrade` (salinan uji upgrade) | 0 | 0 | 15 Des 2026, developer |
-| **Produksi** | _diisi Finance Manager_ | _diisi Finance Manager_ | **wajib sebelum deploy produksi** |
+| **Produksi** | _diisi Finance Manager_ | _diisi Finance Manager_ | ~~**wajib sebelum deploy produksi**~~ (tenggat diganti, #97) → **wajib sebelum deploy 6 Jan 2027** |
+
+**Produksi — isian pelaksanaan (R6-A7, G-3; diisi Administrator/Finance Manager, bukan developer):**
+
+| Dijalankan oleh | Tanggal | Hasil (cabang A / B) | Jumlah invoice terbit INCLUSIVE | Konfigurasi INCLUSIVE aktif | Dicatat oleh (FM) | Paraf |
+|---|---|---|---|---|---|---|
+| | | | | | | |
 
 Hasil pada DB pengembangan/uji konsisten dengan **cabang A** (dikerjakan di P0). Pemeriksaan resmi atas data produksi tetap tanggung jawab Finance
 Manager (tenggat K-13: 12 Des 2026) — bila ternyata ada invoice 2026 berpajak INCLUSIVE, laporkan ke CEO: cabang B (P1, sebelum tutup buku Januari 2027).
@@ -57,7 +63,7 @@ Manager (tenggat K-13: 12 Des 2026) — bila ternyata ada invoice 2026 berpajak 
    Januari 2027 = 0, I-1…I-6 lulus (`tests/unit/accrual-prestart-reversal.test.ts`, `tests/integration/accrual-prestart-reversal.test.ts`).
 
    **Pengesahan akuntan (diisi saat UAT 16–17 Des 2026):**  ☐ setuju  ☐ tidak setuju — catatan: ______________________
-   Nama: ______________________  Tanggal: ____________  Paraf: ________
+   Nama: ~~______________________~~ **Alfina Nur Atika** (pengesah akuntan, #96)  Tanggal: ____________  Paraf: ________
 
 2. **Migrasi akrual = 12** (laporan audit menyebut 13) + 4 migrasi P0 = 16 migrasi untuk rilis ini.
 3. ~~Aturan buku akrual aktif **otomatis** 1 Januari 2027 00.00 WIB~~ (redaksi keliru; koreksi: laporan audit P0, P-04) → Aturan buku akrual pada invoice (periode program wajib, pajak inklusif ditolak) berlaku untuk **invoice bertanggal ≥ 1 Januari 2027**, **segera setelah deploy** — termasuk invoice bertanggal Januari yang dibuat pada Desember. Aturan yang bergantung pada tanggal transaksi lain (jurnal kas ke 1-1300/2-1100, nota kredit otomatis dari refund, dst.) berlaku untuk transaksi bertanggal ≥ 1 Januari 2027. `accrualStartDate` diisi migrasi; `APP_TIMEZONE` wajib `Asia/Jakarta`. Daftar invoice terdampak sebelum deploy: `scripts/sql/pra-deploy-invoice-2027.sql`.
@@ -95,6 +101,8 @@ Manager (tenggat K-13: 12 Des 2026) — bila ternyata ada invoice 2026 berpajak 
 | `derive.ts:245, 300, 301` | nota kredit batal sebelum terbit / setelah invoice batal | (b) — `noteProblem` (`derive.ts`) → `CREDIT_NOTE_INVALID` |
 | `derive.ts:375` | entri tertaut tagihan sekaligus berjadwal | (b) — hanya cabang mode ketat; mode diagnostik menyaring → `PREPAID_AND_BILL_LINKED` |
 | `recognition.ts:39, 107` | segmen / urutan segmen pengakuan tidak valid | (a) asersi internal urutan mesin |
+
+**P-11 (P1):** uji mutasi kini dapat diulang: `npm run test:mutation` (`scripts/mutation/mutants.json` + `run.ts`; garis dasar target harus lulus, setiap mutan harus membuat targetnya gagal, berkas selalu dipulihkan). Hasil 16 Des 2026: 7/7 mutan mati (P0-1 R10a, PA-1, B-06, B-08, P-05, K-14, B-17).
 
 Uji mutasi PA-1 (pemeriksaan keseimbangan di `invalidAccrualJournal` dimatikan) → **gagal**: `accrual-diagnostics.test.ts` (unit) "Dr 5-1100 100 / Cr 2-1400 90 …" dan "fuzz 600 jurnal acak …", serta (integrasi) "laporan tetap tampil dengan spanduk, tutup buku gagal pada accrual-diagnostics, db:reconcile keluar 1".
 

@@ -1,0 +1,135 @@
+# Instruksi Perbaikan — PR #7 Integrasi Web Utama → FMS
+
+> **Dasar:** [`AUDIT-PR6-PR7-PR8-2026-12-21.md`](AUDIT-PR6-PR7-PR8-2026-12-21.md) §4 (temuan P7-G1 … P7-G5, P7-1 … P7-7) dan lembar keputusan [`KEPUTUSAN-CEO-PR7-2026-12-21.md`](KEPUTUSAN-CEO-PR7-2026-12-21.md).
+> **Branch kerja:** `claude/invoice-management-system-ypdl2e` (PR #7). Bekerja di branch ini; **tidak merge**. Dokumen instruksi, audit, dan keputusan ini berada di `main` setelah PR #6 masuk (sebelum itu di branch `claude/wonderful-archimedes-hj018u`).
+>
+> **Jadwal (keputusan #97, #98):**
+> - Pembekuan 23 Des 2026 – 5 Jan 2027: boleh mengerjakan bagian A di branch, tanpa merge.
+> - Bagian B (rebase) **baru dimulai setelah PR #6 masuk `main`**.
+> - Bagian C menunggu jawaban CEO atas lembar keputusan.
+> - Merge PR #7 hanya setelah audit ulang, CI GitHub hijau, review manusia (Elva Aditya & Alfina Nur Atika), serta staging & UAT sendiri.
+>
+> **Estimasi:** A ±1 hari · B ±1 hari · C ±2–3 hari · D ±1 hari.
+
+---
+
+## 1. Aturan main (wajib)
+
+1. **#98(a):** developer **tidak mencatat keputusan.** Jangan menulis ke `docs/BUSINESS-DECISIONS.md` atau `docs/RENCANA-AKRUAL.md` §1. Isi keputusan PR #7 dipindah ke `docs/USULAN-KEPUTUSAN.md` (paket A1). Nomor resmi (#103 dst.) diberikan **sesi audit** setelah CEO menjawab.
+2. **#98(c):** tidak menambah fitur baru di luar instruksi ini. Fase 2 integrasi (pelunasan, refund, void) = PR terpisah.
+3. Aturan main [`RENCANA-AKRUAL.md`](RENCANA-AKRUAL.md) §2 tetap berlaku: buku kas tidak bergeser (test emas kas lulus **tanpa** memperbarui baseline); migrasi aditif; perubahan pada tabel lama dan test lama hanya dengan catatan pengecualian yang punya **nomor keputusan**.
+4. Jangan menulis "disetujui pemilik" atau "disetujui CEO" tanpa nomor keputusan resmi. Teks yang dikoreksi **dicoret**, bukan ditimpa.
+5. Satu commit per paket, awalan `R7-A<n>:`, `R7-B<n>:`, `R7-C<n>:`, `R7-D<n>:`.
+
+---
+
+## 2. Bagian A — tata kelola dokumen (boleh mulai sekarang, di branch)
+
+### R7-A1 · Keluarkan "keputusan" PR #7 dari daftar keputusan resmi (P7-G1, P7-G2)
+
+1. **Hapus** baris #88 dan #89 versi PR #7 dari `docs/BUSINESS-DECISIONS.md` di branch PR #7. Nomor #88/#89 di `main` milik buku akrual dan sudah dikonfirmasi CEO.
+2. Pindahkan isinya ke `docs/USULAN-KEPUTUSAN.md` sebagai usulan **W-1** (integrasi fase 1: enam butir) dan **W-2** (era akrual: WI-1…WI-11), dengan format usulan yang sudah ada. Status **"Menunggu CEO"**, rujukan ke `KEPUTUSAN-CEO-PR7-2026-12-21.md`.
+3. Di `docs/INTEGRASI-WEB-UTAMA.md`:
+   - ganti "Keputusan pemilik (sudah final)" dan "disetujui pemilik sesuai usulan" dengan **"usulan — menunggu keputusan CEO (W-1/W-2)"**, teks lama dicoret;
+   - riwayat versi tetap ada, tetapi baris v1.0 tidak lagi menyebut "disetujui pemilik".
+4. **Ganti semua rujukan "#88"/"#89" versi PR #7** menjadi "usulan W-1"/"W-2" di: `docs/API.md`, `docs/ARCHITECTURE.md`, `docs/INTEGRASI-WEB-UTAMA.md`, `docs/STAGING.md`, `src/server/services/periods.ts`, `tests/integration/participant-payments-eras.test.ts`, `tests/integration/period-integration-exceptions.test.ts`.
+5. **Kriteria selesai:** `git grep -n "#88\|#89"` di branch PR #7 hanya menemukan rujukan ke keputusan buku akrual (I-4/I-5/I-7, PPN B-11), bukan ke integrasi.
+
+### R7-A2 · Ganti label K-1…K-11 menjadi WI-1…WI-11 (P7-G3)
+
+- Di kontrak, usulan W-2, komentar kode, dan test. Teks "label K-1…K-11 di bawah milik keputusan ini, bukan K-1…K-14 di RENCANA" dihapus karena sudah tidak perlu.
+- **Kriteria:** `git grep -nE "\bK-([1-9]|1[01])\b"` di file integrasi tidak lagi menemukan label integrasi.
+
+### R7-A3 · Daftarkan pengecualian aturan main sebagai usulan (P7-G5)
+
+Tulis di `docs/USULAN-KEPUTUSAN.md` sebagai **W-3** (bukan di RENCANA §2, karena belum ada nomor keputusan):
+
+- kolom baru di tabel lama `invoices` dan `payments` (§2.3);
+- trigger baru di tabel lama `invoices_external_immutable` dan `customers_external_immutable` (K-12 mensyaratkan keputusan + test + hanya menolak);
+- penggantian indeks unik `customers_normalizedName_cityKey_key` dengan indeks parsial;
+- daftar test lama yang diubah (`tests/unit/finance-misc.test.ts`, `ui-helpers.test.ts`, `push.test.ts`, `e2e/rbac.spec.ts`, `finance.spec.ts`, `ui-theme-dashboard.spec.ts`) beserta isi perubahannya.
+
+Untuk tiap butir, tulis bukti bahwa perilaku pada data lama tetap setara (nama test yang membuktikannya). Setelah CEO menjawab, sesi audit menambahkannya ke RENCANA §2.
+
+---
+
+## 3. Bagian B — rebase ke `main` setelah PR #6 masuk (P7-7)
+
+Mulai **hanya setelah PR #6 di-merge** ke `main`.
+
+### R7-B1 · Rebase dan selesaikan konflik
+
+- Rebase (atau merge `main`) ke branch PR #7. Selesaikan 9 konflik:
+
+  | File | Cara |
+  |---|---|
+  | `docs/BUSINESS-DECISIONS.md` | Ambil versi `main` seluruhnya. Isi PR #7 sudah dipindah di R7-A1 |
+  | `docs/ARCHITECTURE.md` | Gabungkan baris kategori notifikasi (keduanya) |
+  | `src/server/services/notifications.ts` | **Pertahankan kedua lonceng**: `program-ending` (PR #6, #95) dan `integration-exceptions` (PR #7) |
+  | 6 file `docs/panduan/dist/*` (HTML/PDF) | Jangan diselesaikan manual. Ambil salah satu, lalu **bangun ulang** dengan `node scripts/docs/build-guide.mjs` |
+
+- Pastikan urutan migrasi: migrasi PR #7 (`20261220000000_…`) berjalan **setelah** tiga migrasi PR #6 (`20261216…`, `20261217…`). Uji `prisma migrate deploy` pada database kosong **dan** pada salinan database berisi data PR #6.
+
+### R7-B2 · Selaraskan dengan aturan baru PR #6
+
+1. **`translateKnownError`** (`src/server/services/participant-payments.ts:228`): tambahkan pesan trigger baru PR #6, minimal:
+   - C-04 "Rencana pengakuan pertama harus berlaku sejak tanggal invoice";
+   - "Urutan rencana pengakuan …";
+   - pembekuan bagan akun B-16.
+
+   Semuanya harus menjadi alasan yang masuk **kotak Pengecualian**, bukan 5xx (web akan mengulang tanpa akhir).
+2. Periksa `APP_TIMEZONE`: dokumen PR #7 (`STAGING.md`, contoh env) harus menyatakan `Asia/Jakarta` (keputusan #99).
+3. **Uji invarian buku akrual atas pembayaran web:** jalankan I-1…I-8 (termasuk **I-8 sub-buku PPN**) dan `db:reconcile` pada skenario integrasi era akrual (DP, penuh, nota kredit, batal). Tambahkan minimal satu test integrasi yang menegaskan `db:reconcile` bersih setelah alur web lengkap.
+4. **Kriteria:** seluruh suite `main` + PR #7 lulus: `npm test`/`test:coverage`, `test:prod-config`, E2E, `test:e2e:prod-config`, `next build`, dan test emas kas tanpa memperbarui baseline.
+
+---
+
+## 4. Bagian C — perbaikan teknis (menunggu jawaban CEO; kerjakan sesuai jawaban)
+
+| Paket | Temuan | Bergantung pada jawaban | Lingkup & kriteria |
+|---|---|---|---|
+| **R7-C1** | P7-1 | 2g | **Status kartu:** skema menerima `transactionStatus: "capture"` hanya bila `fraudStatus = "accept"` (field baru wajib untuk `capture`; `settlement` tetap). Selain itu → 422 `FRAUD_NOT_ACCEPTED` ke kotak Pengecualian. Kontrak dinaikkan ke v1.2 (aditif). Test: `capture` + `challenge` ditolak; `capture` + `accept` diterima. |
+| **R7-C2** | P7-1 | 2g, 5c | **Pencocokan settlement Midtrans:** (a) kolom status pencocokan pada pembayaran web: `BELUM_DICOCOKKAN` / `COCOK` / `SELISIH`; (b) impor CSV laporan settlement Midtrans (pola impor rekening koran yang ada) yang mencocokkan `transactionId`/`orderId` + nominal; (c) laporan harian "pembayaran web belum dicocokkan > 2 hari" + lonceng untuk Finance; (d) pemeriksaan pembayaran (`payment-checks`) **tidak** menganggap `EXTERNAL` terbukti sebelum `COCOK`. Tidak mengubah buku kas. Test hitung tangan + SQL langsung. Bila CEO menolak 2g: lewati paket ini dan catat risikonya di catatan rilis. |
+| **R7-C3** | P7-2 | 2d, 5a | **Pengaman PKP:** sebelum membuat invoice, baca `company_settings.isPkp`. Bila `true` → tolak ke kotak Pengecualian dengan alasan baru `TAX_PROFILE_MISMATCH` (katalog 16 → 17), tanpa membuat invoice. Test: PKP → ditolak; non-PKP → jalan seperti sekarang. |
+| **R7-C4** | P7-4 | 2b | **Akun penerima = akun penampung:** tambahkan penanda pada akun kas, misalnya `isPaymentGatewayClearing` (kolom baru di `cash_accounts` = tabel lama → masukkan ke usulan W-3 dulu, **atau** simpan di tabel pengaturan kredensial integrasi agar tabel lama tidak disentuh, **pilihan yang disarankan**). `validateReceiving` (`integration-clients.ts:143`) menolak akun bank biasa. Test. |
+| **R7-C5** | P7-3 | — | **Pesanan terikat ke kredensial:** simpan `apiClientId` pada invoice/pembayaran asal web (kolom baru di tabel integrasi, bukan di tabel lama, bila memungkinkan); GET status/PDF dan pembayaran lanjutan hanya oleh kredensial yang sama. Ubah test "TEMUAN" (`participant-payments-adversarial.test.ts`) menjadi penolakan. |
+| **R7-C6** | P7-5 | — | **Termin invoice DP:** `paymentTermDays` diambil dari pengaturan kredensial (bawaan sama dengan pengaturan perusahaan), bukan 0, agar invoice DP tidak langsung terlambat. Test laporan umur piutang. |
+| **R7-C7** | P7-6 | — | (a) `reprocessIntegrationException` (`integration-exceptions.ts:170`) memeriksa ulang **scope** kredensial; (b) awalan kode produk `WEB-` dicadangkan (staf tidak dapat membuat/mengubah kode berawalan itu; produk asal web diberi penanda sistem); (c) kiriman kedua dengan jadwal berbeda → `REGISTRATION_MISMATCH` (bukan diabaikan); (d) kebijakan retensi data pribadi `integration_events.requestBody` (misalnya dikaburkan setelah 90 hari) **diusulkan** di `USULAN-KEPUTUSAN.md` (W-4), dikerjakan setelah diputuskan. |
+| **R7-C8** | 1a, 4b | 1a | Perbarui checklist go-live kontrak §11 dan `STAGING.md`: tanggal go-live sesuai jawaban 1a; akun Midtrans dibuat dengan saldo awal ≥ 1 Jan 2027 di luar masa pembekuan; langkah uji bukti webhook server Midtrans (1b). |
+
+---
+
+## 5. Bagian D — bukti & serah terima
+
+- **D1.** Catatan rilis `docs/CATATAN-RILIS-INTEGRASI-WEB.md` berisi:
+  - perubahan yang terasa bagi Finance (kotak Pengecualian, lonceng, pencocokan settlement), Administrator (kredensial, akun penampung), dan tim web (kontrak v1.2, alasan galat baru);
+  - migrasi;
+  - langkah pra-deploy;
+  - kolom paraf kosong.
+- **D2.** Hasil test lengkap (perintah + jumlah) di commit terakhir dan komentar PR. **CI GitHub hijau** wajib setelah billing pulih (#86 tidak berlaku untuk PR #7).
+- **D3.** Ringkasan untuk reviewer manusia (≤ 1 halaman, bahasa bisnis) untuk Elva Aditya (alur & angka) dan Alfina Nur Atika (deploy & pencocokan settlement).
+- **D4.** Kontrak `INTEGRASI-WEB-UTAMA.md` ditandai versi baru dan kolom "disetujui" mengacu ke nomor keputusan resmi setelah dicatat.
+
+---
+
+## 6. Yang **tidak** dikerjakan developer
+
+- Mencatat keputusan atau menandai kontrak "disetujui".
+- Merge PR #7, atau mengerjakan bagian B sebelum PR #6 masuk `main`.
+- Fase 2 integrasi (pelunasan, refund, void, pembatalan).
+- Apa pun terhadap database produksi atau kredensial produksi.
+- Mengisi paraf atau tanda tangan atas nama orang lain.
+
+---
+
+## 7. Template perintah untuk sesi developer
+
+```
+Baca docs/INSTRUKSI-PERBAIKAN-PR7.md (seluruhnya), docs/AUDIT-PR6-PR7-PR8-2026-12-21.md §4, docs/KEPUTUSAN-CEO-PR7-2026-12-21.md
+(beserta jawaban CEO bila sudah ada di docs/BUSINESS-DECISIONS.md #103 dst.), dan docs/BUSINESS-DECISIONS.md #97–#102.
+Kerjakan di branch claude/invoice-management-system-ypdl2e: bagian A sekarang; bagian B hanya setelah PR #6 ada di main; bagian C hanya
+untuk butir yang sudah dijawab CEO. Satu commit per paket (awalan "R7-…"). JANGAN menulis ke BUSINESS-DECISIONS.md atau RENCANA §1;
+butuh keputusan → docs/USULAN-KEPUTUSAN.md lalu tanya. Jangan merge, jangan menambah fitur di luar instruksi, jangan menyentuh produksi.
+Jangan mengubah deriveLines/loadGl atau perilaku buku kas. Jalankan seluruh test sebelum selesai, laporkan hasilnya apa adanya, lalu
+commit & push.
+```

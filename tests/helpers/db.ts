@@ -60,6 +60,9 @@ export async function seedFixtures(opts: { confirmNumbering?: boolean; start?: n
       invoiceNumberFormat: "{SEQ:5}", invoiceNumberReset: "NEVER", invoiceNumberStart: opts.start ?? 434,
       invoiceNumberConfirmedAt: opts.confirmNumbering === false ? null : new Date(),
       rupiahStyle: "REFERENCE", showLogo: false, showStamp: false, showSignature: false,
+      // B-18: job CI "konfigurasi produksi" menjalankan suite lama dengan tanggal mulai buku akrual aktif (TEST_ACCRUAL_START=YYYY-MM-DD).
+      // Bawaan (tanpa variabel): null seperti sebelumnya — test yang butuh S tetap mengaturnya sendiri.
+      ...(process.env.TEST_ACCRUAL_START ? { accrualStartDate: new Date(`${process.env.TEST_ACCRUAL_START}T00:00:00.000Z`) } : {}),
     },
   });
   if (opts.confirmNumbering !== false) {
@@ -92,6 +95,46 @@ export async function seedFixtures(opts: { confirmNumbering?: boolean; start?: n
   return { admin, finance, staff, staff2, customerId: customer.id, productId: product.id, bankId: bank.id, ppnId: ppn.id, bankAcctId, cashAcctId, coa, dpProofId };
 }
 
+/**
+ * R6-B1 (U-4, perluasan #90(b)): penyesuaian berbatas mode untuk test integrasi lama yang ikut dijalankan di job konfigurasi produksi
+ * (`TEST_ACCRUAL_START` terisi). Tanpa variabel itu semua helper di bawah tidak mengubah apa pun — masukan dan assertion mode biasa identik.
+ */
+export const TEST_S: string | null = process.env.TEST_ACCRUAL_START || null;
+
+/** Apakah tanggal (YYYY-MM-DD) jatuh pada/sesudah tanggal mulai akrual uji. */
+export function accrualAppliesTo(date: string): boolean {
+  return !!TEST_S && date >= TEST_S;
+}
+
+/** Peringatan SOFT tutup buku saat saldo awal akrual belum dikunci (accrual-periods.ts). */
+export const ACCRUAL_OPENING_WARNING = "accrual-opening";
+
+/** Daftar peringatan yang diakui + `accrual-opening` bila S uji terisi (id yang tidak relevan diabaikan layanan tutup buku). */
+export function withAccrualAck(ack: string[]): string[] {
+  return TEST_S && !ack.includes(ACCRUAL_OPENING_WARNING) ? [...ack, ACCRUAL_OPENING_WARNING] : ack;
+}
+
+/** Saring `accrual-opening` dari daftar `acknowledged` tersimpan agar assertion lama tetap persis. */
+export function withoutAccrualAck<T>(list: T): T {
+  if (!Array.isArray(list)) return list;
+  return list.filter((x) => (typeof x === "string" ? x : (x as { id?: string })?.id) !== ACCRUAL_OPENING_WARNING) as T;
+}
+
+/**
+ * Jalankan `fn` dengan constraint trigger `payments_credit_notes` dimatikan — HANYA bila salah satu `dates` ≥ S uji.
+ * Dipakai untuk INSERT REFUND/REFUND_REVERSAL lewat SQL yang di mode biasa SAH (tujuan test: trigger lain, mis. batas kumulatif),
+ * tetapi sesudah S wajib berpasangan nota kredit (K-5/#72). Aman karena berkas integrasi berjalan serial (fileParallelism: false).
+ */
+export async function withoutCreditNoteGate<T>(dates: string[], fn: () => Promise<T>): Promise<T> {
+  if (!dates.some(accrualAppliesTo)) return fn();
+  await prisma.$executeRawUnsafe("ALTER TABLE payments DISABLE TRIGGER payments_credit_notes");
+  try {
+    return await fn();
+  } finally {
+    await prisma.$executeRawUnsafe("ALTER TABLE payments ENABLE TRIGGER payments_credit_notes");
+  }
+}
+
 /** Input invoice contoh dari brief: 7 Pax × Rp2.000.000. */
 export function demiChefInput(fx: Fixtures, overrides: Record<string, unknown> = {}) {
   // DP yang "diterima" kini wajib berrincian (tanggal uang diterima + akun penerima + metode + bukti): helper tes melengkapi bagian yang tidak diberikan pemanggil
@@ -99,7 +142,7 @@ export function demiChefInput(fx: Fixtures, overrides: Record<string, unknown> =
   const dp = Number(overrides.downPayment ?? 0) > 0
     ? { dpReceivedDate: (overrides.invoiceDate as string | undefined) ?? "2026-01-13", dpCashAccountId: fx.bankAcctId, dpMethod: "Transfer", dpReference: "DP-UJI", dpProofFileId: fx.dpProofId }
     : {};
-  return {
+  const input = {
     customerId: fx.customerId,
     invoiceDate: "2026-01-13",
     paymentMethod: "Transfer",
@@ -118,6 +161,15 @@ export function demiChefInput(fx: Fixtures, overrides: Record<string, unknown> =
     ...dp,
     ...overrides,
   };
+  // B-18 (job CI konfigurasi produksi, TEST_ACCRUAL_START): invoice ≥ S wajib berperiode program (WP-03) — pengguna nyata mengisinya; helper mengisi
+  // periode 1 hari = tanggal invoice untuk baris yang belum berperiode. Tanpa variabel: masukan tidak diubah (perilaku lama).
+  // R6-B1 (mode ketiga, S di masa depan): hanya invoice ≥ S yang wajib berperiode — invoice pra-S tetap tanpa periode seperti pengguna nyata.
+  if (accrualAppliesTo(input.invoiceDate as string) && Array.isArray(input.lines)) {
+    const d = input.invoiceDate as string;
+    const lines = (input.lines as Record<string, unknown>[]).map((l) => (l.programStart === undefined && l.programEnd === undefined ? { ...l, programStart: d, programEnd: d } : l));
+    return { ...input, lines: lines as unknown as typeof input.lines };
+  }
+  return input;
 }
 
 /** Unggah satu bukti pengeluaran (PDF minimal yang lolos pemeriksaan magic bytes) atas nama `actor`; dipakai untuk pengeluaran > Rp1 juta. */

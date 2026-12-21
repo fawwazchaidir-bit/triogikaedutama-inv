@@ -1,4 +1,5 @@
 import "server-only";
+import { programsEnding } from "./program-bell";
 import { Prisma } from "@prisma/client";
 import type { Customer, TaxConfiguration } from "@prisma/client";
 import { prisma, transaction, type Tx } from "../db";
@@ -20,7 +21,10 @@ import { allocateInvoiceNumber } from "./numbering";
 import { loadSettingsRow } from "./settings";
 import { toTaxRule } from "./tax";
 import { calculateInvoice, CalcError, type CalcResult, type TaxRule } from "@/lib/finance/calculate";
-import { computeDueDate } from "@/lib/finance/due-date";
+import { isPastDue, computeDueDate, diffDays, isValidIsoDate } from "@/lib/finance/due-date";
+
+/** R6-B3: batas rentang saringan "program berakhir" (hari kalender, inklusif selisih). */
+const PROGRAM_END_MAX_DAYS = 92;
 import { formatRupiah } from "@/lib/finance/money";
 import { todayIso } from "@/lib/format";
 import { cancelSchema, invoiceInputSchema, issueSchema, rejectSchema, type InvoiceInput } from "@/lib/validation/invoice";
@@ -69,7 +73,7 @@ function canEditDraft(actor: Actor, inv: { createdById: string }): boolean {
 
 /** Jatuh tempo: terbit, masih ada sisa tagihan SETELAH nota kredit (WP-05), dan lewat jatuh tempo. */
 const isOverdue = (status: string, balance: bigint | number, dueDate: string, today: string, credited = 0) =>
-  status === "ISSUED" && Number(balance) > 0 && Number(balance) - credited > 0 && dueDate < today;
+  status === "ISSUED" && Number(balance) > 0 && Number(balance) - credited > 0 && isPastDue(dueDate, today);
 const creditedOf = (r: { creditNotes: { amount: bigint }[] }) => r.creditNotes.reduce((a, c) => a + Number(c.amount), 0);
 
 // ───────────────────────────── Resolusi input → data tersimpan ─────────────────────────────
@@ -569,6 +573,11 @@ async function assertProgramPeriods(tx: Tx, inv: StoredInvoice, forWhat: string,
  * K-13 cabang A: invoice bertanggal ≥ accrualStartDate tidak boleh memakai pajak bermetode INCLUSIVE (porsi PPN-nya tidak masuk 2-1210 di buku
  * akrual). Diperiksa saat DIAJUKAN/DITERBITKAN; pagar akhirnya trigger `invoices_zz_inclusive_tax`. `frozen` seperti assertProgramPeriods.
  */
+/**
+ * P0-6 / P-06: tolak pajak "harga sudah termasuk PPN" pada invoice ≥ S. `rules` = konfigurasi pajak baris yang SAMA dengan yang dibekukan ke snapshot
+ * baris (freezeLines) sebelum status berubah; trigger invoices_zz_inclusive_tax memeriksa konfigurasi ATAU snapshot saat status berubah — karena urutan
+ * bekukan → ubah status, keduanya melihat metode yang sama. Baris invoice non-DRAFT tidak dapat diubah/ditambah (invoice_items_guard).
+ */
 async function assertNoInclusiveTax(tx: Tx, inv: StoredInvoice, rules: ({ method: string } | null)[], forWhat: string, frozen = false): Promise<void> {
   if (!inclusiveTaxBlocked(dateToIso(inv.invoiceDate), await getAccrualStartDate(tx))) return;
   const fe: Record<string, string> = {};
@@ -926,6 +935,9 @@ export async function duplicateInvoice(actor: Actor, id: string): Promise<Invoic
 
 export interface InvoiceListQuery {
   q?: string;
+  /** #95 (WP-11): saringan lonceng "program berakhir" — keduanya wajib. */
+  programEndFrom?: string;
+  programEndTo?: string;
   from?: string;
   to?: string;
   customerId?: string;
@@ -943,7 +955,7 @@ export interface InvoiceListQuery {
  * `creditSettled`: ID invoice yang sisa tagihannya habis oleh nota kredit (lihat `creditSettledInvoiceIds`) — dikeluarkan dari filter OVERDUE (WP-05).
  * Pemanggil yang memakai filter OVERDUE wajib mengisinya (`listInvoices`/ekspor melakukannya).
  */
-export function buildInvoiceWhere(actor: Actor, f: InvoiceListQuery, today: string, creditSettled: string[] = []): Prisma.InvoiceWhereInput {
+export function buildInvoiceWhere(actor: Actor, f: InvoiceListQuery, today: string, creditSettled: string[] = [], programIds?: string[]): Prisma.InvoiceWhereInput {
   const and: Prisma.InvoiceWhereInput[] = [visibilityWhere(actor)];
   const q = f.q?.trim();
   if (q) and.push({ OR: [{ number: { contains: q, mode: "insensitive" } }, { customerNameSnapshot: { contains: q, mode: "insensitive" } }, { reference: { contains: q, mode: "insensitive" } }] });
@@ -954,6 +966,7 @@ export function buildInvoiceWhere(actor: Actor, f: InvoiceListQuery, today: stri
   if (f.status) and.push({ status: f.status });
   if (f.paymentStatus === "OVERDUE") and.push({ status: "ISSUED", balanceAmount: { gt: 0 }, dueDate: { lt: isoToDate(today) }, ...(creditSettled.length ? { id: { notIn: creditSettled } } : {}) });
   else if (f.paymentStatus) and.push({ status: "ISSUED", paymentStatus: f.paymentStatus });
+  if (programIds) and.push({ id: { in: programIds } }); // #95: saringan "program berakhir" (ID dihitung `programIdsFor`)
   return { AND: and };
 }
 
@@ -982,9 +995,20 @@ export function toListItem(r: Prisma.InvoiceGetPayload<{ include: typeof listInc
   };
 }
 
+/** #95: ID invoice untuk saringan "program berakhir" (keduanya wajib; tanpa saringan → `undefined`). */
+async function programIdsFor(f: InvoiceListQuery): Promise<string[] | undefined> {
+  if (!f.programEndFrom && !f.programEndTo) return undefined;
+  // R6-B3 (review): tanggal yang lolos pola YYYY-MM-DD tetapi tidak ada di kalender (2027-02-30) → 422, bukan RangeError 500.
+  for (const k of ["programEndFrom", "programEndTo"] as const) if (f[k] && !isValidIsoDate(f[k])) throw Errors.validation("Tanggal selesai program tidak valid.", { [k]: "Tanggal tidak ada di kalender" });
+  if (!f.programEndFrom || !f.programEndTo || f.programEndFrom > f.programEndTo) throw Errors.validation("Rentang tanggal selesai program tidak valid.", { programEndFrom: "Isi tanggal awal ≤ tanggal akhir" });
+  // R6-B3 (audit PR #6 A-10): rentang dibatasi ≤ 92 hari (lonceng memakai satu bulan) — saringan rentang lebar ditolak 422, bukan beban kueri besar.
+  if (diffDays(f.programEndFrom, f.programEndTo) > PROGRAM_END_MAX_DAYS) throw Errors.validation(`Rentang tanggal selesai program maksimal ${PROGRAM_END_MAX_DAYS} hari.`, { programEndTo: `Maksimal ${PROGRAM_END_MAX_DAYS} hari dari tanggal awal` });
+  return (await programsEnding(f.programEndFrom, f.programEndTo)).invoiceIds;
+}
+
 export async function listInvoices(actor: Actor, f: InvoiceListQuery = {}): Promise<Paged<InvoiceListItemDto>> {
   const today = todayIso(env().APP_TIMEZONE);
-  const where = buildInvoiceWhere(actor, f, today, f.paymentStatus === "OVERDUE" ? await creditSettledInvoiceIds() : []);
+  const where = buildInvoiceWhere(actor, f, today, f.paymentStatus === "OVERDUE" ? await creditSettledInvoiceIds() : [], await programIdsFor(f));
   const pageSize = Math.min(Math.max(f.pageSize ?? 20, 1), 200);
   const page = Math.max(f.page ?? 1, 1);
   const [total, rows] = await Promise.all([
@@ -997,6 +1021,6 @@ export async function listInvoices(actor: Actor, f: InvoiceListQuery = {}): Prom
 /** Untuk ekspor: seluruh hasil filter (maks 20.000 baris), tanpa paginasi. */
 export async function listInvoicesForExport(actor: Actor, f: InvoiceListQuery = {}): Promise<InvoiceListItemDto[]> {
   const today = todayIso(env().APP_TIMEZONE);
-  const rows = await prisma.invoice.findMany({ where: buildInvoiceWhere(actor, f, today, f.paymentStatus === "OVERDUE" ? await creditSettledInvoiceIds() : []), include: listInclude, orderBy: orderBy(f), take: 20_000 });
+  const rows = await prisma.invoice.findMany({ where: buildInvoiceWhere(actor, f, today, f.paymentStatus === "OVERDUE" ? await creditSettledInvoiceIds() : [], await programIdsFor(f)), include: listInclude, orderBy: orderBy(f), take: 20_000 });
   return rows.map((r) => toListItem(r, today));
 }

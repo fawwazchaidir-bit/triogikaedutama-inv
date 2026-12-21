@@ -26,7 +26,7 @@ enum Role {
 }
 
 /// Status nota kredit (buku akrual WP-05). DRAFT → SUBMITTED (diajukan) → ISSUED (terbit, bernomor) → CANCELLED (hanya dari ISSUED, tanpa refund aktif).
-/// Isi beku sejak SUBMITTED; ISSUED tidak dapat dihapus (trigger `credit_notes_guard`).
+/// Isi beku sejak SUBMITTED; ISSUED tidak dapat dihapus (trigger `credit_notes_check` dan `credit_notes_delete_guard`).
 enum CreditNoteStatus {
   DRAFT
   SUBMITTED
@@ -813,6 +813,8 @@ model RevenueRecognitionPlan {
   createdBy   User        @relation("RevenuePlanCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
 
   @@unique([invoiceItemId, seq])
+  // R6-B3: indeks parsial "revenue_recognition_plans_program_end_idx" (programEnd WHERE recognition = 'PROGRAM') dibuat di SQL migrasi
+  // 20261222000000_r6b3_program_end_index — Prisma schema tidak dapat menyatakan indeks parsial.
   @@map("revenue_recognition_plans")
 }
 
@@ -824,7 +826,7 @@ model RevenueRecognitionPlan {
 ///  • Refund bertanggal ≥ tanggal mulai buku akrual DAN ≥ tanggal invoice: dibuat TERBIT otomatis dalam transaksi refund
 ///    (`amount = −(amount + withholding)`, `vat = −vat` baris refund); pembalikan refund membatalkannya otomatis.
 ///  • PPN: kumulatif proporsional seperti PPN pembayaran (pembayaran bersih + nota kredit dianggap "terlunasi").
-/// Pagar akhir: trigger `credit_notes_guard`, `credit_notes_check`, dan `payments_credit_notes` (diperiksa saat COMMIT).
+/// Pagar akhir: trigger `credit_notes_check`, `credit_notes_delete_guard`, `credit_notes_yy_accrual_period` (WP-10), `credit_notes_request_key_tombstone` (C-03), dan `payments_credit_notes` (diperiksa saat COMMIT).
 model CreditNote {
   id String @id @default(uuid()) @db.Uuid
 
@@ -1674,6 +1676,10 @@ model VendorBill {
   requestKey              String?          @unique @db.Uuid
   requestHash             String?
   duplicateOverrideReason String?
+  /// K-14 (#81): salinan nama & NPWP pemasok saat tagihan DISETUJUI (approvedAt terisi) — diisi trigger vendor_bills_zzz_vendor_snapshot, tidak berubah lagi.
+  /// NULL selama belum disetujui (tampilan memakai data pemasok terkini).
+  vendorNameSnapshot      String?
+  vendorNpwpSnapshot      String?
 
   vendor      Vendor              @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   proofFile   StoredFile?         @relation(fields: [proofFileId], references: [id], onDelete: Restrict)

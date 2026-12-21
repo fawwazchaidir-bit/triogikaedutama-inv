@@ -47,7 +47,7 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
                       <Td>{v.npwp ?? "—"}</Td>
                       <Td>{[v.contactName, v.phone, v.email].filter(Boolean).join(" · ") || "—"}</Td>
                       <Td align="right" className="tabular">{v.openBills ? <Link className="underline" href={`/bills?vendorId=${v.id}&view=OPEN`}>{v.openBills} · {formatRupiah(v.outstanding, "PLAIN")}</Link> : "—"}</Td>
-                      <Td align="right"><div className="flex justify-end gap-1">{canEdit && <VendorButton vendor={v} />}{canArchive && <VendorArchiveButton vendor={v} />}</div></Td>
+                      <Td align="right"><div className="flex justify-end gap-1">{canEdit && <VendorButton vendor={v} lockIdentity={v.hasApprovedBills && !canArchive} identityNotice={v.hasApprovedBills && canArchive} />}{canArchive && <VendorArchiveButton vendor={v} />}</div></Td>
                     </tr>
                   ))}
                 </tbody>

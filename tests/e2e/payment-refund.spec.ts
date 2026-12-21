@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { login, moneyAccounts } from "./helpers";
+import { login, moneyAccounts, withProgramPeriod } from "./helpers";
 
 /**
  * REFUND pembayaran invoice (UI + API pada build produksi): uang dikembalikan kepada pelanggan tercatat SEKALI di ledger pembayaran, terhubung ke
@@ -16,10 +16,10 @@ async function paidInvoice(page: Page, note: string, amount = 10_000_000, withho
   BANK = (await moneyAccounts(page)).bank;
   const cust = (await (await page.request.get("/api/customers/search?q=Bima")).json()).data[0].id as string;
   const prod = (await (await page.request.get("/api/products/search?q=Demi")).json()).data[0].id as string;
-  const draft = await page.request.post("/api/invoices", { headers: ORIGIN, data: {
+  const draft = await page.request.post("/api/invoices", { headers: ORIGIN, data: withProgramPeriod({
     customerId: cust, invoiceDate: wib(), paymentMethod: "Transfer", paymentTermDays: 7, dueDateBasis: "CALENDAR_DAYS",
     lines: [{ productId: prod, description: note, quantity: 1, unit: "Pax", unitPrice: amount, discount: 0, taxConfigId: null }],
-  } });
+  }) });
   const id = (await draft.json()).data.id as string;
   const issued = await page.request.post(`/api/invoices/${id}/issue`, { headers: ORIGIN, data: {} });
   expect(issued.status()).toBe(200);

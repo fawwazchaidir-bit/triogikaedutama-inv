@@ -25,8 +25,8 @@ const STATUS: Record<CreditNoteDto["status"], [string, "gray" | "purple" | "gree
 
 type Action = { kind: "issue" | "submit" | "recall" | "delete"; cn: CreditNoteDto } | { kind: "return" | "cancel"; cn: CreditNoteDto };
 
-export function CreditNotesCard({ summary, invoiceId, invoiceIssued, userId, canSubmit, canApprove, canPdf, today }: {
-  summary: InvoiceCreditSummaryDto; invoiceId: string; invoiceIssued: boolean; userId: string; canSubmit: boolean; canApprove: boolean; canPdf: boolean; today: string;
+export function CreditNotesCard({ summary, invoiceId, invoiceIssued, userId, canSubmit, canApprove, canPdf, canPreviewDraft, today }: {
+  summary: InvoiceCreditSummaryDto; invoiceId: string; invoiceIssued: boolean; userId: string; canSubmit: boolean; canApprove: boolean; canPdf: boolean; /** P2 C-15: PDF draft/menunggu = invoice:preview_draft (pagar server sama). */ canPreviewDraft: boolean; today: string;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -122,7 +122,7 @@ export function CreditNotesCard({ summary, invoiceId, invoiceIssued, userId, can
                   <Td align="right">{R(c.vatAmount)}{(c.status === "DRAFT" || c.status === "SUBMITTED") && <span className="block text-xs text-muted">pratinjau</span>}</Td>
                   <Td align="right">
                     <div className="flex flex-wrap justify-end gap-1.5">
-                      {canPdf && <a className="text-sm underline" href={`/api/credit-notes/${c.id}/pdf`} target="_blank" rel="noreferrer">PDF</a>}
+                      {(c.status === "DRAFT" || c.status === "SUBMITTED" ? canPreviewDraft : canPdf) && <a className="text-sm underline" href={`/api/credit-notes/${c.id}/pdf`} target="_blank" rel="noreferrer">PDF</a>}
                       {c.status === "DRAFT" && canSubmit && mine(c) && <>
                         <Button size="sm" onClick={() => openEdit(c)}>Ubah</Button>
                         <Button size="sm" onClick={() => setAct({ kind: "submit", cn: c })}>Ajukan</Button>

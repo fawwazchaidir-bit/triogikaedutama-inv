@@ -91,10 +91,14 @@ export function planPrepaid(args: {
     const moves: PrepaidMovement[] = [];
     const expense = e.counterAccountId;
     const order = `6-${e.createdAt}${e.id}`;
+    const usedIds = new Map<string, number>(); // P2 C-08: posting kedua dst. pada tanggal & akhiran yang sama → `#2`, `#3` (jurnal terpisah di Buku Jurnal)
     const post = (date: string, idSuffix: string, description: string, amount: number) => {
       if (amount === 0) return;
+      const base = `${e.id}@${date}${idSuffix}`;
+      const n = (usedIds.get(base) ?? 0) + 1;
+      usedIds.set(base, n);
       postings.push({
-        date, order, sourceId: `${e.id}@${date}${idSuffix}`, sourceLabel: sch.label, description,
+        date, order, sourceId: n === 1 ? base : `${base}#${n}`, sourceLabel: sch.label, description,
         legs: [{ accountId: expense, amount }, { accountId: args.ids.prepaid(), amount: -amount }],
       });
     };

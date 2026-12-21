@@ -8,14 +8,18 @@ import { parseInput } from "../validate";
 import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { getAccrualStartDate } from "./accrual-settings";
-import { loadAccrualGlTx, type AccrualGl } from "./accrual-ledger";
+import { loadAccrualGlTx, type AccrualGl, type LoadedCashGl } from "./accrual-ledger";
 import { accrualTemplatesNotRecorded } from "./accrual-journals";
+import { recomputeOpeningHash } from "./accrual-opening";
 import { hashTb } from "./period-hash";
 import { balanceSheet, glIncome, trialBalance } from "@/lib/accounting/ledger";
-import { checkAccrualInvariants } from "@/lib/accounting/accrual/invariants";
+import { isVatRounding, VAT_ROUNDING_LIMIT, vatRoundingResiduals } from "@/lib/accounting/accrual/vat-residual";
+import { checkConservation, checkCrossInvariants, checkProfitBridge, checkSubledgers, checkVatSubledger, crossViolations, type InvariantViolation } from "@/lib/accounting/accrual/invariants";
+import { profitBridge } from "@/lib/accounting/accrual/bridge";
 import { dppPerLine } from "@/lib/accounting/accrual/allocation";
 import { billRemainingAt } from "@/lib/accounting/accrual/bills";
 import { ACCRUAL_MATERIALITY } from "@/lib/accounting/limits";
+import { isPastDue } from "@/lib/finance/due-date";
 import { periodEnd, periodIndex, periodKey, periodLabel, periodStart, prevPeriod, type CheckItem } from "@/lib/accounting/periods";
 import { formatRupiah } from "@/lib/finance/money";
 import { formatDateLong } from "@/lib/format";
@@ -35,8 +39,9 @@ type Client = PrismaClient | Prisma.TransactionClient;
  * Daftar periksa akrual (id berawalan `accrual-`):
  *  • WAJIB: saldo awal terkunci; bulan sebelumnya sudah dibekukan; I-1, I-2, I-3, I-6 cocok per akhir bulan; foto akrual bulan-bulan sebelumnya masih
  *    cocok (hash); tidak ada tagihan pemasok menunggu / nota kredit diajukan bertanggal ≤ akhir bulan.
- *  • PERINGATAN (diakui + catatan): program ≥ Rp500.000 terlaksana di bulan itu; templat beban akrual belum dicatat; pernyataan "tidak ada program
- *    terlaksana ≥ Rp500.000 yang belum diinvoice"; tagihan pemasok jatuh tempo belum dibayar.
+ *  • PERINGATAN (diakui + catatan): program ≥ batas materialitas (K-7, `ACCRUAL_MATERIALITY`) terlaksana di bulan itu; templat beban akrual belum
+ *    dicatat; pernyataan "tidak ada program terlaksana ≥ batas yang belum diinvoice"; tagihan pemasok ≥ batas lewat jatuh tempo (`isPastDue`, C-10)
+ *    belum dibayar.
  */
 export const ACCRUAL_CHECK_PREFIX = "accrual-";
 
@@ -102,7 +107,7 @@ export async function accrualPeriodStatus(db: Client, year: number, month: numbe
  * Daftar periksa akrual untuk bulan `year-month` + foto yang akan disimpan (bila berlaku). Dipanggil dari `computeChecks` (tutup buku) dan aksi Bekukan,
  * di dalam transaksi yang memegang 'books_lock' EKSKLUSIF (pencatat menunggu) — buku akrual dimuat setelah kunci didapat.
  */
-export async function computeAccrualChecks(db: Tx | Client, year: number, month: number): Promise<{ checks: CheckItem[]; snapshot: { snapshot: AccrualPeriodSnapshot; hash: string; openingId: string } | null }> {
+export async function computeAccrualChecks(db: Tx | Client, year: number, month: number, cash?: LoadedCashGl): Promise<{ checks: CheckItem[]; snapshot: { snapshot: AccrualPeriodSnapshot; hash: string; openingId: string } | null }> {
   const status = await accrualPeriodStatus(db, year, month);
   const checks: CheckItem[] = [];
   const add = (id: string, label: string, severity: "HARD" | "SOFT", ok: boolean, detail: string) => checks.push({ id: `${ACCRUAL_CHECK_PREFIX}${id}`, label, severity, ok, detail });
@@ -123,7 +128,7 @@ export async function computeAccrualChecks(db: Tx | Client, year: number, month:
 
   const start = periodStart(year, month), end = periodEnd(year, month);
   let gl: AccrualGl;
-  try { gl = await loadAccrualGlTx(db as Tx, end); }
+  try { gl = await loadAccrualGlTx(db as Tx, end, cash); } // B-09: buku kas dari tutup buku dipakai ulang (tanggal & transaksi sama)
   catch (e) {
     // Buku akrual tidak dapat disusun (bagan akun belum siap, data sumber rusak): menghalangi penutupan, bukan galat 500.
     if (!(e instanceof AppError)) throw e;
@@ -132,9 +137,34 @@ export async function computeAccrualChecks(db: Tx | Client, year: number, month:
   }
 
   // I-1, I-2, I-3, I-6 per akhir bulan
-  const violations = checkAccrualInvariants(gl.input, gl.result, [end]).filter((v) => ["I-1", "I-2", "I-3", "I-6"].includes(v.code));
+  const violations = crossViolations(checkCrossInvariants(gl.input, gl.result, [end])); // B-06: pemeriksa yang sama dengan neraca & kunci saldo awal
   add("invariants", "Pemeriksaan silang buku akrual cocok (kas I-1, seimbang I-2, piutang I-3, utang usaha & prabayar I-6)", "HARD", violations.length === 0,
     violations.length === 0 ? `Cocok per ${formatDateLong(end)}` : violations.slice(0, 3).map((v) => `${v.code}: ${v.message}`).join("; ") + (violations.length > 3 ? ` (+${violations.length - 3} lainnya)` : ""));
+
+  // B-07 (keputusan #88): I-4, I-5, I-7 sebagai PERINGATAN (diakui + catatan, tersimpan di foto akrual). I-7 untuk bulan ini (≥ S); bulan sebelumnya
+  // sudah dijaga foto beku.
+  const detail = (vs: InvariantViolation[], hint: string) => `${vs.slice(0, 3).map((v) => `${v.code}: ${v.message}`).join("; ")}${vs.length > 3 ? ` (+${vs.length - 3} lainnya)` : ""} — ${hint}`;
+  const i4 = checkSubledgers(gl.input, gl.result, [end]).filter((v) => v.code === "I-4");
+  add("i4-advances", "Uang muka pelanggan cocok dengan sub-buku pembayaran (I-4)", "SOFT", i4.length === 0,
+    i4.length === 0 ? `Cocok per ${formatDateLong(end)}` : detail(i4, "periksa pembayaran yang diterima sebelum tanggal invoice; hubungi Administrator bila tidak jelas"));
+  const i5 = checkConservation(gl.input, gl.result, [end]);
+  add("i5-deferred", "Kekekalan pendapatan per baris invoice (I-5): diakui + ditangguhkan + nota kredit + batal = DPP", "SOFT", i5.length === 0,
+    i5.length === 0 ? `Cocok per ${formatDateLong(end)}` : detail(i5, "hubungi Administrator"));
+  const bridgeFrom = start < gl.startDate ? gl.startDate : start;
+  const br = profitBridge({ coa: gl.coa, cashLines: gl.result.cashLines, accrualLines: gl.result.lines, from: bridgeFrom, to: end, payments: gl.input.payments, ...(gl.input.preStartReversalIds ? { preStartReversalIds: gl.input.preStartReversalIds } : {}) });
+  const i7 = checkProfitBridge(gl.input, gl.result, bridgeFrom, end, br);
+  const equityRow = br.rows.find((r) => r.key === "r3c")?.amount ?? 0;
+  add("i7-bridge", "Rekonsiliasi laba kas ↔ akrual bulan ini terjelaskan (I-7)", "SOFT", i7.length === 0,
+    i7.length === 0 ? `Selisih laba ${R(br.difference)} terjelaskan seluruhnya; koreksi saldo awal 3-2100 ${R(equityRow)}` : detail(i7, "lihat laporan Rekonsiliasi Laba Kas ↔ Akrual"));
+  // R6-A5 (audit PR #6 A-09): selisih PPN setelah nota kredit > Rp1 pada invoice yang lunas bulan ini bukan pembulatan (#91) — PERINGATAN.
+  const residuals = vatRoundingResiduals(gl.input, end, bridgeFrom).filter((r) => !isVatRounding(r));
+  const legacyPaid = new Set(gl.input.payments.filter((p) => p.date < gl.startDate).map((p) => p.invoiceId));
+  add("vat-residual", `Selisih PPN setelah nota kredit pada invoice yang lunas bulan ini tidak melebihi pembulatan ${R(VAT_ROUNDING_LIMIT)}`, "SOFT", residuals.length === 0,
+    residuals.length === 0 ? "Tidak ada" : `${residuals.slice(0, 3).map((r) => `${r.label}: ${R(r.residual)}${legacyPaid.has(r.invoiceId) ? " (ada pembayaran sebelum buku akrual — kemungkinan selisih PPN pembayaran lama)" : ""}`).join("; ")}${residuals.length > 3 ? ` (+${residuals.length - 3} lainnya)` : ""} — hubungi Administrator`);
+  // R6-A1 (audit PR #6 A-01): I-8 sub-buku PPN keluaran 2-1210 per sumber untuk bulan ini — PERINGATAN (pola #88).
+  const i8 = checkVatSubledger(gl.input, gl.result, bridgeFrom, end);
+  add("vat-subledger", "PPN keluaran 2-1210 cocok dengan sub-buku per sumber (I-8)", "SOFT", i8.length === 0,
+    i8.length === 0 ? `Cocok per ${formatDateLong(end)}` : detail(i8, "hubungi Administrator"));
 
   // P0-2: data sumber yang tidak dapat dibukukan apa adanya (diagnostik ERROR bertanggal ≤ akhir bulan) — buku memakai perlakuan aman sementara.
   const errs = errorDiagnostics(gl.result.diagnostics, end);
@@ -148,13 +178,27 @@ export async function computeAccrualChecks(db: Tx | Client, year: number, month:
   add("snapshots", "Foto buku akrual bulan yang sudah dibekukan masih cocok", "HARD", changed.length === 0,
     changed.length === 0 ? (frozen.length ? `${frozen.length} bulan terverifikasi` : "Belum ada bulan akrual yang dibekukan") : `Angka akrual ${changed.join(", ")} berubah sejak dibekukan — periksa audit log sebelum melanjutkan`);
 
+  // B-08: saldo awal akrual dihitung ulang (bukan hanya "kunci ada"); foto bulan ini mencantumkan hash yang terbukti masih berlaku.
+  // Jalur cepat: dari buku yang sudah dimuat (≥ S). Bila berbeda, hitung ulang dari buku yang dimuat TEPAT sampai S (sama dengan kunci & db:reconcile)
+  // agar data bertanggal sesudah S tidak pernah menghasilkan blokir palsu.
+  const stored = status.opening.snapshotHash;
+  let opening: { ok: boolean; hash: string | null; error?: string } = { ok: recomputeOpeningHash(gl) === stored, hash: null };
+  if (!opening.ok) {
+    try { const h = recomputeOpeningHash(end === status.S ? gl : await loadAccrualGlTx(db as Tx, status.S)); opening = { ok: h === stored, hash: h }; }
+    catch (e) { if (!(e instanceof AppError)) throw e; opening = { ok: false, hash: null, error: e.message }; }
+  }
+  add("opening-hash", "Saldo awal akrual masih sama dengan saat dikunci", "HARD", opening.ok,
+    opening.ok ? `Dihitung ulang: cocok (${stored.slice(0, 12)}…)`
+      : opening.error ? `Saldo awal akrual tidak dapat dihitung ulang: ${opening.error}`
+        : `Saldo awal akrual per ${formatDateLong(status.S)} berubah sejak dikunci (hash ${opening.hash?.slice(0, 12)}… ≠ ${stored.slice(0, 12)}…) — periksa audit log sebelum melanjutkan`);
+
   // Tidak ada keputusan yang menunggu
   const pendingBills = await db.vendorBill.count({ where: { status: "PENDING", billDate: { lte: new Date(`${end}T00:00:00Z`) } } });
   const submittedNotes = await db.creditNote.count({ where: { status: "SUBMITTED", creditNoteDate: { lte: new Date(`${end}T00:00:00Z`) } } });
   add("pending", "Tidak ada tagihan pemasok menunggu / nota kredit diajukan bertanggal ≤ akhir bulan", "HARD", pendingBills + submittedNotes === 0,
     pendingBills + submittedNotes === 0 ? "Semua sudah diputuskan" : [pendingBills ? `${pendingBills} tagihan pemasok menunggu persetujuan` : "", submittedNotes ? `${submittedNotes} nota kredit menunggu persetujuan` : ""].filter(Boolean).join("; ") + ` (bertanggal ≤ ${formatDateLong(end)}; setujui atau tolak)`);
 
-  // PERINGATAN — program ≥ Rp500.000 yang terlaksana di bulan itu (rencana terkini)
+  // PERINGATAN — program ≥ batas materialitas (K-7, ACCRUAL_MATERIALITY) yang terlaksana di bulan itu (rencana terkini)
   const running: string[] = [];
   for (const inv of gl.input.invoices) {
     if (inv.cancelDate && inv.cancelDate < start) continue;
@@ -167,20 +211,27 @@ export async function computeAccrualChecks(db: Tx | Client, year: number, month:
     });
   }
   add("programs", "Program terlaksana di bulan ini sesuai jadwal", "SOFT", running.length === 0,
-    running.length === 0 ? "Tidak ada program ≥ Rp500.000 berjadwal di bulan ini" : `${running.length} baris program ≥ ${R(ACCRUAL_MATERIALITY)} berjadwal di bulan ini (${running.slice(0, 5).join(", ")}${running.length > 5 ? ", …" : ""}): terlaksana sesuai jadwal? Bila tertunda, ubah jadwal sebelum menutup.`);
+    running.length === 0 ? `Tidak ada program ≥ ${R(ACCRUAL_MATERIALITY)} berjadwal di bulan ini` : `${running.length} baris program ≥ ${R(ACCRUAL_MATERIALITY)} berjadwal di bulan ini (${running.slice(0, 5).join(", ")}${running.length > 5 ? ", …" : ""}): terlaksana sesuai jadwal? Bila tertunda, ubah jadwal sebelum menutup.`);
 
   const templates = await accrualTemplatesNotRecorded(db as Tx, periodKey(year, month));
   add("templates", "Templat beban akrual bulan ini sudah dicatat", "SOFT", templates.length === 0,
     templates.length === 0 ? "Semua templat aktif sudah dicatat" : `Belum dicatat: ${templates.map((t) => t.name).join(", ")}`);
 
-  add("uninvoiced", "Tidak ada program terlaksana ≥ Rp500.000 yang belum diinvoice", "SOFT", false,
-    "Pernyataan Finance Manager: tidak ada program terlaksana ≥ Rp500.000 di bulan ini yang belum diinvoice (atau sudah dicatat sebagai pendapatan masih harus diterima lewat jurnal penyesuaian akrual).");
+  add("uninvoiced", `Tidak ada program terlaksana ≥ ${R(ACCRUAL_MATERIALITY)} yang belum diinvoice`, "SOFT", false,
+    `Pernyataan Finance Manager: tidak ada program terlaksana ≥ ${R(ACCRUAL_MATERIALITY)} di bulan ini yang belum diinvoice (atau sudah dicatat sebagai pendapatan masih harus diterima lewat jurnal penyesuaian akrual).`);
 
   const entryDate = new Map(gl.input.entries.map((e) => [e.id, e.date]));
-  const overdue = gl.input.vendorBills.filter((b) => (gl.bills.get(b.id)?.dueDate ?? "9999-12-31") <= end && !(b.cancelDate && b.cancelDate <= end) && billRemainingAt(b, gl.input.billPayments, entryDate, end) > 0);
-  const overdueTotal = overdue.reduce((s, b) => s + billRemainingAt(b, gl.input.billPayments, entryDate, end), 0);
-  add("bills-due", "Tidak ada tagihan pemasok jatuh tempo yang belum dibayar", "SOFT", overdue.length === 0,
-    overdue.length === 0 ? "Bersih" : `${overdue.length} tagihan jatuh tempo ≤ ${formatDateLong(end)} masih bersisa ${R(overdueTotal)}`);
+  const linksOf = new Map<string, (typeof gl.input.billPayments)[number][]>(); // B-09: tautan per tagihan sekali (urutan masukan), bukan disaring ulang per tagihan
+  for (const p of gl.input.billPayments) { const g = linksOf.get(p.billId); if (g) g.push(p); else linksOf.set(p.billId, [p]); }
+  const remaining = (b: (typeof gl.input.vendorBills)[number]) => billRemainingAt(b, linksOf.get(b.id) ?? [], entryDate, end);
+  // P2 C-10: satu aturan jatuh tempo (`isPastDue`: dueDate < tanggal acuan; acuan = akhir bulan). C-09: hanya tagihan ≥ batas materialitas (K-7).
+  const due = gl.input.vendorBills.filter((b) => { const d = gl.bills.get(b.id)?.dueDate; return d != null && isPastDue(d, end) && !(b.cancelDate && b.cancelDate <= end) && remaining(b) > 0; });
+  const overdue = due.filter((b) => b.total >= ACCRUAL_MATERIALITY);
+  const small = due.length - overdue.length;
+  const overdueTotal = overdue.reduce((s, b) => s + remaining(b), 0);
+  const smallNote = small > 0 ? ` (${small} tagihan di bawah ${R(ACCRUAL_MATERIALITY)} tidak ditandai)` : "";
+  add("bills-due", `Tidak ada tagihan pemasok ≥ ${R(ACCRUAL_MATERIALITY)} lewat jatuh tempo yang belum dibayar`, "SOFT", overdue.length === 0,
+    overdue.length === 0 ? `Bersih${smallNote}` : `${overdue.length} tagihan jatuh tempo sebelum ${formatDateLong(end)} masih bersisa ${R(overdueTotal)}${smallNote}`);
 
   return { checks, snapshot: { ...buildAccrualSnapshot(gl, year, month, status.opening.snapshotHash), openingId: status.opening.id } };
 }

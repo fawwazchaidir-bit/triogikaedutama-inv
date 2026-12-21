@@ -457,7 +457,7 @@ Daftar kode `reason` yang masuk kotak masuk (**16** pada v1.1; 13 pada v1.0): `A
 
 ## 8. Perubahan di FMS (§8.1–§8.8 terimplementasi untuk era kas; §8.9 = realisasi implementasi v1.1)
 
-### 8.1 Skema (migrasi `20261220000000_integration_participant_payments`)
+### 8.1 Skema (migrasi `20261223000000_integration_participant_payments`)
 - `invoices`, `payments`, `customers`: `externalSource String?` + `externalRef String?` — keduanya NULL (data biasa) atau keduanya terisi (CHECK), **unik** berpasangan: invoice `("web-utama", orderId)`, pembayaran `("web-utama", externalId)`, pelanggan `("web-utama", email huruf kecil)`. Trigger kecil terpisah melarang mengubah/mengosongkan asal eksternal `invoices` dan `customers` setelah terisi (`payments` sudah append-only).
 - `payments.externalMeta Json?`: `paidAt`, `serviceFee`, `grossAmount`, `kind`, `method`, `source`, `midtrans{orderId, transactionId, transactionStatus}`, `promoCode` bila ada.
 - `products`: tidak ada kolom baru; kode `WEB-<id>` memakai kolom `code` yang sudah ada (unik).

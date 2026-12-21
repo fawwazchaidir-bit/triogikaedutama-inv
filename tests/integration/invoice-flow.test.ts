@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { legacyPayment, resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { legacyPayment, resetDb, seedFixtures, demiChefInput, accrualAppliesTo, type Fixtures } from "../helpers/db";
 import {
   cancelInvoice, createDraft, deleteDraft, duplicateInvoice, getInvoice, issueInvoice, listInvoices, recallInvoice, rejectInvoice, submitInvoice, updateDraft,
 } from "@/server/services/invoices";
@@ -174,7 +174,9 @@ describe("konkurensi & atomisitas penerbitan", () => {
 
   it("error di tengah transaksi me-rollback SEMUA (nomor tidak hangus, draft utuh)", async () => {
     // Simulasi tabrakan nomor: ada invoice lain yang sudah memegang 00434 → UNIQUE melempar di tengah transaksi.
-    const other = await createDraft(fx.finance, demiChefInput(fx));
+    // R6-B1 (U-4): di mode S aktif invoice ≥ S yang diterbitkan lewat SQL tanpa rencana pengakuan ditolak trigger deferred saat COMMIT —
+    // invoice penabrak diberi tanggal pra-S; tujuan test (tabrakan nomor 00434) tetap utuh. Mode biasa: masukan tidak berubah.
+    const other = await createDraft(fx.finance, accrualAppliesTo("2026-01-13") ? demiChefInput(fx, { invoiceDate: "2025-12-31" }) : demiChefInput(fx));
     await prisma.$executeRaw`ALTER TABLE invoices DISABLE TRIGGER invoices_guard`;
     try {
       await prisma.$executeRaw`UPDATE invoices SET status='ISSUED', number='00434', "issuedAt"=now(), "issuedById"=${fx.finance.userId}::uuid WHERE id=${other.id}::uuid`;

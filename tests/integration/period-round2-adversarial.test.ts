@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { resetDb, seedFixtures, demiChefInput, withAccrualAck, type Fixtures } from "../helpers/db";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment } from "@/server/services/payments";
 import { createEntry } from "@/server/services/cash-entries";
@@ -27,7 +27,7 @@ beforeEach(async () => {
 });
 afterAll(async () => { await prisma.$disconnect(); });
 
-const close = (month: number, note = "Laporan final direview", actor = fx.finance) => closePeriod(actor, { year: 2026, month, acknowledge: ["bank-recon", "unallocated", "negative-cash", "withholding-ref", "draft-invoices", "pph-badan"], note });
+const close = (month: number, note = "Laporan final direview", actor = fx.finance) => closePeriod(actor, { year: 2026, month, acknowledge: withAccrualAck(["bank-recon", "unallocated", "negative-cash", "withholding-ref", "draft-invoices", "pph-badan"]), note });
 const reopen = (month: number, reason = "Koreksi yang terlewat", actor = fx.finance) => reopenPeriod(actor, { year: 2026, month, reason });
 const FAKE = "a".repeat(64);
 const rawClosed = (y: number, m: number, hash = FAKE, snapshot = "'{}'") =>
@@ -274,7 +274,7 @@ describe("interaksi dengan modul lain", () => {
     await postCorporateTaxJournal(fx.finance, { year: 2026, month: 1 });
     const after = await getPeriodChecklist(fx.finance, { year: 2026, month: 1 });
     expect(after.checks.find((x) => x.id === "pph-badan")).toMatchObject({ ok: true });
-    await closePeriod(fx.finance, { year: 2026, month: 1, acknowledge: ["bank-recon"], note: "PPh final dibukukan" });
+    await closePeriod(fx.finance, { year: 2026, month: 1, acknowledge: withAccrualAck(["bank-recon"]), note: "PPh final dibukukan" });
     // sesudah ditutup: membukukan lagi untuk Januari ditolak (tanggal jurnal = akhir bulan = terkunci)
     const e = await err(postCorporateTaxJournal(fx.finance, { year: 2026, month: 1 }));
     expect(e).not.toBeNull();
