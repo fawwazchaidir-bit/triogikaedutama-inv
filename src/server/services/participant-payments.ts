@@ -19,6 +19,7 @@ import { assertPayableAfterCredit, creditedAmountOf, insertPaymentRowTx } from "
 import { getBooksLock } from "./books-lock";
 import { getAccrualStartDate } from "./accrual-settings";
 import { loadSettingsRow } from "./settings";
+import { isClearingAccount, notClearingMessage } from "./integration-clearing-accounts";
 import { createDraftTx, issueInvoiceTx } from "./invoices";
 import { peekNextInvoiceNumber } from "./numbering";
 import { closeOpenExceptionsTx, recordIntegrationException } from "./integration-events";
@@ -754,7 +755,7 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
   return recorded;
 }
 
-/** Akun penerima, go-live, waktu, penomoran, buku, saldo awal — urutan D9 (dedupe sudah dilakukan lebih dulu). */
+/** Akun penerima (ada, aktif, akun penampung #108), go-live, waktu, penomoran, buku, saldo awal — urutan D9 (dedupe sudah dilakukan lebih dulu). */
 async function precheckAccount(
   tx: Tx, client: ApiClient, t: { paidDate: string; paidAt: Date; now: Date; date: string },
 ): Promise<{ id: string; name: string }> {
@@ -768,6 +769,11 @@ async function precheckAccount(
   const account = await tx.cashAccount.findUnique({ where: { id: client.receivingCashAccountId } });
   if (!account || !account.isActive) {
     throw conflict("ACCOUNT_NOT_CONFIGURED", `Akun penerima pembayaran${account ? ` "${account.name}"` : ""} tidak ditemukan atau tidak aktif. Finance perlu memilih akun aktif di Pengaturan → Integrasi.`);
+  }
+  // [#108] Akun penerima HARUS akun penampung payment gateway. Kredensial yang dibuat sebelum aturan ini (atau penandanya dicabut lewat jalur lain) ditolak di sini:
+  // ACCOUNT_NOT_CONFIGURED → kotak Pengecualian; Administrator menetapkan penanda/akun penampung lalu Finance menekan Proses ulang. Akun sudah dikunci FOR SHARE di atas.
+  if (!(await isClearingAccount(tx, account.id))) {
+    throw conflict("ACCOUNT_NOT_CONFIGURED", notClearingMessage(account.name, "process"));
   }
   const goLive = dateToIso(client.goLiveDate);
   if (t.paidDate < goLive) {

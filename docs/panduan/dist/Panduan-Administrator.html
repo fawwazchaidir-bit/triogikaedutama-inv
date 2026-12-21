@@ -597,7 +597,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Isi <strong>Nama</strong> (mis. &quot;Website pendaftaran&quot;) dan <strong>Keterangan</strong>.</li>
 <li>Centang <strong>scope</strong> seperlunya (prinsip least privilege). Untuk website pendaftaran: <code>participant-payments:write</code> (mengirim pembayaran peserta yang sudah terverifikasi) <strong>dan</strong> <code>participant-payments:read</code> (membaca status dan PDF invoice/kwitansi). Scope <code>reimbursements:*</code> untuk Portal sudah terdaftar tetapi endpoint-nya belum tersedia.</li>
 <li>(Opsional) isi <strong>Daftar IP yang diizinkan</strong>, satu IP per baris; kosong berarti semua IP (tanda tangan tetap wajib). Isi <strong>Batas permintaan per menit</strong>.</li>
-<li>Untuk kredensial website, pilih juga <strong>Akun penerima pembayaran</strong> dan <strong>Tanggal go-live</strong> (lihat bagian berikut). Keduanya dapat diisi belakangan lewat <strong>Ubah</strong>.</li>
+<li>Untuk kredensial website, pilih juga <strong>Akun penerima pembayaran</strong> (hanya <strong>akun penampung payment gateway</strong> yang muncul sebagai pilihan; tetapkan dulu akun penampungnya, lihat bagian &quot;Akun penampung payment gateway&quot; di bawah) dan <strong>Tanggal go-live</strong> (lihat bagian berikut). Keduanya dapat diisi belakangan lewat <strong>Ubah</strong>.</li>
 <li>Klik <strong>Buat</strong>. Muncul <strong>Key ID</strong> dan <strong>Rahasia</strong>.</li>
 </ol>
 <figure id="fig-adm-integration-new"><figcaption class="ft">Gambar 31 — Membuat kredensial integrasi</figcaption><img src="img/adm-integration-new.jpg" alt="Membuat kredensial integrasi" ><p class="cap">Satu kredensial per sistem pengirim, dengan scope sesempit mungkin. Daftar IP dan batas permintaan per menit bersifat opsional.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Nama sistem pengirim.</span></li><li value="2"><span class="n">2</span><span>Scope yang diizinkan (least privilege).</span></li><li value="3"><span class="n">3</span><span>Opsional: satu IP per baris; kosong = semua IP (tanda tangan tetap wajib).</span></li><li value="4"><span class="n">4</span><span>Batas permintaan per menit.</span></li></ol></figure>
@@ -607,14 +607,24 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <figure id="fig-adm-integration-secret"><figcaption class="ft">Gambar 32 — Rahasia hanya tampil sekali</figcaption><img src="img/adm-integration-secret.jpg" alt="Rahasia hanya tampil sekali" ><p class="cap">Salin Key ID dan Rahasia sekarang dan simpan di tempat aman milik sistem pengirim. Rahasia tidak dapat ditampilkan lagi; bila hilang, lakukan rotasi.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Salin Key ID dan Rahasia.</span></li><li value="2"><span class="n">2</span><span>Klik hanya setelah rahasia tersimpan.</span></li></ol></figure>
 
 
+<h3>Akun penampung payment gateway (keputusan CEO #108)</h3>
+<p>Pembayaran peserta dari website <strong>wajib</strong> masuk ke <strong>akun penampung</strong> &quot;Midtrans (dalam penyelesaian)&quot;, bukan ke rekening bank biasa. Sebabnya: uang dari Midtrans baru masuk ke bank pada hari pencairan (T+n); bila langsung dicatat ke BCA, saldo FMS mendahului saldo bank dan rekonsiliasi bank tidak akan cocok. Pencairan dari Midtrans ke BCA dicatat Finance sebagai <strong>Transfer</strong> (menu Kas &amp; Bank → Transfer); selisih pencairan: lebih → akun <strong>4-2100</strong>, kurang → <strong>6-1800</strong>.</p>
+<p>Di bawah daftar kredensial ada bagian <strong>Akun penampung payment gateway</strong> (hanya Administrator):</p>
+<ol>
+<li>Buat akun bagan akun dan akun kas/bank &quot;Midtrans (dalam penyelesaian)&quot; (langkah 2–3 pada Bagian 20.6).</li>
+<li>Klik <strong>Tetapkan akun penampung</strong>, pilih akunnya, lalu <strong>Tetapkan</strong>. Tetapkan <strong>hanya</strong> akun yang menampung dana dalam penyelesaian payment gateway — <strong>jangan</strong> rekening bank operasional. Sistem tidak dapat menilai isi akunnya; tindakan Anda dicatat di Audit Log (<code>integration.clearing-account.designate</code>).</li>
+<li>Baru setelah itu akun tersebut muncul sebagai pilihan <strong>Akun penerima pembayaran</strong> pada kredensial. Rekening bank atau kas biasa <strong>tidak muncul</strong> dan, bila dipaksakan lewat jalur lain, ditolak dengan pesan &quot;bukan akun penampung payment gateway&quot;.</li>
+</ol>
+<p><strong>Mencabut penanda.</strong> <strong>Cabut penanda</strong> (alasan wajib, tercatat di Audit Log) <strong>ditolak selama masih ada kredensial aktif yang memakai akun itu</strong> — ganti dulu akun penerima kredensialnya atau cabut kredensialnya. Mencabut penanda tidak mengubah saldo atau transaksi akun.</p>
+<p><strong>Kredensial lama.</strong> Kredensial yang dibuat sebelum aturan ini dan masih beralamat rekening bank biasa <strong>tidak berubah sendiri</strong>, tetapi pembayaran peserta yang masuk lewatnya <strong>ditolak</strong> (<em>Akun penerima / go-live belum diatur</em>, masuk Pengecualian integrasi) dan butir kesiapan <strong>Akun penerima = akun penampung</strong> berwarna kuning. Perbaiki dengan memilih akun penampung di kredensial (<strong>Ubah</strong>) lalu minta Finance menekan <strong>Proses ulang</strong>.</p>
 <h3>Pengaturan penerimaan pembayaran (kredensial website)</h3>
 <p>Untuk kredensial ber-scope <code>participant-payments:write</code> (website pendaftaran), dua isian tambahan menentukan ke mana dan sejak kapan pembayaran peserta dibukukan. <strong>Tanpa keduanya, setiap pembayaran peserta ditolak</strong> (<em>Akun penerima / go-live belum diatur</em>) dan masuk Pengecualian integrasi.</p>
 <ul>
-<li><strong>Akun penerima pembayaran</strong> — akun kas/bank FMS tempat pembayaran peserta dicatat, mis. <strong>&quot;Midtrans (dalam penyelesaian)&quot;</strong>. Akun ini <strong>Anda buat sendiri</strong> di Pengaturan → <strong>Keuangan</strong> (Bab 4), bukan oleh Finance. Syaratnya: <strong>aktif</strong>, dan <strong>tanggal saldo awalnya harus lebih awal</strong> dari tanggal go-live (tidak boleh sama). Hanya akun aktif yang muncul di pilihan.</li>
+<li><strong>Akun penerima pembayaran</strong> — akun kas/bank FMS tempat pembayaran peserta dicatat, yaitu <strong>akun penampung &quot;Midtrans (dalam penyelesaian)&quot;</strong> (keputusan CEO #108). Akun ini <strong>Anda buat sendiri</strong> di Pengaturan → <strong>Keuangan</strong> (Bab 4), bukan oleh Finance, lalu <strong>Anda tetapkan sebagai akun penampung</strong> (bagian berikut). Syaratnya: <strong>akun penampung</strong>, <strong>aktif</strong>, dan <strong>tanggal saldo awalnya harus lebih awal</strong> dari tanggal go-live (tidak boleh sama). <strong>Rekening bank biasa (mis. BCA) ditolak</strong> — uang Midtrans baru masuk bank saat pencairan, dan pencairan itu dicatat Finance sebagai Transfer. Hanya akun penampung yang aktif muncul di pilihan.</li>
 <li><strong>Tanggal go-live</strong> — pembayaran sebelum tanggal ini (00:00 WIB) <strong>tidak</strong> dibuatkan invoice. Kosongkan untuk menghapus.</li>
 </ul>
-<p>Kedua isian boleh diisi saat membuat atau mengubah kredensial; mengubah isian lain (nama, scope, daftar IP, batas laju) tidak menyentuhnya. Perubahan tercatat di Audit Log (nilai lama dan baru). Setiap perubahan divalidasi: akun harus ada dan aktif, dan saldo awalnya harus sebelum go-live — bila tidak, penyimpanan ditolak dengan penjelasan.</p>
-<p>Di bawah baris kredensial seperti ini tampil <strong>Kesiapan penerimaan pembayaran</strong>, empat butir yang hijau (✔) bila siap dan kuning (!) bila belum:</p>
+<p>Kedua isian boleh diisi saat membuat atau mengubah kredensial; mengubah isian lain (nama, scope, daftar IP, batas laju) tidak menyentuhnya. Perubahan tercatat di Audit Log (nilai lama dan baru). Setiap perubahan divalidasi: akun harus ada, aktif, <strong>akun penampung</strong>, dan saldo awalnya harus sebelum go-live — bila tidak, penyimpanan ditolak dengan penjelasan.</p>
+<p>Di bawah baris kredensial seperti ini tampil <strong>Kesiapan penerimaan pembayaran</strong>, lima butir yang hijau (✔) bila siap dan kuning (!) bila belum:</p>
 <table>
 <thead>
 <tr>
@@ -625,6 +635,10 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <tbody><tr>
 <td><strong>Akun penerima pembayaran dipilih</strong></td>
 <td>Akun dipilih, aktif, dan saldo awalnya sebelum go-live</td>
+</tr>
+<tr>
+<td><strong>Akun penerima = akun penampung payment gateway</strong></td>
+<td>Akun penerima sudah ditetapkan Administrator sebagai akun penampung (kuning pada kredensial lama yang masih beralamat rekening bank biasa — pembayarannya ditolak sampai dibereskan)</td>
 </tr>
 <tr>
 <td><strong>Tanggal go-live terisi</strong></td>
@@ -647,7 +661,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <p><strong>Cabut</strong> kredensial yang tidak dipakai lagi atau yang bocor. Seluruh permintaan dengan kredensial itu <strong>langsung ditolak</strong> dan tindakannya <strong>tidak dapat dibatalkan</strong>; untuk memakai lagi, buat kredensial baru. Alasan wajib dan tercatat.</p>
 <p>Akibat bagi pembayaran peserta: pengecualian yang masih <em>Menunggu penanganan</em> atas nama kredensial itu <strong>tidak dapat lagi diproses ulang</strong> (tombol <strong>Proses ulang</strong> nonaktif); Finance hanya dapat <strong>Tandai selesai</strong> beserta alasan. Tangani dulu pengecualian yang terbuka <strong>sebelum</strong> mencabut bila pembayarannya masih perlu dibukukan otomatis.</p>
 <h2 id="s-43">6.5 Memantau</h2>
-<p>Daftar kredensial menampilkan <strong>Nama</strong>, <strong>Key ID</strong>, <strong>Scope</strong> (beserta akun penerima dan go-live bila diatur), <strong>Batas</strong> permintaan per menit, <strong>Terakhir dipakai</strong>, dan <strong>Status</strong>; tombol <strong>Ubah</strong>, <strong>Rotasi rahasia</strong>, dan <strong>Cabut</strong> ada pada kolom Aksi. Pembuatan, perubahan (termasuk akun penerima dan go-live), rotasi, dan pencabutan tercatat di Audit Log dengan aksi berawalan <code>integration.</code> (Bab 7); pembayaran peserta yang diproses atau ditolak tercatat dengan aksi <code>integration.participant-payment.*</code> atas nama <code>api:&lt;Key ID&gt;</code>.</p>
+<p>Daftar kredensial menampilkan <strong>Nama</strong>, <strong>Key ID</strong>, <strong>Scope</strong> (beserta akun penerima dan go-live bila diatur), <strong>Batas</strong> permintaan per menit, <strong>Terakhir dipakai</strong>, dan <strong>Status</strong>; tombol <strong>Ubah</strong>, <strong>Rotasi rahasia</strong>, dan <strong>Cabut</strong> ada pada kolom Aksi. Pembuatan, perubahan (termasuk akun penerima dan go-live), rotasi, dan pencabutan tercatat di Audit Log dengan aksi berawalan <code>integration.</code> (termasuk <code>integration.clearing-account.designate</code> dan <code>.revoke</code> untuk akun penampung) (Bab 7); pembayaran peserta yang diproses atau ditolak tercatat dengan aksi <code>integration.participant-payment.*</code> atas nama <code>api:&lt;Key ID&gt;</code>.</p>
 <p>Pantau juga <strong>lonceng</strong> dan menu <strong>Pengecualian integrasi</strong> (Bab 11): setiap penolakan pembayaran peserta muncul di sana.</p>
 <h2 id="s-44">6.6 Menyiapkan penerimaan pembayaran peserta (go-live)</h2>
 <p>Urutan kerja Administrator sebelum website mulai mengirim pembayaran sungguhan. Uji dulu di <strong>lingkungan staging</strong> — invoice yang sudah terbit tidak dapat dihapus dan nomornya tidak dipakai ulang.</p>
@@ -671,8 +685,8 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 <tr>
 <td>3</td>
-<td>Tambah <strong>akun kas/bank</strong>: nama &quot;Midtrans (dalam penyelesaian)&quot;, jenis <strong>Bank</strong>, akun bagan akun tadi, <strong>saldo awal 0</strong>, tanggal saldo awal <strong>sebelum</strong> tanggal go-live</td>
-<td>Pengaturan → Keuangan → Akun kas &amp; bank (Bab 4.2)</td>
+<td>Tambah <strong>akun kas/bank</strong>: nama &quot;Midtrans (dalam penyelesaian)&quot;, jenis <strong>Bank</strong>, akun bagan akun tadi, <strong>saldo awal 0</strong>, tanggal saldo awal <strong>sebelum</strong> tanggal go-live; lalu <strong>tetapkan sebagai akun penampung payment gateway</strong> (#108)</td>
+<td>Pengaturan → Keuangan → Akun kas &amp; bank (Bab 4.2); Pengaturan → Integrasi → Akun penampung payment gateway (Bagian 20.2)</td>
 </tr>
 <tr>
 <td>4</td>
@@ -696,7 +710,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 <tr>
 <td>8</td>
-<td>Pastikan keempat butir <strong>Kesiapan penerimaan pembayaran</strong> hijau; minta Finance Manager <strong>tidak menutup buku melewati tanggal go-live</strong> sebelum kotak pengecualian bersih</td>
+<td>Pastikan kelima butir <strong>Kesiapan penerimaan pembayaran</strong> hijau; minta Finance Manager <strong>tidak menutup buku melewati tanggal go-live</strong> sebelum kotak pengecualian bersih</td>
 <td>Bagian 20.2</td>
 </tr>
 <tr>
@@ -737,7 +751,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </thead>
 <tbody><tr>
 <td><strong>Akun penerima / go-live belum diatur</strong></td>
-<td>Isi <strong>Akun penerima pembayaran</strong> dan <strong>Tanggal go-live</strong> pada kredensial (<strong>Ubah</strong>)</td>
+<td>Isi <strong>Akun penerima pembayaran</strong> (akun penampung; tetapkan dulu di bagian <em>Akun penampung payment gateway</em> bila pesannya &quot;bukan akun penampung&quot;) dan <strong>Tanggal go-live</strong> pada kredensial (<strong>Ubah</strong>)</td>
 </tr>
 <tr>
 <td><strong>Penomoran invoice belum dikonfirmasi</strong></td>
@@ -764,6 +778,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Rahasia hilang? Tidak dapat ditampilkan lagi — lakukan rotasi.</li>
 <li>Pastikan jam server pengirim akurat (selisih waktu maksimal 5 menit).</li>
 <li>Jangan menonaktifkan <strong>akun penerima pembayaran</strong> atau mengosongkan pengaturannya selagi website masih mengirim: setiap pembayaran baru akan ditolak dan menumpuk di Pengecualian integrasi.</li>
+<li>Jangan menetapkan rekening bank operasional (mis. BCA) sebagai akun penampung hanya agar bisa dipilih: sistem mempercayai penanda Anda, dan uang Midtrans yang belum dicairkan akan tercatat seolah sudah masuk bank.</li>
 <li>Mengubah <strong>Tanggal go-live</strong> ke tanggal yang lebih akhir membuat pembayaran sebelum tanggal itu ditolak (<em>sebelum go-live</em>) — termasuk pada <strong>Proses ulang</strong> pengecualian yang sudah ada.</li>
 </ul>
 </section>
@@ -1800,8 +1815,8 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 </thead>
 <tbody><tr>
 <td><strong>Akun penerima / go-live belum diatur</strong> (<code>ACCOUNT_NOT_CONFIGURED</code>)</td>
-<td>Kredensial belum punya akun penerima pembayaran atau tanggal go-live (atau akunnya nonaktif)</td>
-<td><strong>Administrator</strong> mengisi <em>Akun penerima pembayaran</em> dan <em>Tanggal go-live</em> di Pengaturan → Integrasi</td>
+<td>Kredensial belum punya akun penerima pembayaran atau tanggal go-live, akunnya nonaktif, <strong>atau akunnya bukan akun penampung payment gateway</strong> (keputusan CEO #108: pembayaran website wajib masuk akun penampung &quot;Midtrans (dalam penyelesaian)&quot;, bukan rekening bank biasa)</td>
+<td><strong>Administrator</strong> mengisi <em>Akun penerima pembayaran</em> (akun penampung) dan <em>Tanggal go-live</em> di Pengaturan → Integrasi; bila akunnya belum bertanda, menetapkannya dulu di bagian <em>Akun penampung payment gateway</em></td>
 <td align="center">ya</td>
 </tr>
 <tr>
@@ -2821,6 +2836,11 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <td>“… (ACCOUNT_NOT_CONFIGURED): Akun penerima pembayaran … belum diatur / tidak aktif”</td>
 <td>Kredensial belum punya akun penerima atau go-live, atau akunnya nonaktif</td>
 <td>Administrator: Pengaturan → Integrasi (<strong>Ubah</strong>); lalu <strong>Proses ulang</strong></td>
+</tr>
+<tr>
+<td>“… (ACCOUNT_NOT_CONFIGURED): Akun &quot;…&quot; bukan akun penampung payment gateway …”</td>
+<td>Akun penerima kredensial adalah rekening bank/kas biasa; pembayaran website wajib masuk akun penampung (keputusan CEO #108)</td>
+<td>Administrator: Pengaturan → Integrasi → <em>Akun penampung payment gateway</em> → <strong>Tetapkan akun penampung</strong> (hanya bila akunnya memang akun Midtrans dalam penyelesaian), atau pilih akun penampung di kredensial (<strong>Ubah</strong>); lalu <strong>Proses ulang</strong></td>
 </tr>
 <tr>
 <td>“… (ACCOUNT_OPENING_DATE): Tanggal pembayaran … sama dengan atau sebelum saldo awal akun penerima …”</td>

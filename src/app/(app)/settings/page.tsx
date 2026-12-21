@@ -13,6 +13,7 @@ import { NumberingPanel } from "@/components/settings/numbering-panel";
 import { TaxManager } from "@/components/settings/tax-manager";
 import { IntegrationManager } from "@/components/settings/integration-manager";
 import { getIntegrationReadiness, getIntegrationStatus, listApiClients } from "@/server/services/integration-clients";
+import { listClearingAccounts } from "@/server/services/integration-clearing-accounts";
 import { UsersManager } from "@/components/settings/users-manager";
 import { FinanceManager } from "@/components/settings/finance-manager";
 import { listCashAccountOptions, listCashAccounts } from "@/server/services/cash-accounts";
@@ -24,11 +25,11 @@ import { cn } from "@/lib/cn";
 export const metadata: Metadata = { title: "Pengaturan" };
 export const dynamic = "force-dynamic";
 
-/** Tab Integrasi: daftar kredensial + opsi akun penerima + checklist kesiapan (dihitung di server). */
+/** Tab Integrasi: daftar kredensial + opsi akun penerima + akun penampung payment gateway (#108) + checklist kesiapan (dihitung di server). */
 async function IntegrationTab({ user }: { user: Awaited<ReturnType<typeof requirePagePermission>> }) {
   const items = await listApiClients(user);
-  const [accounts, readiness] = await Promise.all([listCashAccountOptions(user), getIntegrationReadiness(user, items)]);
-  return <IntegrationManager status={getIntegrationStatus(user)} items={items} accounts={accounts} readiness={readiness} />;
+  const [accounts, readiness, clearingAccounts] = await Promise.all([listCashAccountOptions(user), getIntegrationReadiness(user, items), listClearingAccounts(user)]);
+  return <IntegrationManager status={getIntegrationStatus(user)} items={items} accounts={accounts} readiness={readiness} clearingAccounts={clearingAccounts} />;
 }
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {

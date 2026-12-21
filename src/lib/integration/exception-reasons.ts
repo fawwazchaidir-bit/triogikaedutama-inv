@@ -31,8 +31,8 @@ const reason = (label: string, cause: string, fix: string, fixableInFms: boolean
 export const EXCEPTION_REASONS = {
   ACCOUNT_NOT_CONFIGURED: reason(
     "Akun penerima / go-live belum diatur",
-    "Kredensial integrasi belum punya akun penerima pembayaran atau tanggal go-live, sehingga FMS tidak tahu ke akun kas/bank mana uang peserta dicatat.",
-    "Administrator mengisi Akun penerima pembayaran dan Tanggal go-live pada kredensial (Pengaturan → Integrasi), lalu klik Proses ulang.",
+    "Kredensial integrasi belum punya akun penerima pembayaran atau tanggal go-live, atau akun penerimanya bukan akun penampung payment gateway (keputusan CEO #108), sehingga FMS tidak tahu ke akun kas/bank mana uang peserta boleh dicatat.",
+    "Administrator mengisi Akun penerima pembayaran (harus akun penampung, mis. Midtrans (dalam penyelesaian)) dan Tanggal go-live pada kredensial (Pengaturan → Integrasi); bila akunnya belum bertanda, tetapkan dulu di bagian Akun penampung payment gateway. Lalu klik Proses ulang.",
     true,
   ),
   NUMBERING_NOT_CONFIRMED: reason(

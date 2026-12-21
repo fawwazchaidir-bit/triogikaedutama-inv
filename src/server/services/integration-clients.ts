@@ -15,6 +15,7 @@ import { ensureSystemUserTx } from "./integration-system-user";
 import { shareLockCashAccount } from "./cash-accounts";
 import { getBooksLock } from "./books-lock";
 import { loadSettingsRow } from "./settings";
+import { NOT_CLEARING_FIELD_ERROR, isClearingAccount, notClearingMessage } from "./integration-clearing-accounts";
 
 /** Manajemen kredensial integrasi (hanya Administrator). Rahasia hanya dikembalikan SEKALI: saat dibuat atau dirotasi. */
 
@@ -79,7 +80,7 @@ export async function listApiClients(actor: Actor): Promise<ApiClientDto[]> {
 // ───────────────────────────── Kesiapan (checklist go-live) ─────────────────────────────
 
 export interface IntegrationReadinessItem {
-  id: "account" | "goLive" | "numbering" | "books";
+  id: "account" | "clearing" | "goLive" | "numbering" | "books";
   label: string;
   ok: boolean;
   /** Penjelasan singkat keadaan saat ini / yang perlu dilakukan. */
@@ -88,7 +89,7 @@ export interface IntegrationReadinessItem {
 
 /**
  * Checklist kesiapan penerimaan pembayaran peserta per kredensial AKTIF yang ber-scope `participant-payments:write`
- * (kunci = id kredensial): akun penerima terpilih (aktif, saldo awal sebelum go-live) · tanggal go-live terisi ·
+ * (kunci = id kredensial): akun penerima terpilih (aktif, saldo awal sebelum go-live) · akun penerima = akun penampung payment gateway (#108) · tanggal go-live terisi ·
  * penomoran invoice terkonfirmasi · buku belum ditutup sejak go-live. Dihitung di server; hanya menyarankan — penegakan sebenarnya ada pada pemrosesan pembayaran.
  */
 export async function getIntegrationReadiness(actor: Actor, clients: ApiClientDto[]): Promise<Record<string, IntegrationReadinessItem[]>> {
@@ -96,12 +97,14 @@ export async function getIntegrationReadiness(actor: Actor, clients: ApiClientDt
   const targets = clients.filter((c) => c.isActive && c.scopes.includes("participant-payments:write"));
   if (targets.length === 0) return {};
   const accountIds = [...new Set(targets.map((c) => c.receivingCashAccountId).filter((v): v is string => !!v))];
-  const [accounts, settings, lockedThrough] = await Promise.all([
+  const [accounts, settings, lockedThrough, clearing] = await Promise.all([
     prisma.cashAccount.findMany({ where: { id: { in: accountIds } }, select: { id: true, name: true, isActive: true, openingDate: true } }),
     loadSettingsRow(),
     getBooksLock(),
+    prisma.integrationClearingAccount.findMany({ where: { cashAccountId: { in: accountIds } }, select: { cashAccountId: true } }),
   ]);
   const byId = new Map(accounts.map((a) => [a.id, a]));
+  const clearingIds = new Set(clearing.map((r) => r.cashAccountId));
   const numberingOk = !!settings.invoiceNumberConfirmedAt;
 
   return Object.fromEntries(targets.map((c) => {
@@ -114,6 +117,12 @@ export async function getIntegrationReadiness(actor: Actor, clients: ApiClientDt
         : c.goLiveDate && opening! >= c.goLiveDate
           ? { id: "account", label: "Akun penerima pembayaran dipilih", ok: false, detail: `Saldo awal akun "${acct.name}" (${opening}) harus SEBELUM tanggal go-live (${c.goLiveDate}).` }
           : { id: "account", label: "Akun penerima pembayaran dipilih", ok: true, detail: `${acct.name} (saldo awal ${opening}).` };
+    const clearingLabel = "Akun penerima = akun penampung payment gateway";
+    const clearingItem: IntegrationReadinessItem = !acct
+      ? { id: "clearing", label: clearingLabel, ok: false, detail: "Pilih akun penerima lebih dulu." }
+      : clearingIds.has(acct.id)
+        ? { id: "clearing", label: clearingLabel, ok: true, detail: `"${acct.name}" ditetapkan Administrator sebagai akun penampung (keputusan CEO #108).` }
+        : { id: "clearing", label: clearingLabel, ok: false, detail: `"${acct.name}" bukan akun penampung payment gateway. Pembayaran ditolak (ACCOUNT_NOT_CONFIGURED) sampai akun penampung dipilih (atau akun ini ditetapkan sebagai akun penampung di bagian Akun penampung payment gateway di bawah).` };
     const goLiveItem: IntegrationReadinessItem = c.goLiveDate
       ? { id: "goLive", label: "Tanggal go-live terisi", ok: true, detail: c.goLiveDate }
       : { id: "goLive", label: "Tanggal go-live terisi", ok: false, detail: "Belum diisi. Tanpa go-live, filter pembayaran lama tidak berlaku." };
@@ -125,7 +134,7 @@ export async function getIntegrationReadiness(actor: Actor, clients: ApiClientDt
       : lockedThrough && lockedThrough >= c.goLiveDate
         ? { id: "books", label: "Buku belum ditutup sejak go-live", ok: false, detail: `Buku sudah ditutup sampai ${lockedThrough} (go-live ${c.goLiveDate}). Pembayaran bertanggal sampai ${lockedThrough} ditolak (BOOKS_CLOSED).` }
         : { id: "books", label: "Buku belum ditutup sejak go-live", ok: true, detail: lockedThrough ? `Buku ditutup sampai ${lockedThrough}, sebelum go-live.` : "Belum ada periode yang ditutup." };
-    return [c.id, [accountItem, goLiveItem, numberingItem, booksItem]];
+    return [c.id, [accountItem, clearingItem, goLiveItem, numberingItem, booksItem]];
   }));
 }
 
@@ -137,6 +146,8 @@ const sameOrAbsent = <T,>(next: T | undefined, cur: T): boolean => next === unde
 /**
  * Validasi pengaturan akun penerima & go-live (di dalam transaksi). `next` memakai arti PATCH: undefined = tidak berubah, null = hapus.
  *  • akun yang baru dipilih harus ada dan aktif (dikunci FOR SHARE agar tidak dinonaktifkan bersamaan);
+ *  • [#108] akun penerima WAJIB akun penampung payment gateway (bertanda di `integration_clearing_accounts`); rekening bank/kas biasa ditolak. Diperiksa tiap kali
+ *    pengaturan penerimaan berubah (akun atau go-live), termasuk untuk kredensial lama yang akunnya belum bertanda;
  *  • tanggal saldo awal akun harus SEBELUM tanggal go-live (ketat — tanggal sama memicu konfirmasi saldo awal yang tak mungkin dijawab mesin).
  * Tanpa perubahan pada kedua field, tidak ada yang diperiksa (menyunting batas laju tidak boleh gagal karena akun yang kemudian dinonaktifkan).
  */
@@ -155,6 +166,7 @@ async function validateReceiving(tx: Tx, cur: ReceivingState, next: { receivingC
   const a = await tx.cashAccount.findUnique({ where: { id: accountId }, select: { name: true, isActive: true, openingDate: true } });
   if (!a) throw notFound();
   if (accountChanged && !a.isActive) throw Errors.validation("Akun kas/bank tidak aktif.", { receivingCashAccountId: "Pilih akun aktif" });
+  if (!(await isClearingAccount(tx, accountId))) throw Errors.validation(notClearingMessage(a.name, "save"), { receivingCashAccountId: NOT_CLEARING_FIELD_ERROR });
   const opening = dateToIso(a.openingDate);
   if (goLive && opening >= goLive) {
     const msg = `Tanggal saldo awal akun "${a.name}" (${opening}) harus SEBELUM tanggal go-live (${goLive}). Pilih akun yang saldo awalnya lebih awal, atau majukan tanggal go-live.`;

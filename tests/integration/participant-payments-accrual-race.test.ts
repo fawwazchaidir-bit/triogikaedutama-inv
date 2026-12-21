@@ -29,6 +29,7 @@ import type { MachineCreds } from "../helpers/machine";
 import { extIdOf, makeCallers, orderOf, payload } from "../helpers/participant-payload";
 import { setAccrualStart } from "../helpers/accrual-era";
 import { createApiClient } from "@/server/services/integration-clients";
+import { markClearing } from "../helpers/clearing";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { closePeriod, getPeriodChecklist, reopenPeriod } from "@/server/services/periods";
 import { getAccrualOpeningWizard, lockAccrualOpening } from "@/server/services/accrual-opening";
@@ -96,6 +97,7 @@ beforeEach(async () => {
   const acct = await prisma.cashAccount.create({
     data: { name: "Midtrans (dalam penyelesaian)", kind: "BANK", coaAccountId: coa.id, openingBalance: 0n, openingDate: new Date("2026-09-01T00:00:00.000Z") },
   });
+  await markClearing(fx.admin, acct.id);
   const { client, secret } = await createApiClient(fx.admin, {
     name: "Web utama — pembayaran peserta", scopes: ["participant-payments:write", "participant-payments:read"], receivingCashAccountId: acct.id, goLiveDate: "2026-10-15",
   });

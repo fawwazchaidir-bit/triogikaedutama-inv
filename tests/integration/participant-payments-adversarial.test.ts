@@ -18,6 +18,7 @@ import { POST } from "@/app/api/integration/v1/participant-payments/route";
 import { GET as GET_STATUS } from "@/app/api/integration/v1/participant-payments/[orderId]/route";
 import { GET as GET_PDF } from "@/app/api/integration/v1/participant-payments/[orderId]/pdf/route";
 import { createApiClient, revokeApiClient, updateApiClient } from "@/server/services/integration-clients";
+import { markClearing } from "../helpers/clearing";
 import { cancelInvoice } from "@/server/services/invoices";
 import { recordPayment, refundPayment, reversePayment } from "@/server/services/payments";
 import { createEntry } from "@/server/services/cash-entries";
@@ -138,6 +139,7 @@ beforeEach(async () => {
   acct = (await prisma.cashAccount.create({
     data: { name: "Midtrans (dalam penyelesaian)", kind: "BANK", coaAccountId: coa.id, openingBalance: 0n, openingDate: new Date(`${OPENING}T00:00:00.000Z`) },
   })).id;
+  await markClearing(fx.admin, acct);
   creds = await makeCredential();
 });
 afterEach(() => { vi.restoreAllMocks(); });
@@ -1200,6 +1202,7 @@ describe("pengecualian (D12): pencatatan, putar ulang kunci idempotensi, dan Pro
       const coa = await prisma.coaAccount.create({ data: { code: "1-1210", name: "Midtrans (dalam penyelesaian)", type: "ASET", manualEntry: false } });
       acctCoa = coa.id;
       acct = (await prisma.cashAccount.create({ data: { name: "Midtrans (dalam penyelesaian)", kind: "BANK", coaAccountId: coa.id, openingBalance: 0n, openingDate: new Date(`${OPENING}T00:00:00.000Z`) } })).id;
+      await markClearing(fx.admin, acct);
       creds = await makeCredential();
       const p = payload();
       const ev = await rejectedThenFixed(p);

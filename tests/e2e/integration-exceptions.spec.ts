@@ -103,6 +103,9 @@ test("siapkan: akun kas penerima + kredensial web (akun & go-live), bulan pembuk
   const acct = await ap.request.post("/api/finance/cash-accounts", { headers: ORIGIN, data: { name: `Midtrans (dalam penyelesaian) E2E ${TAG}`, kind: "BANK", coaAccountId: coa.id, openingBalance: 0, openingDate: first.start, isDefault: false } });
   expect(acct.status(), await acct.text()).toBe(201);
   acctId = (await acct.json()).data.id as string;
+  // Akun penerima kredensial wajib akun penampung payment gateway (keputusan CEO #108): ditetapkan Administrator lewat API sebelum kredensial dibuat.
+  const mark = await ap.request.post("/api/integration/clearing-accounts", { headers: ORIGIN, data: { cashAccountId: acctId } });
+  expect(mark.status(), await mark.text()).toBe(201);
   const cl = await ap.request.post("/api/integration/clients", {
     headers: ORIGIN,
     data: { name: `Web utama E2E ${TAG}`, scopes: ["participant-payments:write", "participant-payments:read"], receivingCashAccountId: acctId, goLiveDate: goLive },

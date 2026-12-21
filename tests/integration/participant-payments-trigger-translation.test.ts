@@ -25,6 +25,7 @@ import type { MachineCreds } from "../helpers/machine";
 import { GO_LIVE, OPENING, TODAY, D, addDays, extIdOf, makeCallers, next, payloadAhead as payload } from "../helpers/participant-payload";
 import { setAccrualStart } from "../helpers/accrual-era";
 import { createApiClient } from "@/server/services/integration-clients";
+import { markClearing } from "../helpers/clearing";
 import { createDraft } from "@/server/services/invoices";
 import { reprocessIntegrationException } from "@/server/services/integration-exceptions";
 import { translateKnownError } from "@/server/services/participant-payments";
@@ -68,6 +69,7 @@ beforeEach(async () => {
   midtransAcct = (await prisma.cashAccount.create({
     data: { name: "Midtrans (dalam penyelesaian)", kind: "BANK", coaAccountId: coa.id, openingBalance: 0n, openingDate: new Date(`${OPENING}T00:00:00.000Z`) },
   })).id;
+  await markClearing(fx.admin, midtransAcct);
   const { client, secret } = await createApiClient(fx.admin, {
     name: "Web utama — pembayaran peserta", scopes: ["participant-payments:write", "participant-payments:read"], receivingCashAccountId: midtransAcct, goLiveDate: GO_LIVE,
   });

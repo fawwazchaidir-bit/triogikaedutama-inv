@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, type Fixtures } from "../helpers/db";
 import { createApiClient } from "@/server/services/integration-clients";
+import { markClearing } from "../helpers/clearing";
 import { resolveIntegrationException } from "@/server/services/integration-exceptions";
 import { closePeriod, getPeriodChecklist } from "@/server/services/periods";
 import { todayIso } from "@/lib/format";
@@ -25,6 +26,7 @@ beforeEach(async () => {
   fx = await seedFixtures({ finance: true, openingDate: addDays(TODAY, -120) });
   const coa = await prisma.coaAccount.create({ data: { code: "1-1210", name: "Midtrans (dalam penyelesaian)", type: "ASET", manualEntry: false } });
   const acct = await prisma.cashAccount.create({ data: { name: "Midtrans", kind: "BANK", coaAccountId: coa.id, openingBalance: 0n, openingDate: new Date(`${addDays(TODAY, -120)}T00:00:00.000Z`) } });
+  await markClearing(fx.admin, acct.id);
   clientId = (await createApiClient(fx.admin, { name: "Web utama", scopes: ["participant-payments:write"], receivingCashAccountId: acct.id, goLiveDate: addDays(TODAY, -100) })).client.id;
 });
 

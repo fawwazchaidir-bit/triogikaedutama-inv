@@ -3498,8 +3498,8 @@ Aktifkan kembali lewat tombol <strong>Aktifkan</strong> di daftar pemasok.</li>
 </thead>
 <tbody><tr>
 <td><strong>Akun penerima / go-live belum diatur</strong> (<code>ACCOUNT_NOT_CONFIGURED</code>)</td>
-<td>Kredensial belum punya akun penerima pembayaran atau tanggal go-live (atau akunnya nonaktif)</td>
-<td><strong>Administrator</strong> mengisi <em>Akun penerima pembayaran</em> dan <em>Tanggal go-live</em> di Pengaturan → Integrasi</td>
+<td>Kredensial belum punya akun penerima pembayaran atau tanggal go-live, akunnya nonaktif, <strong>atau akunnya bukan akun penampung payment gateway</strong> (keputusan CEO #108: pembayaran website wajib masuk akun penampung &quot;Midtrans (dalam penyelesaian)&quot;, bukan rekening bank biasa)</td>
+<td><strong>Administrator</strong> mengisi <em>Akun penerima pembayaran</em> (akun penampung) dan <em>Tanggal go-live</em> di Pengaturan → Integrasi; bila akunnya belum bertanda, menetapkannya dulu di bagian <em>Akun penampung payment gateway</em></td>
 <td align="center">ya</td>
 </tr>
 <tr>
@@ -4652,6 +4652,11 @@ Aktifkan kembali lewat tombol <strong>Aktifkan</strong> di daftar pemasok.</li>
 <td>“… (ACCOUNT_NOT_CONFIGURED): Akun penerima pembayaran … belum diatur / tidak aktif”</td>
 <td>Kredensial belum punya akun penerima atau go-live, atau akunnya nonaktif</td>
 <td>Administrator: Pengaturan → Integrasi (<strong>Ubah</strong>); lalu <strong>Proses ulang</strong></td>
+</tr>
+<tr>
+<td>“… (ACCOUNT_NOT_CONFIGURED): Akun &quot;…&quot; bukan akun penampung payment gateway …”</td>
+<td>Akun penerima kredensial adalah rekening bank/kas biasa; pembayaran website wajib masuk akun penampung (keputusan CEO #108)</td>
+<td>Administrator: Pengaturan → Integrasi → <em>Akun penampung payment gateway</em> → <strong>Tetapkan akun penampung</strong> (hanya bila akunnya memang akun Midtrans dalam penyelesaian), atau pilih akun penampung di kredensial (<strong>Ubah</strong>); lalu <strong>Proses ulang</strong></td>
 </tr>
 <tr>
 <td>“… (ACCOUNT_OPENING_DATE): Tanggal pembayaran … sama dengan atau sebelum saldo awal akun penerima …”</td>

@@ -13,16 +13,18 @@ import { api, ApiClientError, errorMessage } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import type { CashAccountOptionDto } from "@/lib/finance-types";
 import type { ApiClientDto, IntegrationReadinessItem, IntegrationStatus } from "@/server/services/integration-clients";
+import type { ClearingAccountDto } from "@/server/services/integration-clearing-accounts";
 
 interface Form { id?: string; name: string; description: string; scopes: string[]; ips: string; rate: string; accountId: string; goLive: string }
 const blank: Form = { name: "", description: "", scopes: [], ips: "", rate: "120", accountId: "", goLive: "" };
 
 /**
- * `accounts` = akun kas/bank AKTIF untuk pilihan akun penerima; `readiness` = checklist kesiapan per kredensial (dihitung di server),
+ * `accounts` = akun kas/bank AKTIF (calon akun penampung); `clearingAccounts` = akun yang sudah ditetapkan sebagai akun penampung payment gateway (#108) —
+ * hanya akun itu yang boleh dipilih sebagai akun penerima kredensial; `readiness` = checklist kesiapan per kredensial (dihitung di server),
  * hanya untuk kredensial aktif ber-scope `participant-payments:write`.
  */
-export function IntegrationManager({ status, items, accounts, readiness }: {
-  status: IntegrationStatus; items: ApiClientDto[]; accounts: CashAccountOptionDto[]; readiness: Record<string, IntegrationReadinessItem[]>;
+export function IntegrationManager({ status, items, accounts, readiness, clearingAccounts }: {
+  status: IntegrationStatus; items: ApiClientDto[]; accounts: CashAccountOptionDto[]; readiness: Record<string, IntegrationReadinessItem[]>; clearingAccounts: ClearingAccountDto[];
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -30,6 +32,8 @@ export function IntegrationManager({ status, items, accounts, readiness }: {
   const [secret, setSecret] = useState<null | { name: string; keyId: string; secret: string; rotated: boolean }>(null);
   const [rotate, setRotate] = useState<null | { id: string; name: string; grace: string }>(null);
   const [revoke, setRevoke] = useState<null | { id: string; name: string; reason: string }>(null);
+  const [designate, setDesignate] = useState<null | { accountId: string }>(null);
+  const [unmark, setUnmark] = useState<null | { id: string; name: string; reason: string }>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fe, setFe] = useState<Record<string, string>>({});
@@ -44,9 +48,14 @@ export function IntegrationManager({ status, items, accounts, readiness }: {
     allowedIps: f.ips.split(/[\s,;]+/).filter(Boolean), rateLimitPerMinute: Number(f.rate),
     receivingCashAccountId: f.accountId || null, goLiveDate: f.goLive || null, // kosong = hapus pengaturan
   });
+  // Akun penerima kredensial HANYA dari akun penampung yang aktif (#108); calon akun penampung = akun aktif yang belum bertanda.
+  const clearingIds = new Set(clearingAccounts.map((c) => c.cashAccountId));
+  const receivingOptions = accounts.filter((a) => clearingIds.has(a.id));
+  const candidates = accounts.filter((a) => !clearingIds.has(a.id));
   const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => toast.success("Disalin."), () => toast.error("Gagal menyalin; salin manual."));
 
   return (
+    <>
     <Card>
       <CardHeader
         title="Integrasi sistem lain"
@@ -127,10 +136,12 @@ export function IntegrationManager({ status, items, accounts, readiness }: {
           <TextAreaField label="Daftar IP yang diizinkan (opsional)" rows={2} value={form.ips} onChange={(e) => setForm({ ...form, ips: e.target.value })} error={fe.allowedIps} hint="Satu IP per baris. Kosong = semua IP (tetap wajib tanda tangan). Efektif bila server melihat IP asli pengirim." />
           <TextField label="Batas permintaan per menit" type="number" min={10} max={6000} value={form.rate} onChange={(e) => setForm({ ...form, rate: e.target.value })} error={fe.rateLimitPerMinute} />
           <SelectField label="Akun penerima pembayaran" value={form.accountId} onChange={(e) => setForm({ ...form, accountId: e.target.value })} error={fe.receivingCashAccountId}
-            hint="Akun kas/bank tempat pembayaran peserta dari website dicatat (mis. Midtrans dalam penyelesaian). Wajib diisi agar pembayaran peserta dapat diproses.">
+            hint={receivingOptions.length === 0
+              ? "Belum ada akun penampung payment gateway. Tetapkan dulu akun \"Midtrans (dalam penyelesaian)\" di bagian Akun penampung payment gateway (di bawah), lalu pilih di sini."
+              : "Akun PENAMPUNG payment gateway tempat pembayaran peserta dari website dicatat (mis. Midtrans dalam penyelesaian). Rekening bank biasa ditolak (keputusan CEO #108). Wajib diisi agar pembayaran peserta dapat diproses."}>
             <option value="">— Belum dipilih —</option>
-            {form.accountId && !accounts.some((a) => a.id === form.accountId) && <option value={form.accountId}>{items.find((c) => c.id === form.id)?.receivingCashAccountName ?? "Akun terpilih"} (tidak aktif)</option>}
-            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.kind === "BANK" ? "Bank" : "Kas"}, saldo awal {a.openingDate})</option>)}
+            {form.accountId && !receivingOptions.some((a) => a.id === form.accountId) && <option value={form.accountId}>{items.find((c) => c.id === form.id)?.receivingCashAccountName ?? "Akun terpilih"} ({accounts.some((a) => a.id === form.accountId) ? "bukan akun penampung" : "tidak aktif"})</option>}
+            {receivingOptions.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.kind === "BANK" ? "Bank" : "Kas"}, saldo awal {a.openingDate})</option>)}
           </SelectField>
           <TextField label="Tanggal go-live" type="date" value={form.goLive} onChange={(e) => setForm({ ...form, goLive: e.target.value })} error={fe.goLiveDate}
             hint="Pembayaran sebelum tanggal ini (00:00 WIB) tidak dibuatkan invoice. Tanggal saldo awal akun penerima harus lebih awal dari tanggal ini." />
@@ -176,5 +187,59 @@ export function IntegrationManager({ status, items, accounts, readiness }: {
         </div>}
       </ConfirmDialog>
     </Card>
+
+    <div className="mt-6" data-testid="clearing-accounts">
+    <Card>
+      <CardHeader
+        title="Akun penampung payment gateway"
+        description="Pembayaran peserta dari website wajib masuk ke akun penampung (mis. Midtrans dalam penyelesaian), bukan rekening bank biasa (keputusan CEO #108). Pencairan Midtrans ke bank dicatat Finance sebagai Transfer."
+        actions={<Button variant="primary" disabled={candidates.length === 0} onClick={() => { setError(null); setFe({}); setDesignate({ accountId: "" }); }}><Plus className="size-4" />Tetapkan akun penampung</Button>}
+      />
+      <TableWrap>
+        <Table>
+          <thead><tr><Th>Akun</Th><Th>Jenis</Th><Th>Ditetapkan</Th><Th>Dipakai kredensial</Th><Th align="right">Aksi</Th></tr></thead>
+          <tbody>
+            {clearingAccounts.length === 0 && <tr><td colSpan={5} className="px-4 py-10 text-center text-muted">Belum ada akun penampung. Buat akun kas/bank &quot;Midtrans (dalam penyelesaian)&quot; di Kas &amp; Bank, lalu tetapkan di sini.</td></tr>}
+            {clearingAccounts.map((c) => (
+              <tr key={c.cashAccountId} data-testid={`clearing-${c.cashAccountId}`}>
+                <Td className="font-medium">{c.name}{!c.isActive && <Badge tone="dark" className="ml-2">Nonaktif</Badge>}<span className="block text-xs font-normal text-muted">Saldo awal {c.openingDate}</span></Td>
+                <Td>{c.kind === "BANK" ? "Bank" : "Kas"}</Td>
+                <Td className="whitespace-nowrap">{formatDateTime(c.designatedAt)}{c.designatedByName && <span className="block text-xs text-muted">oleh {c.designatedByName}</span>}</Td>
+                <Td>{c.usedBy.length ? c.usedBy.map((u) => u.name).join(", ") : <span className="text-muted">Belum dipakai</span>}</Td>
+                <Td align="right">
+                  <Button size="sm" variant="danger" disabled={c.usedBy.length > 0} title={c.usedBy.length > 0 ? "Masih dipakai kredensial aktif: ganti akun penerimanya atau cabut kredensialnya lebih dulu." : undefined}
+                    onClick={() => { setError(null); setFe({}); setUnmark({ id: c.cashAccountId, name: c.name, reason: "" }); }}>Cabut penanda</Button>
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </TableWrap>
+
+      <Dialog open={!!designate} onClose={() => !busy && setDesignate(null)} title="Tetapkan sebagai akun penampung gateway" size="md"
+        footer={<><Button onClick={() => setDesignate(null)} disabled={busy}>Batal</Button>
+          <Button variant="primary" loading={busy} disabled={!designate?.accountId} onClick={() => designate && void run(async () => {
+            await api("/api/integration/clearing-accounts", { body: { cashAccountId: designate.accountId } }); toast.success("Akun ditetapkan sebagai akun penampung."); setDesignate(null);
+          })}>Tetapkan</Button></>}>
+        {designate && <div className="space-y-4">
+          {error && <Notice tone="danger">{error}</Notice>}
+          <Notice tone="warn">Tetapkan <strong>hanya</strong> akun yang menampung dana dalam penyelesaian payment gateway (mis. &quot;Midtrans (dalam penyelesaian)&quot;). Jangan menetapkan rekening bank operasional (mis. BCA): uang Midtrans baru masuk bank saat pencairan. Tindakan ini tercatat di audit log.</Notice>
+          <SelectField label="Akun kas/bank" required value={designate.accountId} onChange={(e) => setDesignate({ accountId: e.target.value })} error={fe.cashAccountId}>
+            <option value="">— Pilih akun —</option>
+            {candidates.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.kind === "BANK" ? "Bank" : "Kas"}, saldo awal {a.openingDate})</option>)}
+          </SelectField>
+        </div>}
+      </Dialog>
+
+      <ConfirmDialog open={!!unmark} onClose={() => !busy && setUnmark(null)} loading={busy} tone="danger" confirmLabel="Cabut penanda"
+        title={`Cabut penanda akun penampung — ${unmark?.name ?? ""}?`} description="Akun ini tidak lagi dapat dipilih sebagai akun penerima kredensial. Tidak mengubah saldo atau transaksi akun."
+        onConfirm={() => unmark && void run(async () => { await api(`/api/integration/clearing-accounts/${unmark.id}/revoke`, { body: { reason: unmark.reason } }); toast.success("Penanda dicabut."); setUnmark(null); })}>
+        {unmark && <div className="space-y-3">{error && <Notice tone="danger">{error}</Notice>}
+          <TextAreaField label="Alasan" required rows={2} value={unmark.reason} onChange={(e) => setUnmark({ ...unmark, reason: e.target.value })} error={fe.reason} />
+        </div>}
+      </ConfirmDialog>
+    </Card>
+    </div>
+    </>
   );
 }

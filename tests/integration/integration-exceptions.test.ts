@@ -33,6 +33,7 @@ import { GET as LIST_ROUTE } from "@/app/api/integration/exceptions/route";
 import { POST as REPROCESS_ROUTE } from "@/app/api/integration/exceptions/[id]/reprocess/route";
 import { POST as RESOLVE_ROUTE } from "@/app/api/integration/exceptions/[id]/resolve/route";
 import { createApiClient, revokeApiClient, updateApiClient } from "@/server/services/integration-clients";
+import { markClearing } from "../helpers/clearing";
 import {
   getIntegrationException, listIntegrationExceptions, reprocessIntegrationException, resolveIntegrationException,
 } from "@/server/services/integration-exceptions";
@@ -102,9 +103,11 @@ const outboxFor = (category: string) => prisma.notificationOutbox.findMany({ whe
 
 async function newAccount(code: string, name: string): Promise<string> {
   const coa = await prisma.coaAccount.create({ data: { code, name, type: "ASET", manualEntry: false } });
-  return (await prisma.cashAccount.create({
+  const id = (await prisma.cashAccount.create({
     data: { name, kind: "BANK", coaAccountId: coa.id, openingBalance: 0n, openingDate: new Date(`${OPENING}T00:00:00.000Z`) },
   })).id;
+  await markClearing(fx.admin, id); // akun penerima kredensial wajib akun penampung payment gateway (#108)
+  return id;
 }
 
 async function useCredential(over: Record<string, unknown> = {}, name = "Web utama — pembayaran peserta"): Promise<typeof creds> {

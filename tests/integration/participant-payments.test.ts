@@ -47,6 +47,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
 import { lockBooksThrough } from "../helpers/lock";
+import { markClearing } from "../helpers/clearing";
 import { setAccrualStart } from "../helpers/accrual-era";
 import { D, GO_LIVE, OPENING, TODAY, addDays, extIdOf, makeCallers, merge, next, orderOf, payload, type Json } from "../helpers/participant-payload";
 import type { MachineCreds, MachineReqOpts } from "../helpers/machine";
@@ -106,6 +107,7 @@ beforeEach(async () => {
   midtransAcct = (await prisma.cashAccount.create({
     data: { name: "Midtrans (dalam penyelesaian)", kind: "BANK", coaAccountId: coa.id, openingBalance: 0n, openingDate: new Date(`${OPENING}T00:00:00.000Z`) },
   })).id;
+  await markClearing(fx.admin, midtransAcct);
   creds = await useCredential();
   hooks.afterDraft = null; hooks.afterIssue = null; hooks.draftTotalDelta = 0; hooks.draftFailure = null;
 });

@@ -5,6 +5,7 @@ import { lockBooksThrough } from "../helpers/lock";
 import {
   createApiClient, getIntegrationReadiness, listApiClients, revokeApiClient, updateApiClient, type ApiClientDto,
 } from "@/server/services/integration-clients";
+import { markClearing } from "../helpers/clearing";
 import { newKeyId } from "@/server/integration/secrets";
 import { AppError } from "@/server/errors";
 
@@ -22,6 +23,7 @@ beforeEach(async () => {
   fx = await seedFixtures({ finance: true, openingDate: "2026-01-01" });
   const coa = await prisma.coaAccount.create({ data: { code: "1-1210", name: "Midtrans (dalam penyelesaian)", type: "ASET", manualEntry: false } });
   midtransId = (await prisma.cashAccount.create({ data: { name: "Midtrans (dalam penyelesaian)", kind: "BANK", coaAccountId: coa.id, openingBalance: 0n, openingDate: day("2026-01-01") } })).id;
+  await markClearing(fx.admin, midtransId); // akun penerima wajib akun penampung payment gateway (#108)
 });
 
 const WRITE = ["participant-payments:write", "participant-payments:read"] as const;
@@ -86,7 +88,18 @@ describe("pembuatan dengan pengaturan penerimaan", () => {
     expect(await prisma.user.count({ where: { isSystem: true } })).toBe(0);
   });
 
-  it("akun BANK maupun KAS diterima; saldo awal sehari sebelum go-live lolos (batas ketat)", async () => {
+  it("[#108] akun kas/bank BIASA ditolak (422, galat pada receivingCashAccountId); setelah Administrator menetapkannya sebagai akun penampung — BANK maupun KAS — diterima; saldo awal sehari sebelum go-live lolos (batas ketat)", async () => {
+    for (const [name, id] of [["Kas Kecil", fx.cashAcctId], ["Bank Mandiri", fx.bankAcctId]] as const) {
+      const e = await err(mk({ name: `Klien ${name}`, receivingCashAccountId: id, goLiveDate: "2026-01-02" }));
+      expect(e, name).toMatchObject({ code: "VALIDATION", status: 422 });
+      expect(Object.keys(e.fieldErrors ?? {})).toEqual(["receivingCashAccountId"]);
+      expect(e.message).toContain(`"${name}" bukan akun penampung payment gateway`);
+      expect(e.message).toContain("#108");
+    }
+    expect(await prisma.apiClient.count()).toBe(0);
+    expect(await prisma.user.count({ where: { isSystem: true } })).toBe(0);
+    await markClearing(fx.admin, fx.cashAcctId);
+    await markClearing(fx.admin, fx.bankAcctId);
     expect((await mk({ receivingCashAccountId: fx.cashAcctId, goLiveDate: "2026-01-02" })).client.receivingCashAccountName).toBe("Kas Kecil");
     expect((await mk({ name: "Klien bank", receivingCashAccountId: fx.bankAcctId, goLiveDate: "2026-01-02" })).client.receivingCashAccountName).toBe("Bank Mandiri");
   });
@@ -134,6 +147,7 @@ describe("pembaruan: field baru", () => {
 
     // hanya akun berubah ke akun dengan saldo awal ≥ go-live tersimpan
     const late = (await prisma.cashAccount.create({ data: { name: "Akun baru", kind: "BANK", coaAccountId: fx.coa["1-1200"]!, openingBalance: 0n, openingDate: day("2026-12-20") } })).id;
+    await markClearing(fx.admin, late); // penampung → yang menolak murni soal saldo awal vs go-live
     const e2 = await err(updateApiClient(fx.admin, client.id, { receivingCashAccountId: late }));
     expect(e2).toMatchObject({ code: "VALIDATION" });
     expect(Object.keys(e2.fieldErrors ?? {})).toContain("receivingCashAccountId");
@@ -269,19 +283,32 @@ describe("kesiapan penerimaan pembayaran (checklist, dihitung di server)", () =>
   const ready = async (id: string) => {
     const items = (await getIntegrationReadiness(fx.admin, await listApiClients(fx.admin)))[id];
     expect(items).toBeTruthy();
-    return Object.fromEntries(items!.map((i) => [i.id, i.ok])) as Record<"account" | "goLive" | "numbering" | "books", boolean>;
+    return Object.fromEntries(items!.map((i) => [i.id, i.ok])) as Record<"account" | "clearing" | "goLive" | "numbering" | "books", boolean>;
   };
 
   it("belum diatur: akun & go-live & buku belum siap; penomoran ikut status konfirmasi", async () => {
     const { client } = await mk();
-    expect(await ready(client.id)).toEqual({ account: false, goLive: false, numbering: true, books: false });
+    expect(await ready(client.id)).toEqual({ account: false, clearing: false, goLive: false, numbering: true, books: false });
     await prisma.companySettings.update({ where: { id: 1 }, data: { invoiceNumberConfirmedAt: null } });
     expect((await ready(client.id)).numbering).toBe(false);
   });
 
   it("semua siap setelah akun aktif + go-live diisi + penomoran dikonfirmasi + buku belum ditutup sejak go-live", async () => {
     const { client } = await mk({ receivingCashAccountId: midtransId, goLiveDate: "2026-12-20" });
-    expect(await ready(client.id)).toEqual({ account: true, goLive: true, numbering: true, books: true });
+    expect(await ready(client.id)).toEqual({ account: true, clearing: true, goLive: true, numbering: true, books: true });
+    const items = (await getIntegrationReadiness(fx.admin, await listApiClients(fx.admin)))[client.id]!;
+    expect(items.map((i) => i.id)).toEqual(["account", "clearing", "goLive", "numbering", "books"]);
+    expect(items.find((i) => i.id === "clearing")).toMatchObject({ label: "Akun penerima = akun penampung payment gateway", ok: true });
+  });
+
+  it("[#108] kredensial LAMA yang akunnya bukan akun penampung: butir 'akun penerima = akun penampung' TIDAK siap (butir akun biasa tetap siap), detail menyebut akunnya dan penolakan ACCOUNT_NOT_CONFIGURED", async () => {
+    const old = await legacyClient({ receivingCashAccountId: fx.bankAcctId, goLiveDate: day("2026-12-20") });
+    expect(await ready(old.id)).toEqual({ account: true, clearing: false, goLive: true, numbering: true, books: true });
+    const c = (await getIntegrationReadiness(fx.admin, await listApiClients(fx.admin)))[old.id]!.find((i) => i.id === "clearing")!;
+    expect(c.detail).toContain('"Bank Mandiri" bukan akun penampung payment gateway');
+    expect(c.detail).toContain("ACCOUNT_NOT_CONFIGURED");
+    await markClearing(fx.admin, fx.bankAcctId);
+    expect((await ready(old.id)).clearing).toBe(true);
   });
 
   it("buku: ditutup SEBELUM go-live tetap siap; ditutup sampai ≥ go-live → tidak siap (detail menyebut tanggalnya)", async () => {

@@ -228,6 +228,7 @@ model User {
   /// Kredensial integrasi yang memakai pengguna ini sebagai pelaku (null untuk pengguna biasa).
   apiClient                        ApiClient?                        @relation("ApiClientSystemUser")
   eventsResolved                   IntegrationEvent[]                @relation("IntegrationEventResolvedBy")
+  clearingAccountsDesignated       IntegrationClearingAccount[]      @relation("ClearingAccountDesignatedBy")
 
   @@map("users")
 }
@@ -1025,6 +1026,8 @@ model CashAccount {
   paymentChecks PaymentAccountCheck[] @relation("PaymentCheckAccount")
   /// Kredensial integrasi yang menerima pembayarannya di akun ini (mis. "Midtrans (dalam penyelesaian)").
   apiClients    ApiClient[]           @relation("ApiClientReceivingAccount")
+  /// Penanda "akun penampung payment gateway" (keputusan CEO #108) — disimpan di tabel integrasi, bukan kolom di tabel ini.
+  clearingMark  IntegrationClearingAccount?
 
   @@map("cash_accounts")
 }
@@ -1512,6 +1515,21 @@ model IntegrationEvent {
   @@index([status, createdAt])
   @@index([orderId])
   @@map("integration_events")
+}
+
+/// Akun kas/bank yang oleh Administrator DITETAPKAN sebagai AKUN PENAMPUNG payment gateway (mis. "Midtrans (dalam penyelesaian)", keputusan CEO #108).
+/// Hanya akun bertanda ini yang boleh menjadi akun penerima kredensial integrasi (disimpan, diperiksa saat kredensial diubah, dan diperiksa lagi saat
+/// pembayaran diproses). Penanda sengaja berada di tabel integrasi ini — bukan kolom pada `cash_accounts` — agar tabel kas lama tidak disentuh (RENCANA §2).
+/// Satu akun paling banyak satu baris (kunci utama = akunnya). Penanda tidak dapat dicabut selama kredensial AKTIF masih memakai akunnya (dijaga layanan).
+model IntegrationClearingAccount {
+  cashAccountId  String   @id @db.Uuid
+  designatedById String   @db.Uuid
+  designatedAt   DateTime @default(now())
+
+  cashAccount  CashAccount @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
+  designatedBy User        @relation("ClearingAccountDesignatedBy", fields: [designatedById], references: [id], onDelete: Restrict)
+
+  @@map("integration_clearing_accounts")
 }
 
 // ───────────────────────────── Autentikasi dua langkah ─────────────────────────────

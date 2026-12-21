@@ -40,6 +40,7 @@ import {
 } from "../helpers/participant-payload";
 import { ERAS, setAccrualStart } from "../helpers/accrual-era";
 import { createApiClient } from "@/server/services/integration-clients";
+import { markClearing } from "../helpers/clearing";
 import { updateProduct } from "@/server/services/products";
 import { recordPayment, refundPayment } from "@/server/services/payments";
 import { cancelInvoice } from "@/server/services/invoices";
@@ -111,6 +112,7 @@ async function setupWorld(): Promise<void> {
   midtransAcct = (await prisma.cashAccount.create({
     data: { name: "Midtrans (dalam penyelesaian)", kind: "BANK", coaAccountId: coa.id, openingBalance: 0n, openingDate: new Date(`${OPENING}T00:00:00.000Z`) },
   })).id;
+  await markClearing(fx.admin, midtransAcct);
   const { client, secret } = await createApiClient(fx.admin, {
     name: "Web utama — pembayaran peserta", scopes: ["participant-payments:write", "participant-payments:read"], receivingCashAccountId: midtransAcct, goLiveDate: GO_LIVE,
   });

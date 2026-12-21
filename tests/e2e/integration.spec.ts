@@ -81,6 +81,15 @@ test.describe("integrasi mesin-ke-mesin (UI admin + API bertanda tangan)", () =>
 
     // pengaturan penerimaan pembayaran (akun + go-live) & checklist kesiapan — checklist hanya untuk kredensial ber-scope participant-payments:write
     await expect(page.getByTestId(`readiness-${keyId}`)).toHaveCount(0);
+    // [#108] akun penerima wajib AKUN PENAMPUNG payment gateway: ditetapkan Administrator lebih dulu (rekening biasa tidak muncul sebagai pilihan akun penerima)
+    const clearing = page.getByTestId("clearing-accounts");
+    await clearing.getByRole("button", { name: "Tetapkan akun penampung" }).click();
+    const designate = page.getByRole("dialog", { name: "Tetapkan sebagai akun penampung gateway" });
+    const candidate = designate.getByLabel("Akun kas/bank");
+    await candidate.selectOption(await candidate.locator("option", { hasText: "Bank Mandiri IDR" }).getAttribute("value"));
+    await designate.getByRole("button", { name: "Tetapkan", exact: true }).click();
+    const clearingRow = clearing.getByRole("row", { name: /Bank Mandiri IDR/ });
+    await expect(clearingRow).toBeVisible();
     await row.getByRole("button", { name: "Ubah" }).click();
     const recv = page.getByRole("dialog", { name: "Ubah kredensial" });
     await recv.getByRole("checkbox", { name: /participant-payments:write/ }).check();
@@ -94,6 +103,7 @@ test.describe("integrasi mesin-ke-mesin (UI admin + API bertanda tangan)", () =>
     const ready = page.getByTestId(`readiness-${keyId}`);
     await expect(ready).toContainText("Kesiapan penerimaan pembayaran");
     await expect(ready.locator('[data-check="account"]')).toHaveAttribute("data-ok", "true");
+    await expect(ready.locator('[data-check="clearing"]')).toHaveAttribute("data-ok", "true"); // akun penerima = akun penampung (#108)
     await expect(ready.locator('[data-check="goLive"]')).toHaveAttribute("data-ok", "true");
     await expect(ready.locator('[data-check="numbering"]')).toHaveAttribute("data-ok", "true"); // penomoran invoice dikonfirmasi pada data demo
     await expect(ready.locator('[data-check="books"]')).toHaveAttribute("data-ok", "true"); // buku belum ditutup sejak go-live
@@ -108,6 +118,9 @@ test.describe("integrasi mesin-ke-mesin (UI admin + API bertanda tangan)", () =>
     await bad.getByRole("button", { name: "Batal" }).click();
     await expect(row).toContainText(`Go-live: ${goLiveToday}`);
 
+    // penanda akun penampung tidak dapat dicabut selama kredensial aktif memakainya (tombol nonaktif)
+    await expect(clearingRow.getByRole("button", { name: "Cabut penanda" })).toBeDisabled();
+
     // pencabutan: alasan wajib; setelah dicabut langsung ditolak & tombol aksi hilang
     await row.getByRole("button", { name: "Cabut" }).click();
     const rv = page.getByRole("dialog", { name: /Cabut kredensial/ });
@@ -119,6 +132,14 @@ test.describe("integrasi mesin-ke-mesin (UI admin + API bertanda tangan)", () =>
     await expect(row).toContainText("Selesai uji E2E");
     await expect(row.getByRole("button", { name: "Rotasi rahasia" })).toHaveCount(0);
     expect((await signedGet(request, keyId, secret2)).status()).toBe(401);
+
+    // kredensial sudah dicabut → penanda akun penampung boleh dicabut (alasan wajib); pulihkan keadaan semula
+    await expect(clearingRow.getByRole("button", { name: "Cabut penanda" })).toBeEnabled();
+    await clearingRow.getByRole("button", { name: "Cabut penanda" }).click();
+    const unmark = page.getByRole("dialog", { name: /Cabut penanda akun penampung/ });
+    await unmark.getByLabel("Alasan").fill("Selesai uji E2E akun penampung");
+    await unmark.getByRole("button", { name: "Cabut penanda" }).click();
+    await expect(clearing.getByRole("row", { name: /Bank Mandiri IDR/ })).toHaveCount(0);
 
     // semua tercatat di audit log tanpa rahasia
     const logs = await (await page.request.get("/api/audit-logs?action=integration.client")).text();
@@ -136,6 +157,10 @@ test.describe("integrasi mesin-ke-mesin (UI admin + API bertanda tangan)", () =>
       expect(r.status()).toBe(403);
       const post = await page.request.post("/api/integration/clients", { headers: { Origin: "http://127.0.0.1:3100" }, data: { name: "Peretas", scopes: [] } });
       expect(post.status()).toBe(403);
+      // akun penampung payment gateway (#108): daftar dan penetapan juga hanya Administrator
+      expect((await page.request.get("/api/integration/clearing-accounts")).status()).toBe(403);
+      const mark = await page.request.post("/api/integration/clearing-accounts", { headers: { Origin: "http://127.0.0.1:3100" }, data: { cashAccountId: "00000000-0000-4000-8000-000000000001" } });
+      expect(mark.status()).toBe(403);
       await logout(page);
     }
   });

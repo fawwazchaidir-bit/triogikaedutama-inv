@@ -6,6 +6,7 @@ import { lockBooksThrough } from "../helpers/lock";
 import type { MachineCreds } from "../helpers/machine";
 import { D, GO_LIVE, OPENING, extIdOf, makeCallers, merge, next, orderOf, payloadAhead as payload, type Json } from "../helpers/participant-payload";
 import { createApiClient } from "@/server/services/integration-clients";
+import { markClearing } from "../helpers/clearing";
 import { getIntegrationException, listIntegrationExceptions, reprocessIntegrationException, resolveIntegrationException } from "@/server/services/integration-exceptions";
 import { assertFraudAccepted, participantPaymentSchema } from "@/server/services/participant-payments";
 import { EXCEPTION_REASONS, EXCEPTION_REASON_IDS } from "@/lib/integration/exception-reasons";
@@ -44,6 +45,7 @@ beforeEach(async () => {
   midtransAcct = (await prisma.cashAccount.create({
     data: { name: "Midtrans (dalam penyelesaian)", kind: "BANK", coaAccountId: coa.id, openingBalance: 0n, openingDate: new Date(`${OPENING}T00:00:00.000Z`) },
   })).id;
+  await markClearing(fx.admin, midtransAcct);
   const { client, secret } = await createApiClient(fx.admin, {
     name: "Web utama — pembayaran peserta", scopes: ["participant-payments:write", "participant-payments:read"], receivingCashAccountId: midtransAcct, goLiveDate: GO_LIVE,
   });
