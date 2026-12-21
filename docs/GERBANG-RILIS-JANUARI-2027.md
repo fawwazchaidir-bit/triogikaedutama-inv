@@ -16,7 +16,7 @@ Pembekuan perubahan 23 Des 2026 – 5 Jan 2027.
 | # | Gerbang | Penanggung jawab | Tanggal | Bukti (log / commit / run CI / berkas) | Paraf |
 |--:|---|---|---|---|---|
 | 1 | Cek PPN inklusif **produksi** (`npm run db:audit-ppn-inklusif`; hasil dicatat di catatan rilis P0 §2) | Administrator (Alfina Nur Atika) menjalankan; Finance Manager (Elva Aditya) mencatat | | | |
-| 2 | Skrip pra-deploy (DEPLOYMENT §7.4 blok 0.2) dijalankan **setelah migrasi PR #5** (skrip (1)–(3) membaca tabel PR #5); hasil sesuai tabel (C-18 kosong) | Administrator | | | |
+| 2 | Skrip pra-deploy (DEPLOYMENT §7.4 blok 0.2, dari paket commit rilis PR #6 — blok 0.0) dijalankan **setelah migrasi PR #5** (skrip (1)–(3) membaca tabel PR #5); hasil sesuai tabel (C-18 kosong; invoice-2027 boleh berisi baris tinjauan) | Administrator | | | |
 | 3 | Backup sebelum migrasi terbaca & tersalin keluar server (nama arsip) | Administrator | | | |
 | 4 | `db:reconcile` bersih di staging, termasuk butir 12 dengan `accrualStartDate` dimundurkan (**khusus staging**, §7.4 langkah 4a) | Administrator | | | |
 | 5 | Latihan rollback (§7.6) di staging berhasil | Administrator | | | |
@@ -31,7 +31,7 @@ Pembekuan perubahan 23 Des 2026 – 5 Jan 2027.
 | # | Gerbang | Penanggung jawab | Tanggal | Bukti (log / commit / run CI / berkas) | Paraf |
 |--:|---|---|---|---|---|
 | 1 | Cek PPN inklusif produksi (sama dengan PR #5 gerbang 1; ulangi bila data berubah) | Administrator · Finance Manager | | | |
-| 2 | Skrip pra-deploy **kosong** sesuai tabel §7.4 blok 0.2 — dijalankan **setelah migrasi PR #5, sebelum migrasi PR #6**; C-18 = penghenti keras | Administrator | | | |
+| 2 | Skrip pra-deploy ~~**kosong**~~ dijalankan dari paket commit rilis PR #6 (§7.4 blok 0.0) **setelah migrasi PR #5, sebelum migrasi PR #6**; hasil **sesuai tabel** §7.4 blok 0.2 (P6-6): K-14, C-14, C-18 kosong (C-18 = penghenti keras); `pra-deploy-invoice-2027` boleh berisi baris = daftar tinjauan FM. Catat SHA commit paket | Administrator | | | |
 | 3 | Backup sebelum migrasi PR #6 (deploy gabungan 6 Jan: sama dengan backup tahap 1 sebelum migrasi PR #5 — catat nama arsip yang sama) | Administrator | | | |
 | 4 | `db:reconcile` bersih di staging (termasuk butir 12 dengan S dimundurkan, **khusus staging**) | Administrator | | | |
 | 5 | Latihan rollback PR #6 di staging | Administrator | | | |
