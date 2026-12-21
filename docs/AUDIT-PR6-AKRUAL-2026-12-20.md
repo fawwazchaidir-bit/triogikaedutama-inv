@@ -244,7 +244,7 @@ Semua angka klaim PR **terbukti sama persis** pada replika audit. Yang tidak ter
 | A-06 | R6-B2 | Sebagian: mutasi dijalankan di head (35/35 mati, `d1a43f6`); runner & mutan trigger = Bagian B | — |
 | A-07 | R6-A2 | Diperbaiki: skrip C-14 memakai hari WIB dan GREATEST(batal, tanggal invoice); test integrasi | `f4b58ce` |
 | A-08 | R6-A6 | Diperbaiki (prosedural): DEPLOYMENT §7.4a, catatan rilis §1, gerbang 11 | `c7d0926` |
-| A-09 | R6-A5 | Diperbaiki: \|residu\| > Rp1 = GALAT reconcile / PERINGATAN tutup buku / baris laporan (peringatan bila invoice berpembayaran < S) | `77d26fc`, `d1a43f6` |
+| A-09 | R6-A5 | Diperbaiki: \|residu\| > Rp1 = GALAT reconcile / PERINGATAN tutup buku / baris laporan ~~(peringatan bila invoice berpembayaran < S)~~ (P6-2: selalu galat; usulan U-3) | `77d26fc`, `d1a43f6` |
 | A-10 … A-16 | R6-B3 … R6-B9 | Belum (Bagian B) | — |
 | G-3 | R6-A7 | Kolom isian disiapkan (catatan rilis P0 §2/§4, `GERBANG-RILIS-JANUARI-2027.md`); pelaksanaan oleh FM/Administrator — **terbuka** | `9d3e052` |
 | G-4 | R6-A7 | Terbuka: billing GitHub Actions belum pulih (semua run "job was not started"). Replika CI lokal di `d1a43f6`: lint, typecheck, unit+integrasi 149 file / 1.587 test (cakupan baris 100%, cabang 99,23%), prod-config 85 file / 888 test, build, E2E 139, E2E prod-config 118, mutasi 35/35 — semua lulus | — |

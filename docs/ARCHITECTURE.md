@@ -700,7 +700,7 @@ trigger), `tests/unit/accrual-accounts.test.ts`, `tests/integration/cash-golden.
 kunci advisory per ID, jejak `request_tombstones` scope `CREDIT_NOTE`, satu kode `REQUEST_KEY_MISMATCH`); C-04 pagar DB seq 1 = tanggal invoice dan alasan
 nota kredit manual ≥ 5 karakter (tanggal masa depan tetap aturan service); C-05 route memakai `readOptionalJson`; C-07 kode akun di `accrual/accounts.ts`;
 C-08 akhiran fase `sourceId`; C-09/C-10 materialitas & `isPastDue`; C-11 `/journals` berbawaan akrual (#92); C-12 pembatalan > upTo tidak terlihat;
-C-13 label selisih PPN ≤ Rp1 (#91, `accrual/vat-residual.ts`; R6-A5: |selisih| > Rp1 per invoice bukan pembulatan — GALAT `db:reconcile`, PERINGATAN tutup buku `accrual-vat-residual`, baris "Selisih PPN di luar pembulatan" di Rekonsiliasi Laba; review R6-A: pada invoice yang punya pembayaran sebelum `S` selisih > Rp1 = PERINGATAN reconcile — kemungkinan PPN pembayaran lama); C-14 diagnostik `PAYMENT_AFTER_CANCEL`; C-15 matriks peran nota kredit; C-16 daftar
+C-13 label selisih PPN ≤ Rp1 (#91, `accrual/vat-residual.ts`; R6-A5: |selisih| > Rp1 per invoice bukan pembulatan — GALAT `db:reconcile`, PERINGATAN tutup buku `accrual-vat-residual`, baris "Selisih PPN di luar pembulatan" di Rekonsiliasi Laba; ~~review R6-A: pada invoice yang punya pembayaran sebelum `S` selisih > Rp1 = PERINGATAN reconcile — kemungkinan PPN pembayaran lama~~ P6-2: tetap GALAT, keterangan menyebut kemungkinan PPN pembayaran lama; usulan U-3); C-14 diagnostik `PAYMENT_AFTER_CANCEL`; C-15 matriks peran nota kredit; C-16 daftar
 periksa hanya-baca untuk Staf; C-18 urutan hash tanpa locale. Skrip pra-deploy hanya-baca: `scripts/sql/pra-deploy-c14-bayar-setelah-batal.sql`,
 `scripts/sql/pra-deploy-c18-kode-akun.sql`.
 

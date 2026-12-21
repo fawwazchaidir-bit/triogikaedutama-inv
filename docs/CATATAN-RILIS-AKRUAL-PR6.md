@@ -40,7 +40,7 @@ berikutnya; mengubah PR #5 butuh keputusan CEO, #98):
 | Daftar periksa tutup buku: I-4, I-5, I-7 sebagai **PERINGATAN**; hash saldo awal akrual dihitung ulang saat tutup buku/bekukan (WAJIB) | FM | P1 B-07/B-08, #88 |
 | Laporan **Neraca Saldo basis akrual** menampilkan status "Seimbang" | Semua | B-18 |
 | Ekspor **Daftar Invoice** (halaman Invoice) dan laporan **Daftar Invoice** (modul Laporan, CSV/Excel): kolom baru **Nota Kredit** dan **Sisa setelah Nota Kredit** ditambahkan **di akhir baris** (urutan kolom lama tidak bergeser). Catatan: laporan **Piutang**/jatuh tempo memuat kolom nota kredit sejak PR #5 (tidak diubah) | Pengguna ekspor | P1 B-13, R6-A3 |
-| Daftar periksa tutup buku: PERINGATAN baru **I-8 sub-buku PPN keluaran** (`accrual-vat-subledger`) dan **selisih PPN setelah nota kredit > Rp1** (`accrual-vat-residual`); neraca akrual: baris pemeriksaan silang **PPN keluaran 2-1210**; Rekonsiliasi Laba: baris **Selisih PPN di luar pembulatan**; `db:reconcile`: I-8 = galat, selisih > Rp1 = galat (peringatan bila invoice punya pembayaran sebelum buku akrual) | FM, Administrator | R6-A1, R6-A5 |
+| Daftar periksa tutup buku: PERINGATAN baru **I-8 sub-buku PPN keluaran** (`accrual-vat-subledger`) dan **selisih PPN setelah nota kredit > Rp1** (`accrual-vat-residual`); neraca akrual: baris pemeriksaan silang **PPN keluaran 2-1210**; Rekonsiliasi Laba: baris **Selisih PPN di luar pembulatan**; `db:reconcile`: I-8 = galat, selisih > Rp1 = galat ~~(peringatan bila invoice punya pembayaran sebelum buku akrual)~~ (P6-2: selalu galat; keterangan menyebut PPN pembayaran lama) | FM, Administrator | R6-A1, R6-A5 |
 | Alasan nota kredit (dan alasan pembatalannya) minimal 5 karakter, dijaga juga di database | FM | P2 C-04 |
 | Panduan pengguna bab 23–28 (PDF tiga peran), lembar UAT Januari 2027, smoke test laporan akrual | Semua | WP-12 |
 
@@ -73,7 +73,7 @@ kredit; C-16 daftar periksa hanya-baca untuk Staf; C-18 urutan kode akun pada ha
 | R6-A2 | Selesai | Contoh test instruksi "batal 23.30 WIB, bayar keesokan harinya → kosong" bertentangan dengan mesin (tanggal batal WIB = hari itu, bayar keesokan harinya = melanggar). Test memakai kasus itu sebagai **melanggar**, dan kasus kosong "batal 00.30 WIB, bayar hari itu" |
 | R6-A3 | Selesai | Usulan U-1 (#17) menunggu CEO |
 | R6-A4 | Selesai | Jejak cakupan lain → `REQUEST_KEY_MISMATCH` (ditolak, bukan diterima) karena kunci primer jejak tunggal per ID. Usulan U-2 (C-18) menunggu CEO |
-| R6-A5 | Selesai | Selisih ≤ Rp1 berlaku untuk kedua tanda, mengikuti teks instruksi. Selisih > Rp1 pada invoice yang punya pembayaran sebelum tanggal mulai buku akrual = **peringatan** reconcile (kemungkinan PPN pembayaran lama, sama dengan peringatan "invoice lunas … pembayaran lama"), bukan galat rilis |
+| R6-A5 | Selesai | Selisih ≤ Rp1 berlaku untuk kedua tanda, mengikuti teks instruksi. ~~Selisih > Rp1 pada invoice yang punya pembayaran sebelum tanggal mulai buku akrual = **peringatan** reconcile (kemungkinan PPN pembayaran lama), bukan galat rilis~~ (dikoreksi P6-2, audit 21 Des: selisih > Rp1 **selalu galat**; pada invoice berpembayaran sebelum S keterangannya menyebut kemungkinan PPN pembayaran lama. Penurunan menjadi peringatan diajukan sebagai **usulan U-3**, menunggu CEO) |
 | R6-A6 | Selesai | Pagar **prosedural & kalender** (opsi peringatan di halaman Tutup Buku tidak berguna karena baru tampil setelah PR #6 live); §1 |
 | R6-A7 | Selesai | Kolom isian saja; tidak diisi developer |
 

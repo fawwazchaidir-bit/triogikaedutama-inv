@@ -138,7 +138,7 @@ describe("R6-A5 selisih PPN setelah nota kredit", () => {
     expect(rec.text).toContain(inv.number!);
   });
 
-  it("review R6-A: selisih > Rp1 pada invoice yang punya pembayaran SEBELUM tanggal mulai buku akrual → PERINGATAN reconcile (kemungkinan PPN pembayaran lama), bukan galat", async () => {
+  it("P6-2: selisih > Rp1 pada invoice yang punya pembayaran SEBELUM tanggal mulai buku akrual tetap GALAT (keterangan menyebut PPN pembayaran lama)", async () => {
     setDay("2026-09-05");
     const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, {
       invoiceDate: "2026-09-05", paymentTermDays: 60,
@@ -157,7 +157,9 @@ describe("R6-A5 selisih PPN setelah nota kredit", () => {
       await tx.$executeRawUnsafe(`ALTER TABLE payments ENABLE TRIGGER USER`);
     });
     const rec = reconcile();
-    expect(rec.text).not.toMatch(/PPN: selisih di luar pembulatan setelah nota kredit/);
-    expect(rec.text).toContain(`invoice lunas ${inv.number}: selisih PPN setelah nota kredit 2 (> Rp1) pada invoice dengan pembayaran sebelum tanggal mulai buku akrual`);
+    expect(rec.code).not.toBe(0);
+    expect(rec.text).toMatch(/PPN: selisih di luar pembulatan setelah nota kredit/);
+    expect(rec.text).toContain(`${inv.number}: pajak − Σ PPN pembayaran − Σ PPN nota kredit = 2 (invoice punya pembayaran sebelum tanggal mulai buku akrual`);
+    expect(rec.text).not.toMatch(/⚠ PERINGATAN: invoice lunas .*selisih PPN setelah nota kredit/);
   });
 });

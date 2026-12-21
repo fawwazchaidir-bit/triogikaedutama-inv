@@ -552,7 +552,7 @@ async function main() {
   for (const g of vatGap) warnings.push(`invoice lunas ${g.ref}: ${g.detail} (selisih pembulatan/pembayaran lama; tinjau di rekap PPN)`);
   // Keputusan #91 (C-13, opsi A) — INFORMASI (bukan galat/peringatan): invoice lunas dengan nota kredit terbit yang Σ PPN pembayaran + Σ PPN nota
   // kredit ≠ pajak invoice (pelunasan terakhir berupa pembayaran setelah nota kredit, ≤ Rp1/invoice). Buku kas tidak diubah; SQL independen.
-  // R6-A5: selisih > Rp1 = GALAT (bukan pembulatan); pada invoice berpembayaran < S = PERINGATAN (kemungkinan PPN pembayaran lama).
+  // R6-A5: selisih > Rp1 = GALAT (bukan pembulatan); P6-2: juga pada invoice berpembayaran < S (keterangan saja).
   const vatResidual = await q<{ ref: string; residual: bigint; legacy: boolean }>(`
     SELECT COALESCE(i."number", i."id"::text) AS ref, i."taxAmount" - COALESCE(p.vat, 0) - n.vat AS residual,
            EXISTS (SELECT 1 FROM payments lp JOIN company_settings s ON s."id" = 1
@@ -571,11 +571,11 @@ async function main() {
   // R6-A5 (audit PR #6 A-09): hanya |selisih| ≤ Rp1 per invoice yang berlabel pembulatan (#91, INFO); di atas itu = GALAT.
   const isRounding = (r: { residual: unknown }) => Math.abs(Number(r.residual)) <= 1; // SUM(bigint) = numeric → Decimal/bigint/string; dibandingkan sebagai angka
   const rounding = vatResidual.filter(isRounding), beyondRounding = vatResidual.filter((r) => !isRounding(r));
-  // Review R6-A: selisih pada invoice yang punya pembayaran SEBELUM tanggal mulai buku akrual dapat berasal dari PPN pembayaran lama (sama dengan
-  // peringatan "invoice lunas … selisih pembulatan/pembayaran lama" di atas), bukan dari nota kredit — PERINGATAN, bukan galat rilis.
+  // P6-2 (audit 21 Des): SEMUA selisih > Rp1 = GALAT (kriteria R6-A5 apa adanya). Pada invoice yang punya pembayaran sebelum tanggal mulai buku akrual
+  // keterangannya menyebut kemungkinan PPN pembayaran lama (informasi saja). Menurunkannya menjadi peringatan = usulan U-3, menunggu CEO.
   for (const r of beyondRounding) {
-    if (r.legacy) warnings.push(`invoice lunas ${r.ref}: selisih PPN setelah nota kredit ${r.residual} (> Rp1) pada invoice dengan pembayaran sebelum tanggal mulai buku akrual — kemungkinan selisih PPN pembayaran lama; tinjau di rekap PPN`);
-    else problems.push({ check: "PPN: selisih di luar pembulatan setelah nota kredit (> Rp1, bukan pembulatan #91)", ref: r.ref, detail: `pajak − Σ PPN pembayaran − Σ PPN nota kredit = ${r.residual}` });
+    problems.push({ check: "PPN: selisih di luar pembulatan setelah nota kredit (> Rp1, bukan pembulatan #91)", ref: r.ref,
+      detail: `pajak − Σ PPN pembayaran − Σ PPN nota kredit = ${r.residual}${r.legacy ? " (invoice punya pembayaran sebelum tanggal mulai buku akrual — periksa juga PPN pembayaran lama di rekap PPN)" : ""}` });
   }
   if (rounding.length) console.log(`ℹ INFO (keputusan #91): ${rounding.length} invoice lunas dengan selisih pembulatan PPN setelah nota kredit (≤ Rp1; buku kas tidak diubah): ${rounding.slice(0, 10).map((r) => `${r.ref}=${r.residual}`).join(", ")}${rounding.length > 10 ? ", …" : ""}`);
   const unalloc = await q<{ n: bigint; total: bigint | null }>(`SELECT COUNT(*) AS n, SUM("amount") AS total FROM payments WHERE "cashAccountId" IS NULL`);
