@@ -12,7 +12,7 @@
 
 ## Daftar isi
 
-1. Keputusan pimpinan (final) · 1b. Keputusan pimpinan hasil audit · 1c. Keputusan CEO atas audit P0
+1. Keputusan pimpinan (final) · 1b. Keputusan pimpinan hasil audit · 1c. Keputusan CEO atas audit P0 · 1d. Keputusan CEO atas audit PR #6
 2. Aturan main yang tidak boleh dilanggar
 3. Arsitektur: dua buku, satu sumber data
 4. Bagan akun tambahan
@@ -63,6 +63,16 @@ Diambil atas rekomendasi [`AUDIT-P0-AKRUAL-2026-12-15.md`](AUDIT-P0-AKRUAL-2026-
 | **K-16** | Bila hasil cek = cabang B, **blokir PPN inklusif untuk invoice ≥ 1 Jan 2027 tetap berlaku**; SOP: pajak eksklusif dengan DPP = harga ÷ 1,11 (selisih pembulatan ≤ Rp1 disesuaikan pada baris) (#85). | P0-6 dipertahankan; SOP di lembar Staf & FM dan pesan galat. Pemisahan PPN inklusif invoice 2026 di saldo awal tetap P1. |
 | **K-17** | Merge PR #5 **boleh** tanpa CI GitHub bila billing belum pulih, berdasarkan run lokal developer + run audit; CI GitHub wajib dijalankan ulang segera setelah billing pulih dan hasilnya dilampirkan di PR (#86). | Temuan audit G-01. |
 | **K-18** | Lonceng "nota kredit menunggu persetujuan" **ikut menghitung ajuan pengguna sendiri** (nota kredit tanpa maker ≠ checker) (#87). | P0-5 diubah; lonceng tagihan pemasok tetap mengecualikan milik sendiri. Temuan audit P-07. |
+
+### 1d. Keputusan CEO atas audit PR #6 (final, 21 Desember 2026)
+
+Dikonfirmasi langsung oleh CEO di sesi audit atas [`KEPUTUSAN-CEO-2026-12-20.md`](KEPUTUSAN-CEO-2026-12-20.md). Keputusan #88–#95 (dicatat sesi developer 15–19 Des) **dikonfirmasi seluruhnya**; #89 dan #91 menurut CEO sudah disahkan pemilik dan konsultan pajak.
+
+| Kode | Keputusan | Konsekuensi teknis |
+|---|---|---|
+| **K-19** | Pengesah: akuntan **Alfina Nur Atika**, konsultan pajak **Nur Sahbir Khan**; pengesahan tertulis ≤ 15 Jan 2027 (#96). | Kolom pengesahan di catatan rilis & UAT Januari diisi nama ini. |
+| **K-20** | Rilis direvisi (#97, menggantikan tanggal deploy K-10/#77): PR #5 deploy **6 Jan 2027** setelah gerbangnya tercatat; PR #6 merge & deploy **6–20 Jan 2027**, wajib sebelum foto akrual Januari pertama dibekukan; pembekuan 23 Des – 5 Jan tetap. | Cek PPN inklusif produksi wajib sebelum 6 Jan. |
+| **K-21** | Aturan kerja (#98): hanya CEO/sesi audit mencatat keputusan; reviewer manusia wajib (FM **Elva Aditya**, Admin **Alfina Nur Atika**); tidak menambah fitur ke PR yang sedang diaudit. | Berlaku untuk PR #6 dan seterusnya. |
 
 ---
 

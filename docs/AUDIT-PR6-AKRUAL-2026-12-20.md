@@ -203,6 +203,8 @@ Semua angka klaim PR **terbukti sama persis** pada replika audit. Yang tidak ter
 
 > Lembar isian untuk CEO (jawab per nomor): [`KEPUTUSAN-CEO-2026-12-20.md`](KEPUTUSAN-CEO-2026-12-20.md).
 
+> **Status (21 Des 2026): diputuskan CEO.** #88–#95 dikonfirmasi seluruhnya (#89/#91 menurut CEO sudah disahkan pemilik dan konsultan pajak); pengesah, revisi rilis, dan aturan kerja dicatat sebagai #96–#98 (RENCANA §1d, K-19 … K-21). Temuan G-1, G-2 ditutup oleh konfirmasi ini; G-3 (gerbang PR #5) dan G-4 (CI) tetap terbuka sampai dilaksanakan; G-5 diselesaikan oleh #97.
+
 | # | Pertanyaan | Rekomendasi auditor |
 |---|---|---|
 | 1 | Konfirmasi atau tolak keputusan #88–#95 satu per satu. | **Konfirmasi:** #88 (I-4/I-5/I-7 sebagai peringatan, sesuai rekomendasi audit), #92 (Jurnal berbawaan akrual, sesuai rekomendasi audit), #94 (dashboard). **Konfirmasi dengan syarat:** #90 dan #93 (pengecualian test), setelah daftar §2.4 dilengkapi (A-05). **#95:** konfirmasi bila Bapak setuju lonceng menyasar "bulan terlama yang belum ditutup" dan hanya nilai ≥ Rp500.000. **#89 dan #91:** **tunda** sampai akuntan dan konsultan pajak mengesahkan secara tertulis. |

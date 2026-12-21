@@ -3,6 +3,8 @@
 > **Untuk:** Fawwaz Chaidir, S.Psi. (CEO)
 > **Dasar:** [`AUDIT-PR6-AKRUAL-2026-12-20.md`](AUDIT-PR6-AKRUAL-2026-12-20.md) §3 dan §6.
 > **Cara menjawab:** balas per nomor, misalnya *"1a setuju, 1b tunda, 2 setuju, 3: belum di produksi …"*. Jawaban Bapak dicatat di `BUSINESS-DECISIONS.md` sebagai **"dikonfirmasi langsung oleh CEO"**.
+> **STATUS: DIJAWAB CEO 21 Des 2026** — dicatat sebagai #88–#95 (dikonfirmasi), #96–#98, RENCANA §1d (K-19 … K-21). Ringkasan jawaban di bagian akhir.
+>
 > **Batas waktu:** bagian 1–3 sebaiknya diputuskan **≤ 21 Des 2026**, sebelum pembekuan perubahan 23 Des.
 
 ---
@@ -65,3 +67,21 @@ Kedelapan keputusan ini ditulis oleh sesi developer dengan label "Keputusan CEO"
 ---
 
 **Setelah Bapak menjawab:** auditor mencatat jawaban di `BUSINESS-DECISIONS.md` (dengan keterangan "dikonfirmasi langsung oleh CEO, tanggal …"), memperbarui laporan audit PR #6 §6, dan menyiapkan instruksi perbaikan untuk developer yang mengikuti keputusan itu.
+
+---
+
+## Jawaban CEO (21 Desember 2026)
+
+| No | Jawaban | Dicatat sebagai |
+|---|---|---|
+| 1a, 1c, 1e, 1f, 1g, 1h | setuju | #88, #90, #92, #93, #94, #95 dikonfirmasi |
+| 1b, 1d | setuju — sudah dikonfirmasi pemilik dan konsultan pajak | #89, #91 dikonfirmasi |
+| 2a | akuntan: Alfina Nur Atika | #96 |
+| 2b | konsultan pajak: Nur Sahbir Khan | #96 |
+| 2c | tenggat 15 Jan 2027 | #96 |
+| 3a | PR #5 belum di produksi | #97 |
+| 3b | deploy PR #5: 6 Jan 2027 | #97 |
+| 3c | PR #6: 6–20 Jan 2027 | #97 |
+| 3d | cek PPN produksi: belum dijalankan | #97 (wajib sebelum 6 Jan) |
+| 4a, 4c | setuju | #98 |
+| 4b | setuju — FM: Elva Aditya, Admin: Alfina Nur Atika | #98 |
