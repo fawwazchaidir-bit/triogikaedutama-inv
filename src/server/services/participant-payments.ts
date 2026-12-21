@@ -508,6 +508,26 @@ export function assertFraudAccepted(m: { transactionStatus: "settlement" | "capt
   );
 }
 
+// ───────────────────────────── Pengaman profil pajak (#110) ─────────────────────────────
+
+/**
+ * Invoice dari web diterbitkan TANPA PPN (baris tanpa pajak, produk `WEB-<id>` tanpa konfigurasi pajak) karena lembaga non-PKP (keputusan CEO #110). Bila
+ * pengaturan perusahaan berstatus PKP (`company_settings.isPkp = true`), invoice tanpa PPN akan salah pajak dan jurnal PPN buku akrual hilang — maka pesanan
+ * BARU tidak diterbitkan: `422 TAX_PROFILE_MISMATCH`, masuk kotak Pengecualian, dapat diproses ulang setelah profil pajak dikoreksi (`fixableInFms`).
+ * Pra-cek MURNI: hanya membaca `company_settings`; dipanggil pada event pertama per pesanan (invoice belum ada) SEBELUM pelanggan/produk dibuat dan sebelum
+ * nomor invoice dicek/dialokasikan, jadi penolakan ini tidak meninggalkan apa pun (tidak ada invoice, pelanggan, produk `WEB-<id>`, nomor terpakai, pembayaran).
+ * Event berikutnya untuk pesanan yang invoicenya SUDAH terbit tidak diperiksa (tidak ada invoice baru; uang yang diterima tetap harus dicatat), dan jalur
+ * invoice manual tidak disentuh.
+ */
+async function assertNonPkp(tx: Tx): Promise<void> {
+  const s = await tx.companySettings.findUnique({ where: { id: 1 }, select: { isPkp: true } });
+  if (!s?.isPkp) return;
+  throw invalid(
+    "TAX_PROFILE_MISMATCH",
+    "Pengaturan perusahaan menandai lembaga sebagai PKP (Pengusaha Kena Pajak), padahal invoice dari web diterbitkan tanpa PPN (keputusan #110: lembaga non-PKP). Pesanan ini tidak diterbitkan agar tidak ada invoice tanpa PPN pada perusahaan PKP; tidak ada yang dibuat di FMS. Administrator memeriksa Pajak → Ubah profil pajak: bila lembaga memang bukan PKP, koreksi lalu Finance klik Proses ulang; bila sudah PKP, integrasi belum mendukung PPN dan perlu keputusan baru.",
+  );
+}
+
 // ───────────────────────────── Pemrosesan ─────────────────────────────
 
 export interface ProcessContext {
@@ -537,7 +557,7 @@ const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 } as const;
  *   skema (di luar fungsi) → [v1.2] status kartu capture ≠ fraud accept (FRAUD_NOT_ACCEPTED) → harga (PRICE_MISMATCH) → jenis (KIND_NOT_SUPPORTED) → [dedupe ID pembayaran] → akun penerima & go-live (ACCOUNT_NOT_CONFIGURED)
  *   → paidAt ≥ go-live (BEFORE_GO_LIVE) → paidAt tidak di masa depan (PAID_AT_IN_FUTURE) → penomoran terkonfirmasi → buku terbuka → tanggal > saldo awal akun
  *   → kecocokan registrasi (bila invoice sudah ada) → jenis/nominal vs sisa SETELAH nota kredit (SETTLED_BY_CREDIT_NOTE, OVERPAYMENT, KIND_MISMATCH)
- *   → [invoice baru] periode program (PROGRAM_PERIOD_REQUIRED/INVALID; pra-cek murni, SEBELUM nomor invoice dialokasikan/dicek) → nomor bentrok → buat+terbit → bayar.
+ *   → [invoice baru] [v1.2] profil pajak non-PKP (TAX_PROFILE_MISMATCH) → jenis/nominal terhadap totalBill → periode program (PROGRAM_PERIOD_REQUIRED/INVALID; pra-cek murni, SEBELUM nomor invoice dialokasikan/dicek) → nomor bentrok → buat+terbit → bayar.
  * Dedupe diletakkan di depan pra-cek konfigurasi: kiriman ulang untuk pembayaran yang SUDAH tercatat harus tetap 200 walau, mis., buku baru ditutup sesudahnya.
  */
 export async function processParticipantPayment(db: PrismaClient, input: ParticipantPaymentInput, ctx: ProcessContext): Promise<ParticipantPaymentResult> {
@@ -674,6 +694,8 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
     invoiceNumber = inv.number;
     programPeriod = periodSourceOf(inv.items[0]);
   } else {
+    // [v1.2, #110] Event pertama pesanan ini akan MENERBITKAN invoice tanpa PPN: tolak lebih dulu bila profil pajak perusahaan PKP (pra-cek murni, sebelum ada yang dibuat).
+    await assertNonPkp(tx);
     // Event pertama pesanan ini: nominal diperiksa terhadap totalBill SEBELUM ada yang dibuat.
     assertKindFits(kind, pay.amount, { total: reg.pricing.totalBill, paid: 0, balance: reg.pricing.totalBill });
     // Periode program (v1.1): pra-cek MURNI (hanya membaca accrualStartDate dan bendera produk), setelah jenis/nominal dan SEBELUM nomor invoice dicek/dialokasikan.

@@ -36,6 +36,8 @@ Selama profil belum diaktifkan, halaman Pajak tidak menghitung estimasi PPh bada
 
 > Angka pada halaman Pajak adalah **estimasi manajemen** dari pembukuan basis kas, **bukan SPT**.
 
+> **Pengaman integrasi website (keputusan CEO #110).** Invoice dari website diterbitkan **tanpa PPN** karena lembaga non-PKP. Karena itu kotak **PKP** harus **tidak tercentang**: bila tercentang, setiap pesanan website **baru** ditolak dengan alasan *Perusahaan berstatus PKP* (`TAX_PROFILE_MISMATCH`) dan masuk **Pengecualian integrasi** (Bab {{ref:29}}), tanpa membuat invoice. Bila centang itu keliru, hilangkan lalu minta Finance menekan **Proses ulang**. Bila lembaga memang sudah PKP, **jangan** menghilangkan centang hanya untuk meloloskan pesanan: integrasi belum mendukung PPN dan butuh keputusan baru.
+
 ## Tips & Kesalahan Umum
 
 - Konsultasikan tarif, rezim, dan DPP dengan konsultan pajak **sebelum** mengaktifkannya.

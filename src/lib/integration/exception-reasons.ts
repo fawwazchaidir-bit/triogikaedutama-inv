@@ -2,9 +2,9 @@
  * Alasan penolakan bisnis pembayaran peserta yang MASUK kotak pengecualian integrasi (`integration_events`) untuk ditangani Finance.
  * Murni (tanpa DB/server) agar dipakai bersama layanan, notifikasi, dan UI.
  *
- * Katalog v1.2: 17 alasan — 13 dari v1.0, ditambah v1.1 (era buku akrual) PROGRAM_PERIOD_REQUIRED, PROGRAM_PERIOD_INVALID,
- * SETTLED_BY_CREDIT_NOTE, dan v1.2 (keputusan CEO #113) FRAUD_NOT_ACCEPTED. TIDAK ada ACCRUAL_PERIOD_CLOSED: kunci akrual selalu bagian dari kunci kas,
- * jadi BOOKS_CLOSED sudah mencakup.
+ * Katalog v1.2: 18 alasan — 13 dari v1.0, ditambah v1.1 (era buku akrual) PROGRAM_PERIOD_REQUIRED, PROGRAM_PERIOD_INVALID,
+ * SETTLED_BY_CREDIT_NOTE, dan v1.2 FRAUD_NOT_ACCEPTED (keputusan CEO #113) serta TAX_PROFILE_MISMATCH (#110). TIDAK ada ACCRUAL_PERIOD_CLOSED: kunci
+ * akrual selalu bagian dari kunci kas, jadi BOOKS_CLOSED sudah mencakup.
  *
  * Yang TIDAK masuk kotak (cukup tercatat di audit log mesin): `BEFORE_GO_LIVE` (web seharusnya sudah menyaring), `CONCURRENT_DUPLICATE`
  * (sementara), kegagalan bentuk skema (bug klien), dan semua kegagalan autentikasi/idempotensi (ditolak sebelum sampai ke layanan).
@@ -130,6 +130,12 @@ export const EXCEPTION_REASONS = {
     "Pembayaran kartu dilaporkan berstatus capture, tetapi fraudStatus dari Midtrans bukan accept (challenge atau deny) atau tidak dikirim web. Uang belum pasti diterima, sehingga FMS tidak menerbitkan invoice dan tidak mencatat pembayarannya (keputusan #113).",
     "Jangan dicatat manual dulu. Periksa transaksinya di dasbor Midtrans: bila sudah accept atau settlement, minta web mengirim ulang dengan status terbaru dan kunci idempotensi baru (pengecualian ini menutup sendiri). Bila ditolak (deny) atau tidak jadi dibayar, klik Tandai selesai beserta alasannya.",
     false,
+  ),
+  TAX_PROFILE_MISMATCH: reason(
+    "Perusahaan berstatus PKP, invoice web diterbitkan tanpa PPN",
+    "Pengaturan perusahaan menandai lembaga sebagai PKP (Pengusaha Kena Pajak), padahal invoice dari web diterbitkan tanpa PPN (keputusan #110: lembaga non-PKP). Pesanan ini tidak diterbitkan agar tidak ada invoice tanpa PPN pada perusahaan PKP; tidak ada invoice, pelanggan, produk, atau pembayaran yang dibuat.",
+    "Administrator memeriksa menu Pajak → Ubah profil pajak. Bila lembaga memang bukan PKP, hapus centang PKP lalu klik Proses ulang. Bila lembaga sudah PKP, jangan ubah profil: integrasi belum mendukung PPN — tangani pesanan manual (invoice dengan PPN dan catat pembayarannya), klik Tandai selesai beserta alasannya, dan laporkan ke CEO/pengembang untuk keputusan baru.",
+    true,
   ),
 } satisfies Record<string, ExceptionReasonInfo>;
 

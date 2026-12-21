@@ -3,13 +3,13 @@ import { EXCEPTION_REASONS, EXCEPTION_REASON_IDS, describeExceptionReason, isExc
 
 /** Daftar alasan yang MASUK kotak pengecualian integrasi dikunci di sini (spec D12): menambah/mengurangi harus disengaja. */
 describe("alasan pengecualian integrasi", () => {
-  it("persis 17 alasan (13 v1.0 + PROGRAM_PERIOD_REQUIRED, PROGRAM_PERIOD_INVALID, SETTLED_BY_CREDIT_NOTE dari v1.1 + FRAUD_NOT_ACCEPTED dari v1.2/#113); TIDAK ada ACCRUAL_PERIOD_CLOSED", () => {
+  it("persis 18 alasan (13 v1.0 + PROGRAM_PERIOD_REQUIRED, PROGRAM_PERIOD_INVALID, SETTLED_BY_CREDIT_NOTE dari v1.1 + FRAUD_NOT_ACCEPTED (#113) dan TAX_PROFILE_MISMATCH (#110) dari v1.2); TIDAK ada ACCRUAL_PERIOD_CLOSED", () => {
     expect([...EXCEPTION_REASON_IDS].sort()).toEqual([
       "ACCOUNT_NOT_CONFIGURED", "ACCOUNT_OPENING_DATE", "BOOKS_CLOSED", "EXTERNAL_ID_REUSED", "FRAUD_NOT_ACCEPTED", "INVOICE_CANCELLED", "INVOICE_NUMBER_COLLISION", "KIND_MISMATCH",
       "KIND_NOT_SUPPORTED", "NUMBERING_NOT_CONFIRMED", "OVERPAYMENT", "PAID_AT_IN_FUTURE", "PRICE_MISMATCH", "PROGRAM_PERIOD_INVALID", "PROGRAM_PERIOD_REQUIRED",
-      "REGISTRATION_MISMATCH", "SETTLED_BY_CREDIT_NOTE",
+      "REGISTRATION_MISMATCH", "SETTLED_BY_CREDIT_NOTE", "TAX_PROFILE_MISMATCH",
     ]);
-    expect(EXCEPTION_REASON_IDS).toHaveLength(17);
+    expect(EXCEPTION_REASON_IDS).toHaveLength(18);
     expect(isExceptionReason("ACCRUAL_PERIOD_CLOSED")).toBe(false);
   });
 
@@ -40,12 +40,15 @@ describe("alasan pengecualian integrasi", () => {
     // [v1.1] produk ditandai "diakui saat terbit" (PROGRAM_PERIOD_REQUIRED), nota kredit dibatalkan (SETTLED_BY_CREDIT_NOTE). PROGRAM_PERIOD_INVALID: data jadwal di web yang keliru.
     expect(EXCEPTION_REASON_IDS.filter((id) => EXCEPTION_REASONS[id].fixableInFms).sort()).toEqual([
       "ACCOUNT_NOT_CONFIGURED", "ACCOUNT_OPENING_DATE", "BOOKS_CLOSED", "INVOICE_NUMBER_COLLISION", "NUMBERING_NOT_CONFIRMED", "PAID_AT_IN_FUTURE",
-      "PROGRAM_PERIOD_REQUIRED", "SETTLED_BY_CREDIT_NOTE",
+      "PROGRAM_PERIOD_REQUIRED", "SETTLED_BY_CREDIT_NOTE", "TAX_PROFILE_MISMATCH",
     ]);
     expect(EXCEPTION_REASONS.PROGRAM_PERIOD_INVALID.fixableInFms).toBe(false);
     // [v1.2, #113] FRAUD_NOT_ACCEPTED: isi kiriman itu sendiri yang belum sah (status kartu belum accept); perbaikannya di web/Midtrans, bukan di FMS.
     expect(EXCEPTION_REASONS.FRAUD_NOT_ACCEPTED.fixableInFms).toBe(false);
     expect(EXCEPTION_REASONS.FRAUD_NOT_ACCEPTED.fix).toMatch(/dasbor Midtrans.*Tandai selesai/);
+    // [v1.2, #110] TAX_PROFILE_MISMATCH: dapat diperbaiki di FMS (profil pajak dikoreksi Administrator, lalu Proses ulang); bila lembaga memang PKP, jalannya manual + keputusan baru.
+    expect(EXCEPTION_REASONS.TAX_PROFILE_MISMATCH.fixableInFms).toBe(true);
+    expect(EXCEPTION_REASONS.TAX_PROFILE_MISMATCH.fix).toMatch(/Ubah profil pajak.*Proses ulang.*Tandai selesai/);
     expect(EXCEPTION_REASONS.PROGRAM_PERIOD_REQUIRED.fix).toMatch(/diakui saat terbit.*Proses ulang/);
     expect(EXCEPTION_REASONS.SETTLED_BY_CREDIT_NOTE.fix).toMatch(/membatalkannya.*Proses ulang/);
     expect(EXCEPTION_REASONS.INVOICE_NUMBER_COLLISION.fix).toMatch(/Penomoran.*Proses ulang/);
