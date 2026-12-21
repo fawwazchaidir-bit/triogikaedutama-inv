@@ -1,0 +1,60 @@
+# R6-B2 (audit PR #6): uji mutasi terjadwal / manual. Mutan dinyatakan mati hanya karena assertion (scripts/mutation/run.ts);
+# laporan scripts/mutation/out/report.json diunggah sebagai artefak. Jadwal & tombol manual baru aktif sesudah berkas ini ada di branch default;
+# pemicu pull_request (paths) menjalankannya pada PR yang mengubah mutan, migrasi, atau workflow ini.
+name: Uji mutasi
+
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: "Saringan id mutan (kosong = semua)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "17 19 * * 0" # Senin 02:17 WIB
+  pull_request:
+    paths: ["scripts/mutation/**", "prisma/migrations/**", ".github/workflows/mutation.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: trilogika
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: trilogika_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U trilogika" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://trilogika:ci_password@localhost:5432/trilogika_test?schema=public
+      TEST_DATABASE_URL: postgresql://trilogika:ci_password@localhost:5432/trilogika_test?schema=public
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Dependensi sistem (pdftotext untuk uji PDF)
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run: npm ci
+      - run: npx prisma migrate deploy
+      - name: Uji mutasi (mati hanya karena assertion)
+        env:
+          FILTER: ${{ github.event.inputs.filter }}
+        run: npm run test:mutation -- $FILTER
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report
+          path: scripts/mutation/out/report.json
+          if-no-files-found: warn

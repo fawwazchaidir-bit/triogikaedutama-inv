@@ -477,5 +477,315 @@
         "file": "tests/integration/r6-a5-vat-residual.test.ts"
       }
     ]
+  },
+  {
+    "id": "R6-B2-SQL-freeze-off",
+    "kind": "sql",
+    "why": "pagar beku buku akrual (accrual_freeze_guard) tidak lagi menolak",
+    "sql": {
+      "function": "accrual_freeze_guard(date,text)"
+    },
+    "find": "IF lock_date IS NOT NULL AND d <= lock_date THEN",
+    "replace": "IF false THEN",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/accrual-period-round2.test.ts",
+        "t": "jadwal program, tagihan, tautan"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-SQL-freeze-boundary",
+    "kind": "sql",
+    "why": "pagar beku meloloskan tanggal tepat pada batas kunci",
+    "sql": {
+      "function": "accrual_freeze_guard(date,text)"
+    },
+    "find": "AND d <= lock_date THEN",
+    "replace": "AND d < lock_date THEN",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/accrual-period-round2.test.ts",
+        "t": "jadwal program, tagihan, tautan"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-SQL-bill-capacity",
+    "kind": "sql",
+    "why": "kapasitas tautan tagihan per tanggal mengabaikan tautan yang entrinya dibalik kemudian",
+    "sql": {
+      "function": "trg_vendor_bill_payments_capacity()"
+    },
+    "find": "(l.r IS NULL OR l.r > c.t)",
+    "replace": "(l.r IS NULL)",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/accrual-diagnostics.test.ts",
+        "t": "kapasitas per tanggal"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-SQL-cn-backfill-xmin",
+    "kind": "sql",
+    "why": "pintas backfill nota kredit diberikan juga untuk refund yang disisipkan di transaksi yang sama",
+    "sql": {
+      "function": "trg_credit_notes_check()"
+    },
+    "find": "AND p.\"paymentDate\" = NEW.\"creditNoteDate\" AND age(p.xmin) > 0",
+    "replace": "AND p.\"paymentDate\" = NEW.\"creditNoteDate\"",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/creditnote-backfill-gate.test.ts",
+        "t": "refund yang disisipkan"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-SQL-cn-backfill-date",
+    "kind": "sql",
+    "why": "pintas backfill nota kredit tidak lagi mensyaratkan tanggal NK = tanggal refund",
+    "sql": {
+      "function": "trg_credit_notes_check()"
+    },
+    "find": "AND p.\"paymentDate\" = NEW.\"creditNoteDate\" AND age(p.xmin) > 0",
+    "replace": "AND age(p.xmin) > 0",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/p09-creditnote-cancel-gate.test.ts",
+        "t": "NK refund bertanggal"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-SQL-k14-snapshot",
+    "kind": "sql",
+    "why": "K-14: salinan nama pemasok palsu saat persetujuan tidak ditimpa data pemasok",
+    "sql": {
+      "function": "trg_vendor_bills_vendor_snapshot()"
+    },
+    "find": "NEW.\"vendorNameSnapshot\" := v_name;",
+    "replace": "NEW.\"vendorNameSnapshot\" := COALESCE(NEW.\"vendorNameSnapshot\", v_name);",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/vendor-snapshot-k14.test.ts",
+        "t": "salinan tidak dapat diubah"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-SQL-k14-immutable",
+    "kind": "sql",
+    "why": "K-14: salinan pemasok boleh diubah sesudah disetujui",
+    "sql": {
+      "function": "trg_vendor_bills_vendor_snapshot()"
+    },
+    "find": "ELSIF NEW.\"vendorNameSnapshot\" IS DISTINCT FROM OLD.\"vendorNameSnapshot\" OR NEW.\"vendorNpwpSnapshot\" IS DISTINCT FROM OLD.\"vendorNpwpSnapshot\" THEN",
+    "replace": "ELSIF false THEN",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/vendor-snapshot-k14.test.ts",
+        "t": "salinan tidak dapat diubah"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-SQL-inclusive-tax",
+    "kind": "sql",
+    "why": "trigger pajak INCLUSIVE ≥ S tidak lagi menolak transisi lewat SQL",
+    "sql": {
+      "function": "trg_invoices_inclusive_tax()"
+    },
+    "find": "IF bad IS NOT NULL THEN",
+    "replace": "IF false THEN",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/invoice-inclusive-tax.test.ts",
+        "t": "SQL langsung"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-SQL-C04-reason-min5",
+    "kind": "sql",
+    "why": "C-04: CHECK alasan nota kredit manual menerima 3 karakter",
+    "sql": {
+      "constraint": {
+        "table": "credit_notes",
+        "name": "credit_notes_reason_min5"
+      }
+    },
+    "find": ">= 5",
+    "replace": ">= 3",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/p2-c02-c04-db-guards.test.ts",
+        "t": "alasan nota kredit manual"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-C-03-actor",
+    "why": "C-03: ID permintaan milik pengguna lain dengan isi sama dikembalikan sebagai replay",
+    "file": "src/server/services/credit-notes.ts",
+    "find": "prev.createdById !== actor.userId || prev.requestHash !== hash",
+    "replace": "prev.requestHash !== hash",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/p2-c03-idempotency.test.ts",
+        "t": "ID sama \\+ isi sama"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-C-03-tombstone",
+    "why": "C-03: menghapus draft nota kredit tidak meninggalkan jejak (tombstone)",
+    "file": "src/server/services/credit-notes.ts",
+    "find": "if (cur.requestKey) {",
+    "replace": "if (false) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/p2-c03-idempotency.test.ts",
+        "t": "draft dihapus"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-C-04-codepoint",
+    "why": "C-04: panjang alasan dihitung per unit UTF-16, bukan per karakter",
+    "file": "src/server/services/credit-notes.ts",
+    "find": "const min5 = (s: string) => [...s].length >= 5;",
+    "replace": "const min5 = (s: string) => s.length >= 5;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/p2-c03-idempotency.test.ts",
+        "t": "review P2"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-C-12-upto",
+    "why": "C-12: pembatalan invoice sesudah tanggal laporan ikut terlihat",
+    "file": "src/server/services/revenue-plans.ts",
+    "find": "cancel !== null && (upTo === undefined || cancel <= upTo)",
+    "replace": "cancel !== null",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/p2-c12-cancel-upto.test.ts",
+        "t": "toAccrualInvoice"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-C-12-boundary",
+    "why": "C-12: pembatalan tepat pada tanggal laporan disembunyikan",
+    "file": "src/server/services/revenue-plans.ts",
+    "find": "cancel !== null && (upTo === undefined || cancel <= upTo)",
+    "replace": "cancel !== null && (upTo === undefined || cancel < upTo)",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/p2-c12-cancel-upto.test.ts",
+        "t": "toAccrualInvoice"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-C-12-callsite",
+    "why": "C-12: pemuat buku akrual tidak meneruskan tanggal laporan ke toAccrualInvoice",
+    "file": "src/server/services/accrual-ledger.ts",
+    "find": "invoices: rows.map((i) => toAccrualInvoice(i, tz, upTo)),",
+    "replace": "invoices: rows.map((i) => toAccrualInvoice(i, tz)),",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/p2-c12-cancel-upto.test.ts",
+        "t": "laporan pendapatan diterima"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-WP-11-bell-latest",
+    "why": "WP-11: lonceng program berakhir menghitung jadwal lama (bukan seq terbaru)",
+    "file": "src/server/services/program-bell.ts",
+    "find": "cand.filter((c) => maxSeq.get(c.invoiceItemId) === c.seq).map((c) => c.invoiceItemId)",
+    "replace": "cand.map((c) => c.invoiceItemId)",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/wp11-program-ending-bell.test.ts",
+        "t": "hanya program terbit"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-WP-11-bell-cancelled",
+    "why": "WP-11: lonceng program berakhir ikut menghitung invoice batal",
+    "file": "src/server/services/program-bell.ts",
+    "find": ", invoiceItem: { invoice: { status: \"ISSUED\" } } },",
+    "replace": " },",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/wp11-program-ending-bell.test.ts",
+        "t": "hanya program terbit"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-WP-11-dash-deferred",
+    "why": "WP-11: saldo pendapatan diterima di muka di dasbor bertanda terbalik",
+    "file": "src/lib/accounting/accrual/dashboard.ts",
+    "find": "deferred += l.credit - l.debit;",
+    "replace": "deferred += l.debit - l.credit;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/wp11-accrual-dashboard.test.ts",
+        "t": "fuzz 60"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-WP-11-dash-clamp",
+    "why": "WP-11: rentang dasbor tidak dipangkas ke tanggal mulai akrual",
+    "file": "src/lib/accounting/accrual/dashboard.ts",
+    "find": "const fromEff = maxD(from, startDate);",
+    "replace": "const fromEff = from;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/wp11-accrual-dashboard.test.ts",
+        "t": "fuzz 60"
+      }
+    ]
+  },
+  {
+    "id": "R6-B2-WP-11-push",
+    "why": "WP-11: tagihan yang langsung disetujui FM/Admin tetap memicu push bill.pending",
+    "file": "src/server/services/vendor-bills.ts",
+    "find": "if (!approvedDirectly) {",
+    "replace": "if (true) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/bill-pending-push.test.ts",
+        "t": "FM/Admin mencatat"
+      }
+    ]
   }
 ]

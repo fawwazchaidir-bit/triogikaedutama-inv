@@ -29,3 +29,4 @@ tests/.artifacts/
 .idea/
 .vscode/
 /bench-results
+scripts/mutation/out/
