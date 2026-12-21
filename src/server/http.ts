@@ -104,6 +104,16 @@ export function errorResponse(err: unknown): NextResponse {
   // Pagar foto buku akrual (trigger trg_accrual_snapshots_guard / accounting_periods_zz_accrual_*, WP-10).
   const accrualPeriod = /(?:Foto buku akrual|Buku akrual bulan sebelumnya|Buka kembali buku akrual|Buku akrual dimulai|Buku akrual belum diaktifkan|Periode kas \S+ belum ditutup: buku akrual)[^\n"`]*/.exec(msg)?.[0];
   if (accrualPeriod) return NextResponse.json({ error: { code: "CONFLICT", message: accrualPeriod } }, { status: 409 });
+  // R6-B5 (audit PR #6 A-12): CHECK alasan nota kredit ≥ 5 karakter (C-04, dibuat NOT VALID — baris lama yang melanggar tetap ada sampai
+  // diperbaiki). Mengubah baris itu (ajukan/terbitkan/batalkan) melanggar CHECK → galat isian per kolom (422), bukan 500.
+  if (/credit_notes_cancel_reason_min5/.test(msg)) {
+    const m = "Alasan pembatalan nota kredit wajib diisi (minimal 5 karakter). Lengkapi alasannya lewat Administrator.";
+    return NextResponse.json({ error: { code: "VALIDATION", message: m, fieldErrors: { cancelReason: m } } }, { status: 422 });
+  }
+  if (/credit_notes_reason_min5/.test(msg)) {
+    const m = "Alasan nota kredit wajib diisi (minimal 5 karakter). Lengkapi alasannya lewat Administrator.";
+    return NextResponse.json({ error: { code: "VALIDATION", message: m, fieldErrors: { reason: m } } }, { status: 422 });
+  }
   // Pagar nota kredit (trigger credit_notes_check / payments_credit_notes, WP-05): pesannya ditulis untuk pengguna.
   const creditNote = /Nota kredit[^\n"`]*/.exec(msg)?.[0];
   if (creditNote) return NextResponse.json({ error: { code: "CONFLICT", message: creditNote } }, { status: 409 });

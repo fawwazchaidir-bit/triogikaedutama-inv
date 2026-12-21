@@ -22,7 +22,6 @@ import { AppError } from "@/server/errors";
 let fx: Fixtures;
 let tick = 0;
 const setDay = (day: string) => vi.setSystemTime(new Date(Date.parse(`${day}T05:00:00.000Z`) + (tick++) * 1000));
-const err = async (p: Promise<unknown>) => (await p.then(() => null, (e: unknown) => e)) as AppError | null;
 const amt = (t: { rows: Record<string, unknown>[] }, re: RegExp) => Number(t.rows.find((r) => re.test(String(r.item ?? "").trim()))?.amount ?? NaN);
 
 beforeEach(async () => {
@@ -70,7 +69,10 @@ describe("#94 dashboard akrual", () => {
   });
 
   it("izin: Staf ditolak; buku akrual gagal disusun → status error (pesan AppError / pesan umum), dashboard lama tetap utuh", async () => {
-    expect((await err(getDashboardAccrual(fx.staff, {}, [])))?.code).toBe("FORBIDDEN");
+    // R6-B6: izin di dalam try — tanpa izin = status "error" pada section ini (tidak melempar, dashboard lain tetap tampil); tanpa data
+    expect(await getDashboardAccrual(fx.staff, {}, [])).toEqual({ status: "error", message: expect.any(String) });
+    // isian tidak sah juga menjadi status "error", bukan pengecualian
+    expect((await getDashboardAccrual(fx.finance, { from: "bukan-tanggal" }, [])).status).toBe("error");
     try {
       boom.err = new AppError("CONFLICT", "Bagan akun belum siap untuk buku akrual (uji).");
       expect(await getDashboardAccrual(fx.finance, {}, [])).toEqual({ status: "error", message: "Bagan akun belum siap untuk buku akrual (uji)." });

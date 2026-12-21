@@ -206,6 +206,7 @@ Laporan audit menyebut "13 migrasi akrual"; daftar aktual adalah **12 migrasi ak
 | 17 | `20261216000000_vendor_bill_vendor_snapshot` | **PR #6** P1 K-14: salinan nama/NPWP pemasok pada tagihan yang disetujui (diisi dengan data terkini — skrip pra-deploy 0.2 (2)) |
 | 18 | `20261217000000_p2_db_guards` | **PR #6** P2 C-02/C-04: trigger rencana pengakuan (seq 1 = tanggal invoice, kunci buku bersama), alasan nota kredit ≥ 5 karakter |
 | 19 | `20261217000100_p2_c03_creditnote_tombstone` | **PR #6** P2 C-03: cakupan tombstone `CREDIT_NOTE` (pelonggaran CHECK `request_tombstones_scope`, #93) |
+| 20 | `20261222000000_r6b3_program_end_index` | **PR #6** R6-B3: indeks parsial `revenue_recognition_plans ("programEnd") WHERE recognition = 'PROGRAM'` (lonceng & saringan program berakhir) — tanpa perubahan data |
 
 ### 7.3 Backfill nota kredit (otomatis di migrasi `20261209000000`)
 
@@ -248,7 +249,8 @@ gerbang 1–2 lembar gerbang):
 
 **Prasyarat skema.** Skrip 0.2 (1)–(3) membaca tabel/kolom buku akrual dari migrasi **PR #5** (`invoice_items.recognition`, `vendor_bills`,
 `company_settings.accrualStartDate`). Jadi skrip ini dijalankan **setelah migrasi PR #5 dan sebelum migrasi PR #6**
-(`20261216000000_vendor_bill_vendor_snapshot`, `20261217000000_p2_db_guards`, `20261217000100_p2_c03_creditnote_tombstone`).
+(`20261216000000_vendor_bill_vendor_snapshot`, `20261217000000_p2_db_guards`, `20261217000100_p2_c03_creditnote_tombstone`,
+`20261222000000_r6b3_program_end_index`).
 
 - **PR #5 sudah terpasang lebih dulu:** jalankan blok 0 seluruhnya sebelum langkah 2 (backup) rilis PR #6.
 - **Deploy gabungan PR #5 + PR #6 pada 6 Jan 2027 (#97)** — aplikasi tetap **mati** (jendela pemeliharaan) dari awal sampai akhir:
@@ -257,7 +259,7 @@ gerbang 1–2 lembar gerbang):
      `20261215000300_p0_credit_note_backfill_subxact`; simpan log + `NOTICE` backfill, 7.3) — **jangan** nyalakan aplikasi;
   3. **skrip pra-deploy 0.2 (1)–(4) dari paket `/tmp/fms-pra-deploy`** (bukan dari checkout `7a7d490`, yang belum memuat K-14/C-14/C-18) — bila ada penghenti (lihat tabel), hentikan rilis PR #6: `npm run build` (masih di commit PR #5) lalu nyalakan aplikasi versi PR #5 saja
      atau pulihkan backup sesuai 7.6, lalu laporkan;
-  4. **migrasi PR #6:** checkout commit rilis PR #6 → `npm ci` → `npm run build` → `npm run db:migrate` (3 migrasi) → nyalakan aplikasi →
+  4. **migrasi PR #6:** checkout commit rilis PR #6 → `npm ci` → `npm run build` → `npm run db:migrate` (~~3~~ 4 migrasi, R6-B3) → nyalakan aplikasi →
      lanjut langkah 4 (reconcile) dst.
 
 0.1 **P0-6 langkah 0 — pemeriksaan PPN inklusif** (hanya-baca; salinan data produksi atau produksi): pada deploy dari versi lama (kode produksi belum memuat skrip ini) pakai `psql "<DATABASE_URL tanpa ?schema=…>" -f /tmp/fms-pra-deploy/scripts/sql/audit-ppn-inklusif.sql` (P6-1); `npm run db:audit-ppn-inklusif` (mencetak keputusan; kode keluar 0 = cabang A, 3 = cabang B) hanya bila kode PR #5 sudah terpasang

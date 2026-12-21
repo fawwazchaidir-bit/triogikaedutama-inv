@@ -7,6 +7,7 @@ import { Notice } from "@/components/ui/card";
 import { TrendChart, type TrendPoint } from "@/components/trend-chart";
 import { formatRupiah } from "@/lib/finance/money";
 import { formatDateShort } from "@/lib/format";
+import { contraNote } from "@/lib/accounting/accrual/dashboard";
 
 /**
  * Keputusan #94 (WP-11): "Ringkasan buku akrual" — dua tile (Pendapatan diakui, Pendapatan diterima di muka) dan garis tren ketiga. Komponen
@@ -57,7 +58,7 @@ export async function AccrualTiles(a: AccrualArgs) {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Tile testId="accrual-recognized" icon={BookCheck} label="Pendapatan Diakui (Akrual)" value={R(d.recognized)} href={`/statements?${q({ type: "income-statement", from: d.from, to: d.to })}`}
           hint={`Buku akrual resmi · tanpa PPN · ${period}`}
-          extra={[d.contra !== 0 ? `sudah dikurangi nota kredit/pembatalan ${R(d.contra)}` : "", d.clamped ? `buku akrual dimulai ${formatDateShort(d.startDate)}` : ""].filter(Boolean).join(" · ") || undefined} />
+          extra={[contraNote(d.contra, R), d.clamped ? `buku akrual dimulai ${formatDateShort(d.startDate)}` : ""].filter(Boolean).join(" · ") || undefined} />
         <Tile testId="accrual-deferred" icon={CalendarClock} label="Pendapatan Diterima di Muka" value={R(d.deferred)} href={`/statements?${q({ type: "deferred-revenue", to: d.to })}`}
           hint={`Sisa per ${formatDateShort(d.to)} · program belum terlaksana`} />
       </div>

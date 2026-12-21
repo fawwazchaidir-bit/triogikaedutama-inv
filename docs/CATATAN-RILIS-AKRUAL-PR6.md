@@ -81,13 +81,14 @@ Perbaikan lanjutan atas audit 21 Des ([`AUDIT-PR6-PR7-PR8-2026-12-21.md`](AUDIT-
 skrip pra-deploy dari commit rilis PR #6 (blok 0.0); selisih PPN > Rp1 selalu galat (usulan U-3); panduan & lembar UAT mengikuti I-8; test smoke
 akrual dipisah ke spesifikasi baru; test I-8 memeriksa kode keluar `db:reconcile`; redaksi gerbang 2. Status: lampiran D laporan audit itu.
 
-## 4. Migrasi baru (3, semua aditif)
+## 4. Migrasi baru (~~3~~ 4, semua aditif)
 
 | Migrasi | Isi |
 |---|---|
 | `20261216000000_vendor_bill_vendor_snapshot` | K-14: salinan nama/NPWP pemasok pada tagihan yang disetujui (diisi dengan data pemasok terkini) |
 | `20261217000000_p2_db_guards` | C-02/C-04: trigger rencana pengakuan (kunci buku bersama, seq 1 = tanggal invoice); CHECK alasan nota kredit ≥ 5 karakter |
 | `20261217000100_p2_c03_creditnote_tombstone` | C-03: cakupan tombstone `CREDIT_NOTE` (pelonggaran CHECK `request_tombstones_scope`, #93) |
+| `20261222000000_r6b3_program_end_index` | R6-B3: indeks parsial tanggal selesai program (baris PROGRAM) untuk lonceng & saringan "program berakhir"; saringan dibatasi ≤ 92 hari (422) |
 
 ## 5. Langkah pra-deploy
 

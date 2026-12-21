@@ -794,6 +794,8 @@ model RevenueRecognitionPlan {
   createdBy   User        @relation("RevenuePlanCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
 
   @@unique([invoiceItemId, seq])
+  // R6-B3: indeks parsial "revenue_recognition_plans_program_end_idx" (programEnd WHERE recognition = 'PROGRAM') dibuat di SQL migrasi
+  // 20261222000000_r6b3_program_end_index — Prisma schema tidak dapat menyatakan indeks parsial.
   @@map("revenue_recognition_plans")
 }
 
