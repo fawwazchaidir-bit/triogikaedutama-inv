@@ -645,7 +645,7 @@ export async function payVendorBill(actor: Actor, billId: string, raw: unknown, 
       const gone = await tx.requestTombstone.findUnique({ where: { requestKey: key } });
       if (gone) {
         // R6-A4 (A-05): jejak dari cakupan lain (mis. draft nota kredit yang dihapus) = ID dipakai untuk dokumen lain, bukan "pengajuan dibatalkan".
-      if (gone.scope !== "CASH_ENTRY" || gone.actorId !== actor.userId || (gone.requestHash && gone.requestHash !== hash)) {
+        if (gone.scope !== "CASH_ENTRY" || gone.actorId !== actor.userId || (gone.requestHash && gone.requestHash !== hash)) {
           throw Errors.conflict("ID permintaan ini sudah dipakai untuk entri lain (nominal, kategori, atau isi berbeda). Periksa daftar entri sebelum mengirim ulang.", { reason: "REQUEST_KEY_MISMATCH" });
         }
         throw Errors.conflict("Pengajuan ini sudah dibatalkan oleh pencatat. Mulai pengajuan baru bila masih diperlukan.", { reason: "REQUEST_CANCELLED" });

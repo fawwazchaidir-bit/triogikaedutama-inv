@@ -159,7 +159,7 @@ export async function getEntryByRequestKey(actor: Actor, key: string): Promise<E
   const k = parseInput(z.object({ key: uuid }), { key }).key;
   const e = await prisma.cashEntry.findFirst({ where: { requestKey: k, createdById: actor.userId }, select: { id: true } });
   if (e) return { state: "SAVED", entry: await getEntryDtoById(e.id) };
-  const t = await prisma.requestTombstone.findFirst({ where: { requestKey: k, actorId: actor.userId } });
+  const t = await prisma.requestTombstone.findFirst({ where: { requestKey: k, actorId: actor.userId, scope: "CASH_ENTRY" } }); // R6-A4: jejak nota kredit bukan pengajuan kas
   return t ? { state: "CANCELLED", cancelledAt: t.createdAt.toISOString(), summary: t.summary } : null;
 }
 

@@ -6,7 +6,7 @@ import type { Actor } from "@/server/actor";
 import type { AppError } from "@/server/errors";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { createCreditNote, deleteCreditNote } from "@/server/services/credit-notes";
-import { cancelPendingEntry, createEntry } from "@/server/services/cash-entries";
+import { cancelPendingEntry, createEntry, getEntryByRequestKey } from "@/server/services/cash-entries";
 import { createVendor, createVendorBill, payVendorBill } from "@/server/services/vendor-bills";
 
 /**
@@ -51,6 +51,8 @@ describe("R6-A4 jejak ID permintaan disaring menurut cakupan", () => {
     const e = await err(createEntry(fx.staff, { requestKey: key, entryDate: "2027-01-12", cashAccountId: fx.bankAcctId, counterAccountId: fx.coa["6-1300"]!, direction: "OUT", amount: 50_000, description: "Uji cakupan jejak" }, { requireKey: true }));
     expect([e?.code, e?.extra]).toEqual(["CONFLICT", { reason: "REQUEST_KEY_MISMATCH" }]);
     expect(await prisma.cashEntry.count({ where: { requestKey: key } })).toBe(0);
+    // pemulihan status ID (halaman dimuat ulang) tidak menyebut jejak nota kredit sebagai "pengajuan kas dibatalkan"
+    expect(await getEntryByRequestKey(fx.staff, key)).toBeNull();
     // ID baru tetap dapat dicatat seperti biasa
     expect((await createEntry(fx.staff, { requestKey: randomUUID(), entryDate: "2027-01-12", cashAccountId: fx.bankAcctId, counterAccountId: fx.coa["6-1300"]!, direction: "OUT", amount: 50_000, description: "Uji cakupan jejak" }, { requireKey: true })).id).toBeTruthy();
   });
