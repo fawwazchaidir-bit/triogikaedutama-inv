@@ -1,0 +1,186 @@
+# Catatan Rilis — Integrasi Web Utama → FMS (PR #7, kontrak v1.2)
+
+> **Dasar:** [`AUDIT-PR6-PR7-PR8-2026-12-21.md`](AUDIT-PR6-PR7-PR8-2026-12-21.md) §4 (temuan P7-G1 … P7-G5, P7-1 … P7-7),
+> [`INSTRUKSI-PERBAIKAN-PR7.md`](INSTRUKSI-PERBAIKAN-PR7.md), lembar keputusan CEO [`KEPUTUSAN-CEO-PR7-2026-12-21.md`](KEPUTUSAN-CEO-PR7-2026-12-21.md) dan
+> keputusan resmi **#104–#117** ([`BUSINESS-DECISIONS.md`](BUSINESS-DECISIONS.md)). Kontrak: [`INTEGRASI-WEB-UTAMA.md`](INTEGRASI-WEB-UTAMA.md) **v1.2**.
+> Rilis sebelumnya: [`CATATAN-RILIS-AKRUAL-PR6.md`](CATATAN-RILIS-AKRUAL-PR6.md). Runbook umum: [`DEPLOYMENT.md`](DEPLOYMENT.md) §6 · uji staging: [`STAGING.md`](STAGING.md) §7.y.
+> Ringkasan untuk reviewer manusia (Elva Aditya, Alfina Nur Atika): [`RINGKASAN-REVIEWER-PR7.md`](RINGKASAN-REVIEWER-PR7.md).
+>
+> **Status (jujur).** PR #7 **belum di-merge** dan **belum go-live**. Merge mengikuti #98 (review manusia, audit ulang, CI GitHub hijau, staging dan UAT sendiri);
+> pengecualian #102 (khusus PR #6) tidak berlaku (#104). Pembekuan perubahan 23 Des 2026 – 5 Jan 2027 berlaku untuk `main`. **Go-live adalah SYARAT, bukan tanggal** (#104, #107):
+> setelah tutup buku akrual Januari 2027 selesai dan PR #6 terpasang di produksi (paling cepat Februari 2027), dan setelah semua butir checklist
+> [kontrak §11](INTEGRASI-WEB-UTAMA.md) terpenuhi. Dokumen ini **tidak** menetapkan tanggal go-live.
+
+## 1. Apa ini, dan apa yang tidak
+
+Peserta yang membayar program lewat website (Midtrans) otomatis dibuatkan **pelanggan, invoice terbit, dan pembayaran** di FMS (satu transaksi), tanpa input manual staf.
+Pembayaran masuk ke akun penampung "Midtrans (dalam penyelesaian)" (#108). Pesanan yang ditolak aturan pembukuan tidak hilang: masuk kotak **Pengecualian integrasi**
+untuk ditangani Finance. Pembayaran web baru **terbukti** setelah cocok dengan laporan settlement Midtrans (#113).
+
+**Tidak dikerjakan di PR ini (sengaja):** pelunasan DP, refund, void, dan pembatalan pendaftaran dari web (fase 2 = PR terpisah; pelunasan dari web ditolak `KIND_NOT_SUPPORTED`
+dan dicatat manual oleh Finance); jurnal otomatis pencairan Midtrans → BCA dan selisihnya (#109: manual Finance); status "sudah ditinjau" untuk selisih settlement;
+filter "Sumber = Web" pada daftar Invoice; pembersihan data pribadi `integration_events.requestBody` (usulan **W-4**, menunggu CEO); PPN (lembaga non-PKP, #110).
+Buku kas dan perilaku buku besar **tidak diubah**: test emas kas lulus tanpa memperbarui baseline; `deriveLines`/`loadGl` tidak disentuh.
+
+## 2. Yang terasa bagi Finance Manager (Elva Aditya; juga Administrator)
+
+| Perubahan | Rujukan |
+|---|---|
+| Menu baru **Pengecualian integrasi** (`/integration-exceptions`): tab *Menunggu penanganan / Sudah diproses / Ditandai selesai*, filter alasan dan kata kunci, tiap baris memuat **penyebab dan cara memperbaiki**. Aksi **Proses ulang** (menjalankan pemrosesan yang sama atas data tersimpan) dan **Tandai selesai** (alasan ≥ 5 karakter). **18 alasan** penolakan (13 era kas + 3 era akrual + 2 baru v1.2). Staf tidak melihat menu maupun API-nya | Kontrak §7, §8.4; #107 |
+| Menu baru **Pencocokan settlement** (`/integration-settlement`): unggah CSV laporan settlement Midtrans → **Pratinjau** → konfirmasi → hasil tercatat; tab *Belum dicocokkan / Selisih / Cocok / Riwayat impor*; umur dalam hari dan penanda **Terlambat** (> 2 hari). Pelaksana harian Administrator; **Elva Aditya = cadangan** (izin `integration:settlement`) | Kontrak §8.11, §8.12; #113, #117 |
+| **Lonceng** baru: "pengecualian integrasi menunggu penanganan" (merah), "N pembayaran web belum dicocokkan lebih dari 2 hari" (kuning), "N selisih settlement belum ditinjau" (merah). Lonceng "program berakhir" (PR #6, #95) **tetap ada berdampingan**. Butir bernilai 0 tidak tampil | #95, #113, #117 |
+| **Notifikasi desktop** (bila kunci VAPID terpasang): `integration.exception` (pengecualian baru) dan `integration.settlement` (satu ringkasan per hari kerja bila ada belum-dicocokkan > 2 hari atau selisih; hari bersih tidak mengirim) | Kontrak §8.12 |
+| **Invoice otomatis**: terbit oleh pengguna sistem "Integrasi: *nama kredensial*" (peran Finance Manager, tidak dapat login), satu baris produk `WEB-<id program>`, **tanpa PPN**, satuan "Peserta"; **jatuh tempo = tanggal terbit + termin** (bawaan Pengaturan perusahaan), bukan lagi hari terbit (invoice DP tidak langsung tampil terlambat) | #107, #110; audit P7-5 |
+| **Pelanggan**: pilihan **Sumber** (Manual · Web utama · Semua; bawaan Manual) dan lencana "Web"; satu pelanggan per peserta, dikenali dari email. **Produk**: kode berawalan `WEB-` dicadangkan untuk integrasi (staf tidak dapat membuat atau mengganti kode ke awalan itu); produk asal web berlencana "Dari web utama"; Administrator/Finance Manager tetap dapat menandai produk "diakui saat terbit" | #111, #115; audit P7-6 |
+| **Pemeriksaan pembayaran**: pembayaran asal web **tidak lagi otomatis terbukti** — "belum terbukti — menunggu settlement" (peringatan, tidak menggagalkan tutup buku) sampai COCOK; SELISIH = temuan yang harus ditinjau. Filter baru "Web belum terbukti (settlement)". Pembayaran non-web tidak berubah | #113 |
+| **Tutup buku**: butir **PERINGATAN** "pengecualian integrasi `OPEN` bertanggal ≤ akhir bulan". Kebijakan #107(3): kotak Pengecualian **bersih** sebelum tutup buku — peringatan itu **jangan diakui begitu saja** | #107, #116 (WI-9) |
+| **SOP baru**: harian (impor settlement, tinjau selisih dan belum-dicocokkan, tangani Pengecualian), mingguan Finance Manager (tinjau daftar invoice otomatis; sistem tidak menyimpan tanda "sudah ditinjau", catat di catatan kerja), sebelum tutup buku. Panduan Finance Manager **Bab 29** | Kontrak §8.12 butir 4; #107 |
+| **Laba kas ≠ laba akrual**: pembayaran web tidak menjadi pendapatan akrual sampai program berjalan (laporan resmi = akrual, #69). Contoh hitung tangan: [`RINGKASAN-REVIEWER-PR7.md`](RINGKASAN-REVIEWER-PR7.md) dan kontrak §10 | #116 (WI-11) |
+
+## 3. Yang terasa bagi Administrator (Alfina Nur Atika)
+
+| Perubahan | Rujukan |
+|---|---|
+| **Pengaturan → Integrasi**: kredensial kini punya **Akun penerima pembayaran**, **Tanggal go-live**, dan **Termin pembayaran invoice** (opsional, 0–365 hari kalender; kosong = bawaan Pengaturan perusahaan; berlaku untuk invoice DP maupun penuh). Checklist **kesiapan** per kredensial (lima butir: akun dipilih · akun = akun penampung · go-live terisi · penomoran terkonfirmasi · buku belum ditutup sejak go-live) | Kontrak §8.5; #104; audit P7-5 |
+| Bagian baru **Akun penampung payment gateway**: Administrator **menetapkan** akun kas/bank aktif sebagai akun penampung (mis. "Midtrans (dalam penyelesaian)") dan dapat **mencabut penanda** (alasan ≥ 5 karakter; ditolak selama kredensial aktif memakainya). Akun penerima kredensial **wajib** akun penampung; rekening bank/kas biasa **ditolak** (saat disimpan `422`, saat pembayaran diproses `409 ACCOUNT_NOT_CONFIGURED` → Pengecualian). Penanda disimpan di tabel integrasi baru, bukan di `cash_accounts`. Pencairan ke BCA dicatat Finance sebagai **Transfer** | #108; audit P7-4 |
+| **Pelaksana harian pencocokan settlement** (impor CSV laporan Midtrans; UAT dengan **berkas NYATA** sebelum go-live — format CSV di kode masih **asumsi**, kontrak §14c). Skrip `npm run db:settlement-backfill` (tanpa `--apply` hanya melaporkan) hanya perlu bila ada pembayaran web yang tercatat **sebelum** fitur ini (mis. database staging); di produksi tidak ada | #113, #117 |
+| **Peninjau harian kotak Pengecualian** (cadangan Elva Aditya). Menyaksikan **bukti webhook server Midtrans** di staging sebelum go-live | #107, #117, #105 |
+| **Profil pajak**: pengaturan perusahaan produksi wajib **non-PKP** (`isPkp = false`). Bila dicentang PKP, setiap pesanan web baru ditolak `TAX_PROFILE_MISMATCH` dan menumpuk di Pengecualian. Bukti konfirmasi konsultan pajak dilampirkan tertulis bersama pengesahan 15 Jan 2027 (#96) | #110 |
+| **Server**: `APP_TIMEZONE` wajib `Asia/Jakarta` (atau kosong) — aplikasi menolak start dengan zona lain; `INTEGRATION_MASTER_KEY` terpasang bila kredensial dibuat; kunci VAPID bila notifikasi desktop diinginkan. Panduan Administrator **Bab 20** | #99 |
+| Keputusan pengakuan pendapatan **per produk** (akuntan) untuk program tanpa jadwal/belajar mandiri, **sebelum** pesanan pertama; tanpa itu pesanan masuk Pengecualian `PROGRAM_PERIOD_REQUIRED` | #115 |
+
+## 4. Yang terasa bagi tim web (kontrak v1.2) — penanggung jawab sisi website: CEO (#106)
+
+Bentuk kabel v1.1 tetap berlaku; v1.2 **aditif**, dengan **satu keharusan baru**. Rincian: kontrak §3 butir 7, §5–§9, §15c.
+
+| Perubahan | Yang harus dilakukan web | Rujukan |
+|---|---|---|
+| Field baru `payment.midtrans.fraudStatus` (`accept` · `challenge` · `deny`; opsional di skema). **`capture` hanya diterima bila `fraudStatus = accept`**; `capture` dengan `challenge`/`deny` **atau tanpa `fraudStatus`** → `422 FRAUD_NOT_ACCEPTED` (masuk Pengecualian; **Proses ulang atas isi yang sama ditolak lagi**). `settlement` tidak berubah | Web **wajib** meneruskan `fraud_status` Midtrans apa adanya (jangan mengisi `accept` bila Midtrans tidak mengirimnya), tidak mengirim `capture` yang belum `accept`, dan mengirim ulang dengan **`externalId` sama + `Idempotency-Key` baru** (`wp:<externalId>:r<n>`) setelah Midtrans memutuskan | #113; kontrak §5.1, §9 butir 13 |
+| Alasan baru `TAX_PROFILE_MISMATCH` (`422`): FMS berstatus PKP, pesanan baru tidak diterbitkan. Tanpa `fieldErrors` | Tidak ada yang diubah di web; perlakukan **permanen** (event `GAGAL`, berhenti retry otomatis); Finance/Administrator mengoreksi profil pajak lalu **Proses ulang**, web **Kirim ulang** (kunci baru → `200`) | #110; §9 butir 14 |
+| **Pesanan terikat ke kredensial pembuatnya**: `GET` status/PDF dan event lanjutan hanya oleh kredensial yang sama; kredensial lain mendapat `404 INVOICE_NOT_FOUND` (sama persis dengan pesanan yang belum ada), `422 EXTERNAL_ID_REUSED` atau `422 REGISTRATION_MISMATCH` — **tanpa alasan baru** | Pakai **satu** kredensial; ganti rahasia dengan **Rotasi**, bukan membuat kredensial baru (kredensial pengganti tidak mewarisi pesanan lama) | Audit P7-3; §4 |
+| Jadwal program atau isi pendaftaran yang **berbeda** dari kiriman pertama pesanan (event baru maupun kiriman ulang `externalId` sama) → `422 REGISTRATION_MISMATCH` (+`differences`); dulu diabaikan diam-diam | Kirim jadwal/isi yang konsisten per pesanan; perubahan jadwal setelah terbit ditangani Finance manual (**Ubah jadwal**) | Audit P7-6; §6 langkah 10, §9 butir 12 |
+| Akun penerima bukan akun penampung → `409 ACCOUNT_NOT_CONFIGURED` (alasan lama, **tanpa kode baru**) | Tidak ada | #108 |
+| `invoice.dueDate` pada respons dan PDF = tanggal terbit + termin (bukan lagi tanggal terbit). **Bidang dan bentuk sama** | Tidak ada | Audit P7-5 |
+| Awalan kode produk `WEB-` dicadangkan di FMS | Tidak ada (web tetap mengirim `program.id`) | Audit P7-6 |
+| Katalog alasan yang masuk kotak: **16 → 18** (+ `FRAUD_NOT_ACCEPTED`, `TAX_PROFILE_MISMATCH`) | `reason` yang tidak dikenal web diperlakukan sebagai `4xx` permanen | §7 |
+| **Prasyarat go-live sisi web:** bukti **webhook server Midtrans** (bukan hanya callback browser) di staging, disaksikan Administrator | CEO/tim web menyiapkan; langkah uji di kontrak §11 dan `STAGING.md` §7.y | #105, #106 |
+
+Tidak berubah: tanda tangan HMAC, `Idempotency-Key`, bentuk respons sukses, endpoint, scope, dan perilaku era kas.
+
+## 5. Keputusan resmi yang menjadi dasar
+
+Pemetaan label kontrak → nomor resmi ada di [kontrak §1.1](INTEGRASI-WEB-UTAMA.md). Label "K-1…K-11" versi sebelumnya sudah diganti **WI-1…WI-11**.
+
+| Nomor | Isi singkat | Terimplementasi di |
+|---|---|---|
+| #104 | Integrasi dimajukan; go-live setelah tutup buku akrual Januari 2027 dan PR #6 di produksi (paling cepat Februari 2027); akun Midtrans bertanggal saldo awal ≥ 1 Jan 2027, di luar pembekuan | Dokumen/checklist (kontrak §8.5, §11; `STAGING.md`) — bukan kode |
+| #105, #106 | Bukti webhook server Midtrans di staging disaksikan Administrator; penanggung jawab sisi web = CEO | Checklist go-live (kontrak §11) |
+| #107 | Invoice web terbit otomatis (pengecualian maker ≠ checker), bersyarat: pencocokan harian, tinjauan mingguan FM, kotak Pengecualian bersih | Terbit otomatis: kode. Syarat: Pencocokan settlement (kode) + SOP/checklist (prosedur) |
+| #108 | Akun penampung wajib; rekening bank biasa ditolak; pencairan = Transfer | Kode (R7-C4) |
+| #109 | Biaya layanan tidak dicatat per transaksi; selisih pencairan lebih → 4-2100, kurang → 6-1800 | `externalMeta` + prosedur manual Finance |
+| #110 | Tanpa PPN, non-PKP; pengaman `isPkp` → `TAX_PROFILE_MISMATCH` | Kode (R7-C3) |
+| #111, #112 | Satu pelanggan per peserta (email); hanya pesanan online berbayar setelah go-live | Kode (v1.0) |
+| #113, #117 | `capture` hanya bila `fraud_status = accept`; pembayaran web "belum dicocokkan" sampai cocok dengan settlement; pencocokan harian oleh Alfina Nur Atika, cadangan Elva Aditya | Kode (R7-C1, R7-C2) |
+| #114 | Sembilan pertanyaan kontrak §14 disetujui sesuai usulan | Kontrak §14 |
+| #115 (WI-1), #116 (WI-3…WI-9, WI-11) | Pesanan tanpa jadwal sah ditolak ke Pengecualian; ketetapan teknis era akrual | Kode (v1.1) |
+
+## 6. Migrasi baru (4, semua aditif; berurutan setelah migrasi PR #6 `20261222000000`)
+
+| Migrasi | Isi |
+|---|---|
+| `20261223000000_integration_participant_payments` | Kolom asal eksternal `externalSource`/`externalRef` pada `invoices`, `payments`, `customers` (+ `payments.externalMeta`), `users.isSystem`, `api_clients` (`goLiveDate`, `receivingCashAccountId`, `systemUserId`), tabel `integration_events`; trigger `invoices_external_immutable` dan `customers_external_immutable` (hanya menolak); indeks unik pelanggan manual diganti indeks parsial. **Menyentuh tabel lama — dicatat sebagai usulan W-3** |
+| `20261224000000_integration_clearing_account` | Tabel baru `integration_clearing_accounts` (penanda akun penampung; #108) |
+| `20261224000100_integration_invoice_term` | Kolom `api_clients.invoiceTermDays` (nullable; CHECK 0–365; tabel milik integrasi) |
+| `20261224000200_integration_settlement_matching` | Tiga tabel baru `integration_settlement_matches`, `_batches`, `_rows` + enum + CHECK + trigger append-only pada tabel baru itu (#113) |
+
+Tidak ada migrasi yang berisi `INSERT`/`UPDATE` data; baris lama tidak diubah. Pembuktian (R7-B1): pada database scratch berisi data `main`, jumlah baris dan checksum md5 kolom lama di 50 tabel lama **identik** sebelum dan sesudah migrasi integrasi,
+`prisma migrate diff` tanpa drift, `db:reconcile` bersih. **Rollback** = pulihkan backup sebelum upgrade ([`DEPLOYMENT.md`](DEPLOYMENT.md) §6 dan §7.6); migrasi tidak menyediakan "down".
+
+### 6a. Pengecualian aturan main RENCANA-AKRUAL §2 — menunggu CEO
+
+PR ini menyimpang dari aturan "tabel lama tidak disentuh" dan "test lama tidak diubah" (kolom/trigger/indeks pada tabel lama; 14 berkas test lama berubah karena satu izin baru, satu menu baru,
+satu kategori notifikasi baru, dan daftar tabel `TRUNCATE`). Seluruhnya dicatat dengan bukti kesetaraan perilaku data lama di [`USULAN-KEPUTUSAN.md`](USULAN-KEPUTUSAN.md) **W-3**
+(status: **Menunggu CEO**); retensi data pribadi di **W-4** (**Menunggu CEO**). Paket perbaikan R7-C1 … R7-C8 menambah **satu** kolom opsional pada tabel milik integrasi (`api_clients.invoiceTermDays`, R7-C6) dan tabel integrasi **baru**; **tidak** ada kolom, trigger, atau indeks baru pada `invoices`, `payments`, `cash_accounts`, atau tabel keuangan lain (catatan per tahap di W-3).
+
+## 7. Langkah pra-deploy dan urutan go-live
+
+Urutan ini **wajib**; **Tanggal go-live diisi paling akhir** karena go-live kosong menahan pemrosesan (`409 ACCOUNT_NOT_CONFIGURED`). Rincian klik demi klik ada di kontrak §11.
+
+| # | Langkah | Pelaksana |
+|--:|---|---|
+| 0 | Prasyarat waktu: PR #6 live di produksi, **tutup buku akrual Januari 2027 selesai** (#104); PR #7 sudah lolos audit ulang, CI GitHub hijau, review manusia, dan staging/UAT sendiri (#98) | CEO · Elva Aditya · Alfina Nur Atika |
+| 1 | Backup; deploy PR #7 mengikuti [`DEPLOYMENT.md`](DEPLOYMENT.md) §6 (`git pull` → `npm ci` → `npm run build` → `npm run db:migrate` → restart); cek `GET /api/health` dan `npm run db:reconcile` (**bersih**; data lama tidak bergeser) | Administrator |
+| 2 | `.env` produksi: `APP_TIMEZONE` kosong atau `Asia/Jakarta`; `INTEGRATION_MASTER_KEY` (≥ 32 karakter; **jangan diganti** setelah kredensial dibuat); kunci VAPID bila perlu | Administrator |
+| 3 | Bagan akun aset "Midtrans (dalam penyelesaian)" (tanpa centang "dapat dipilih pada pencatatan kas manual") lalu **akun kas/bank** dengan saldo awal 0 dan **tanggal saldo awal ≥ 2027-01-01** dan sebelum go-live | Administrator |
+| 4 | **Tetapkan** akun itu sebagai **akun penampung** (Pengaturan → Integrasi → Akun penampung payment gateway) | Administrator |
+| 5 | Pastikan profil pajak **non-PKP**; penomoran invoice dikonfirmasi; Pengaturan perusahaan **disimpan** (logo, cap, tanda tangan — snapshot saat terbit tidak dapat diperbaiki); rekening default aktif = BCA lembaga | Administrator |
+| 6 | Buat **kredensial** (scope `participant-payments:write` dan `:read`, IP allowlist = IP server web, akun penerima = akun penampung, termin invoice bila perlu), **Tanggal go-live dibiarkan KOSONG**; salin Key ID dan Rahasia ke `.env` web | Administrator → CEO/tim web |
+| 7 | Keputusan pengakuan pendapatan per produk; tidak ada produk berawalan `WEB-` buatan manusia | Akuntan · Finance Manager · Administrator |
+| 8 | **UAT** di staging: (a) impor laporan settlement **NYATA** Midtrans — Order ID dan Nominal bruto terdeteksi benar, pembayaran uji COCOK, nominal diubah = SELISIH, berkas sama ditolak, Elva membuktikan dapat mengimpor; (b) **bukti webhook server Midtrans** (browser ditutup sebelum redirect) disaksikan Alfina; (c) `capture` + `challenge`/tanpa `fraudStatus` berhenti di `FRAUD_NOT_ACCEPTED`; (d) uji ujung ke ujung (`STAGING.md` §7.y, kontrak §17) | Alfina Nur Atika · Elva Aditya · CEO/tim web |
+| 9 | Syarat #107 berjalan: pencocokan harian siap; **tinjauan mingguan** Finance Manager terjadwal; peninjau harian kotak Pengecualian ditetapkan (Alfina; cadangan Elva); kotak Pengecualian bersih | Elva Aditya · Alfina Nur Atika |
+| 10 | Web memakai `fraudStatus` dari `fraud_status` Midtrans; `.env` web terisi (`FMS_BASE_URL`, `FMS_KEY_ID`, `FMS_SECRET`, `FMS_GO_LIVE_DATE` **sama** dengan go-live FMS, `FMS_EMAIL_ENABLED` hanya bila templat email disetujui, #114) | CEO/tim web |
+| 11 | **Terakhir:** isi **Tanggal go-live** pada kredensial (tanggal ditetapkan CEO/Administrator, bukan oleh dokumen ini; sesudah tutup buku Januari 2027), lalu web menyalakan `FMS_ENABLED`; pantau lonceng dan Pengecualian pada hari-hari pertama | CEO · Administrator |
+
+## 8. Status paket perbaikan (instruksi PR #7)
+
+| Paket | Status | Isi dan penyimpangan yang dicatat terbuka | Commit |
+|---|---|---|---|
+| R7-A1 | Selesai | Usulan W-1/W-2 dihapus (dijawab CEO → #104–#117); rujukan "#88/#89" versi PR #7 diganti nomor resmi; `BUSINESS-DECISIONS.md` identik dengan `main` | `2bab66c` |
+| R7-A2 | Selesai | Label K-1…K-11 milik integrasi → WI-1…WI-11 | `e42fc30` |
+| R7-A3 | Selesai | Usulan **W-3** (pengecualian aturan main §2; bukti kesetaraan) dan **W-4** (retensi data pribadi); catatan tahap C ditambahkan | `23e9c70` |
+| R7-B1 | Selesai | `main` digabung (merge commit); konflik diselesaikan sesuai tabel instruksi; panduan dibangun ulang; satu test balapan tutup buku **milik integrasi** disesuaikan dengan urutan kunci baru (R6-B4); kode produksi tidak berubah | `8917066`, `9fb0f16`, `148dc43` |
+| R7-B2 | Selesai | `translateKnownError` mengenali pagar PR #6 (C-04, urutan rencana, status rencana, COMMIT seq 1) → `422 PROGRAM_PERIOD_REQUIRED` (katalog tidak bertambah); `APP_TIMEZONE` = `Asia/Jakarta` di dokumen; test invarian I-1…I-8 + `db:reconcile` bersih atas alur web lengkap (DP, penuh, nota kredit, refund, pembatalan; era kas/akrual/campuran); lonceng berdampingan; penjaga pengguna sistem | `6d110cb`, `80bb775` |
+| R7-C1 | Selesai | `fraudStatus` (#113): `capture` hanya bila `accept`; kontrak v1.2 | `6a1c00f` |
+| R7-C2 | Selesai | Pencocokan settlement: skema, mesin, impor CSV, pemeriksaan pembayaran (bagian 1); halaman, lonceng, ringkasan harian (bagian 2). **Format CSV = asumsi; UAT berkas nyata wajib** | `b0c6a06`, `486be3e`, `7204c33`, `da533f8`, `7cb1ef1`, `edfd4ad` |
+| R7-C3 | Selesai | Pengaman PKP → `TAX_PROFILE_MISMATCH` (#110) | `edc593f`, `ec13943` |
+| R7-C4 | Selesai | Akun penerima wajib akun penampung (#108); penanda di tabel integrasi baru | `b164021` |
+| R7-C5 | Selesai | Pesanan terikat ke kredensial pembuatnya, tanpa kolom baru | `03ce1bd` |
+| R7-C6 | Selesai | Termin invoice web dari pengaturan kredensial (kolom `api_clients.invoiceTermDays`) | `dc3e95d` |
+| R7-C7 | Selesai (a)(b)(c); (d) = usulan W-4 | (a) Proses ulang memeriksa ulang scope; (b) awalan `WEB-` dicadangkan; (c) jadwal/pendaftaran berbeda → `REGISTRATION_MISMATCH`; (d) retensi **diusulkan**, pengerjaan menunggu CEO | `6ea57f6`, `056700b`, `21afda8`, `b7897e1`, `6681c4d` |
+| R7-C8 | Selesai | Checklist go-live (#104, #105, #106, #107, #110, #113, #117), SOP, `STAGING.md`, panduan Bab 20 dan 29 | `2a97516` |
+| R7-D1 | Selesai | Catatan rilis ini | commit "R7-D1" |
+| R7-D2 | **Diisi tahap verifikasi** | Hasil test lengkap (§9). Belum terisi di dokumen ini | — |
+| R7-D3 | Selesai | [`RINGKASAN-REVIEWER-PR7.md`](RINGKASAN-REVIEWER-PR7.md) | commit "R7-D3" |
+| R7-D4 | Selesai | Kontrak ditandai v1.2, "disetujui" mengacu ke nomor resmi, konsistensi dokumen diperiksa programatik | commit "R7-D4" |
+
+## 9. Hasil test (R7-D2) — **belum diisi; diganti angka nyata oleh tahap verifikasi**
+
+> Baris bertanda `⟦DIISI-D2⟧` **belum dijalankan/terisi**. Jangan menganggapnya lulus. Tahap verifikasi mengganti penanda itu dengan perintah yang benar-benar dijalankan,
+> jumlah lulus/gagal/skip apa adanya, dan hash commit yang diuji; penyimpangan lingkungan (mis. hak database uji) dicatat di sini.
+
+| Langkah | Perintah | Hasil |
+|---|---|---|
+| Lint | `npm run lint` | `⟦DIISI-D2⟧` |
+| Typecheck | `npm run typecheck` | `⟦DIISI-D2⟧` |
+| Unit + integrasi + cakupan | `npm run test:coverage` | `⟦DIISI-D2⟧` file / test lulus / gagal / skip; cakupan `⟦DIISI-D2⟧` |
+| Build | `npm run build` | `⟦DIISI-D2⟧` |
+| E2E | `npm run test:e2e` | `⟦DIISI-D2⟧` |
+| Konfigurasi produksi — S aktif | `npm run test:prod-config` | `⟦DIISI-D2⟧` |
+| Konfigurasi produksi — prestart | `npm run test:prod-config:prestart` | `⟦DIISI-D2⟧` |
+| E2E konfigurasi produksi | `npm run test:e2e:prod-config` | `⟦DIISI-D2⟧` |
+| Test emas kas (baseline **tidak** diperbarui) | termasuk di `test:coverage` (`cash-golden`) | `⟦DIISI-D2⟧` |
+| Uji mutasi | `npm run test:mutation` | `⟦DIISI-D2⟧` (mutan PR #7: 47 di `scripts/mutation/mutants.json` — R7-B2 ×4, R7-C5 ×4, R7-C7a ×3, R7-C7b ×4, R7-C7c ×6, R7-C2 ×17, R7-C2b ×9) |
+| `prisma migrate deploy` pada database kosong dan pada salinan berisi data `main`; `prisma migrate diff` | — | `⟦DIISI-D2⟧` |
+| `db:reconcile` (database uji/scratch, bukan produksi) | `npm run db:reconcile` | `⟦DIISI-D2⟧` |
+| CI GitHub (wajib hijau setelah billing pulih; #86 **tidak** berlaku untuk PR #7) | run pada commit akhir | `⟦DIISI-D2⟧` |
+
+Hal yang **belum dan tidak dapat dibuktikan oleh test otomatis**: kecocokan parser dengan berkas settlement **nyata** Midtrans (berkas uji di repo **sintetis**), bukti webhook server Midtrans, dan perilaku web
+setelah diubah (repositori web tidak diubah oleh PR ini).
+
+## 10. Risiko terbuka
+
+1. **Format CSV settlement Midtrans diasumsikan** (kontrak §14c, §13 butir 14). Gagal-aman (tidak pernah COCOK palsu) tetapi pencocokan harian bisa tidak berjalan sampai alias ditambahkan. UAT Alfina dengan berkas nyata = syarat go-live.
+2. **Web harus diubah** untuk `fraudStatus` (kontrak §9 butir 13) dan dibuktikan memakai webhook server (#105); keduanya di luar repositori ini.
+3. **W-3 dan W-4 menunggu CEO.** Selama W-3 belum dijawab, pengecualian aturan main §2 belum bernomor.
+4. **Peninjauan manual bergantung orang**: kotak Pengecualian bersih sebelum tutup buku dan tinjauan mingguan adalah prosedur; sistem hanya memberi PERINGATAN, bukan memblokir (#116). Sistem tidak menyimpan tanda "sudah ditinjau".
+5. Penanda akun penampung adalah tindakan Administrator yang diaudit; sistem tidak dapat mengenali apakah akun yang ditandai benar-benar "dalam penyelesaian" — pengawasnya pencocokan settlement.
+6. Pelunasan, refund, void, dan pembatalan dari web belum otomatis (fase 2): angka FMS bisa tertinggal dari web sampai Finance mencatat manual (kontrak §13 butir 1).
+
+## 11. Pengesahan — diisi oleh pengesah sendiri, bukan developer
+
+| Peran | Nama | Yang disahkan | Tanggal | Paraf |
+|---|---|---|---|---|
+| Finance Manager (reviewer alur & angka, #98b) | Elva Aditya | Alur invoice/pembayaran/lonceng/laporan; contoh hitung tangan; SOP mingguan dan tutup buku | | |
+| Administrator (reviewer deploy, #98b) | Alfina Nur Atika | Migrasi, akun penampung, kredensial, pencocokan settlement harian (UAT berkas nyata), saksi bukti webhook | | |
+| Penanggung jawab sisi website (#106) | Fawwaz Chaidir (CEO) | `fraudStatus` diteruskan; bukti webhook server Midtrans di staging; keputusan W-3 dan W-4 | | |
+| Konsultan pajak | Nur Sahbir Khan | Konfirmasi tertulis status non-PKP (#110), dilampirkan bersama pengesahan 15 Jan 2027 (#96) | | |
