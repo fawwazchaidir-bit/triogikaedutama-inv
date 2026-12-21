@@ -3,7 +3,7 @@
  * (`kind` kosong/"file") atau di definisi fungsi trigger / CHECK constraint basis data TEST (`kind: "sql"`) — lalu menjalankan test targetnya.
  *
  * Mutan dinyatakan MATI hanya bila ada test target yang lulus pada garis dasar lalu GAGAL karena ASSERTION (laporan JSON vitest: status "failed",
- * pesan diawali `AssertionError`, bukan galat koneksi). Crash, timeout, galat tingkat berkas, atau galat non-assertion dicatat CRASH/TIMEOUT dan
+ * pesan diawali `AssertionError` atau galat baku matcher `expect` — lihat ASSERTION — dan bukan galat koneksi). Crash, timeout, galat tingkat berkas, atau galat non-assertion dicatat CRASH/TIMEOUT dan
  * membuat exit ≠ 0 — tidak pernah dihitung "mati". Potongan teks yang tidak ditemukan tepat 1× = INVALID. Exit 0 hanya bila semua mutan MATI.
  * Berkas dan definisi basis data selalu dipulihkan (juga saat runner dihentikan; definisi SQL yang belum pulih dicatat di out/pending-restore.json
  * dan dipulihkan di awal run berikutnya). Laporan: scripts/mutation/out/report.json.
@@ -82,6 +82,9 @@ for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () =
 // ── menjalankan target & mengklasifikasi ──
 interface JsonReport { success: boolean; numPassedTests: number; numFailedTests: number; numFailedTestSuites: number; testResults: { name: string; message: string; assertionResults: { fullName: string; status: string; failureMessages: string[] }[] }[] }
 const tmp = mkdtempSync(path.join(os.tmpdir(), "mutasi-"));
+// Kegagalan ASSERTION = AssertionError, atau galat baku yang dilempar matcher `expect` vitest sendiri (bukan kode yang diuji):
+// `rejects`/`resolves` mendapat hasil sebaliknya, dan matcher yang menerima nilai bertipe salah (mis. toHaveProperty atas undefined).
+const ASSERTION = /^(AssertionError\b|Error: promise (resolved|rejected) .* instead of (rejecting|resolving)|TypeError: \.\w+\(\) expects )/;
 const CONNECTION = /P1001|P1017|Can't reach database|Connection terminated|ECONNREFUSED|Timed out fetching a new connection|terminating connection/;
 const key = (t: Target) => `${t.project}:${t.file}:${t.t ?? ""}`;
 function runTarget(t: Target): { report: JsonReport | null; timedOut: boolean; stderr: string } {
@@ -103,7 +106,7 @@ function classify(t: Target, run: ReturnType<typeof runTarget>, baseline: Set<st
   if (r.success) return { status: "SURVIVED", failedTests: [], firstMessage: "" };
   const failed = r.testResults.flatMap((f) => f.assertionResults).filter((a) => a.status === "failed");
   const assertion = failed.filter((a) => baseline.has(`${key(t)}::${a.fullName}`)
-    && a.failureMessages.some((m) => /^AssertionError\b/.test(m.split("\n")[0]!) && !CONNECTION.test(m)));
+    && a.failureMessages.some((m) => ASSERTION.test(m.split("\n")[0]!) && !CONNECTION.test(m)));
   if (assertion.length) return { status: "KILLED", failedTests: assertion.map((a) => a.fullName), firstMessage: assertion[0]!.failureMessages[0]!.split("\n")[0]!.slice(0, 300) };
   const msg = failed[0]?.failureMessages[0]?.split("\n")[0] ?? `test suite gagal (${r.numFailedTestSuites})`;
   return { status: /timed out/i.test(msg) ? "TIMEOUT" : "CRASH", failedTests: failed.map((a) => a.fullName), firstMessage: msg.slice(0, 300) };
