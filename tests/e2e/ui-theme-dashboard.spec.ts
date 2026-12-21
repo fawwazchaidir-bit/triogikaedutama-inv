@@ -38,7 +38,7 @@ test.describe("tema terang/gelap", () => {
     test(`tema ${t}: teks tetap terbaca di semua halaman utama (kontras ≥ 3:1 terhadap latar efektifnya, alfa dikomposit)`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: t });
       await login(page, "finance");
-      for (const path of ["/dashboard", "/invoices", "/payments", "/statements", "/settings", "/search?q=bima"]) {
+      for (const path of ["/dashboard", "/invoices", "/payments", "/statements", "/settings", "/search?q=bima", "/integration-settlement"]) { // R7-C2: halaman Pencocokan settlement (Finance Manager memegang izinnya)
         await page.goto(path);
         await page.evaluate((v) => document.documentElement.setAttribute("data-theme", v), t);
         await page.waitForTimeout(250); // transisi warna 120 ms
