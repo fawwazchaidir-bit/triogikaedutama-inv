@@ -77,6 +77,10 @@ kredit; C-16 daftar periksa hanya-baca untuk Staf; C-18 urutan kode akun pada ha
 | R6-A6 | Selesai | Pagar **prosedural & kalender** (opsi peringatan di halaman Tutup Buku tidak berguna karena baru tampil setelah PR #6 live); §1 |
 | R6-A7 | Selesai | Kolom isian saja; tidak diisi developer |
 
+Perbaikan lanjutan atas audit 21 Des ([`AUDIT-PR6-PR7-PR8-2026-12-21.md`](AUDIT-PR6-PR7-PR8-2026-12-21.md) temuan P6-1 … P6-6): runbook mengambil
+skrip pra-deploy dari commit rilis PR #6 (blok 0.0); selisih PPN > Rp1 selalu galat (usulan U-3); panduan & lembar UAT mengikuti I-8; test smoke
+akrual dipisah ke spesifikasi baru; test I-8 memeriksa kode keluar `db:reconcile`; redaksi gerbang 2. Status: lampiran D laporan audit itu.
+
 ## 4. Migrasi baru (3, semua aditif)
 
 | Migrasi | Isi |
