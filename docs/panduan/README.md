@@ -5,8 +5,8 @@ Panduan bergambar **per peran**, dibangun dari satu sumber (`bab/*.md` + `figure
 | Peran | Berkas (di `dist/`) | Isi |
 |---|---|---|
 | **Staf Administrasi Keuangan** | `Panduan-Staf-Administrasi-Keuangan.pdf` | Pekerjaan input harian: pelanggan, invoice (draft → ajukan), pembayaran, pengeluaran, kas & bank, rekonsiliasi (sampai draft siap), laporan (hanya lihat) |
-| **Finance Manager** | `Panduan-Finance-Manager.pdf` | Semua pekerjaan Staf **plus** wewenang: verifikasi & terbitkan, pembalikan, refund, jurnal manual, finalisasi rekonsiliasi, pemeriksaan pembayaran lama, setoran pajak, tutup buku, dashboard, **pengecualian integrasi** (pembayaran peserta dari website yang ditolak: Proses ulang / Tandai selesai) |
-| **Administrator** | `Panduan-Administrator.pdf` | Pengguna & peran, pengaturan (perusahaan, rekening, penomoran, keuangan, pajak), integrasi, audit log, pemeriksaan data di server; ringkasan operasional |
+| **Finance Manager** | `Panduan-Finance-Manager.pdf` | Semua pekerjaan Staf **plus** wewenang: verifikasi & terbitkan, pembalikan, refund, jurnal manual, finalisasi rekonsiliasi, pemeriksaan pembayaran lama, setoran pajak, tutup buku, dashboard, **pengecualian integrasi** (pembayaran peserta dari website yang ditolak: Proses ulang / Tandai selesai) dan **pencocokan settlement Midtrans** (cadangan harian + tinjauan mingguan) |
+| **Administrator** | `Panduan-Administrator.pdf` | Pengguna & peran, pengaturan (perusahaan, rekening, penomoran, keuangan, pajak), integrasi (termasuk pelaksana harian **pencocokan settlement Midtrans** dan syarat go-live), audit log, pemeriksaan data di server; ringkasan operasional |
 
 Tiap panduan juga tersedia sebagai `*.html` (gambar di `dist/img/`). Versi `*-mandiri.html` (satu berkas, gambar tertanam; ±15 MB per panduan) dibuat sesuai kebutuhan dengan `--embed` dan tidak disimpan di repo. Panduan gabungan lama (`Panduan-Pengguna-FMS.*`) sudah digantikan oleh ketiga panduan ini.
 

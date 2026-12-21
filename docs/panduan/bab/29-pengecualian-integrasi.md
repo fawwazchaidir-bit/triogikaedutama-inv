@@ -5,7 +5,7 @@
 
 Website pendaftaran program mengirim setiap **pembayaran peserta yang sudah terverifikasi** (Midtrans) ke FMS. FMS mengerjakannya **otomatis**: membuat atau memakai pelanggan peserta, menerbitkan invoice bernomor, lalu mencatat pembayarannya ke akun penerima (mis. "Midtrans (dalam penyelesaian)"). Pada keadaan normal **Anda tidak perlu berbuat apa-apa**.
 
-Bab ini membahas yang terjadi bila FMS **menolak** sebuah pembayaran karena aturan pembukuan, dan apa yang Anda lakukan. Sejak buku akrual berlaku (1 Januari 2027) ada tiga alasan penolakan tambahan — jadwal program dan nota kredit — dan, atas keputusan CEO, dua alasan pengaman: **status kartu** (#113; pembayaran kartu yang belum lolos pemeriksaan fraud Midtrans) dan **profil pajak** (#110; perusahaan berstatus PKP). Ada juga satu hal yang perlu Anda pahami lebih dulu: **laporan resmi memakai basis akrual, sehingga pembayaran peserta tidak langsung menjadi pendapatan** (bagian 29.7).
+Bab ini membahas yang terjadi bila FMS **menolak** sebuah pembayaran karena aturan pembukuan, dan apa yang Anda lakukan. Sejak buku akrual berlaku (1 Januari 2027) ada tiga alasan penolakan tambahan — jadwal program dan nota kredit — dan, atas keputusan CEO, dua alasan pengaman: **status kartu** (#113; pembayaran kartu yang belum lolos pemeriksaan fraud Midtrans) dan **profil pajak** (#110; perusahaan berstatus PKP). Bagian 29.8 membahas **pencocokan settlement Midtrans harian** (keputusan CEO #113): pembayaran web baru terbukti setelah cocok dengan laporan settlement. Ada juga satu hal yang perlu Anda pahami lebih dulu: **laporan resmi memakai basis akrual, sehingga pembayaran peserta tidak langsung menjadi pendapatan** (bagian 29.7).
 
 ## 29.1 Apa itu pengecualian integrasi?
 
@@ -144,6 +144,37 @@ Pembayaran peserta yang berhasil dibukukan tampil seperti biasa:
 <!--role:ADMIN-->
 - **Pencairan ke bank:** saat Midtrans mencairkan dana, Finance Manager mencatat **Transfer** dari akun Midtrans ke rekening bank. Pelunasan DP, refund, dan pembatalan dari website **belum otomatis**: dicatat manual di FMS.
 <!--/role-->
+
+## 29.8 Pencocokan settlement Midtrans (harian)
+
+FMS **tidak memercayai website begitu saja** (keputusan CEO #113): pembayaran peserta dari website berstatus **Belum dicocokkan** sampai FMS melihatnya di **laporan settlement Midtrans** (CSV dari dashboard Midtrans) dengan **nominal bruto yang sama persis**. Pelaksana harian: **Alfina Nur Atika** (Administrator); cadangan: **Elva Aditya** (Finance Manager) saat Alfina berhalangan (#117). Menunya **Pencocokan settlement** (Administrator dan Finance Manager; Staf tidak melihatnya). Pencocokan hanya **bukti** — tidak membuat jurnal dan tidak mengubah invoice atau pembayaran; selisih pencairan ke BCA tetap Anda bereskan di luar halaman ini (Transfer; selisih menurut keputusan #109).
+
+**Mengimpor laporan (setiap hari kerja):**
+
+1. Di dashboard Midtrans, ekspor **laporan settlement (CSV)** sejak impor terakhir. Rentang boleh **tumpang tindih** — baris yang sudah cocok tidak berubah. **Jangan membuka lalu menyimpan ulang** berkas di spreadsheet (id dan angka rusak).
+2. Buka **Pencocokan settlement** → **Impor laporan settlement** → pilih berkas (atau tempel isinya) → **Pratinjau**. Belum ada yang tersimpan. Periksa: kolom **Order ID** dan **Nominal bruto** terbaca benar; jumlah **baris ditolak**; **selisih**; dan **status dibalik** (pembayaran yang sebelumnya cocok kini selisih, atau sebaliknya — wajib dicentang bila ada).
+3. Klik **Impor ke FMS**. Hasilnya tercatat di **Riwayat impor** dan Audit Log. Berkas yang **isinya sama persis** dengan yang pernah diimpor ditolak.
+
+**Membaca hasilnya.** Kartu di atas dan tab memisahkan tiga keadaan:
+
+| Status | Artinya | Yang Anda lakukan |
+|---|---|---|
+| **Belum dicocokkan** | Belum muncul di laporan yang pernah diimpor. **Belum terbukti.** Kolom **Umur** = hari sejak dibayar; **Terlambat** bila lebih dari 2 hari | Impor laporan yang lebih baru. Bila tetap tidak muncul, periksa di dashboard Midtrans; **jangan menganggap uangnya diterima**; laporkan ke penanggung jawab sisi website (CEO) |
+| **Selisih** | Muncul di laporan tetapi ada yang berbeda — nominal, refund/chargeback, status bukan settlement, id transaksi berbeda, atau fraud status bukan accept. Alasan dan **tindak lanjut** tertera pada barisnya | Periksa di dashboard Midtrans, selesaikan penyebabnya, lalu impor laporan koreksi (selisih menjadi Cocok bila bukti sah) |
+| **Cocok** | Terbukti: order id dikenal dan nominal bruto sama persis | — |
+
+Baris laporan yang order id-nya **tidak dikenal** hanya **informasi** (mungkin pesanan lain atau pembayaran web yang belum sampai ke FMS), bukan galat. FMS belum mendukung refund web: refund/chargeback di laporan tampil sebagai Selisih untuk ditangani manual.
+
+**Lonceng dan notifikasi.** Lonceng menampilkan **"N pembayaran web belum dicocokkan lebih dari 2 hari"** dan **"N selisih settlement belum ditinjau"**; keduanya **hilang sendiri** saat sudah bersih. Bila notifikasi desktop aktif (Bab {{ref:1.5}}), Administrator **dan** Finance Manager menerima **satu ringkasan per hari kerja** (kategori *Pencocokan settlement Midtrans*), hanya bila ada yang perlu ditindaklanjuti. "Selisih belum ditinjau" saat ini berarti **status Selisih**: butir itu hilang bila laporan berikutnya membalikkannya menjadi Cocok (belum ada tanda "sudah ditinjau").
+
+<!--role:ADMIN-->
+**Peran Anda (pelaksana harian).** Lakukan langkah impor setiap hari kerja, tinjau tab *Selisih* dan *Belum dicocokkan*, lalu **Pengecualian integrasi** (peninjau harian kotak itu juga Anda, #107). Bila Anda berhalangan, Finance Manager menggantikan — kedua peran dapat mengimpor dan tidak saling menimpa.
+<!--/role-->
+<!--role:FINANCE-->
+**Peran Anda (cadangan, dan tinjauan mingguan).** Saat Administrator pelaksana berhalangan, Anda menjalankan langkah impor di atas dan meninjau **Pengecualian integrasi** harian. Selain itu, syarat integrasi (#107) meminta Finance Manager **meninjau daftar invoice otomatis setiap pekan**: buka **Pencocokan settlement** (setiap baris bertaut ke invoicenya) dan **Pelanggan → Sumber → Web utama**; periksa nominal, nama program, jatuh tempo, dan beberapa PDF; cocokkan jumlahnya dengan dashboard Midtrans. Sistem **tidak** menyimpan tanda "sudah ditinjau" — catat hasil tinjauan di catatan kerja Finance. **Sebelum menutup buku**, kotak *Pengecualian integrasi* harus **bersih** (tab *Menunggu penanganan* nol), dan tidak ada *Selisih* yang belum dijelaskan atau *Belum dicocokkan* terlambat yang belum ditelusuri (Bab {{ref:14.2}}). Pemeriksaan tutup buku hanya memberi **PERINGATAN** untuk pengecualian terbuka — jangan diakui begitu saja.
+<!--/role-->
+
+> **Format CSV Midtrans belum teruji dengan berkas nyata.** Pembaca berkas memakai daftar nama kolom yang diasumsikan. Sebelum go-live, Alfina Nur Atika menguji dengan **berkas settlement nyata** di staging (syarat go-live, #113). Bila judul kolom tidak dikenali, FMS menolak berkas dengan pesan yang menyebut judul yang terbaca; kirim **hanya baris judul** (tanpa data peserta) ke tim teknis.
 
 ## Tips & Kesalahan Umum
 
