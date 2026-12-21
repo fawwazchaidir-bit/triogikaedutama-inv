@@ -111,6 +111,27 @@ describe("R6-A1 I-8 di buku nyata", () => {
     expect(list.checks.filter((x) => x.severity === "HARD" && !x.ok)).toEqual([]); // salah posting seimbang lolos semua butir WAJIB — hanya I-8 yang menangkap
     const running = (await checkRunningAccrualBook("2026-11-02"))!;
     expect(running.errors.map((v) => v.code)).toEqual(["I-8"]);
+    // P6-5 (audit 21 Des): `db:reconcile` sendiri (skrip yang sama, di proses ini agar keluaran mesin yang dirusak ikut terpakai) → kode keluar 1
+    // dengan baris galat I-8. Skrip memakai jam nyata (hari ini ≥ S sintetis 1 Okt 2026).
+    const errors: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...m: unknown[]) => { errors.push(m.map(String).join(" ")); });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.useRealTimers();
+    const prevExit = process.exitCode;
+    try {
+      const rec = await import("../../scripts/reconcile");
+      process.exitCode = 0;
+      await rec.main();
+      expect(process.exitCode).toBe(1);
+      expect(errors.join("\n")).toMatch(/buku akrual berjalan: invarian I-8 gagal.*sub-buku PPN 2-1210 .* sumber INVOICE_ISSUE/);
+      await rec.disconnect();
+    } finally {
+      process.exitCode = prevExit;
+      spy.mockRestore(); log.mockRestore(); warn.mockRestore();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      setDay("2026-11-02");
+    }
     const bs = await runAccrualStatement(fx.finance, "balance-sheet", { from: "2026-10-01", to: "2026-10-31", compare: "none" });
     expect(bs.rows.find((r) => String(r.item).startsWith("Selisih PPN keluaran"))).toMatchObject({ item: "Selisih PPN keluaran (harus 0) — TIDAK COCOK, hubungi Administrator", amount: -110_000 }); // buku besar 0 − sub-buku 110.000
     const without = ackAll(list.checks).filter((x) => x !== "accrual-vat-subledger");

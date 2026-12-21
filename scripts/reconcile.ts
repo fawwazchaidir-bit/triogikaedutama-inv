@@ -44,7 +44,8 @@ const EXCLUDED_REV = `(SELECT r."id" FROM payments r JOIN payments o ON o."id" =
    WHERE r."entryType" = 'REVERSAL' AND o."cashAccountId" = r."cashAccountId" AND o."paymentDate" < oa."openingDate" AND r."paymentDate" >= oa."openingDate"
      AND (SELECT v."kind"::text FROM payment_reversal_reviews v WHERE v."reversalPaymentId" = r."id" ORDER BY v."seq" DESC LIMIT 1) = 'RECORDING_ERROR')`;
 
-async function main() {
+/** Satu kali rekonsiliasi; `process.exitCode` = 1 bila ada masalah (galat), 2 bila gagal berjalan. Diekspor agar test dapat memanggilnya di proses yang sama (P6-5). */
+export async function main() {
   const problems: Problem[] = [];
   const add = (check: string, rows: { ref: string; detail: string }[]) => rows.forEach((r) => problems.push({ check, ...r }));
   const q = <T>(sql: string) => prisma.$queryRawUnsafe<T[]>(sql);
@@ -620,4 +621,8 @@ async function main() {
   process.exitCode = 1;
 }
 
-main().catch((e) => { console.error(e); process.exitCode = 2; }).finally(() => prisma.$disconnect());
+/** Untuk test di proses yang sama (P6-5). */
+export const disconnect = () => prisma.$disconnect();
+
+// Dijalankan sebagai skrip (`npm run db:reconcile` / `tsx scripts/reconcile.ts`); bila diimpor (test) tidak berjalan otomatis.
+if (/reconcile\.ts$/.test(process.argv[1] ?? "")) main().catch((e) => { console.error(e); process.exitCode = 2; }).finally(() => prisma.$disconnect());
