@@ -66,7 +66,18 @@ export const neutralizeFormula = (v: string): string => (FORMULA_START.test(v) ?
 /** Teks dari berkas untuk dikutip di pesan/tampilan: bersih, dipotong, dan aman-rumus. */
 export function echo(raw: string, max = 40): string {
   const t = cleanText(raw);
-  return neutralizeFormula(t.length > max ? `${t.slice(0, max)}…` : t);
+  return neutralizeFormula(t.length > max ? `${clipText(t, max)}…` : t);
+}
+
+/**
+ * Potong ke paling banyak `n` unit UTF-16 TANPA membelah pasangan surrogate (emoji): separuh pasangan bukan teks UTF-8 yang sah dan ditolak driver saat menulis ke
+ * database (kolom teks maupun JSONB) — impor satu berkas yang teksnya kebetulan terpotong di tengah emoji akan gagal 500 (tinjauan adversarial tahap R). Dipakai untuk setiap
+ * teks dari berkas yang dipotong sebelum disimpan atau dikutip.
+ */
+export function clipText(s: string, n: number): string {
+  if (s.length <= n) return s;
+  const last = s.charCodeAt(n - 1);
+  return s.slice(0, last >= 0xd800 && last <= 0xdbff ? n - 1 : n);
 }
 
 // ───────────────────────────── Nominal ─────────────────────────────
@@ -200,8 +211,18 @@ export function mapHeaders(headers: string[]): Partial<Record<SettlementColumnRo
 }
 const hasRequired = (m: Partial<Record<SettlementColumnRole, ColumnMapping>>) => REQUIRED_ROLES.every((r) => m[r]);
 
+/**
+ * Buang tanda kutip di kedua ujung (deret kutip di awal dan di akhir). Ditulis sebagai perulangan linear: bentuk regex `/^"+|"+$/g` kuadratik pada sel berisi jutaan
+ * tanda kutip di tengah (`x""""…""y`) — satu berkas 1 juta karakter dapat menahan server berpuluh menit (tinjauan adversarial tahap R).
+ */
+function trimQuotes(s: string): string {
+  let a = 0, b = s.length;
+  while (a < b && s.charCodeAt(a) === 34) a++;
+  while (b > a && s.charCodeAt(b - 1) === 34) b--;
+  return s.slice(a, b);
+}
 /** Pecah satu baris mentah secara kasar (tanpa menangani kutip bersarang) hanya untuk MENCARI baris judul. */
-const roughCells = (line: string, delim: string) => line.split(delim).map((c) => c.trim().replace(/^"+|"+$/g, ""));
+const roughCells = (line: string, delim: string) => line.split(delim).map((c) => trimQuotes(c.trim()));
 
 /** Format tanggal: DMY bila ada tanggal berpola a/b/tahun dengan a > 12, MDY bila b > 12; selain itu DMY (kebiasaan Indonesia). Tanggal ISO tidak terpengaruh. */
 export function detectDateFormat(samples: string[]): DateFormat {
@@ -283,7 +304,7 @@ export function parseSettlementCsv(textRaw: string): SettlementCsvResult {
       settlementDate = parseReportDate(rawDate, dateFormat);
       if (settlementDate === null) issue(rowNo, "WARNING", `Tanggal tidak terbaca: "${echo(rawDate)}" (baris tetap diproses tanpa tanggal)`);
     }
-    const label = (role: SettlementColumnRole): string | null => { const v = cell(r, role).slice(0, MAX_LABEL_CHARS); return v === "" ? null : v; };
+    const label = (role: SettlementColumnRole): string | null => { const v = clipText(cell(r, role), MAX_LABEL_CHARS); return v === "" ? null : v; };
     rows.push({ rowNo, orderId, transactionId: trx === "" ? null : trx, grossAmount: money.value, statusText: label("status"), paymentType: label("paymentType"), fraudStatusText: label("fraudStatus"), settlementDate });
   }
   return { ok: true, delimiter, headerRowNo: headerLine + 1, headers: headers.map((h) => echo(h)), mapping, dateFormat, rows, issues, errorCount, warningCount };
