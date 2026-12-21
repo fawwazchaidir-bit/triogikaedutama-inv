@@ -56,7 +56,7 @@ import { naturalBalance } from "@/lib/accounting/ledger";
 import { AppError } from "@/server/errors";
 
 /**
- * TAHAP FA1 — integrasi web utama di DUA ERA pembukuan (kontrak v1.1, keputusan #89).
+ * TAHAP FA1 — integrasi web utama di DUA ERA pembukuan (kontrak v1.1, usulan W-2).
  *  • `describe.each(ERAS)`: inti alur (DP, penuh, dedupe, kiriman ulang, BOOKS_CLOSED, buka ulang + Proses ulang, status, PDF) pada era kas (S kosong dan S = besok)
  *    DAN era akrual (S = D(45)) dengan hasil IDENTIK kecuali kolom periode/rencana pengakuan.
  *  • matriks tabel keputusan periode program (§6) baris demi baris; PRICE_MISMATCH tidak pernah muncul untuk galat periode; produk WEB-<id> tetap tersimpan;
