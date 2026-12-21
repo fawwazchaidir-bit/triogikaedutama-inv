@@ -1129,5 +1129,259 @@
         "file": "tests/unit/participant-payments-registration.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-C2-amount-not-compared",
+    "why": "R7-C2 (#113): nominal bruto laporan tidak lagi dibandingkan dengan yang dicharge — selisih nominal lolos sebagai COCOK",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "if (row.grossAmount !== expected.expectedAmount) {",
+    "replace": "if (false) {",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-status-not-written",
+    "why": "R7-C2 (#113): hasil pencocokan tidak ditulis ke status pembayaran (impor tampak sukses tetapi semua tetap BELUM_DICOCOKKAN)",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "const r = await tx.integrationSettlementMatch.updateMany({ where: { id: p.match.id, status: p.match.status }, data });",
+    "replace": "const r = { count: 1 };",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-refund-ignored",
+    "why": "R7-C2 (#113): baris refund/chargeback tidak lagi menjadi SELISIH",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "if (kind === \"REFUND\") return no(",
+    "replace": "if (false) return no(",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-unknown-status-accepted",
+    "why": "R7-C2 (#113): status tak dikenal dianggap bukti (tidak gagal-aman)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "if (kind === \"UNKNOWN\") return no(",
+    "replace": "if (false) return no(",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-transaction-not-compared",
+    "why": "R7-C2 (#113): id transaksi berbeda pada order id yang sama tidak lagi menjadi SELISIH",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "if (row.transactionId !== null && row.transactionId !== expected.midtransTransactionId) {",
+    "replace": "if (false) {",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-fraud-ignored",
+    "why": "R7-C2 (#113): capture dengan fraud selain accept di laporan tetap dianggap bukti",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "row.fraudStatusText !== null && !isFraudAccept(row.fraudStatusText)",
+    "replace": "false",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-same-file-allowed",
+    "why": "R7-C2 (#113): berkas dengan isi sama (SHA-256) diproses lagi (tidak idempoten)",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "if (dup) {",
+    "replace": "if (false) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-flip-silent",
+    "why": "R7-C2 (#113): pembalikan keputusan COCOK↔SELISIH tidak lagi diaudit sebagai status-changed (diam-diam)",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "action: isChange ? \"integration.settlement.status-changed\" : d.status === \"COCOK\"",
+    "replace": "action: d.status === \"COCOK\"",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-ingest-row-not-created",
+    "why": "R7-C2 (#113): pembayaran web dicatat tanpa baris pencocokan (tidak ada yang menunggu settlement)",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "await createSettlementMatchTx(tx, {",
+    "replace": "void ({",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-duplicate-row-counted",
+    "why": "R7-C2 (#113): baris kembar di satu berkas dihitung dua kali",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "if (first !== undefined) {",
+    "replace": "if (false) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-ambiguous-guessed",
+    "why": "R7-C2 (#113): order id yang cocok dua pembayaran dipilih tebakan pertama, bukan AMBIGU",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "const chosen = candidates.length === 1 ? candidates[0]! : ",
+    "replace": "const chosen = candidates[0]!; ",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-scientific-notation-accepted",
+    "why": "R7-C2 (#113): nominal notasi ilmiah (berkas rusak oleh spreadsheet) tidak lagi ditolak",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "if (/e[+-]?\\d/i.test(s)) return",
+    "replace": "if (false) return",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-formula-not-neutralized",
+    "why": "R7-C2 (#113): teks berawalan = + - @ tidak diberi tanda petik (rumus spreadsheet)",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "export const neutralizeFormula = (v: string): string => (FORMULA_START.test(v) ? `'${v}` : v);",
+    "replace": "export const neutralizeFormula = (v: string): string => v;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-checks-web-always-proven",
+    "why": "R7-C2 (d): pemeriksaan pembayaran menganggap pembayaran web terbukti sebelum COCOK",
+    "file": "src/server/services/payment-checks.ts",
+    "find": "(settlement.status === \"COCOK\" ? \"EXTERNAL\" : settlement.status === \"SELISIH\" ? \"EXTERNAL_MISMATCH\" : \"EXTERNAL_PENDING\")",
+    "replace": "\"EXTERNAL\"",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-payment-checks.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-checks-mismatch-not-attention",
+    "why": "R7-C2 (d): SELISIH settlement tidak lagi menjadi temuan yang perlu perhatian",
+    "file": "src/server/services/payment-checks.ts",
+    "find": "needsAttention: open.length > 0 || tdState === \"STALE\" || settlement?.status === \"SELISIH\",",
+    "replace": "needsAttention: open.length > 0 || tdState === \"STALE\",",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-payment-checks.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-SQL-append-only-off",
+    "why": "R7-C2 (#113): jejak impor settlement (berkas & baris) dapat diubah/dihapus (trigger append-only mati)",
+    "kind": "sql",
+    "sql": {
+      "function": "trg_integration_settlement_append_only()"
+    },
+    "find": "RAISE EXCEPTION",
+    "replace": "RETURN NEW; RAISE EXCEPTION",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2-SQL-status-shape-off",
+    "why": "R7-C2 (#113): CHECK bentuk status↔kolom tidak lagi menolak SELISIH tanpa berkas/alasan terstruktur",
+    "kind": "sql",
+    "sql": {
+      "constraint": {
+        "table": "integration_settlement_matches",
+        "name": "integration_settlement_matches_status_shape"
+      }
+    },
+    "find": "(\"matchedAt\" IS NULL) AND (\"batchId\" IS NOT NULL) AND (\"reasonCode\" IS NOT NULL) AND (length(btrim(\"reasonCode\")) > 0)",
+    "replace": "(\"matchedAt\" IS NULL)",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
   }
 ]
