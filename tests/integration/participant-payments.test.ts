@@ -47,6 +47,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
 import { lockBooksThrough } from "../helpers/lock";
+import { setAccrualStart } from "../helpers/accrual-era";
 import { D, GO_LIVE, OPENING, TODAY, addDays, extIdOf, makeCallers, merge, next, orderOf, payload, type Json } from "../helpers/participant-payload";
 import type { MachineCreds, MachineReqOpts } from "../helpers/machine";
 import { createApiClient, updateApiClient } from "@/server/services/integration-clients";
@@ -1193,6 +1194,9 @@ describe("produk WEB-<id> (D5) dan deskripsi baris (D6)", () => {
   });
 
   it("program tanpa jadwal → deskripsi tanpa bagian 'Jadwal'; hanya mulai → satu tanggal; mulai = selesai → satu tanggal", async () => {
+    // R7-B2: yang diuji pemformatan deskripsi di ERA KAS. Pada era akrual (job konfigurasi produksi memasang S = TEST_ACCRUAL_START sebelum tanggal uji) pesanan tanpa
+    // jadwal sah / berjadwal satu sisi ditolak (WI-1 / WI-4, dicakup participant-payments-eras) — S dikosongkan eksplisit agar test ini sama di semua mode CI.
+    await setAccrualStart(null);
     const none = payload({ registration: { program: { scheduleId: undefined, scheduleStart: undefined, scheduleEnd: undefined } } });
     expect((await post(none)).status).toBe(201);
     expect((await orderRow(orderOf(none))).items[0]!.description).toBe("Training of Trainers BNSP — Peserta: Budi Santoso");

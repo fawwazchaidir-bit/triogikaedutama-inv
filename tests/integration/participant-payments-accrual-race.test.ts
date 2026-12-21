@@ -101,7 +101,12 @@ beforeEach(async () => {
   });
   creds = { keyId: client.keyId, secret, id: client.id, systemUserId: (await prisma.apiClient.findUniqueOrThrow({ where: { id: client.id } })).systemUserId };
   // invoice manual era kas (Sept, tanpa periode) dan invoice akrual (Okt, berperiode) sebagai bahan uji pagar; keduanya terbit SEBELUM bulannya ditutup
-  const sept = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: "2026-09-10", paymentTermDays: 30 }))).id);
+  // `programStart/End: null` eksplisit: invoice < S tanpa periode (era kas) — tanpa ini helper mode konfigurasi produksi (TEST_ACCRUAL_START=2026-01-01 < 10 Sep) mengisinya
+  // dan rencana seq 1 sudah ada, padahal test pagar di bawah menyisipkan seq 1 sendiri (pola yang sama dengan p2-c02-c04-db-guards).
+  const sept = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, {
+    invoiceDate: "2026-09-10", paymentTermDays: 30,
+    lines: [{ productId: fx.productId, description: "Biaya Diklat & Uji Kompetensi\nBidang Food Production\n(Skema Demi Chef)", quantity: 7, unit: "Pax", unitPrice: 2_000_000, discount: 0, taxConfigId: null, programStart: null, programEnd: null }],
+  }))).id);
   ids.sept = (await prisma.invoiceItem.findFirstOrThrow({ where: { invoiceId: sept.id } })).id;
   const oct = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, {
     invoiceDate: "2026-10-05", paymentTermDays: 30,

@@ -1418,7 +1418,9 @@ describe("putaran lanjutan: tekanan, balapan kunci alami, batas kunci idempotens
       await closePeriodWith(m, cl);
     }
     const evs = Array.from({ length: 6 }, (_, i) => fresh(i, { payment: { paidAt: `${payDate}T1${i}:00:00+07:00` } }));
-    const closeP = getPeriodChecklistAck(target).then((ack) => closePeriodWith(target, ack)).then(() => "closed" as const, (e: unknown) => e as AppError);
+    // R7-B2: peringatan SOFT "bank-recon" (rekening Midtrans bermutasi di bulan itu, belum direkonsiliasi) muncul begitu pembayaran pertama masuk. Daftar pengakuan dihitung SERENTAK
+    // dengan pembayaran, jadi bergantung siapa yang lebih dulu — kadang tanpa "bank-recon" lalu penutupan ditolak 422 (pernah gagal di mode prestart). Diakui eksplisit agar deterministik.
+    const closeP = getPeriodChecklistAck(target).then((ack) => closePeriodWith(target, [...new Set([...ack, "bank-recon"])])).then(() => "closed" as const, (e: unknown) => e as AppError);
     const [closed, ...rs] = await Promise.all([closeP, ...evs.map((e) => post(e))]);
     expect(closed, JSON.stringify(closed)).toBe("closed");
     noServerError(rs);
