@@ -3,6 +3,16 @@
 Template ini dipakai tim keuangan untuk **mengumpulkan data sebelum fitur akrual selesai dibangun**. Semua file nanti
 **diimpor otomatis** lewat wizard *Saldo Awal Akrual* (lihat `docs/RENCANA-AKRUAL.md` §10 dan WP-09). Format kolom **jangan diubah**.
 
+## Pilih salah satu: Excel (disarankan) atau CSV
+
+- **`Template-Persiapan-Akrual-2027.xlsx` (disarankan).** Satu file berisi semua lembar G0-1 sampai G0-6.
+  - Kode akun dipilih dari **dropdown**, dan nama akun muncul otomatis.
+  - Tanggal, nominal, dan NPWP divalidasi saat diketik.
+  - Kolom wajib berlatar krem; penjelasan muncul saat kursor diarahkan ke judul kolom.
+  - **Kirim file Excel apa adanya**, tidak perlu diubah ke CSV.
+  - Jangan mengganti nama lembar, judul kolom, atau urutan kolom.
+- **File CSV** (di bawah) dipakai bila tidak memakai Excel/Google Sheets. Isi dan aturannya sama.
+
 ## Daftar file
 
 | File | Kode | Isi | Tenggat | Disusun | Diperiksa |

@@ -472,7 +472,7 @@ Total ±49 hari kerja developer. Standar pengujian repo ini (fuzz + oracle SQL +
 
 Semua daftar di bawah nanti **diimpor** lewat wizard WP-09. Pakai format CSV ini persis: UTF-8, pemisah `;`, tanggal `YYYY-MM-DD`, nominal tanpa titik/koma.
 
-**Template siap pakai + petunjuk pengisian:** `docs/akrual/template-csv/` (mulai dari `PETUNJUK.md`). Pengertian kolom di petunjuk itu **mengikat** untuk importir WP-09 (mis. pada G0-3 `nominal`/`ppn_masukan` = bagian yang belum dibayar per 31 Des 2026; pada G0-6 = nilai penuh tagihan; satu tagihan multi-akun = beberapa baris dengan `pemasok` + `no_tagihan` sama; jadwal berubah = baris baru, yang terakhir berlaku). Importir wajib menerima BOM UTF-8 dan akhir baris CRLF.
+**Template siap pakai + petunjuk pengisian:** `docs/akrual/template-csv/` (mulai dari `PETUNJUK.md`). Pengertian kolom di petunjuk itu **mengikat** untuk importir WP-09 (mis. pada G0-3 `nominal`/`ppn_masukan` = bagian yang belum dibayar per 31 Des 2026; pada G0-6 = nilai penuh tagihan; satu tagihan multi-akun = beberapa baris dengan `pemasok` + `no_tagihan` sama; jadwal berubah = baris baru, yang terakhir berlaku). Importir wajib menerima BOM UTF-8 dan akhir baris CRLF. Importir juga wajib menerima **`Template-Persiapan-Akrual-2027.xlsx`** (lembar `G0-1`…`G0-6`): kolom dibaca **menurut judul**, kolom berakhiran `(otomatis)` diabaikan, baris kosong dilewati, tanggal berupa sel tanggal Excel (atau teks `YYYY-MM-DD`), nominal berupa angka. Generator workbook: `scripts/` tidak ada — workbook disimpan sebagai berkas statis; bila kode akun di REFERENSI berubah, perbarui `REFERENSI_kode-akun.csv` dan workbook bersamaan.
 
 | # | Tugas | Tenggat | Format CSV (kolom) |
 |---|---|---|---|
