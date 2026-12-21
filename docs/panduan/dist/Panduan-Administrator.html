@@ -20,7 +20,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 .toc ul{list-style:none;padding:0;columns:1} .toc li{margin:2px 0} .toc .l1{font-weight:600;margin-top:8px} .toc .l2{padding-left:18px;font-size:12.5px} .toc a{color:var(--ink);text-decoration:none}
 .toc{page-break-after:always} .toc-h{border:0;margin-top:0}
 @media print{main{max-width:none;padding:0} h2,h3{page-break-after:avoid}}
-</style></head><body><main><header class="cover"><h1>Panduan Pengguna</h1><p><b>Trilogika Financial Management System</b></p><div class="role">Administrator</div><p class="aud">Untuk Administrator (pemilik sistem): pengguna dan peran, pengaturan, penomoran, pajak, bagan akun dan saldo awal, integrasi, audit log, dan keamanan.</p><p>33 tangkapan layar bernomor · 8 bab + lampiran</p><p>Versi 2026-11-14</p><p class="fam">Panduan ini satu dari tiga, masing-masing untuk satu peran. Panduan lain: <b>Staf Administrasi Keuangan</b> · <b>Finance Manager</b>. Nomor bab disusun per panduan; bagian yang khusus peran lain tidak dimuat.</p></header><nav class="toc"><h2 class="toc-h">Daftar Isi</h2><ul><li class="l1"><a href="#s-0">Tentang Panduan Ini</a></li><li class="l2"><a href="#s-1">Cara membaca panduan</a></li><li class="l2"><a href="#s-2">Prinsip kerja sistem (wajib dipahami)</a></li><li class="l2"><a href="#s-3">Peta menu</a></li><li class="l1"><a href="#s-4">Bab 1 — Memulai: Masuk, Keamanan, dan Mengenal Tampilan</a></li><li class="l2"><a href="#s-5">1.1 Masuk ke aplikasi</a></li><li class="l2"><a href="#s-6">1.2 Mengganti password pertama kali</a></li><li class="l2"><a href="#s-7">1.3 Mengenal kerangka aplikasi</a></li><li class="l2"><a href="#s-8">1.4 Autentikasi dua langkah (2FA)</a></li><li class="l2"><a href="#s-9">1.5 Notifikasi desktop (pop-up di layar komputer)</a></li><li class="l2"><a href="#s-10">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-11">Bab 2 — Pengguna, Peran, dan Keamanan Akun</a></li><li class="l2"><a href="#s-12">2.1 Tiga peran</a></li><li class="l2"><a href="#s-13">2.2 Daftar pengguna</a></li><li class="l2"><a href="#s-14">2.3 Menambah pengguna</a></li><li class="l2"><a href="#s-15">2.4 Mengubah peran</a></li><li class="l2"><a href="#s-16">2.5 Reset password</a></li><li class="l2"><a href="#s-17">2.6 Reset 2FA</a></li><li class="l2"><a href="#s-18">2.7 Menonaktifkan dan mengaktifkan kembali</a></li><li class="l2"><a href="#s-19">2.8 Aturan keamanan yang berlaku</a></li><li class="l2"><a href="#s-20">2.9 Membuat Administrator lewat baris perintah (pemulihan akses)</a></li><li class="l2"><a href="#s-21">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-22">Bab 3 — Perusahaan, Rekening Bank, dan Penomoran Invoice</a></li><li class="l2"><a href="#s-23">3.1 Perusahaan &amp; dokumen</a></li><li class="l2"><a href="#s-24">3.2 Rekening bank</a></li><li class="l2"><a href="#s-25">3.3 Penomoran invoice</a></li><li class="l2"><a href="#s-26">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-27">Bab 4 — Bagan Akun, Akun Kas/Bank, dan Saldo Awal</a></li><li class="l2"><a href="#s-28">4.1 Konsep singkat</a></li><li class="l2"><a href="#s-29">4.2 Akun kas &amp; bank</a></li><li class="l2"><a href="#s-30">4.3 Bagan akun</a></li><li class="l2"><a href="#s-31">4.4 Saldo awal akun non-kas</a></li><li class="l2"><a href="#s-32">4.5 Memeriksa setelah menyiapkan</a></li><li class="l2"><a href="#s-33">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-34">Bab 5 — Konfigurasi Pajak dan Profil Pajak</a></li><li class="l2"><a href="#s-35">5.1 Konfigurasi pajak untuk baris invoice</a></li><li class="l2"><a href="#s-36">5.2 Profil pajak</a></li><li class="l2"><a href="#s-37">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-38">Bab 6 — Integrasi dengan Sistem Lain</a></li><li class="l2"><a href="#s-39">6.1 Mengaktifkan</a></li><li class="l2"><a href="#s-40">6.2 Membuat kredensial</a></li><li class="l2"><a href="#s-41">6.3 Rotasi rahasia</a></li><li class="l2"><a href="#s-42">6.4 Mencabut</a></li><li class="l2"><a href="#s-43">6.5 Memantau</a></li><li class="l2"><a href="#s-44">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-45">Bab 7 — Audit Log dan Pemantauan</a></li><li class="l2"><a href="#s-46">7.1 Menyaring</a></li><li class="l2"><a href="#s-47">7.2 Apa yang dicatat</a></li><li class="l2"><a href="#s-48">7.3 Yang perlu ditinjau berkala</a></li><li class="l2"><a href="#s-49">7.4 Peringatan sistem yang harus ditindaklanjuti</a></li><li class="l2"><a href="#s-50">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-51">Bab 8 — Operasional bagi Administrator dan Pemeriksaan Data</a></li><li class="l2"><a href="#s-52">8.1 Yang dapat Anda lakukan di luar administrasi</a></li><li class="l2"><a href="#s-53">8.2 Pemisahan tugas</a></li><li class="l2"><a href="#s-54">8.3 Alat pemeriksaan data di server (hanya-baca)</a></li><li class="l2"><a href="#s-55">8.4 Cadangan dan pemulihan</a></li><li class="l2"><a href="#s-56">8.5 Mengaktifkan notifikasi desktop di server</a></li><li class="l2"><a href="#s-57">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-58">Lampiran A — Alur Kerja End-to-End</a></li><li class="l2"><a href="#s-59">Skenario yang menjadi tugas Administrator</a></li><li class="l1"><a href="#s-60">Lampiran B — Rutinitas Kerja</a></li><li class="l1"><a href="#s-61">Lampiran C — Matriks Hak Akses</a></li><li class="l1"><a href="#s-62">Lampiran D — Pesan Galat, Penyebab, dan Solusi</a></li><li class="l2"><a href="#s-63">FAQ</a></li><li class="l1"><a href="#s-64">Lampiran E — Glosarium</a></li></ul></nav><section class="bab"><h1 id="s-0">Tentang Panduan Ini</h1>
+</style></head><body><main><header class="cover"><h1>Panduan Pengguna</h1><p><b>Trilogika Financial Management System</b></p><div class="role">Administrator</div><p class="aud">Untuk Administrator (pemilik sistem): pengguna dan peran, pengaturan, penomoran, pajak, bagan akun dan saldo awal, integrasi, audit log, dan keamanan.</p><p>33 tangkapan layar bernomor · 10 bab + lampiran</p><p>Versi 2026-12-21</p><p class="fam">Panduan ini satu dari tiga, masing-masing untuk satu peran. Panduan lain: <b>Staf Administrasi Keuangan</b> · <b>Finance Manager</b>. Nomor bab disusun per panduan; bagian yang khusus peran lain tidak dimuat.</p></header><nav class="toc"><h2 class="toc-h">Daftar Isi</h2><ul><li class="l1"><a href="#s-0">Tentang Panduan Ini</a></li><li class="l2"><a href="#s-1">Cara membaca panduan</a></li><li class="l2"><a href="#s-2">Prinsip kerja sistem (wajib dipahami)</a></li><li class="l2"><a href="#s-3">Peta menu</a></li><li class="l1"><a href="#s-4">Bab 1 — Memulai: Masuk, Keamanan, dan Mengenal Tampilan</a></li><li class="l2"><a href="#s-5">1.1 Masuk ke aplikasi</a></li><li class="l2"><a href="#s-6">1.2 Mengganti password pertama kali</a></li><li class="l2"><a href="#s-7">1.3 Mengenal kerangka aplikasi</a></li><li class="l2"><a href="#s-8">1.4 Autentikasi dua langkah (2FA)</a></li><li class="l2"><a href="#s-9">1.5 Notifikasi desktop (pop-up di layar komputer)</a></li><li class="l2"><a href="#s-10">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-11">Bab 2 — Pengguna, Peran, dan Keamanan Akun</a></li><li class="l2"><a href="#s-12">2.1 Tiga peran</a></li><li class="l2"><a href="#s-13">2.2 Daftar pengguna</a></li><li class="l2"><a href="#s-14">2.3 Menambah pengguna</a></li><li class="l2"><a href="#s-15">2.4 Mengubah peran</a></li><li class="l2"><a href="#s-16">2.5 Reset password</a></li><li class="l2"><a href="#s-17">2.6 Reset 2FA</a></li><li class="l2"><a href="#s-18">2.7 Menonaktifkan dan mengaktifkan kembali</a></li><li class="l2"><a href="#s-19">2.8 Aturan keamanan yang berlaku</a></li><li class="l2"><a href="#s-20">2.9 Membuat Administrator lewat baris perintah (pemulihan akses)</a></li><li class="l2"><a href="#s-21">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-22">Bab 3 — Perusahaan, Rekening Bank, dan Penomoran Invoice</a></li><li class="l2"><a href="#s-23">3.1 Perusahaan &amp; dokumen</a></li><li class="l2"><a href="#s-24">3.2 Rekening bank</a></li><li class="l2"><a href="#s-25">3.3 Penomoran invoice</a></li><li class="l2"><a href="#s-26">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-27">Bab 4 — Bagan Akun, Akun Kas/Bank, dan Saldo Awal</a></li><li class="l2"><a href="#s-28">4.1 Konsep singkat</a></li><li class="l2"><a href="#s-29">4.2 Akun kas &amp; bank</a></li><li class="l2"><a href="#s-30">4.3 Bagan akun</a></li><li class="l2"><a href="#s-31">4.4 Saldo awal akun non-kas</a></li><li class="l2"><a href="#s-32">4.5 Memeriksa setelah menyiapkan</a></li><li class="l2"><a href="#s-33">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-34">Bab 5 — Konfigurasi Pajak dan Profil Pajak</a></li><li class="l2"><a href="#s-35">5.1 Konfigurasi pajak untuk baris invoice</a></li><li class="l2"><a href="#s-36">5.2 Profil pajak</a></li><li class="l2"><a href="#s-37">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-38">Bab 6 — Integrasi dengan Sistem Lain</a></li><li class="l2"><a href="#s-39">6.1 Mengaktifkan</a></li><li class="l2"><a href="#s-40">6.2 Membuat kredensial</a></li><li class="l2"><a href="#s-41">6.3 Rotasi rahasia</a></li><li class="l2"><a href="#s-42">6.4 Mencabut</a></li><li class="l2"><a href="#s-43">6.5 Memantau</a></li><li class="l2"><a href="#s-44">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-45">Bab 7 — Audit Log dan Pemantauan</a></li><li class="l2"><a href="#s-46">7.1 Menyaring</a></li><li class="l2"><a href="#s-47">7.2 Apa yang dicatat</a></li><li class="l2"><a href="#s-48">7.3 Yang perlu ditinjau berkala</a></li><li class="l2"><a href="#s-49">7.4 Peringatan sistem yang harus ditindaklanjuti</a></li><li class="l2"><a href="#s-50">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-51">Bab 8 — Operasional bagi Administrator dan Pemeriksaan Data</a></li><li class="l2"><a href="#s-52">8.1 Yang dapat Anda lakukan di luar administrasi</a></li><li class="l2"><a href="#s-53">8.2 Pemisahan tugas</a></li><li class="l2"><a href="#s-54">8.3 Alat pemeriksaan data di server (hanya-baca)</a></li><li class="l2"><a href="#s-55">8.4 Cadangan dan pemulihan</a></li><li class="l2"><a href="#s-56">8.5 Mengaktifkan notifikasi desktop di server</a></li><li class="l2"><a href="#s-57">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-58">Bab 9 — Buku Akrual &amp; Cara Membaca Dua Laporan</a></li><li class="l2"><a href="#s-59">9.1 Memilih basis: Akrual (resmi) atau Kas (internal)</a></li><li class="l2"><a href="#s-60">9.2 Laporan yang sama di kedua basis</a></li><li class="l2"><a href="#s-61">9.3 Laporan khusus buku akrual</a></li><li class="l2"><a href="#s-62">9.4 Cara membaca Rekonsiliasi Laba Kas ↔ Akrual</a></li><li class="l2"><a href="#s-63">9.5 Status &quot;Seimbang&quot; dan pemeriksaan silang</a></li><li class="l2"><a href="#s-64">9.6 Spanduk &quot;Data perlu ditinjau&quot;</a></li><li class="l2"><a href="#s-65">9.7 Ringkasan buku akrual di Dashboard</a></li><li class="l2"><a href="#s-66">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-67">Bab 10 — Saldo Awal Akrual &amp; Tutup Buku Akrual</a></li><li class="l2"><a href="#s-68">10.1 Urutan besar pekerjaan</a></li><li class="l2"><a href="#s-69">10.2 Membuka halaman Saldo Awal Akrual</a></li><li class="l2"><a href="#s-70">10.3 Bagian-bagian halaman</a></li><li class="l2"><a href="#s-71">10.4 Inventarisasi periode program 2026</a></li><li class="l2"><a href="#s-72">10.5 Impor CSV daftar Gelombang 0</a></li><li class="l2"><a href="#s-73">10.6 Syarat mengunci saldo awal</a></li><li class="l2"><a href="#s-74">10.7 Mengunci saldo awal akrual</a></li><li class="l2"><a href="#s-75">10.8 Membuka kunci saldo awal akrual</a></li><li class="l2"><a href="#s-76">10.9 Tutup buku bulan Januari 2027 dan sesudahnya</a></li><li class="l2"><a href="#s-77">10.10 Bekukan buku akrual (bulan yang kasnya sudah ditutup)</a></li><li class="l2"><a href="#s-78">10.11 Membuka kembali periode</a></li><li class="l2"><a href="#s-79">10.12 Urutan kerja tutup buku bulanan (daftar praktis)</a></li><li class="l2"><a href="#s-80">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-81">Lampiran A — Alur Kerja End-to-End</a></li><li class="l2"><a href="#s-82">Skenario yang menjadi tugas Administrator</a></li><li class="l1"><a href="#s-83">Lampiran B — Rutinitas Kerja</a></li><li class="l1"><a href="#s-84">Lampiran C — Matriks Hak Akses</a></li><li class="l1"><a href="#s-85">Lampiran D — Pesan Galat, Penyebab, dan Solusi</a></li><li class="l2"><a href="#s-86">FAQ</a></li><li class="l1"><a href="#s-87">Lampiran E — Glosarium</a></li></ul></nav><section class="bab"><h1 id="s-0">Tentang Panduan Ini</h1>
 <p>Panduan ini menjelaskan <strong>tugas Administrator</strong> pada Trilogika Financial Management System (FMS), lengkap dengan tangkapan layar bernomor: mengelola pengguna dan peran, pengaturan perusahaan, rekening, penomoran, pajak, bagan akun dan saldo awal, integrasi, serta memantau audit log dan keamanan. Administrator juga memiliki <strong>seluruh izin operasional</strong> Finance Manager; bagian operasional diringkas pada Bab 8 dan dirinci pada Panduan Finance Manager.</p>
 <p>Sistem memiliki tiga peran. Tiap peran punya panduan sendiri:</p>
 <table>
@@ -812,7 +812,788 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Uji pemulihan cadangan secara berkala; cadangan yang tidak pernah diuji belum tentu dapat dipulihkan.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-58">Lampiran A — Alur Kerja End-to-End</h1>
+<section class="bab"><h1 id="s-58">Bab 9 — Buku Akrual &amp; Cara Membaca Dua Laporan</h1>
+<blockquote>
+<p><strong>Peran:</strong> Administrator ✔ lihat &amp; ekspor kedua basis, ✔ Dashboard (ringkasan buku akrual), ✔ memeriksa data di server bila muncul &quot;Data perlu ditinjau&quot;</p>
+</blockquote>
+<p>Mulai <strong>1 Januari 2027</strong> perusahaan memakai dua buku sekaligus. Keduanya dihitung dari <strong>data yang sama</strong> (invoice, pembayaran, nota kredit, pengeluaran, tagihan pemasok, kas &amp; bank, jurnal); yang berbeda hanya <strong>kapan</strong> pendapatan dan beban diakui.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>Buku akrual</strong></th>
+<th><strong>Buku kas</strong></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Sifat</td>
+<td><strong>Laporan resmi</strong> (SAK EMKM) — untuk bank, mitra, dan tender</td>
+<td><strong>Laporan manajemen internal</strong></td>
+</tr>
+<tr>
+<td>Label di layar</td>
+<td>&quot;Laporan Keuangan — Basis Akrual (SAK EMKM). Belum dilengkapi Catatan atas Laporan Keuangan.&quot;</td>
+<td>&quot;Laporan Manajemen — Basis Kas (internal).&quot;</td>
+</tr>
+<tr>
+<td>Pendapatan diakui</td>
+<td>Saat <strong>program dilaksanakan</strong>: dibagi rata per hari kalender selama periode pelaksanaan pada baris invoice, dibukukan tiap akhir bulan / akhir program. Baris yang bukan program diakui saat invoice terbit</td>
+<td>Saat <strong>uang diterima</strong></td>
+</tr>
+<tr>
+<td>PPN keluaran</td>
+<td>Saat <strong>invoice terbit</strong></td>
+<td>Saat uang diterima</td>
+</tr>
+<tr>
+<td>Beban</td>
+<td>Tagihan pemasok: pada tanggal tagihan (setelah disetujui). Beban dibayar di muka: bertahap per bulan selama masa manfaatnya. Pengeluaran lain: saat dibayar</td>
+<td>Saat dibayar</td>
+</tr>
+<tr>
+<td>Tersedia untuk tanggal</td>
+<td><strong>Mulai 1 Januari 2027</strong></td>
+<td>Semua tanggal</td>
+</tr>
+</tbody></table>
+<p>Buku akrual <strong>tidak diisi terpisah</strong>: Anda tidak perlu mencatat apa pun dua kali. Pekerjaan harian tetap sama; buku akrual memakai beberapa isian tambahan (periode pelaksanaan program pada invoice, nota kredit, tagihan pemasok, dan jadwal manfaat pada pengeluaran).</p>
+<h2 id="s-59">9.1 Memilih basis: Akrual (resmi) atau Kas (internal)</h2>
+<p>Di halaman <strong>Laporan Keuangan</strong> ada pengalih <strong>Basis</strong> dengan dua tombol: <strong>Akrual (resmi)</strong> dan <strong>Kas (internal)</strong>. Di halaman <strong>Jurnal</strong> pengalih yang sama berlabel <strong>Buku</strong>. Pengalih ini hanya tampil setelah buku akrual diaktifkan.</p>
+<ol>
+<li>Buka <strong>Laporan Keuangan</strong> (atau <strong>Jurnal</strong>).</li>
+<li>Saat halaman dibuka, bila tanggal akhirnya (bawaan: hari ini) <strong>pada/sesudah 1 Januari 2027</strong>, sistem otomatis membuka <strong>Akrual (resmi)</strong>. Untuk tanggal sebelumnya, bawaannya <strong>Kas (internal)</strong>.</li>
+<li>Untuk membandingkan, klik <strong>Kas (internal)</strong> — jenis laporan dan tanggal tetap sama (kecuali tab yang hanya ada di buku akrual: tampilan pindah ke <strong>Laba Rugi</strong>). Basis yang Anda pilih tetap terbawa saat Anda mengganti tab atau tanggal.</li>
+<li>Tombol <strong>CSV</strong>, <strong>Excel</strong>, dan <strong>PDF</strong> mengekspor basis yang sedang Anda lihat; label basis ikut tercetak di berkas.</li>
+</ol>
+<p>Hal yang perlu diingat:</p>
+<ul>
+<li><strong>Arus Kas</strong> selalu disusun dari buku kas. Pada basis akrual tampil keterangan <em>&quot;Laporan arus kas selalu disusun dari buku kas (basis tidak berlaku).&quot;</em></li>
+<li>Buku akrual <strong>tidak punya angka sebelum 1 Januari 2027</strong>. Bila <strong>Dari tanggal</strong> Anda isi lebih awal, laporan dimulai dari 1 Januari 2027 dan keterangannya memuat <em>&quot;Buku akrual dimulai 1 Januari 2027; angka sebelum tanggal itu tidak tersedia.&quot;</em> Bila tanggal akhirnya pun sebelum 1 Januari 2027, laporan akrual tidak dapat dibuat — pilih <strong>Kas (internal)</strong>.</li>
+<li>Di halaman <strong>Jurnal</strong> buku akrual: jurnal bertanggal <strong>sebelum 1 Januari 2027</strong> (jurnal manual, jurnal saldo awal, transaksi kas) hanya ada di buku <strong>Kas (internal)</strong>. Halaman menampilkan pemberitahuan beserta tautan ke sana.</li>
+<li>Jurnal buku akrual <strong>diturunkan otomatis</strong> dari transaksi sumbernya (saldo awal akrual, invoice terbit, pengakuan pendapatan, nota kredit, pembatalan invoice, tagihan pemasok, amortisasi beban dibayar di muka, pembayaran, dan seluruh jurnal kas lain). Jurnal ini <strong>tidak dapat diubah langsung</strong>; perbaikan selalu dilakukan pada transaksi sumbernya.</li>
+<li>Pengecualian: <strong>jurnal penyesuaian akrual</strong> (beban/pendapatan masih harus dibayar/diterima) dicatat oleh Finance Manager/Administrator di halaman <strong>Jurnal Penyesuaian Akrual</strong>; tautannya ada pada pemberitahuan di halaman Jurnal.</li>
+</ul>
+<h2 id="s-60">9.2 Laporan yang sama di kedua basis</h2>
+<p>Pada basis akrual, kelima laporan biasa tetap ada. Laba Rugi, Neraca, Neraca Saldo, dan Buku Besar judulnya bertanda &quot;(Basis Akrual)&quot;; Arus Kas tetap dari buku kas:</p>
+<table>
+<thead>
+<tr>
+<th>Laporan</th>
+<th>Yang berbeda pada basis akrual</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Laba Rugi</strong></td>
+<td>Pendapatan = program yang sudah dilaksanakan pada periode itu (sudah dikurangi nota kredit/pembatalan), bukan uang yang masuk</td>
+</tr>
+<tr>
+<td><strong>Neraca</strong></td>
+<td>Dapat memuat akun yang tidak ada di buku kas, misalnya Piutang Usaha (1-1300), Pendapatan Diterima di Muka (2-1300), Uang Muka Pelanggan (2-1310), Utang Usaha (2-1100), dan Beban Dibayar di Muka (1-1500); di bawahnya ada bagian <strong>Pemeriksaan silang buku akrual</strong> (lihat 9.5)</td>
+</tr>
+<tr>
+<td><strong>Neraca Saldo</strong></td>
+<td>Saldo seluruh akun buku akrual; status <strong>Seimbang ✓</strong> di bawah tabel</td>
+</tr>
+<tr>
+<td><strong>Buku Besar</strong></td>
+<td>Mutasi satu akun (pilih di kotak <strong>Akun</strong>) di buku akrual dengan saldo berjalan</td>
+</tr>
+<tr>
+<td><strong>Arus Kas</strong></td>
+<td>Tidak berbeda — selalu dari buku kas</td>
+</tr>
+</tbody></table>
+<p><strong>Pembanding</strong> (periode sebelumnya / tahun lalu) tetap tersedia untuk Laba Rugi dan Neraca basis akrual. Bila periode pembandingnya sebelum 1 Januari 2027, kolom pembanding ditandai tidak tersedia.</p>
+<h2 id="s-61">9.3 Laporan khusus buku akrual</h2>
+<p>Lima tab tambahan <strong>hanya tampil saat basis Akrual (resmi) dipilih</strong>. Laporan &quot;per tanggal&quot; memakai kotak <strong>Per tanggal</strong>; Rekonsiliasi Laba memakai <strong>Dari tanggal</strong> – <strong>Sampai tanggal</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>Isi</th>
+<th>Dicocokkan dengan akun</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Rekonsiliasi Laba Kas ↔ Akrual</strong></td>
+<td>Menjelaskan mengapa laba akrual berbeda dari laba kas pada periode yang sama (lihat 9.4)</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>Pendapatan Diterima di Muka</strong></td>
+<td>Per baris invoice: periode program, nilai (DPP), yang sudah diakui, nota kredit/batal, <strong>sisa ditangguhkan</strong>, serta tanggal &amp; nilai <strong>pengakuan berikutnya</strong></td>
+<td>2-1300</td>
+</tr>
+<tr>
+<td><strong>Uang Muka Pelanggan</strong></td>
+<td>Uang yang sudah diterima atas invoice yang <strong>tanggalnya masih setelah</strong> tanggal laporan. Saat invoice terbit, uang muka otomatis menjadi pelunasan piutang</td>
+<td>2-1310</td>
+</tr>
+<tr>
+<td><strong>Utang Usaha &amp; Umur Utang</strong></td>
+<td>Tagihan pemasok yang disetujui dan masih bersisa: total, dibayar, sisa utang, hari terlambat, dan kelompok umur (belum jatuh tempo, 1–30, 31–60, 61–90, &gt; 90 hari)</td>
+<td>2-1100</td>
+</tr>
+<tr>
+<td><strong>Beban Dibayar di Muka</strong></td>
+<td>Pembayaran untuk manfaat lebih dari satu bulan: periode manfaat, nominal dijadwalkan, sudah dibebankan, <strong>sisa dibayar di muka</strong>, amortisasi berikutnya</td>
+<td>1-1500</td>
+</tr>
+</tbody></table>
+<p>Bila ada baris invoice yang periode programnya belum diisi atau tidak valid, keterangan laporan memuat peringatan seperti <em>&quot;Perhatian: N baris invoice belum berperiode program — sementara diakui penuh pada tanggal invoice.&quot;</em> Laporkan baris tersebut agar periodenya dilengkapi.</p>
+<p>Catatan penting:</p>
+<ul>
+<li>Tagihan pemasok dicatat <strong>bruto</strong> (termasuk PPN masukan). Pembayaran yang entri kasnya masih <strong>menunggu persetujuan</strong> belum mengurangi utang.</li>
+<li>Jadwal beban dibayar di muka pada pengeluaran yang <strong>masih menunggu persetujuan</strong> belum dibukukan.</li>
+<li>Uang muka pelanggan termasuk PPh yang dipotong pelanggan.</li>
+</ul>
+<h2 id="s-62">9.4 Cara membaca Rekonsiliasi Laba Kas ↔ Akrual</h2>
+<p>Laporan ini menjawab pertanyaan: <em>&quot;Laba bulan ini menurut laporan resmi berbeda dari laporan kas — dari mana selisihnya?&quot;</em> Bacalah dari atas ke bawah:</p>
+<ol>
+<li><p><strong>Laba (rugi) bersih menurut kedua buku</strong> — baris <em>Laba (rugi) bersih — buku akrual</em> dan <em>Laba (rugi) bersih — buku kas</em>, lalu <strong>Selisih laba akrual − laba kas</strong>.</p>
+</li>
+<li><p><strong>Dijelaskan oleh mutasi akun akrual</strong> — setiap baris menunjukkan bagian selisih yang berasal dari satu jenis pos, dengan kode akunnya di dalam kurung:</p>
+<table>
+<thead>
+<tr>
+<th>Baris</th>
+<th>Artinya</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Kenaikan (penurunan) piutang usaha</td>
+<td>Pendapatan sudah diakui tetapi uangnya belum diterima (atau sebaliknya, piutang lama yang dilunasi)</td>
+</tr>
+<tr>
+<td>Penurunan (kenaikan) pendapatan diterima di muka</td>
+<td>Invoice sudah terbit tetapi programnya belum/baru sebagian dilaksanakan</td>
+</tr>
+<tr>
+<td>Penurunan (kenaikan) uang muka pelanggan</td>
+<td>Uang diterima sebelum tanggal invoice</td>
+</tr>
+<tr>
+<td>Kenaikan (penurunan) beban dibayar di muka</td>
+<td>Beban dibayar sekarang, dibebankan bertahap</td>
+</tr>
+<tr>
+<td>Penurunan (kenaikan) utang usaha</td>
+<td>Tagihan pemasok yang sudah dibebankan tetapi belum dibayar (atau sebaliknya)</td>
+</tr>
+<tr>
+<td>Kenaikan (penurunan) pendapatan masih harus diterima · Penurunan (kenaikan) beban masih harus dibayar</td>
+<td>Jurnal penyesuaian akrual</td>
+</tr>
+<tr>
+<td>Selisih pengakuan PPN/PPh (saat faktur vs saat kas diterima)</td>
+<td>PPN diakui saat invoice terbit di buku akrual, saat uang diterima di buku kas</td>
+</tr>
+<tr>
+<td>Koreksi saldo awal … / Koreksi periode lalu (pembalik jurnal sebelum tanggal mulai buku akrual)</td>
+<td>Koreksi atas transaksi sebelum 1 Januari 2027 dicatat ke 3-2100 Saldo Laba, bukan laba tahun berjalan</td>
+</tr>
+</tbody></table>
+</li>
+<li><p><strong>Jumlah yang dijelaskan</strong> — total baris-baris di atas; seharusnya sama dengan selisih laba di langkah 1.</p>
+</li>
+<li><p>Bagian <strong>Rincian …</strong> (bila ada) hanya <strong>informasi</strong> — memecah koreksi saldo awal dan selisih pengakuan pajak menurut sumbernya. Angkanya tidak dijumlah lagi.</p>
+</li>
+<li><p>Bagian <strong>Akun neraca lain yang berbeda antara kedua buku (seharusnya tidak ada)</strong> normalnya tidak muncul.</p>
+</li>
+<li><p>Baris terakhir <strong>Selisih tidak terjelaskan (harus 0)</strong> harus bertanda <strong>✓ cocok</strong>. Bila tertulis <strong>TIDAK COCOK, hubungi Administrator</strong>, jangan memakai laporan itu untuk pihak luar sebelum diperiksa.</p>
+</li>
+</ol>
+<p>Contoh sederhana (ilustrasi, invoice tanpa PPN): invoice Rp10.000.000 terbit pada Januari, program selesai dilaksanakan pada Januari, pelanggan belum membayar. Laba akrual Januari naik Rp10.000.000, laba kas tidak berubah. Selisih Rp10.000.000 itu muncul di baris <em>Kenaikan (penurunan) piutang usaha</em>. Bulan berikutnya, saat pelanggan membayar, laba kas naik dan baris piutang menunjukkan penurunan.</p>
+<h3>Baris informasi selisih pembulatan PPN nota kredit</h3>
+<p>Bila pelanggan mendapat <strong>nota kredit</strong> lalu melunasi sisanya dengan transfer, PPN pada pembayaran terakhir di buku kas bisa kurang <strong>paling banyak Rp1 per invoice</strong> dibanding buku akrual. Akibatnya saldo <strong>2-1210 Utang PPN</strong> di kedua buku dapat berbeda Rp1. Ini <strong>disengaja</strong> (keputusan #91: buku kas tidak diubah).</p>
+<p>Pada periode ketika invoice seperti itu lunas, Rekonsiliasi Laba menampilkan baris yang diawali <strong>&quot;Informasi: selisih pembulatan PPN nota kredit pada invoice yang lunas di periode ini&quot;</strong> beserta jumlah dan nomor invoicenya (paling banyak lima nomor ditampilkan, sisanya &quot;…&quot;). Baris ini hanya informasi dan <strong>tidak perlu dikoreksi</strong>.</p>
+<h2 id="s-63">9.5 Status &quot;Seimbang&quot; dan pemeriksaan silang</h2>
+<p>Setiap laporan akrual memeriksa dirinya sendiri. Yang harus Anda lihat:</p>
+<table>
+<thead>
+<tr>
+<th>Laporan</th>
+<th>Tanda normal</th>
+<th>Tanda bermasalah</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Neraca Saldo</strong> (kedua basis)</td>
+<td><strong>Seimbang ✓</strong> di bawah tabel (total debit = total kredit)</td>
+<td><strong>TIDAK SEIMBANG — hubungi Administrator</strong></td>
+</tr>
+<tr>
+<td><strong>Neraca</strong> basis akrual — bagian <em>Pemeriksaan silang buku akrual</em></td>
+<td>Selisih kas, piutang, utang usaha, beban dibayar di muka, dan <strong>PPN keluaran</strong> masing-masing <strong>(harus 0) ✓ cocok</strong></td>
+<td><strong>(harus 0) — TIDAK COCOK, hubungi Administrator</strong></td>
+</tr>
+<tr>
+<td><strong>Pendapatan Diterima di Muka</strong>, <strong>Uang Muka Pelanggan</strong>, <strong>Utang Usaha &amp; Umur Utang</strong>, <strong>Beban Dibayar di Muka</strong> — bagian <em>Pemeriksaan silang</em> di bawah tabel</td>
+<td><strong>Selisih (harus 0) ✓ cocok</strong> antara jumlah per baris dan saldo akunnya</td>
+<td><strong>Selisih (harus 0) — TIDAK COCOK, hubungi Administrator</strong></td>
+</tr>
+<tr>
+<td><strong>Rekonsiliasi Laba</strong></td>
+<td><strong>Selisih tidak terjelaskan (harus 0) ✓ cocok</strong>. Baris <em>Informasi: selisih pembulatan PPN nota kredit</em> (≤ Rp1 per invoice, keputusan #91) boleh muncul</td>
+<td><strong>TIDAK COCOK, hubungi Administrator</strong>; baris <strong>Selisih PPN di luar pembulatan … — hubungi Administrator</strong> (selisih PPN setelah nota kredit &gt; Rp1 per invoice)</td>
+</tr>
+</tbody></table>
+<p>Pemeriksaan silang pada Neraca akrual membandingkan: saldo kas &amp; bank buku akrual vs buku kas, piutang usaha (1-1300) vs sub-buku invoice, utang usaha (2-1100) vs sub-buku tagihan pemasok, beban dibayar di muka (1-1500) vs jadwal prabayar, dan <strong>PPN keluaran (2-1210) vs sub-buku PPN per sumber</strong> (invoice terbit, nota kredit, pembatalan, saldo awal, setoran PPN). Baris PPN ini menangkap PPN yang terposting ke akun yang salah (mis. ke pendapatan). Kas di kedua buku <strong>selalu sama</strong> — buku akrual hanya menggeser waktu pengakuan, tidak mengubah uang.</p>
+<h2 id="s-64">9.6 Spanduk &quot;Data perlu ditinjau&quot;</h2>
+<p>Bila ada data sumber yang tidak dapat dibukukan apa adanya di buku akrual, laporan basis akrual menampilkan spanduk merah:</p>
+<blockquote>
+<p><em>&quot;Data perlu ditinjau: N masalah — … Angka laporan memakai perlakuan aman sementara; hubungi Administrator.&quot;</em></p>
+</blockquote>
+<p>Artinya:</p>
+<ul>
+<li>Laporan <strong>tetap tampil</strong>, tetapi angka yang terdampak memakai perlakuan sementara — <strong>jangan kirim laporan itu ke pihak luar</strong> sebelum masalahnya diselesaikan.</li>
+<li>Berkas ekspor (CSV/Excel/PDF) ikut diberi awalan <strong>&quot;PERHATIAN — Data perlu ditinjau: N masalah.&quot;</strong> pada keterangan laporan.</li>
+<li>Buku akrual untuk bulan yang memuat masalah ini <strong>tidak dapat ditutup</strong> di halaman Tutup Buku sampai datanya diperbaiki.</li>
+</ul>
+<p>Peringatan yang sama juga dapat muncul di bagian <em>Ringkasan buku akrual</em> pada Dashboard.</p>
+<p><strong>Yang Anda lakukan:</strong> jalankan pemeriksaan data di server (<code>npm run db:reconcile</code>) dan lihat temuan pemeriksaan butir 12 (buku akrual berjalan). Temuan <em>&quot;buku akrual berjalan: data tidak sah (…)&quot;</em> menunjuk ID transaksi sumbernya. Teruskan ID itu kepada Finance Manager dan perbaiki datanya bersama lewat aplikasi. Baris yang diawali <strong>⚠ PERINGATAN</strong> tidak menggagalkan pemeriksaan, tetapi tetap ditinjau bersama Finance Manager.</p>
+<h2 id="s-65">9.7 Ringkasan buku akrual di Dashboard</h2>
+<p>Setelah buku akrual aktif, Dashboard menampilkan bagian <strong>Ringkasan buku akrual</strong> tepat di bawah tile ringkasan keuangan yang lama (tile lama tidak berubah). Bagian ini dimuat sesaat setelah tile lama tampil.</p>
+<table>
+<thead>
+<tr>
+<th>Tile</th>
+<th>Isi</th>
+<th>Klik membuka</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Pendapatan Diakui (Akrual)</strong></td>
+<td>Pendapatan usaha buku akrual pada rentang dashboard (paling lambat sampai hari ini), <strong>tanpa PPN</strong> dan sudah dikurangi nota kredit/pembatalan — <strong>sama dengan Laba Rugi basis akrual</strong></td>
+<td>Laba Rugi basis akrual untuk rentang yang sama</td>
+</tr>
+<tr>
+<td><strong>Pendapatan Diterima di Muka</strong></td>
+<td>Sisa program yang belum terlaksana per tanggal akhir rentang (paling lambat hari ini) — <strong>sama dengan saldo 2-1300 di Neraca</strong></td>
+<td>Laporan Pendapatan Diterima di Muka</td>
+</tr>
+</tbody></table>
+<p>Grafik tren mendapat <strong>garis ketiga putus-putus &quot;Pendapatan Diakui (akrual)&quot;</strong>: pendapatan yang diakui buku akrual per bulan. Bulan sebelum 1 Januari 2027 dan bulan yang belum berjalan tidak bergaris. Nilainya bisa negatif bila nota kredit/pembatalan lebih besar dari pengakuan bulan itu.</p>
+<p>Pesan yang mungkin muncul sebagai pengganti tile:</p>
+<table>
+<thead>
+<tr>
+<th>Pesan</th>
+<th>Artinya</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;Buku akrual dimulai … ; angka basis akrual sebelum tanggal itu tidak tersedia.&quot;</td>
+<td>Rentang dashboard seluruhnya sebelum 1 Januari 2027</td>
+</tr>
+<tr>
+<td>&quot;Belum ada data buku akrual untuk rentang ini.&quot;</td>
+<td>Rentang yang dipilih belum berjalan</td>
+</tr>
+<tr>
+<td>&quot;Angka buku akrual tidak tersedia saat filter pelanggan atau nomor invoice aktif …&quot;</td>
+<td>Buku akrual disusun untuk seluruh perusahaan; hapus filter pelanggan/nomor invoice untuk melihatnya</td>
+</tr>
+<tr>
+<td>&quot;Ringkasan buku akrual tidak dapat dimuat: …&quot;</td>
+<td>Gangguan saat menghitung; bagian lain dashboard tetap benar. Laporkan bila berulang</td>
+</tr>
+</tbody></table>
+<h2 id="s-66">Tips &amp; Kesalahan Umum</h2>
+<ul>
+<li>Untuk pihak luar (bank, mitra, tender), selalu kirim laporan <strong>Akrual (resmi)</strong>. Laporan <strong>Kas (internal)</strong> hanya untuk keperluan manajemen.</li>
+<li>Laba akrual dan laba kas <strong>memang berbeda</strong>; itu bukan kesalahan. Gunakan <strong>Rekonsiliasi Laba Kas ↔ Akrual</strong> untuk menjelaskannya — yang penting baris terakhir <strong>✓ cocok</strong>.</li>
+<li>Pendapatan akrual bergantung pada <strong>periode pelaksanaan program</strong> di baris invoice. Periode yang kosong atau keliru membuat pendapatan diakui di bulan yang salah.</li>
+<li>Tab laporan khusus akrual tidak terlihat? Pastikan tombol <strong>Akrual (resmi)</strong> yang aktif. Untuk tanggal sebelum 1 Januari 2027 laporan akrual memang tidak tersedia.</li>
+<li>Mencari jurnal tahun 2026 di halaman Jurnal? Klik <strong>Kas (internal)</strong>.</li>
+<li>Melihat <strong>TIDAK SEIMBANG</strong>, <strong>TIDAK COCOK</strong>, atau spanduk <strong>Data perlu ditinjau</strong>? Jangan diperbaiki sendiri dengan jurnal; hubungi Administrator.</li>
+</ul>
+</section>
+<section class="bab"><h1 id="s-67">Bab 10 — Saldo Awal Akrual &amp; Tutup Buku Akrual</h1>
+<blockquote>
+<p><strong>Peran:</strong> Administrator ✔ semua hak Finance Manager di bab ini (termasuk <strong>buka kunci</strong> saldo awal akrual). Menurut pembagian tugas, penutupan buku dikerjakan <strong>Finance Manager</strong>; Administrator terutama membantu saat ada pesan &quot;hubungi Administrator&quot;, foto yang berubah, atau kunci saldo awal yang perlu dibuka.</p>
+</blockquote>
+<p>Buku akrual dimulai <strong>1 Januari 2027</strong>. Agar buku itu punya titik awal yang benar, ada dua pekerjaan:</p>
+<ol>
+<li><strong>Sekali saja:</strong> menyusun dan <strong>mengunci saldo awal akrual</strong> per 1 Januari 2027 (halaman <strong>Saldo Awal Akrual</strong>).</li>
+<li><strong>Setiap bulan mulai Januari 2027:</strong> <strong>tutup buku</strong> seperti biasa di halaman <strong>Tutup Buku</strong> — setelah saldo awal akrual dikunci, penutupan ini sekaligus <strong>membekukan buku akrual</strong> bulan itu.</li>
+</ol>
+<p>Buku kas tidak berubah oleh kedua pekerjaan ini. Buku kas tetap berjalan sebagai laporan manajemen internal; buku akrual menjadi dasar laporan resmi.</p>
+<h2 id="s-68">10.1 Urutan besar pekerjaan</h2>
+<table>
+<thead>
+<tr>
+<th>Urutan</th>
+<th>Pekerjaan</th>
+<th>Siapa</th>
+<th>Tenggat</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>Menyusun daftar Gelombang 0: G0-1 (program 2026 yang masih/akan berlangsung ≥ 1 Jan 2027), G0-3 (tagihan pemasok belum dibayar per 31 Des 2026 ≥ Rp500.000), G0-4 (beban terutang tanpa tagihan ≥ Rp500.000), G0-5 (pembayaran di muka 2026 ≥ Rp500.000 yang manfaatnya melewati 1 Jan 2027)</td>
+<td>Staf menyusun; Finance Manager memeriksa dan menandatangani</td>
+<td>G0-1: 31 Des 2026 · G0-3/4/5: 5 Jan 2027</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Tutup buku kas Desember 2026</strong> (G0-8) — prasyarat mengunci saldo awal akrual</td>
+<td>Finance Manager</td>
+<td>10 Jan 2027</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Mengisi/mengimpor daftar G0 ke halaman Saldo Awal Akrual, memeriksa ringkasan</td>
+<td>Finance Manager</td>
+<td>setelah daftar ditandatangani</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>Kunci saldo awal akrual</strong></td>
+<td>Finance Manager</td>
+<td>setelah semua syarat ✓</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Tutup buku Januari 2027 dan bulan-bulan berikutnya (kas + akrual, satu tombol)</td>
+<td>Finance Manager</td>
+<td>setiap awal bulan</td>
+</tr>
+</tbody></table>
+<p>Halaman Saldo Awal Akrual sudah dapat dibuka sebagai <strong>pratinjau</strong> sebelum Desember 2026 ditutup, termasuk impor CSV. Tombol kunci baru aktif setelah semua syarat terpenuhi.</p>
+<blockquote>
+<p>Bulan Januari 2027 dst. <strong>boleh ditutup buku kasnya lebih dulu</strong> walau saldo awal akrual belum dikunci. Buku akrual bulan itu lalu <strong>dibekukan menyusul</strong> dengan tombol <strong>Bekukan buku akrual</strong>, yang baru muncul <strong>setelah</strong> saldo awal akrual dikunci (lihat 10.9).</p>
+</blockquote>
+<h2 id="s-69">10.2 Membuka halaman Saldo Awal Akrual</h2>
+<p>Halaman ini tidak ada di menu samping. Bukalah lewat menu <strong>Tutup Buku</strong> → tautan <strong>Saldo Awal Akrual</strong> pada kotak keterangan <strong>Buku akrual</strong> di bagian atas halaman. Tautan ini tampil <strong>selama saldo awal akrual belum dikunci</strong>.</p>
+<p>Anda juga dapat membukanya dari halaman <strong>Jurnal Penyesuaian Akrual</strong> → tautan <strong>Saldo Awal Akrual</strong> pada kotak keterangan di bagian atas. Tautan ini tetap ada setelah saldo awal dikunci.</p>
+<p>Di bagian atas halaman ada kotak status:</p>
+<table>
+<thead>
+<tr>
+<th>Kotak status</th>
+<th>Artinya</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Pratinjau</strong> — angka dihitung ulang setiap kali halaman dibuka</td>
+<td>Saldo awal belum dikunci. Kotak menyebut berapa syarat di bagian 9 yang belum terpenuhi (&quot;Tombol kunci aktif setelah … syarat di bagian 9 terpenuhi.&quot;), atau &quot;Semua syarat terpenuhi; saldo awal dapat dikunci.&quot;</td>
+</tr>
+<tr>
+<td>Saldo awal akrual <strong>terkunci</strong> sejak … oleh … Hash foto … <strong>cocok dengan hitung ulang hari ini.</strong> (hijau)</td>
+<td>Sudah dikunci dan angkanya tidak berubah.</td>
+</tr>
+<tr>
+<td>… <strong>TIDAK cocok dengan hitung ulang hari ini</strong> — periksa audit log dan hubungi Administrator. (merah)</td>
+<td>Angka penentu saldo awal berubah setelah dikunci. Periksa audit log dan hubungi Administrator.</td>
+</tr>
+</tbody></table>
+<h2 id="s-70">10.3 Bagian-bagian halaman</h2>
+<p>Halaman terdiri dari sembilan bagian bernomor:</p>
+<table>
+<thead>
+<tr>
+<th>No.</th>
+<th>Bagian</th>
+<th>Isi</th>
+<th>Cara terisi</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><strong>Pindahan buku kas per 31/12/2026</strong></td>
+<td>Saldo akun neraca buku kas dipindahkan apa adanya; seluruh laba rugi buku kas sampai 31 Des 2026 masuk 3-2100 Laba Ditahan</td>
+<td>Otomatis</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Piutang usaha per invoice</strong></td>
+<td>Piutang = total invoice − pembayaran sebelum 1 Jan 2027, untuk invoice terbit sebelum tanggal itu yang tidak batal sebelumnya. Saldo 1-1300 buku kas diganti saldo per invoice ini. Ditampilkan juga PPN keluaran belum dibayar (2-1210)</td>
+<td>Otomatis; klik <strong>Rincian … invoice</strong> untuk daftar lengkap</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>Inventarisasi periode program</strong></td>
+<td>Baris invoice sebelum 1 Jan 2027 yang programnya berlangsung pada/setelah tanggal itu, dan invoice 2027 yang terbit tanpa periode. Totalnya menjadi <strong>Pendapatan diterima di muka</strong> (2-1300)</td>
+<td>Diisi per baris atau diimpor (G0-1)</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>Uang muka pelanggan</strong></td>
+<td>Pembayaran sebelum 1 Jan 2027 atas invoice bertanggal 2027 (2-1310)</td>
+<td>Otomatis</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>Tagihan pemasok pembuka (utang usaha)</strong></td>
+<td>Tagihan bertanggal sebelum 1 Jan 2027 yang belum lunas per 31 Des 2026. Saldo 2-1100 buku kas diganti sisa tagihan ini</td>
+<td>Impor G0-3 atau dicatat di <strong>Tagihan Pemasok</strong></td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>Beban masih harus dibayar pembuka</strong></td>
+<td>Jurnal pembuka (Dr 3-2100 / Cr 2-1400), dibalik otomatis pada 1 Jan 2027</td>
+<td>Impor G0-4</td>
+</tr>
+<tr>
+<td>7</td>
+<td><strong>Beban dibayar di muka pembuka</strong></td>
+<td>Sisa pembayaran di muka 2026 yang belum dibebankan (1-1500)</td>
+<td>Impor G0-5 (dicocokkan ke pengeluaran 2026 yang sudah disetujui)</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>Ringkasan: neraca kas vs saldo awal akrual</strong></td>
+<td>Perbandingan per akun, selisih ekuitas (3-2100) per pos, dan total aset/liabilitas/ekuitas. Label <strong>Seimbang</strong> atau <strong>Tidak seimbang</strong></td>
+<td>Otomatis</td>
+</tr>
+<tr>
+<td>9</td>
+<td><strong>Syarat mengunci saldo awal</strong></td>
+<td>Daftar syarat ✓/✗ (lihat 10.6) dan <strong>Riwayat kunci</strong></td>
+<td>Otomatis</td>
+</tr>
+</tbody></table>
+<p><strong>Jurnal manual yang menyentuh piutang/utang usaha.</strong> Bila ada jurnal manual kas 2026 yang menyentuh 1-1300 atau 2-1100, bagian 2 menampilkan peringatan kuning beserta daftarnya. Saldonya diganti saldo sub-buku, dan Finance Manager mengonfirmasi satu per satu saat mengunci. Koreksi atas jurnal seperti ini sebaiknya diselesaikan <strong>sebelum tutup buku Desember 2026</strong>; pembalikan pada atau sesudah 1 Januari 2027 dicatat buku akrual sebagai <strong>koreksi saldo awal</strong> (3-2100), bukan laba rugi 2027.</p>
+<h2 id="s-71">10.4 Inventarisasi periode program 2026</h2>
+<p>Invoice 2026 dulu tidak wajib punya periode program. Untuk buku akrual, program yang <strong>masih atau akan berlangsung pada/setelah 1 Januari 2027</strong> perlu diberi periode, agar bagian programnya yang belum terlaksana menjadi <strong>Pendapatan diterima di muka</strong>.</p>
+<p>Aturan pokok:</p>
+<ul>
+<li>Baris invoice 2026 <strong>tanpa periode</strong> dianggap programnya <strong>sudah selesai di 2026</strong> (sudah diakui di buku kas). Tidak perlu diputuskan satu per satu — Finance Manager menyatakan inventarisasi lengkap saat mengunci.</li>
+<li>Invoice 2026 yang <strong>dibatalkan pada/setelah 1 Jan 2027</strong> tetap boleh diinventarisasi.</li>
+<li>Invoice 2027 yang terbit <strong>tanpa periode</strong> juga muncul di daftar ini dan dapat diisi di sini.</li>
+</ul>
+<p>Saringan di atas tabel:</p>
+<table>
+<thead>
+<tr>
+<th>Saringan</th>
+<th>Menampilkan</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Tanpa periode</strong> (bawaan)</td>
+<td>Baris yang belum punya periode</td>
+</tr>
+<tr>
+<td><strong>Ditangguhkan per tanggal mulai</strong></td>
+<td>Baris yang menghasilkan pendapatan diterima di muka per 1 Jan 2027</td>
+</tr>
+<tr>
+<td><strong>Semua</strong></td>
+<td>Seluruh baris dalam inventarisasi</td>
+</tr>
+</tbody></table>
+<p><strong>Mengisi satu baris:</strong></p>
+<ol>
+<li>Pada baris yang dimaksud klik <strong>Isi periode</strong> (atau <strong>Koreksi</strong> bila sudah ada periode).</li>
+<li>Isi <strong>Mulai program</strong> dan <strong>Selesai program</strong>.</li>
+<li>Untuk koreksi, isi <strong>Alasan koreksi</strong> (minimal 5 karakter; tercatat di audit log).</li>
+<li>Klik <strong>Simpan</strong>.</li>
+</ol>
+<p>Sebelum saldo awal dikunci, periode invoice 2026 <strong>boleh dikoreksi</strong> dan koreksinya berlaku sejak tanggal invoice (mengubah pendapatan diterima di muka per 1 Jan 2027). Setelah dikunci, periode invoice 2026 tidak dapat diubah lagi di sini; perubahan hanya dapat berlaku mulai 1 Jan 2027 lewat <strong>Ubah jadwal</strong> di halaman invoice. Baris invoice 2027 yang belum berperiode tetap dapat diisi di sini setelah dikunci.</p>
+<p>Untuk banyak baris sekaligus, gunakan <strong>Impor G0-1</strong> (lihat 10.5). Tabel menampilkan paling banyak 300 baris.</p>
+<h2 id="s-72">10.5 Impor CSV daftar Gelombang 0</h2>
+<p>Daftar G0 diimpor dengan berkas CSV. Format semua berkas: <strong>UTF-8</strong>, pemisah <strong>titik koma (<code>;</code>)</strong>, tanggal <strong><code>YYYY-MM-DD</code></strong>, nominal <strong>tanpa titik/koma</strong>. Baris pertama harus berisi kepala kolom <strong>persis</strong> seperti di tabel.</p>
+<table>
+<thead>
+<tr>
+<th>Tombol</th>
+<th>Bagian</th>
+<th>Kepala kolom</th>
+<th>Hasil</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Impor G0-1</strong></td>
+<td>3</td>
+<td><code>nomor_invoice;no_baris;tanggal_mulai;tanggal_selesai;catatan</code></td>
+<td>Periode program per baris invoice</td>
+</tr>
+<tr>
+<td><strong>Impor G0-3</strong></td>
+<td>5</td>
+<td><code>pemasok;npwp;no_tagihan;tanggal_tagihan;jatuh_tempo;kode_akun;nominal;ppn_masukan;keterangan</code></td>
+<td>Tagihan pemasok pembuka. <code>nominal</code> = sisa belum dibayar per 31 Des 2026 (tanpa PPN). Baris dengan pemasok + nomor tagihan sama digabung menjadi satu tagihan</td>
+</tr>
+<tr>
+<td><strong>Impor G0-4</strong></td>
+<td>6</td>
+<td><code>kode_akun;nominal;keterangan</code></td>
+<td>Satu jurnal pembuka per baris (Dr akun beban / Cr 2-1400)</td>
+</tr>
+<tr>
+<td><strong>Impor G0-5</strong></td>
+<td>7</td>
+<td><code>tanggal_bayar;nominal;kode_akun;manfaat_mulai;manfaat_selesai;keterangan</code></td>
+<td>Jadwal beban dibayar di muka pada pengeluaran 2026 yang cocok</td>
+</tr>
+</tbody></table>
+<p><strong>Langkah impor:</strong></p>
+<ol>
+<li>Klik tombol impor pada bagian yang sesuai.</li>
+<li>Pilih <strong>File CSV</strong> (isinya muncul di kotak <strong>Isi CSV</strong>; boleh juga ditempel langsung).</li>
+<li>Isian tambahan sesuai jenis:<ul>
+<li><strong>G0-1:</strong> <strong>Alasan koreksi bawaan (baris tanpa catatan)</strong> — wajib bila ada baris yang mengoreksi periode yang sudah tercatat dan kolom <code>catatan</code>-nya kosong.</li>
+<li><strong>G0-3:</strong> unggah <strong>Bukti: daftar G0-3 bertanda tangan (PDF/gambar)</strong> — satu berkas untuk semua tagihan hasil impor. Bila pratinjau menampilkan <strong>Pemasok baru yang akan dibuat</strong>, periksa daftarnya lalu centang <strong>Saya sudah memeriksa; buat pemasok baru ini</strong>.</li>
+<li><strong>G0-5:</strong> bila satu baris cocok dengan lebih dari satu pengeluaran, pilih entri yang benar pada pilihan <strong>— pilih entri kas —</strong> di kolom <strong>Hasil</strong>.</li>
+</ul>
+</li>
+<li>Klik <strong>Pratinjau</strong>. Setiap baris diberi hasil; baris yang belum valid ditulis merah (mis. &quot;Nomor invoice tidak ditemukan&quot;, &quot;Tanggal harus YYYY-MM-DD&quot;, &quot;Tidak ada pengeluaran disetujui dengan tanggal, nominal, dan akun ini&quot;).</li>
+<li>Perbaiki berkas bila perlu, lalu <strong>Pratinjau</strong> lagi sampai tertulis <strong>semua valid</strong>.</li>
+<li>Klik <strong>Terapkan impor</strong>.</li>
+</ol>
+<p>Semua baris diterapkan <strong>sekaligus atau tidak sama sekali</strong>. Baris G0-1 yang periodenya sama dengan yang sudah tercatat dilewati (&quot;Sama dengan periode tercatat (dilewati)&quot;).</p>
+<p>Siapa yang dapat mengimpor: G0-1 oleh pemegang hak inventarisasi program (Finance Manager, Administrator); G0-3/G0-4/G0-5 oleh pemegang hak saldo awal akrual (Finance Manager, Administrator). Setelah saldo awal dikunci, tombol impor tidak tampil lagi.</p>
+<h2 id="s-73">10.6 Syarat mengunci saldo awal</h2>
+<p>Semua syarat di bagian 9 bersifat <strong>WAJIB</strong> — tombol kunci baru aktif bila semuanya ✓.</p>
+<table>
+<thead>
+<tr>
+<th>Syarat</th>
+<th>Bila belum terpenuhi</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Periode kas Desember 2026 sudah ditutup</strong></td>
+<td>Tutup Desember 2026 di halaman Tutup Buku (G0-8)</td>
+</tr>
+<tr>
+<td><strong>Neraca saldo kas per 31 Desember 2026 sama dengan foto tutup buku</strong></td>
+<td>Angka buku kas berubah sejak periode ditutup — periksa audit log</td>
+</tr>
+<tr>
+<td><strong>Tidak ada tagihan pemasok pembuka yang menunggu persetujuan</strong></td>
+<td>Setujui atau tolak dulu</td>
+</tr>
+<tr>
+<td><strong>Tidak ada pengeluaran sebelum 1 Januari 2027 berjadwal prabayar yang menunggu persetujuan</strong></td>
+<td>Setujui atau tolak dulu</td>
+</tr>
+<tr>
+<td><strong>Neraca saldo &amp; neraca akrual seimbang</strong></td>
+<td>Lihat selisih yang disebutkan</td>
+</tr>
+<tr>
+<td><strong>Kas &amp; bank buku akrual = buku kas</strong></td>
+<td>Lihat selisih yang disebutkan</td>
+</tr>
+<tr>
+<td><strong>Piutang usaha = sub-buku invoice</strong></td>
+<td>Lihat selisih yang disebutkan</td>
+</tr>
+<tr>
+<td><strong>Utang usaha = sub-buku tagihan pemasok</strong></td>
+<td>Lihat selisih yang disebutkan</td>
+</tr>
+<tr>
+<td><strong>Beban dibayar di muka = jadwal prabayar</strong></td>
+<td>Lihat selisih yang disebutkan</td>
+</tr>
+<tr>
+<td><strong>Data sumber buku akrual sah (tidak ada diagnostik galat mesin)</strong></td>
+<td>Ada data yang tidak dapat dibukukan apa adanya — hubungi Administrator</td>
+</tr>
+</tbody></table>
+<p>Selain itu, di dialog kunci Finance Manager membuat <strong>pernyataan</strong>:</p>
+<ul>
+<li>mengonfirmasi <strong>setiap</strong> jurnal manual kas 2026 yang menyentuh 1-1300/2-1100 (bila ada);</li>
+<li>menyatakan <strong>inventarisasi periode program sudah lengkap</strong>;</li>
+<li>menyatakan <strong>&quot;tidak ada&quot;</strong> untuk bagian 5, 6, atau 7 yang kosong (mis. <em>&quot;Tidak ada tagihan pemasok belum dibayar per tanggal saldo awal.&quot;</em>).</li>
+</ul>
+<h2 id="s-74">10.7 Mengunci saldo awal akrual</h2>
+<ol>
+<li>Periksa bagian 8 (<strong>Ringkasan</strong>): saldo awal akrual berlabel <strong>Seimbang</strong>, dan selisih ekuitas per pos masuk akal.</li>
+<li>Pastikan semua syarat di bagian 9 bertanda ✓.</li>
+<li>Klik <strong>Kunci saldo awal akrual</strong> (kanan atas halaman).</li>
+<li>Di dialog, centang konfirmasi tiap jurnal manual, centang pernyataan inventarisasi lengkap, dan centang pernyataan &quot;tidak ada&quot; yang muncul.</li>
+<li>Isi <strong>Pernyataan / catatan</strong> (minimal 5 karakter; tersimpan bersama foto saldo awal dan audit log).</li>
+<li>Klik <strong>Kunci sekarang</strong>.</li>
+</ol>
+<p>Bila muncul <em>&quot;Angka saldo awal akrual berubah sejak halaman dibuka. Muat ulang, periksa kembali, lalu kunci.&quot;</em>, berarti ada data yang berubah saat Anda memeriksa — muat ulang halaman dan ulangi.</p>
+<p><strong>Setelah dikunci</strong>, yang menjadi beku: tanggal mulai buku akrual, tagihan pemasok pembuka, jurnal beban masih harus dibayar pembuka, jadwal prabayar pada pengeluaran 2026, dan periode program invoice 2026. Periode kas Desember 2026 (dan sebelumnya) juga <strong>tidak dapat dibuka kembali</strong> selama saldo awal terkunci. Upaya mengubahnya ditolak dengan pesan yang diawali <em>&quot;Saldo awal akrual sudah dikunci: …&quot;</em> (misalnya <em>&quot;… tidak dapat diubah (buka kunci saldo awal akrual dulu)&quot;</em>).</p>
+<h2 id="s-75">10.8 Membuka kunci saldo awal akrual</h2>
+<p>Dipakai bila ternyata ada data pembuka yang keliru.</p>
+<ol>
+<li>Pada halaman Saldo Awal Akrual klik <strong>Buka kunci</strong> (kanan atas halaman).</li>
+<li>Isi <strong>Alasan</strong> (minimal 5 karakter; tampil di <strong>Riwayat kunci</strong>).</li>
+<li>Klik <strong>Buka kunci</strong>.</li>
+</ol>
+<p>Buka kunci <strong>ditolak</strong> bila buku akrual sudah dibekukan untuk bulan mana pun: <em>&quot;Saldo awal akrual tidak dapat dibuka kembali: buku akrual sudah ditutup sampai … Buka kembali periode-periodenya dulu (mulai dari yang terakhir) di halaman Tutup Buku.&quot;</em> Dalam hal itu, buka kembali periode di halaman Tutup Buku satu per satu dari yang paling akhir (10.11), baru buka kunci saldo awal.</p>
+<p>Setelah koreksi selesai, <strong>kunci ulang</strong> — semua syarat diperiksa lagi. Riwayat kunci dan buka kunci tetap tampil di bagian 9 (<strong>Riwayat kunci</strong>).
+Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<code>npm run db:reconcile</code>, lihat 8.3) dan pastikan hasilnya bersih.</p>
+<h2 id="s-76">10.9 Tutup buku bulan Januari 2027 dan sesudahnya</h2>
+<p>Halaman <strong>Tutup Buku</strong> tetap dipakai seperti biasa. Mulai Januari 2027:</p>
+<ul>
+<li>Kotak <strong>Buku akrual</strong> di atas halaman menampilkan tanggal mulai buku akrual, sampai tanggal berapa buku akrual sudah <strong>dibekukan</strong>, dan status saldo awal akrual.</li>
+<li>Tabel periode mendapat kolom <strong>Buku akrual</strong>: <strong>Buku akrual dibekukan</strong> (dengan <strong>Foto akrual cocok</strong> atau <strong>Foto akrual berubah!</strong>, laba sebelum pajak akrual, dan keterangan &quot;Bersama tutup buku&quot; atau &quot;Dibekukan menyusul&quot;), atau <strong>Belum dibekukan</strong>.</li>
+</ul>
+<p><strong>Setelah saldo awal akrual dikunci</strong>, tombol <strong>Tutup bulan</strong> menutup buku kas <strong>dan</strong> membekukan buku akrual bulan itu sekaligus (satu tombol). Daftar periksanya dibagi dua kelompok: <strong>Buku kas</strong> dan <strong>Buku akrual</strong>.</p>
+<p><strong>Sebelum saldo awal akrual dikunci</strong>, bulan Januari 2027 dst. tetap dapat ditutup buku kasnya. Di daftar periksa, kelompok buku akrual hanya berisi butir peringatan <strong>Saldo awal akrual sudah dikunci</strong> (belum terpenuhi) yang harus dicentang. Buku akrual bulan itu dibekukan menyusul dengan tombol <strong>Bekukan buku akrual</strong> setelah saldo awal akrual dikunci.</p>
+<h3>Arti tanda pada daftar periksa</h3>
+<table>
+<thead>
+<tr>
+<th>Tanda</th>
+<th>Artinya</th>
+<th>Yang dilakukan</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>✔ hijau</td>
+<td>Lolos</td>
+<td>—</td>
+</tr>
+<tr>
+<td>✘ merah</td>
+<td><strong>WAJIB</strong> belum terpenuhi — menghalangi</td>
+<td>Selesaikan dulu, lalu buka dialog lagi</td>
+</tr>
+<tr>
+<td>⚠ kuning, bertulisan <em>peringatan</em></td>
+<td><strong>PERINGATAN</strong> — boleh dilanjutkan</td>
+<td>Tinjau, lalu centang <strong>Saya sudah meninjau dan menerima ini</strong></td>
+</tr>
+</tbody></table>
+<h3>Butir buku akrual yang WAJIB</h3>
+<table>
+<thead>
+<tr>
+<th>Butir</th>
+<th>Bila gagal</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Saldo awal akrual sudah dikunci</strong></td>
+<td>(sebelum dikunci, butir ini hanya peringatan — lihat di atas)</td>
+</tr>
+<tr>
+<td><strong>Buku akrual bulan sebelumnya sudah dibekukan</strong></td>
+<td>Bekukan bulan sebelumnya dulu, berurutan dari bulan tertua</td>
+</tr>
+<tr>
+<td><strong>Buku akrual dapat disusun</strong> (hanya muncul bila gagal)</td>
+<td>Hubungi Administrator</td>
+</tr>
+<tr>
+<td><strong>Pemeriksaan silang buku akrual cocok (kas I-1, seimbang I-2, piutang I-3, utang usaha &amp; prabayar I-6)</strong></td>
+<td>Lihat keterangan selisihnya; hubungi Administrator bila tidak jelas</td>
+</tr>
+<tr>
+<td><strong>Data sumber buku akrual sah (tidak ada diagnostik galat mesin)</strong></td>
+<td>Ada data yang perlu diperbaiki — <strong>hubungi Administrator</strong>; jangan dipaksa</td>
+</tr>
+<tr>
+<td><strong>Foto buku akrual bulan yang sudah dibekukan masih cocok</strong></td>
+<td>Angka bulan lalu berubah — periksa audit log</td>
+</tr>
+<tr>
+<td><strong>Saldo awal akrual masih sama dengan saat dikunci</strong></td>
+<td>Periksa audit log</td>
+</tr>
+<tr>
+<td><strong>Tidak ada tagihan pemasok menunggu / nota kredit diajukan bertanggal ≤ akhir bulan</strong></td>
+<td>Setujui atau tolak tagihan/nota kredit itu dulu</td>
+</tr>
+</tbody></table>
+<p>Butir buku kas yang WAJIB tetap sama seperti sebelumnya (bulan sudah berakhir, bulan sebelumnya sudah ditutup, foto periode yang sudah ditutup masih cocok, neraca saldo seimbang, neraca seimbang, saldo kas/bank cocok dengan modul kas, tidak ada pengeluaran menunggu persetujuan).</p>
+<h3>Butir buku akrual yang berupa PERINGATAN</h3>
+<table>
+<thead>
+<tr>
+<th>Butir</th>
+<th>Yang perlu ditinjau</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Program terlaksana di bulan ini sesuai jadwal</strong></td>
+<td>Daftar baris program ≥ Rp500.000 yang berjadwal di bulan itu. Bila ada program yang tertunda, <strong>ubah jadwalnya sebelum menutup</strong> (tombol <strong>Ubah jadwal</strong> di halaman invoice)</td>
+</tr>
+<tr>
+<td><strong>Templat beban akrual bulan ini sudah dicatat</strong></td>
+<td>Templat yang belum dicatat bulan ini (halaman Jurnal Penyesuaian Akrual)</td>
+</tr>
+<tr>
+<td><strong>Tidak ada program terlaksana ≥ Rp 500.000 yang belum diinvoice</strong></td>
+<td>Selalu muncul: pernyataan Finance Manager bahwa tidak ada program terlaksana yang belum diinvoice (atau sudah dicatat lewat jurnal penyesuaian akrual)</td>
+</tr>
+<tr>
+<td><strong>Tidak ada tagihan pemasok ≥ Rp 500.000 lewat jatuh tempo yang belum dibayar</strong></td>
+<td>Tagihan yang lewat jatuh tempo dan masih bersisa</td>
+</tr>
+<tr>
+<td><strong>Uang muka pelanggan cocok dengan sub-buku pembayaran (I-4)</strong></td>
+<td>Pembayaran yang diterima sebelum tanggal invoice; hubungi Administrator bila tidak jelas</td>
+</tr>
+<tr>
+<td><strong>Kekekalan pendapatan per baris invoice (I-5)</strong></td>
+<td>Hubungi Administrator bila muncul</td>
+</tr>
+<tr>
+<td><strong>Rekonsiliasi laba kas ↔ akrual bulan ini terjelaskan (I-7)</strong></td>
+<td>Lihat laporan Rekonsiliasi Laba Kas ↔ Akrual</td>
+</tr>
+<tr>
+<td><strong>PPN keluaran 2-1210 cocok dengan sub-buku per sumber (I-8)</strong></td>
+<td>PPN di buku akrual tidak sama dengan yang seharusnya menurut invoice, nota kredit, dan pembayaran bulan itu (mis. PPN terposting ke pendapatan). <strong>Hubungi Administrator</strong> sebelum mengakui butir ini</td>
+</tr>
+<tr>
+<td><strong>Selisih PPN setelah nota kredit pada invoice yang lunas bulan ini tidak melebihi pembulatan Rp 1</strong></td>
+<td>Invoice yang Σ PPN pembayaran + Σ PPN nota kredit berbeda lebih dari Rp1 dari pajak invoice (bukan pembulatan, keputusan #91). <strong>Hubungi Administrator</strong>; bila invoice punya pembayaran sebelum 1 Jan 2027, periksa juga PPN pembayaran lama</td>
+</tr>
+</tbody></table>
+<p>Peringatan buku kas (rekonsiliasi bank final, penerimaan belum dialokasikan, invoice draft/diajukan, dll.) tetap ada seperti sebelumnya.</p>
+<h3>Menutup bulan</h3>
+<ol>
+<li>Klik <strong>Tutup bulan</strong> pada bulan yang berhak ditutup.</li>
+<li>Tunggu daftar periksa selesai dimuat (&quot;Memeriksa pembukuan…&quot;).</li>
+<li>Bila ada ✘, selesaikan dulu (muncul <em>&quot;Ada syarat wajib yang belum terpenuhi. Selesaikan dulu, lalu buka dialog ini lagi.&quot;</em>).</li>
+<li>Untuk setiap ⚠, tinjau isinya lalu centang <strong>Saya sudah meninjau dan menerima ini</strong>.</li>
+<li>Isi <strong>Catatan penutupan</strong> (minimal 5 karakter), mis. ringkasan apa saja yang sudah ditinjau.</li>
+<li>Klik <strong>Tutup <bulan></strong>.</li>
+</ol>
+<p>Peringatan akrual yang diakui tersimpan bersama foto buku akrual dan tampil di kolom <strong>Buku akrual</strong> sebagai <strong>Diakui: …</strong>.</p>
+<h2 id="s-77">10.10 Bekukan buku akrual (bulan yang kasnya sudah ditutup)</h2>
+<p>Tombol <strong>Bekukan buku akrual</strong> muncul <strong>setelah saldo awal akrual dikunci</strong>, pada bulan ≥ Januari 2027 yang buku kasnya <strong>sudah ditutup</strong> tetapi buku akrualnya belum dibekukan (biasanya karena ditutup sebelum saldo awal dikunci).</p>
+<ol>
+<li>Bekukan <strong>berurutan</strong> mulai Januari 2027 — tombol hanya muncul pada bulan tertua yang belum dibekukan.</li>
+<li>Klik <strong>Bekukan buku akrual</strong> pada bulan itu.</li>
+<li>Baca daftar periksa akrual; ✘ harus diselesaikan, ⚠ dicentang <strong>Saya sudah meninjau dan menerima ini</strong>.</li>
+<li>Isi <strong>Alasan</strong> (minimal 5 karakter), mis. <em>&quot;Januari ditutup sebelum saldo awal akrual dikunci; laporan akrual Januari direview&quot;</em>.</li>
+<li>Klik <strong>Bekukan <bulan></strong>.</li>
+</ol>
+<p>Buku kas bulan itu tidak berubah. Setelah saldo awal dikunci, selama masih ada bulan kas tertutup yang belum dibekukan buku akrualnya, <strong>bulan berikutnya tidak dapat ditutup</strong> (butir <strong>Buku akrual bulan sebelumnya sudah dibekukan</strong> gagal).</p>
+<p><strong>Setelah dibekukan</strong> (baik lewat Tutup bulan maupun Bekukan buku akrual), transaksi akrual bertanggal sampai akhir bulan itu ditolak: jadwal program, nota kredit, tagihan pemasok, jadwal prabayar, dan jurnal penyesuaian akrual. Perubahan jadwal berlaku mulai hari sesudah tanggal beku.</p>
+<h2 id="s-78">10.11 Membuka kembali periode</h2>
+<p>Seperti sebelumnya, hanya <strong>periode terakhir yang ditutup</strong> yang dapat dibuka kembali (tombol <strong>Buka kembali</strong>, alasan wajib minimal 5 karakter). Bila buku akrual bulan itu sudah dibekukan, dialog menyebutkan bahwa <strong>buku akrual bulan ini ikut dibuka</strong>: fotonya ditandai tidak berlaku dan dibuat ulang saat bulan itu ditutup lagi. Foto lama tetap tercatat di audit log.</p>
+<p>Periode kas <strong>Desember 2026 dan sebelumnya</strong> tidak dapat dibuka kembali selama saldo awal akrual terkunci — buka kunci saldo awal dulu (10.8).</p>
+<h2 id="s-79">10.12 Urutan kerja tutup buku bulanan (daftar praktis)</h2>
+<p>Lakukan pada awal bulan berikutnya, untuk <strong>bulan terlama</strong> yang belum ditutup:</p>
+<ul>
+<li><input disabled="" type="checkbox"> <strong>Persetujuan tuntas:</strong> tidak ada pengeluaran, tagihan pemasok, atau nota kredit bertanggal ≤ akhir bulan yang masih menunggu (cek lonceng notifikasi).</li>
+<li><input disabled="" type="checkbox"> <strong>Invoice:</strong> tidak ada invoice bulan itu yang masih draft/diajukan.</li>
+<li><input disabled="" type="checkbox"> <strong>Rekonsiliasi bank</strong> semua rekening aktif sudah <strong>final</strong> sampai akhir bulan.</li>
+<li><input disabled="" type="checkbox"> <strong>Program bulan itu:</strong> cek lonceng <em>&quot;program berakhir …: pastikan terlaksana sesuai jadwal sebelum tutup buku&quot;</em>. Program yang tertunda → <strong>Ubah jadwal</strong> di halaman invoice <strong>sebelum</strong> menutup.</li>
+<li><input disabled="" type="checkbox"> <strong>Program terlaksana yang belum diinvoice</strong> (≥ Rp500.000): terbitkan invoicenya, atau catat lewat jurnal penyesuaian akrual.</li>
+<li><input disabled="" type="checkbox"> <strong>Beban akrual:</strong> templat bulan itu (gaji, honor, sewa, utilitas) sudah dicatat di <strong>Jurnal Penyesuaian Akrual</strong>.</li>
+<li><input disabled="" type="checkbox"> <strong>Tagihan jatuh tempo</strong> sudah ditinjau (dibayar atau dijadwalkan).</li>
+<li><input disabled="" type="checkbox"> Buka <strong>Laporan Keuangan</strong> basis akrual bulan itu; pastikan tidak ada spanduk <strong>&quot;Data perlu ditinjau&quot;</strong>. Bila ada, hubungi Administrator.</li>
+<li><input disabled="" type="checkbox"> Klik <strong>Tutup bulan</strong>: selesaikan ✘, akui ⚠ satu per satu, tulis catatan, lalu <strong>Tutup <bulan></strong>.</li>
+<li><input disabled="" type="checkbox"> Periksa kolom tabel: <strong>Foto cocok</strong> dan <strong>Buku akrual dibekukan</strong> · <strong>Foto akrual cocok</strong>.</li>
+</ul>
+<p>Untuk Januari 2027 saja, tambahkan di depan daftar ini: saldo awal akrual <strong>sudah dikunci</strong> (10.7). Bila belum, bulan Januari boleh ditutup buku kasnya dulu, lalu buku akrualnya dibekukan menyusul setelah saldo awal dikunci (10.10).</p>
+<h2 id="s-80">Tips &amp; Kesalahan Umum</h2>
+<ul>
+<li>Desember 2026 ditutup seperti bulan biasa (hanya buku kas). Tutuplah paling lambat <strong>10 Januari 2027</strong> — tanpa itu saldo awal akrual tidak dapat dikunci.</li>
+<li>Halaman Saldo Awal Akrual selalu menghitung ulang sampai dikunci; angka yang Anda lihat hari ini dapat berubah bila ada transaksi 2026 yang masih dicatat atau dikoreksi.</li>
+<li>Baris invoice 2026 tanpa periode dianggap programnya selesai di 2026. Pastikan program yang masih berjalan di 2027 sudah diberi periode <strong>sebelum</strong> mengunci.</li>
+<li>Butir <strong>&quot;Data sumber buku akrual sah&quot;</strong> yang gagal atau spanduk <strong>&quot;Data perlu ditinjau&quot;</strong> bukan kesalahan pengguna biasa — laporkan ke Administrator, jangan mencoba &quot;memaksa&quot; penutupan.</li>
+<li>Bulan ditutup dan dibekukan <strong>berurutan</strong>. Membuka kembali juga dimulai dari periode <strong>terakhir</strong>.</li>
+<li>Setelah bulan dibekukan, koreksi dilakukan dengan transaksi bertanggal di bulan yang masih terbuka (mis. nota kredit atau jurnal penyesuaian bertanggal hari ini), bukan dengan mengubah bulan yang sudah beku.</li>
+<li>Bila halaman Tutup Buku menampilkan <strong>Foto akrual berubah!</strong> atau halaman Saldo Awal Akrual menyatakan hash <strong>TIDAK cocok</strong>, jalankan <code>npm run db:reconcile</code> dan periksa Audit Log sebelum ada yang membuka kunci atau periode.</li>
+</ul>
+</section>
+<section class="bab"><h1 id="s-81">Lampiran A — Alur Kerja End-to-End</h1>
 <p>Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Administrator <strong>menyiapkan dan menjaga</strong> fondasinya. Ringkasnya:</p>
 <table>
 <thead>
@@ -872,7 +1653,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <td>7</td>
 </tr>
 </tbody></table>
-<h2 id="s-59">Skenario yang menjadi tugas Administrator</h2>
+<h2 id="s-82">Skenario yang menjadi tugas Administrator</h2>
 <table>
 <thead>
 <tr>
@@ -910,7 +1691,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <hr>
-<h1 id="s-60">Lampiran B — Rutinitas Kerja</h1>
+<h1 id="s-83">Lampiran B — Rutinitas Kerja</h1>
 <table>
 <thead>
 <tr>
@@ -936,7 +1717,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <hr>
-<h1 id="s-61">Lampiran C — Matriks Hak Akses</h1>
+<h1 id="s-84">Lampiran C — Matriks Hak Akses</h1>
 <p>✔ = boleh · ✘ = tidak ada tombol/ditolak sistem.</p>
 <table>
 <thead>
@@ -1222,7 +2003,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <p>Sumber kebenaran: matriks ini mengikuti <code>src/lib/permissions.ts</code>. Bila ada perbedaan antara panduan dan layar, layar (pengaturan terbaru) yang benar; laporkan agar panduan diperbarui.</p>
 </blockquote>
 <hr>
-<h1 id="s-62">Lampiran D — Pesan Galat, Penyebab, dan Solusi</h1>
+<h1 id="s-85">Lampiran D — Pesan Galat, Penyebab, dan Solusi</h1>
 <table>
 <thead>
 <tr>
@@ -1582,7 +2363,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <td>Minta Administrator (Pengaturan → Keuangan)</td>
 </tr>
 </tbody></table>
-<h2 id="s-63">FAQ</h2>
+<h2 id="s-86">FAQ</h2>
 <p><strong>Mengapa pengeluaran saya belum mengurangi saldo?</strong> Masih <em>Menunggu persetujuan</em>. Saldo berubah setelah Finance Manager menyetujui.</p>
 <p><strong>Bolehkah mengedit pembayaran yang salah?</strong> Tidak. Finance Manager membalikkannya, lalu Anda mencatat ulang.</p>
 <p><strong>Kenapa nomor invoice meloncat?</strong> Nomor dialokasikan saat diterbitkan, tidak pernah dipakai ulang; invoice batal tetap memakai nomornya.</p>
@@ -1599,7 +2380,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <p><strong>Apakah gambar di panduan sama persis dengan layar saya?</strong> Tata letak sama; data pada gambar adalah data contoh, dan menu/tombol mengikuti peran Anda.</p>
 <p><strong>Mengapa nomor bab di panduan saya berbeda dari panduan peran lain?</strong> Nomor bab disusun per panduan; bagian yang khusus peran lain tidak dimuat.</p>
 <hr>
-<h1 id="s-64">Lampiran E — Glosarium</h1>
+<h1 id="s-87">Lampiran E — Glosarium</h1>
 <table>
 <thead>
 <tr>

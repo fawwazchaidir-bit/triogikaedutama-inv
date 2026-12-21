@@ -340,7 +340,7 @@ describe("impor CSV (format §10)", () => {
     const r = await commitOpeningImport(fx.finance, { kind: "programs", csv: good, requestKey: key });
     expect(r).toMatchObject({ result: { created: 1, corrected: 1, unchanged: 0 }, replayed: false });
     expect((await commitOpeningImport(fx.finance, { kind: "programs", csv: good, requestKey: key })).replayed).toBe(true);
-    expect((await err(commitOpeningImport(fx.finance, { kind: "programs", csv: `${good}\n`, requestKey: key })))?.extra).toMatchObject({ reason: "REQUEST_KEY_REUSED" });
+    expect((await err(commitOpeningImport(fx.finance, { kind: "programs", csv: `${good}\n`, requestKey: key })))?.extra).toMatchObject({ reason: "REQUEST_KEY_MISMATCH" }); // §2.4 keputusan #93 (C-03): satu kode galat idempotensi
     expect((await getAccrualOpeningWizard(fx.finance)).inventory!.deferredTotal).toBe(7_200_001);
     expect((await err(previewOpeningImport(fx.finance, { kind: "programs", csv: "invoice;baris\nA;1" })))?.code).toBe("VALIDATION");
   });

@@ -4,6 +4,18 @@ import { PrismaClient } from "@prisma/client";
 
 export const E2E_PASSWORD = "Sandi-Uji-Lokal-2026!";
 
+/**
+ * B-18 (P1): tanggal mulai buku akrual untuk mode E2E konfigurasi produksi (E2E_ACCRUAL_START=YYYY-MM-DD atau "today" = hari ini WIB);
+ * `null` = mode biasa (buku akrual belum diaktifkan).
+ */
+export function e2eAccrualStart(): string | null {
+  const v = process.env.E2E_ACCRUAL_START?.trim();
+  if (!v) return null;
+  if (v === "today") return new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`E2E_ACCRUAL_START tidak valid: ${v}`);
+  return v;
+}
+
 /** Kosongkan DB test, migrasi, lalu isi dengan seed development (admin/finance/staff + data demo). */
 export default async function globalSetup() {
   const url = process.env.TEST_DATABASE_URL!;
@@ -29,7 +41,9 @@ export default async function globalSetup() {
   // (helpers.setAccrualStartDate).
   const p2 = new PrismaClient({ datasources: { db: { url } } });
   try {
-    await p2.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: null } });
+    // B-18: mode konfigurasi produksi (npm run test:e2e:prod-config) — S aktif sejak awal; data demo seed menjadi riwayat pra-S.
+    const s = e2eAccrualStart();
+    await p2.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: s ? new Date(`${s}T00:00:00.000Z`) : null } });
   } finally {
     await p2.$disconnect();
   }

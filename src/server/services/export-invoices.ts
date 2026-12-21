@@ -18,9 +18,11 @@ export async function exportInvoiceList(actor: Actor, filters: InvoiceListQuery,
   const periodLabel = filters.from || filters.to
     ? `${filters.from ? formatDateLong(filters.from) : "awal"} – ${filters.to ? formatDateLong(filters.to) : formatDateLong(today)}`
     : `Semua tanggal (per ${formatDateLong(today)})`;
+  // #95: saringan lonceng "program berakhir" ikut disebut di judul berkas.
+  const programLabel = filters.programEndFrom && filters.programEndTo ? ` · program berakhir ${formatDateLong(filters.programEndFrom)} – ${formatDateLong(filters.programEndTo)} (nilai baris ≥ batas materialitas)` : "";
   const live = items.filter((i) => i.status === "ISSUED");
   const table: ReportTable = {
-    type: "daftar-invoice", title: "Daftar Invoice", description: "Hasil filter daftar invoice", periodLabel,
+    type: "daftar-invoice", title: "Daftar Invoice", description: `Hasil filter daftar invoice${programLabel}`, periodLabel,
     disclaimer: "Ekspor operasional dari sistem — bukan laporan akuntansi. Total hanya menjumlahkan invoice berstatus Diterbitkan.",
     generatedAt: new Date().toISOString(),
     columns: [
@@ -29,12 +31,14 @@ export async function exportInvoiceList(actor: Actor, filters: InvoiceListQuery,
       { key: "paid", label: "Total Dibayar", type: "money" }, { key: "balance", label: "Sisa Tagihan", type: "money" },
       { key: "due", label: "Jatuh Tempo", type: "date" }, { key: "status", label: "Status Invoice", type: "text", width: 14 },
       { key: "pay", label: "Status Pembayaran", type: "text", width: 18 }, { key: "creator", label: "Pembuat", type: "text", width: 20 },
+      // R6-A3 (A-03): kolom baru P1-B13 di AKHIR baris — pembaca CSV berbasis posisi (urutan sebelum PR #5) tidak bergeser.
+      { key: "credited", label: "Nota Kredit", type: "money" }, { key: "afterCredit", label: "Sisa setelah Nota Kredit", type: "money" },
     ],
     rows: items.map((i) => ({
-      number: i.number ?? "(draft)", date: i.invoiceDate, customer: i.customerName, total: i.totalAmount, paid: i.paidAmount, balance: i.balanceAmount,
+      number: i.number ?? "(draft)", date: i.invoiceDate, customer: i.customerName, total: i.totalAmount, paid: i.paidAmount, balance: i.balanceAmount, credited: i.creditNoteAmount, afterCredit: i.balanceAfterCreditNote,
       due: i.dueDate, status: STATUS_LABEL[i.status], pay: i.status !== "ISSUED" ? "-" : i.settledByCreditNote ? "Selesai (Nota Kredit)" : i.isOverdue ? "Jatuh Tempo" : PAY_LABEL[i.paymentStatus], creator: i.createdByName,
     })),
-    totals: { number: "TOTAL (invoice terbit)", total: live.reduce((a, i) => a + i.totalAmount, 0), paid: live.reduce((a, i) => a + i.paidAmount, 0), balance: live.reduce((a, i) => a + i.balanceAmount, 0) },
+    totals: { number: "TOTAL (invoice terbit)", total: live.reduce((a, i) => a + i.totalAmount, 0), paid: live.reduce((a, i) => a + i.paidAmount, 0), balance: live.reduce((a, i) => a + i.balanceAmount, 0), credited: live.reduce((a, i) => a + i.creditNoteAmount, 0), afterCredit: live.reduce((a, i) => a + i.balanceAfterCreditNote, 0) },
   };
   await writeAudit(prisma, actor, { action: "export.invoices", entityType: "Export", summary: `Ekspor daftar invoice (${items.length} baris, ${format.toUpperCase()})`, after: { filters, rows: items.length } });
   const filename = exportFilename("Daftar_Invoice", format, periodLabel);

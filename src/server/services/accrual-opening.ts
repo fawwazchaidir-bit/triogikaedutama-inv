@@ -17,12 +17,12 @@ import { backfillRefundCreditNotes } from "./credit-notes";
 import { createAccrualJournalTx } from "./accrual-journals";
 import { checkVendorDuplicates, createVendorBillTx, vendorSchema } from "./vendor-bills";
 import { createPrepaidScheduleTx } from "./prepaid";
-import { hashTb } from "./period-hash";
+import { byCode, hashTb } from "./period-hash";
 import { balanceSheet, trialBalance, CODE_OPENING_EQUITY, type GlAccount, type GlLine } from "@/lib/accounting/ledger";
 import { parseCsv, CSV_MAX_CHARS, CSV_MAX_ROWS } from "@/lib/accounting/bank-csv";
 import { programPeriodErrors } from "@/lib/accounting/accrual/program-period";
 import { prevDay } from "@/lib/accounting/accrual/recognition";
-import { CODE_ACCRUED_EXPENSE } from "@/lib/accounting/accrual/accounts";
+import { CODE_ACCRUED_EXPENSE, CODE_RECEIVABLE } from "@/lib/accounting/accrual/accounts";
 import { asGlLines, describeDiagnostic, errorDiagnostics } from "@/lib/accounting/accrual/types";
 import { periodLabel } from "@/lib/accounting/periods";
 import type { CheckItem } from "@/lib/accounting/periods";
@@ -59,7 +59,7 @@ function canonical(v: unknown): string {
  * sebelum S; pembalikan sesudah S dicatat buku akrual sebagai koreksi saldo awal (R10a). S = 2027-01-01 → "Desember 2026" / "1 Januari 2027".
  */
 export const k9SopText = (S: string): string =>
-  `Koreksi atas jurnal ini sebaiknya diselesaikan sebelum tutup buku ${monthLabel(prevDay(S).slice(0, 7))}. Pembalikan sesudah ${formatDateLong(S)} dicatat sebagai koreksi saldo awal di buku akrual.`;
+  `Koreksi atas jurnal ini sebaiknya diselesaikan sebelum tutup buku ${monthLabel(prevDay(S).slice(0, 7))}. Pembalikan pada atau sesudah ${formatDateLong(S)} dicatat sebagai koreksi saldo awal di buku akrual.`;
 
 export const OPENING_PARTS = ["transfer", "receivable", "deferred", "advance", "payable", "prepaid", "accrued"] as const;
 export type OpeningPart = (typeof OPENING_PARTS)[number];
@@ -98,10 +98,12 @@ function buildSnapshot(gl: AccrualGl): OpeningSnapshot {
       receivable: o.receivable.total, vatUnpaid: o.receivable.vatUnpaid, deferred: o.deferred.total, advances: o.advances.total, advancesVat: o.advances.vatBooked,
       payable: o.payables.target, payableVat: o.payableBills.vat, prepaid: o.prepaid.total, accrued: o.accruedExpenses.total,
     },
-    rows: tb.rows.filter((r) => r.net !== 0).map((r): [string, number] => [r.code, r.net]).sort((a, b) => a[0].localeCompare(b[0])),
+    rows: tb.rows.filter((r) => r.net !== 0).map((r): [string, number] => [r.code, r.net]).sort((a, b) => byCode(a[0], b[0])),
   };
 }
 const snapshotHash = (s: OpeningSnapshot) => sha256(canonical(s));
+/** B-08: hash foto saldo awal akrual dihitung ulang dari buku akrual yang dimuat (rumus sama dengan saat kunci & `verifyAccrualOpening`). */
+export const recomputeOpeningHash = (gl: AccrualGl): string => snapshotHash(buildSnapshot(gl));
 
 // ───────────────────────────── data wizard ─────────────────────────────
 
@@ -171,12 +173,15 @@ async function computeChecks(db: Tx | typeof prisma, gl: AccrualGl): Promise<Che
   const pendingPrepaid = await db.cashEntry.count({ where: { status: "PENDING", entryDate: { lt: isoToDate(S) }, prepaidSchedules: { some: {} } } });
   add("pending-prepaid", `Tidak ada pengeluaran sebelum ${formatDateLong(S)} berjadwal prabayar yang menunggu persetujuan`, pendingPrepaid === 0, pendingPrepaid === 0 ? "Tidak ada" : `${pendingPrepaid} pengeluaran menunggu — setujui atau tolak dulu`);
   const tb = trialBalance(gl.lines, gl.coa, S), bs = balanceSheet(gl.lines, gl.coa, S);
-  add("balanced", "Neraca saldo & neraca akrual seimbang", tb.balanced && bs.balanced, tb.balanced && bs.balanced ? `Aset ${rp(bs.totalAssets)}` : `Selisih debit/kredit ${rp(tb.totalDebit - tb.totalCredit)}, aset vs pasiva ${rp(bs.totalAssets - bs.totalLiabilities - bs.totalEquity)}`);
+  // B-06: pemeriksa silang yang SAMA dengan neraca akrual dan tutup buku (prabayar per entri, jurnal seimbang, dst.).
   const c = accrualCrossChecks(gl, S);
-  add("cross-cash", "Kas & bank buku akrual = buku kas", c.cash.ok, c.cash.ok ? rp(c.cash.cash) : `Selisih ${rp(c.cash.difference)}`);
-  add("cross-receivable", "Piutang usaha = sub-buku invoice", c.receivable.ok, c.receivable.ok ? rp(c.receivable.ledger) : `Selisih ${rp(c.receivable.difference)}`);
-  add("cross-payable", "Utang usaha = sub-buku tagihan pemasok", c.payable.ok, c.payable.ok ? rp(c.payable.ledger) : `Selisih ${rp(c.payable.difference)}`);
-  add("cross-prepaid", "Beban dibayar di muka = jadwal prabayar", c.prepaid.ok, c.prepaid.ok ? rp(c.prepaid.ledger) : `Selisih ${rp(c.prepaid.difference)}`);
+  const why = (vs: { message: string }[]) => (vs.length ? ` — ${vs.slice(0, 2).map((x) => x.message).join("; ")}${vs.length > 2 ? ` (+${vs.length - 2} lainnya)` : ""}` : "");
+  const balancedOk = tb.balanced && bs.balanced && c.balanced.ok;
+  add("balanced", "Neraca saldo & neraca akrual seimbang", balancedOk, balancedOk ? `Aset ${rp(bs.totalAssets)}` : `Selisih debit/kredit ${rp(tb.totalDebit - tb.totalCredit)}, aset vs pasiva ${rp(bs.totalAssets - bs.totalLiabilities - bs.totalEquity)}${why(c.violations.balanced)}`);
+  add("cross-cash", "Kas & bank buku akrual = buku kas", c.cash.ok, c.cash.ok ? rp(c.cash.cash) : `Selisih ${rp(c.cash.difference)}${why(c.violations.cash)}`);
+  add("cross-receivable", "Piutang usaha = sub-buku invoice", c.receivable.ok, c.receivable.ok ? rp(c.receivable.ledger) : `Selisih ${rp(c.receivable.difference)}${why(c.violations.receivable)}`);
+  add("cross-payable", "Utang usaha = sub-buku tagihan pemasok", c.payable.ok, c.payable.ok ? rp(c.payable.ledger) : `Selisih ${rp(c.payable.difference)}${why(c.violations.payable)}`);
+  add("cross-prepaid", "Beban dibayar di muka = jadwal prabayar", c.prepaid.ok, c.prepaid.ok ? rp(c.prepaid.ledger) : `Selisih ${rp(c.prepaid.difference)}${why(c.violations.prepaid)}`);
   // P0-2: data sumber yang dilewati/dibatasi mesin (diagnostik ERROR) tidak boleh ikut terkunci ke saldo awal.
   const errs = errorDiagnostics(gl.result.diagnostics, S);
   add("diagnostics", "Data sumber buku akrual sah (tidak ada diagnostik galat mesin)", errs.length === 0,
@@ -189,7 +194,7 @@ function subledgerJournals(gl: AccrualGl): SubledgerJournalDto[] {
   for (const r of gl.result.opening.subledgerJournals) {
     const j = byId.get(r.sourceId) ?? byId.set(r.sourceId, { sourceId: r.sourceId, label: r.label, date: r.date, lines: [], receivableNet: 0, payableNet: 0 }).get(r.sourceId)!;
     j.lines.push({ code: r.code, debit: r.debit, credit: r.credit });
-    if (r.code === "1-1300") j.receivableNet += r.debit - r.credit; else j.payableNet += r.debit - r.credit;
+    if (r.code === CODE_RECEIVABLE) j.receivableNet += r.debit - r.credit; else j.payableNet += r.debit - r.credit;
   }
   return [...byId.values()].sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label));
 }
@@ -200,13 +205,14 @@ function inventoryLines(gl: AccrualGl, editable: { pre: boolean; post: boolean }
   const out: InventoryLineDto[] = [];
   for (const inv of gl.input.invoices) {
     const pre = inv.invoiceDate < S;
-    if (pre ? inv.cancelDate !== null && inv.cancelDate < S : inv.cancelDate !== null) continue;
     const info = gl.invoices.get(inv.id)!;
+    const cancelDate = info.cancelDate; // P2 C-12: tanggal batal nyata (masukan mesin menyembunyikan pembatalan setelah upTo = S)
+    if (pre ? cancelDate !== null && cancelDate < S : cancelDate !== null) continue;
     for (const it of inv.items) {
       if (!pre && it.plans.length > 0) continue;
       const last = it.plans[it.plans.length - 1] ?? null;
       out.push({
-        itemId: it.id, invoiceId: inv.id, invoiceNumber: info.number, customer: info.customer, invoiceDate: inv.invoiceDate, cancelDate: inv.cancelDate,
+        itemId: it.id, invoiceId: inv.id, invoiceNumber: info.number, customer: info.customer, invoiceDate: inv.invoiceDate, cancelDate,
         lineNo: it.lineNo, description: info.items.get(it.id)?.description ?? "", dpp: it.netAmount,
         plan: last ? { seq: last.seq, recognition: last.recognition, programStart: last.programStart, programEnd: last.programEnd, effectiveFrom: last.effectiveFrom } : null,
         deferredAtStart: deferred.get(it.id) ?? 0, group: pre ? "PRE" : "POST_MISSING", editable: pre ? editable.pre : editable.post,
@@ -385,7 +391,7 @@ export async function verifyAccrualOpening(): Promise<{ ok: boolean; message: st
   const S = await getAccrualStartDate();
   if (S !== dateToIso(r.startDate)) return { ok: false, message: `tanggal saldo awal ${dateToIso(r.startDate)} ≠ tanggal mulai buku akrual ${S}` };
   const gl = await prisma.$transaction((tx) => loadAccrualGlTx(tx, S), { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 60_000 });
-  const hash = snapshotHash(buildSnapshot(gl));
+  const hash = recomputeOpeningHash(gl);
   const stored = sha256(canonical(r.snapshot));
   if (stored !== r.snapshotHash) return { ok: false, message: "isi foto tersimpan tidak cocok dengan hash-nya" };
   return hash === r.snapshotHash ? { ok: true, message: `foto ${hash.slice(0, 12)}… cocok` } : { ok: false, message: `saldo awal akrual berubah sejak dikunci (hash ${hash.slice(0, 12)}… ≠ ${r.snapshotHash.slice(0, 12)}…)` };
@@ -763,7 +769,7 @@ export async function commitOpeningImport(actor: Actor, raw: unknown): Promise<{
       assertCan(actor, PERM[input.kind]);
       const a = prev.after as { kind?: string; hash?: string; result?: Record<string, number> } | null;
       const hash = inputHash(input);
-      if (prev.actorId !== actor.userId || a?.kind !== input.kind || a?.hash !== hash) throw Errors.conflict("ID permintaan ini sudah dipakai untuk impor lain.", { reason: "REQUEST_KEY_REUSED" });
+      if (prev.actorId !== actor.userId || a?.kind !== input.kind || a?.hash !== hash) throw Errors.conflict("ID permintaan ini sudah dipakai untuk impor lain.", { reason: "REQUEST_KEY_MISMATCH" });
       return { preview: { kind: input.kind, rows: [], errors: 0, ready: true, hash }, result: a.result ?? {}, replayed: true };
     }
     const plan = await planImport(tx, actor, input);

@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { resetDb, seedFixtures, demiChefInput, withAccrualAck, type Fixtures } from "../helpers/db";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment } from "@/server/services/payments";
 import { createEntry, createTransfer } from "@/server/services/cash-entries";
@@ -83,7 +83,7 @@ async function run(seed: number, steps: number) {
     else if (op < 90) {
       const m = R.pick([lastClosed + 1, lastClosed + 1, lastClosed + 1, lastClosed + 2, lastClosed, Math.min(lastEnded + 1, 12)]);
       const ok = m === lastClosed + 1 && m >= 1 && m <= lastEnded;
-      const e = await err(closePeriod(fx.finance, { year: 2026, month: m, acknowledge: ["bank-recon", "negative-cash", "unallocated", "withholding-ref", "draft-invoices"], note: `Tutup ${m}` }));
+      const e = await err(closePeriod(fx.finance, { year: 2026, month: m, acknowledge: withAccrualAck(["bank-recon", "negative-cash", "unallocated", "withholding-ref", "draft-invoices"]), note: `Tutup ${m}` }));
       log.push(`tutup ${m} → ${e ? e.code : "ok"}`);
       if (ok) { expect(e, `tutup ${m} harus berhasil: ${e?.message}\n${log.slice(-6).join("\n")}`).toBeNull(); lastClosed = m; frozen.set(m, await tbJson(m)); }
       else expect(e?.code, `tutup ${m} (terakhir ${lastClosed}) harus ditolak`).toBe("CONFLICT");

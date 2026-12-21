@@ -11,6 +11,9 @@ export const invoiceListQuerySchema = z.object({
   status: z.enum(["DRAFT", "SUBMITTED", "ISSUED", "CANCELLED"]).optional(),
   paymentStatus: z.enum(["UNPAID", "PARTIALLY_PAID", "PAID", "OVERDUE"]).optional(),
   createdById: z.string().uuid().optional(),
+  // Keputusan #95 (WP-11): saringan lonceng "program berakhir" — baris program (rencana terkini) berakhir di rentang ini, DPP ≥ batas materialitas.
+  programEndFrom: isoDate.optional(),
+  programEndTo: isoDate.optional(),
   sort: z.enum(["date", "total", "due", "number"]).optional(),
   dir: z.enum(["asc", "desc"]).optional(),
   page: z.coerce.number().int().min(1).optional(),

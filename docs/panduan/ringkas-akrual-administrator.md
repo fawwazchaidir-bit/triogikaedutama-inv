@@ -1,17 +1,17 @@
 # Lembar Ringkas Buku Akrual — Administrator
 
 > Runbook lengkap: `docs/DEPLOYMENT.md` §7 **"Rilis buku akrual (Desember 2026)"**; backup/restore umum: §5–§6 berkas yang sama.
-> Jadwal rilis (K-10): staging + UAT 16–17 Des 2026 · merge ke `main` ≤ 18 Des · **deploy produksi ≤ 22 Des 2026** · pembekuan perubahan 23 Des 2026 – 5 Jan 2027 (hanya hotfix). Anda menandatangani UAT bagian migrasi, backup, dan `db:reconcile`.
+> ~~Jadwal rilis (K-10): staging + UAT 16–17 Des 2026 · merge ke `main` ≤ 18 Des · **deploy produksi ≤ 22 Des 2026**~~ (diganti #97: **deploy PR #5 6 Jan 2027**; PR #6 6–20 Jan 2027, urutan dua tahap — ikuti `DEPLOYMENT.md` §7.4 blok 0) · pembekuan perubahan 23 Des 2026 – 5 Jan 2027 (hanya hotfix). Anda menandatangani UAT bagian migrasi, backup, dan `db:reconcile`.
 
 ## 1. Deploy (ringkas — ikuti runbook)
 
-0. **Sebelum staging 16 Des — pemeriksaan PPN inklusif (K-13)**: `npm run db:audit-ppn-inklusif` pada data produksi (hanya-baca). Kirim keluarannya ke Finance Manager; "CABANG B" (kode keluar 3) → lapor CEO hari itu juga.
+0. **Sebelum deploy — pemeriksaan PPN inklusif (K-13)**: ~~`npm run db:audit-ppn-inklusif`~~ ambil paket skrip dulu (`DEPLOYMENT.md` §7.4 blok 0.0: `git archive <SHA> scripts/sql | tar -x -C /tmp/fms-pra-deploy`), lalu `psql "<DATABASE_URL tanpa ?schema=…>" -f /tmp/fms-pra-deploy/scripts/sql/audit-ppn-inklusif.sql` pada data produksi (hanya-baca) — skrip npm belum ada di kode produksi lama (P6-1). Kirim keluarannya ke Finance Manager; "CABANG B" (kode keluar 3) → lapor CEO hari itu juga.
 1. **Backup dulu**: `BACKUP_DIR=/var/backups/trilogika npm run db:backup`. Simpan salinannya di luar server.
 2. `git pull` → `npm ci` → `npm run build` → `npm run db:migrate` (hanya menjalankan migrasi baru) → restart → cek `GET /api/health`.
 3. Migrasi berjalan berurutan: 12 migrasi akrual (`20261206000000_accrual_foundation` … `20261214000100_accrual_period_close_hardening`) lalu 4 migrasi P0 (`20261215000000_p0_prepaid_bill_link_guards`, `20261215000100_p0_credit_note_backfill_gate`, `20261215000200_p0_inclusive_tax_block`, `20261215000300_p0_credit_note_backfill_subxact`).
 4. Migrasi `20261209000000_credit_note_fixes` menjalankan **backfill nota kredit** otomatis. Refund yang dilewati dicetak sebagai `NOTICE` *"backfill nota kredit: refund … dilewati …"* — salin ke catatan rilis dan teruskan ke Finance Manager.
 5. `npm run db:reconcile` → harus **"✔ Rekonsiliasi bersih"**. Lalu smoke test.
-6. `APP_TIMEZONE` wajib `Asia/Jakarta`. Aturan buku akrual pada invoice (periode program wajib, pajak inklusif ditolak) berlaku untuk **invoice bertanggal ≥ 1 Januari 2027**, **segera setelah deploy** — termasuk invoice bertanggal Januari yang dibuat pada Desember. Aturan yang bergantung pada tanggal transaksi lain (jurnal kas ke 1-1300/2-1100, nota kredit otomatis dari refund, dst.) berlaku untuk transaksi bertanggal ≥ 1 Januari 2027. Sebelum deploy jalankan `scripts/sql/pra-deploy-invoice-2027.sql` (hanya-baca) dan kirim hasilnya ke Finance Manager.
+6. `APP_TIMEZONE` wajib `Asia/Jakarta`. Aturan buku akrual pada invoice (periode program wajib, pajak inklusif ditolak) berlaku untuk **invoice bertanggal ≥ 1 Januari 2027**, **segera setelah deploy** — termasuk invoice bertanggal Januari yang dibuat pada Desember. Aturan yang bergantung pada tanggal transaksi lain (jurnal kas ke 1-1300/2-1100, nota kredit otomatis dari refund, dst.) berlaku untuk transaksi bertanggal ≥ 1 Januari 2027. ~~Sebelum deploy jalankan `scripts/sql/pra-deploy-invoice-2027.sql`~~ Setelah migrasi PR #5 (sebelum aplikasi dinyalakan) jalankan `psql … -f /tmp/fms-pra-deploy/scripts/sql/pra-deploy-invoice-2027.sql` (hanya-baca; skrip membaca kolom dari migrasi PR #5) dan kirim hasilnya ke Finance Manager. Deploy gabungan dengan PR #6: keempat skrip pra-deploy — `DEPLOYMENT.md` §7.4 blok 0.2.
 
 **Rollback** = pulihkan backup sebelum deploy ke **database baru** (migrasi bersifat maju, tidak dapat dibalik otomatis) — sama dengan `DEPLOYMENT.md` §7.6:
 

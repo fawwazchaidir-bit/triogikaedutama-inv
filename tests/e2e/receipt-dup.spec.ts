@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { login, moneyAccounts } from "./helpers";
+import { login, moneyAccounts, withProgramPeriod } from "./helpers";
 
 /**
  * Pengaman ganda LINTAS MODUL untuk uang masuk (DP saat invoice terbit · pembayaran invoice · penerimaan lain) pada build produksi:
@@ -18,10 +18,10 @@ async function ids(page: Page) {
 }
 const draft = async (page: Page, note: string, extra: Record<string, unknown> = {}) => {
   const { cust, prod } = await ids(page);
-  const d = await page.request.post("/api/invoices", { headers: ORIGIN, data: {
+  const d = await page.request.post("/api/invoices", { headers: ORIGIN, data: withProgramPeriod({
     customerId: cust, invoiceDate: wib(), paymentMethod: "Transfer", paymentTermDays: 7, dueDateBasis: "CALENDAR_DAYS",
     lines: [{ productId: prod, description: note, quantity: 1, unit: "Pax", unitPrice: 10_000_000, discount: 0, taxConfigId: null }], ...extra,
-  } });
+  }) });
   expect(d.status(), await d.text()).toBe(201);
   return (await d.json()).data.id as string;
 };

@@ -1,4 +1,5 @@
 import "server-only";
+import { queueNotification } from "./push";
 import { z } from "zod";
 import { Prisma, type Vendor } from "@prisma/client";
 import { createHash } from "node:crypto";
@@ -14,7 +15,7 @@ import { createEntryTx, findSimilarEntry, getEntryDtoById, parseEntryInput, type
 import { ACCRUAL_MATERIALITY, CASH_AMOUNT_MAX, PROOF_REQUIRED_ABOVE } from "@/lib/accounting/limits";
 import { cashEntryCounterBlock } from "@/lib/accounting/accrual/accounts";
 import type { AccrualBillPayment, AccrualVendorBill } from "@/lib/accounting/accrual/types";
-import { isValidIsoDate } from "@/lib/finance/due-date";
+import { isPastDue, isValidIsoDate } from "@/lib/finance/due-date";
 import { refKey } from "@/lib/finance/reference";
 import { formatRupiah } from "@/lib/finance/money";
 import { formatDateLong, todayIso } from "@/lib/format";
@@ -131,8 +132,18 @@ export async function updateVendor(actor: Actor, id: string, raw: unknown): Prom
   try {
     return await transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('vendor-identity'))`;
+      // K-14: kunci baris pemasok (bentrok dengan FOR SHARE trigger salinan saat persetujuan) agar hitungan tagihan disetujui di bawah tetap berlaku.
+      await tx.$queryRaw`SELECT 1 FROM "vendors" WHERE "id" = ${id}::uuid FOR NO KEY UPDATE`;
       const before = await tx.vendor.findUnique({ where: { id } });
       if (!before) throw Errors.notFound("Pemasok");
+      // K-14 (#81): nama/NPWP pemasok yang sudah punya tagihan DISETUJUI hanya dapat diubah Finance Manager/Administrator; kontak tetap boleh.
+      const identityChanged = input.name !== before.name || (input.npwp ?? null) !== (before.npwp ?? null);
+      if (identityChanged && !actorCan(actor, "bill:approve")) {
+        const approved = await tx.vendorBill.count({ where: { vendorId: id, approvedAt: { not: null } } });
+        if (approved > 0) {
+          throw Errors.forbidden(`Nama/NPWP pemasok ini hanya dapat diubah Finance Manager/Administrator karena sudah memiliki ${approved} tagihan disetujui; kontak, alamat, dan catatan tetap dapat Anda ubah.`);
+        }
+      }
       const keys = await checkVendorDuplicates(tx, { ...input, confirmDistinct }, id);
       const after = await tx.vendor.update({ where: { id }, data: { ...input, ...keys } });
       const d = diffFields(toVendorDto(before) as unknown as Record<string, unknown>, toVendorDto(after) as unknown as Record<string, unknown>);
@@ -169,7 +180,7 @@ const vendorListSchema = z.object({
   page: z.number().int().min(1).optional(), pageSize: z.number().int().min(1).max(100).optional(),
 });
 
-export async function listVendors(actor: Actor, raw: unknown = {}): Promise<Paged<VendorDto & { openBills: number; outstanding: number }>> {
+export async function listVendors(actor: Actor, raw: unknown = {}): Promise<Paged<VendorDto & { openBills: number; outstanding: number; hasApprovedBills: boolean }>> {
   if (!canViewBills(actor)) throw Errors.forbidden();
   const q = parseInput(vendorListSchema, raw ?? {});
   const where: Prisma.VendorWhereInput = {
@@ -182,8 +193,10 @@ export async function listVendors(actor: Actor, raw: unknown = {}): Promise<Page
     prisma.vendor.findMany({ where, orderBy: { name: "asc" }, skip: (page - 1) * pageSize, take: pageSize }),
   ]);
   const open = rows.length ? await openByVendor(prisma, rows.map((r) => r.id)) : new Map<string, { count: number; outstanding: number }>();
+  // K-14: pemasok bertagihan DISETUJUI (termasuk yang kemudian dibatalkan) → nama/NPWP terkunci bagi Staf.
+  const approved = rows.length ? new Set((await prisma.vendorBill.groupBy({ by: ["vendorId"], where: { vendorId: { in: rows.map((r) => r.id) }, approvedAt: { not: null } } })).map((r) => r.vendorId)) : new Set<string>();
   return {
-    items: rows.map((v) => ({ ...toVendorDto(v), openBills: open.get(v.id)?.count ?? 0, outstanding: open.get(v.id)?.outstanding ?? 0 })),
+    items: rows.map((v) => ({ ...toVendorDto(v), openBills: open.get(v.id)?.count ?? 0, outstanding: open.get(v.id)?.outstanding ?? 0, hasApprovedBills: approved.has(v.id) })),
     total, page, pageSize, pageCount: Math.max(Math.ceil(total / pageSize), 1),
   };
 }
@@ -253,7 +266,7 @@ export interface VendorBillPaymentDto {
   createdByName: string; createdAt: string;
 }
 export interface VendorBillDto {
-  id: string; number: string; vendorId: string; vendorName: string; billNumber: string; billDate: string; dueDate: string; description: string;
+  id: string; number: string; vendorId: string; /** K-14: salinan saat disetujui; nama terkini bila belum disetujui. */ vendorName: string; vendorNpwp: string | null; billNumber: string; billDate: string; dueDate: string; description: string;
   status: VendorBillStatus; statusLabel: string; isOpening: boolean; proofFileId: string | null; total: number; vatAmount: number; subtotal: number;
   lines: { lineNo: number; accountId: string; code: string; name: string; amount: number; description: string | null }[];
   payments: VendorBillPaymentDto[];
@@ -269,7 +282,7 @@ export interface VendorBillDto {
 }
 
 const billInclude = {
-  vendor: { select: { name: true } },
+  vendor: { select: { name: true, npwp: true } },
   createdBy: { select: { name: true } }, approvedBy: { select: { name: true } }, rejectedBy: { select: { name: true } }, cancelledBy: { select: { name: true } },
   lines: { orderBy: { lineNo: "asc" }, include: { account: { select: { code: true, name: true } } } },
   payments: {
@@ -287,6 +300,10 @@ const billInclude = {
 } satisfies Prisma.VendorBillInclude;
 type BillRow = Prisma.VendorBillGetPayload<{ include: typeof billInclude }>;
 
+/** K-14 (#81): identitas pemasok pada tagihan = salinan saat disetujui; belum disetujui → data pemasok terkini. */
+export const billVendorName = (b: { vendorNameSnapshot: string | null; vendor: { name: string } }) => b.vendorNameSnapshot ?? b.vendor.name;
+export const billVendorNpwp = (b: { approvedAt: Date | null; vendorNpwpSnapshot: string | null; vendor: { npwp: string | null } }) => (b.approvedAt ? b.vendorNpwpSnapshot : b.vendor.npwp);
+
 const paymentState = (e: BillRow["payments"][number]["cashEntry"]): VendorBillPaymentDto["state"] =>
   e.status === "APPROVED" && !e.reversal ? "PAID" : e.status === "PENDING" ? "PENDING" : "VOID";
 
@@ -303,12 +320,12 @@ export function toVendorBillDto(b: BillRow, asOf = today()): VendorBillDto {
   const remaining = b.status === "APPROVED" ? total - paid : 0;
   const dueDate = dateToIso(b.dueDate);
   return {
-    id: b.id, number: vendorBillLabel(b.numberSeq), vendorId: b.vendorId, vendorName: b.vendor.name, billNumber: b.billNumber, billDate: dateToIso(b.billDate), dueDate,
+    id: b.id, number: vendorBillLabel(b.numberSeq), vendorId: b.vendorId, vendorName: billVendorName(b), vendorNpwp: billVendorNpwp(b), billNumber: b.billNumber, billDate: dateToIso(b.billDate), dueDate,
     description: b.description, status: b.status, statusLabel: VENDOR_BILL_STATUS_LABEL[b.status], isOpening: b.isOpening, proofFileId: b.proofFileId,
     total, vatAmount: vat, subtotal: total - vat,
     lines: b.lines.map((l) => ({ lineNo: l.lineNo, accountId: l.coaAccountId, code: l.account.code, name: l.account.name, amount: Number(l.amount), description: l.description })),
     payments, paid, pendingPayment, remaining, available: Math.max(remaining - pendingPayment, 0),
-    overdue: b.status === "APPROVED" && remaining > 0 && dueDate < asOf, belowMateriality: total < ACCRUAL_MATERIALITY,
+    overdue: b.status === "APPROVED" && remaining > 0 && isPastDue(dueDate, asOf), belowMateriality: total < ACCRUAL_MATERIALITY,
     createdById: b.createdById, createdByName: b.createdBy.name, createdAt: b.createdAt.toISOString(),
     approvedByName: b.approvedBy?.name ?? null, approvedAt: b.approvedAt?.toISOString() ?? null, approvedDirectly: b.approvedById !== null && b.approvedById === b.createdById,
     rejectedByName: b.rejectedBy?.name ?? null, rejectedAt: b.rejectedAt?.toISOString() ?? null, rejectionReason: b.rejectionReason,
@@ -439,13 +456,21 @@ export async function createVendorBillTx(tx: Tx, actor: Actor, input: BillInput,
   }
   await writeAudit(tx, actor, {
     action: "vendorbill.create", entityType: "VendorBill", entityId: b.id,
-    summary: `Tagihan pemasok ${vendorBillLabel(b.numberSeq)} ${vendor.name} no. ${input.billNumber} ${rp(total)}${isOpening ? " (pembuka)" : ""}${approvedDirectly ? "" : " — menunggu persetujuan"}`,
+    summary: `Tagihan pemasok ${vendorBillLabel(b.numberSeq)} ${b.vendorNameSnapshot ?? vendor.name} no. ${input.billNumber} ${rp(total)}${isOpening ? " (pembuka)" : ""}${approvedDirectly ? "" : " — menunggu persetujuan"}`,
     after: {
-      number: vendorBillLabel(b.numberSeq), vendor: vendor.name, billNumber: input.billNumber, billDate: input.billDate, dueDate, total, vat: input.vatAmount, isOpening, status: b.status,
+      number: vendorBillLabel(b.numberSeq), vendor: b.vendorNameSnapshot ?? vendor.name, billNumber: input.billNumber, billDate: input.billDate, dueDate, total, vat: input.vatAmount, isOpening, status: b.status,
       lines: input.lines.map((l) => ({ account: byId.get(l.accountId)!.code, amount: l.amount })), requestKey: extra.requestKey ?? null,
       ...(similar ? { duplicateOverride: { ofBillId: similar.id, reason: input.duplicateReason!.trim() } } : {}),
     },
   });
+  // WP-11: push untuk penyetuju — ikut transaksi (batal bersama pencatatan); maker ≠ checker (pencatat tidak dikirimi); isi tanpa nominal.
+  if (!approvedDirectly) {
+    await queueNotification(tx, {
+      category: "bill.pending", exceptUserId: actor.userId, title: "Tagihan pemasok menunggu persetujuan",
+      body: `${vendorBillLabel(b.numberSeq)} ${vendor.name} — dicatat oleh ${actor.name}`, url: `/bills/${b.id}`, tag: `bill-${b.id}`,
+      dedupeKey: `bill.pending:${b.id}`,
+    });
+  }
   return b.id;
 }
 
@@ -468,10 +493,11 @@ export async function approveVendorBill(actor: Actor, id: string): Promise<Vendo
     if (b.status !== "PENDING") throw Errors.conflict(b.status === "APPROVED" ? "Tagihan ini sudah disetujui." : "Hanya tagihan yang menunggu persetujuan yang dapat disetujui.");
     if (b.createdById === actor.userId) throw Errors.forbidden("Anda tidak dapat menyetujui tagihan yang Anda catat sendiri.");
     if (!b.isOpening) await assertAccrualPeriodOpen(tx, dateToIso(b.billDate), "persetujuan tagihan pemasok", "billDate"); // WP-10: tolak lalu catat ulang bertanggal baru
-    await tx.vendorBill.update({ where: { id }, data: { status: "APPROVED", approvedById: actor.userId, approvedAt: new Date() } });
+    // K-14: salinan nama/NPWP diisi trigger saat persetujuan — nilai yang dikembalikan UPDATE (RETURNING) dipakai untuk audit.
+    const u = await tx.vendorBill.update({ where: { id }, data: { status: "APPROVED", approvedById: actor.userId, approvedAt: new Date() } });
     await writeAudit(tx, actor, {
-      action: "vendorbill.approve", entityType: "VendorBill", entityId: id, summary: `Tagihan pemasok ${vendorBillLabel(b.numberSeq)} ${b.vendor.name} ${rp(Number(b.total))} disetujui`,
-      before: { status: "PENDING" }, after: { status: "APPROVED" },
+      action: "vendorbill.approve", entityType: "VendorBill", entityId: id, summary: `Tagihan pemasok ${vendorBillLabel(b.numberSeq)} ${u.vendorNameSnapshot ?? b.vendor.name} ${rp(Number(b.total))} disetujui`,
+      before: { status: "PENDING" }, after: { status: "APPROVED", vendorName: u.vendorNameSnapshot, vendorNpwp: u.vendorNpwpSnapshot },
     });
   });
   return getBillDto(id);
@@ -533,7 +559,7 @@ export async function cancelVendorBill(actor: Actor, id: string, raw: unknown): 
     await assertAccrualPeriodOpen(tx, date, "pembatalan tagihan pemasok", "reason"); // WP-10
     await tx.vendorBill.update({ where: { id }, data: { status: "CANCELLED", cancelledById: actor.userId, cancelledAt: new Date(), cancelDate: isoToDate(date), cancelReason: reason } });
     await writeAudit(tx, actor, {
-      action: "vendorbill.cancel", entityType: "VendorBill", entityId: id, summary: `Tagihan pemasok ${vendorBillLabel(b.numberSeq)} ${b.vendor.name} ${rp(Number(b.total))} dibatalkan`,
+      action: "vendorbill.cancel", entityType: "VendorBill", entityId: id, summary: `Tagihan pemasok ${vendorBillLabel(b.numberSeq)} ${b.vendorNameSnapshot ?? b.vendor.name} ${rp(Number(b.total))} dibatalkan`,
       before: { status: "APPROVED" }, after: { status: "CANCELLED", cancelDate: date }, reason,
     });
   });
@@ -578,7 +604,7 @@ async function lockLinkTarget(tx: Tx, billId: string): Promise<LinkTarget> {
   await lockBill(tx, billId);
   const b = await tx.vendorBill.findUniqueOrThrow({ where: { id: billId }, include: { lines: { select: { coaAccountId: true } }, vendor: { select: { name: true } } } });
   if (b.status !== "APPROVED") throw Errors.conflict("Hanya tagihan yang sudah disetujui yang dapat dibayar.");
-  return { id: b.id, proofFileId: b.proofFileId, numberSeq: b.numberSeq, status: b.status, billDate: b.billDate, isOpening: b.isOpening, total: b.total, vendorName: b.vendor.name, accounts: new Set(b.lines.map((l) => l.coaAccountId)) };
+  return { id: b.id, proofFileId: b.proofFileId, numberSeq: b.numberSeq, status: b.status, billDate: b.billDate, isOpening: b.isOpening, total: b.total, vendorName: b.vendorNameSnapshot ?? b.vendor.name, accounts: new Set(b.lines.map((l) => l.coaAccountId)) };
 }
 /** Keputusan 7 Des 2026: bukti tagihan (scan tagihan pemasok) bukan bukti pembayaran. Unggah ulang berkas yang sama mengembalikan berkas lama (dedup sha256). */
 const BILL_PROOF_AS_PAYMENT = "Bukti tagihan tidak dapat dipakai sebagai bukti pembayaran. Lampirkan bukti transfer/kuitansi pembayaran.";
@@ -618,7 +644,8 @@ export async function payVendorBill(actor: Actor, billId: string, raw: unknown, 
       }
       const gone = await tx.requestTombstone.findUnique({ where: { requestKey: key } });
       if (gone) {
-        if (gone.actorId !== actor.userId || (gone.requestHash && gone.requestHash !== hash)) {
+        // R6-A4 (A-05): jejak dari cakupan lain (mis. draft nota kredit yang dihapus) = ID dipakai untuk dokumen lain, bukan "pengajuan dibatalkan".
+        if (gone.scope !== "CASH_ENTRY" || gone.actorId !== actor.userId || (gone.requestHash && gone.requestHash !== hash)) {
           throw Errors.conflict("ID permintaan ini sudah dipakai untuk entri lain (nominal, kategori, atau isi berbeda). Periksa daftar entri sebelum mengirim ulang.", { reason: "REQUEST_KEY_MISMATCH" });
         }
         throw Errors.conflict("Pengajuan ini sudah dibatalkan oleh pencatat. Mulai pengajuan baru bila masih diperlukan.", { reason: "REQUEST_CANCELLED" });
@@ -751,7 +778,7 @@ export async function listVendorBills(actor: Actor, raw: unknown = {}): Promise<
     ...(q.vendorId ? { vendorId: q.vendorId } : {}),
     ...(q.mine ? { createdById: actor.userId } : {}),
     ...(q.q ? { OR: [
-      { billNumber: { contains: q.q, mode: "insensitive" } }, { description: { contains: q.q, mode: "insensitive" } }, { vendor: { name: { contains: q.q, mode: "insensitive" } } },
+      { billNumber: { contains: q.q, mode: "insensitive" } }, { description: { contains: q.q, mode: "insensitive" } }, { vendor: { name: { contains: q.q, mode: "insensitive" } } }, { vendorNameSnapshot: { contains: q.q, mode: "insensitive" } },
       ...(/^tp-?\d{1,9}$/i.test(q.q) ? [{ numberSeq: Number(q.q.replace(/\D/g, "")) }] : []),
     ] } : {}),
   };
@@ -820,7 +847,7 @@ export async function loadAccrualVendorBills(db: Db, upTo: string): Promise<{ ve
       total: Number(b.total), vat: Number(b.vatAmount), lines: b.lines.map((l) => ({ accountId: l.coaAccountId, amount: Number(l.amount) })),
       cancelDate: cancelled ? dateToIso(cancelled.cancelDate!) : null, ...(cancelled ? { cancelledAt: cancelled.cancelledAt!.toISOString() } : {}),
     });
-    info.set(b.id, { number: vendorBillLabel(b.numberSeq), vendorName: b.vendor.name, billNumber: b.billNumber, billDate: dateToIso(b.billDate), dueDate: dateToIso(b.dueDate), description: b.description });
+    info.set(b.id, { number: vendorBillLabel(b.numberSeq), vendorName: b.vendorNameSnapshot ?? b.vendor.name, billNumber: b.billNumber, billDate: dateToIso(b.billDate), dueDate: dateToIso(b.dueDate), description: b.description });
     for (const p of b.payments) {
       const r = p.cashEntry.reversal && dateToIso(p.cashEntry.reversal.entryDate) <= upTo ? p.cashEntry.reversal : null;
       billPayments.push({ id: p.id, billId: b.id, cashEntryId: p.cashEntryId, amount: Number(p.amount), reversal: r ? { entryId: r.id, date: dateToIso(r.entryDate) } : null });

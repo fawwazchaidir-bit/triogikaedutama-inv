@@ -36,6 +36,8 @@
   /* Deret grafik: invoice terbit (raspberry) & penerimaan kas (emas) — terpisah jelas pada kedua tema. */
   --color-series-a: #a50e3b;
   --color-series-b: #e3a008;
+  /* WP-11 (#94): garis ketiga "Pendapatan diakui (akrual)" — hijau toska, terpisah dari raspberry & emas pada kedua tema. */
+  --color-series-c: #0f766e;
 
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -78,6 +80,7 @@
 
   --color-series-a: #ff5c85;
   --color-series-b: #f5c518;
+  --color-series-c: #2dd4bf;
 
   --color-stone-50: #1a191d;
   --color-stone-100: #29272d;

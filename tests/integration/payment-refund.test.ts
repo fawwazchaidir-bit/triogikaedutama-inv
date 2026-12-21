@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
+import { resetDb, seedFixtures, demiChefInput, makeProof, accrualAppliesTo, withoutCreditNoteGate, type Fixtures } from "../helpers/db";
 import { cancelInvoice, createDraft, issueInvoice } from "@/server/services/invoices";
 import { getPaymentByRequestKey, listPayments, recordPayment, refundPayment, reversePayment } from "@/server/services/payments";
 import { listCashAccounts } from "@/server/services/cash-accounts";
@@ -323,7 +323,9 @@ describe("REFUND dengan PPN (dibalik proporsional, pas pada refund terakhir)", (
     expect(Number(sum._sum.amount)).toBe(0);
   });
 
-  it("setelah refund, pembayaran baru atas invoice yang sama memakai PPN yang tersisa (jumlah PPN invoice lunas = PPN invoice)", async () => {
+  // R6-B1 (U-4): di mode S aktif refund ≥ S membuat nota kredit yang mengurangi tagihan, sehingga bayar ulang ditolak (K-11/#72) —
+  // skenario ini mustahil sesudah S; perilaku sesudah S dicakup creditnote-round1.test.ts.
+  it.skipIf(accrualAppliesTo(TODAY))("setelah refund, pembayaran baru atas invoice yang sama memakai PPN yang tersisa (jumlah PPN invoice lunas = PPN invoice)", async () => {
     const { i, p } = await mk();
     await refund(p.id, { amount: 5_000_000 });
     const again = await pay(i.id, { amount: 5_000_000, reference: "IN-ULANG" }); // melunasi kembali
@@ -466,10 +468,14 @@ describe("REFUND — penjaga basis data (memintas aplikasi)", () => {
   it("jumlah refund tidak dapat melebihi pembayaran asal (kumulatif) — walau aplikasi dilewati", async () => {
     const i = await invoice();
     const p = await pay(i.id);
-    await ins({ invoiceId: i.id, of: p.id, amount: -9_000_000 });
-    await expect(ins({ invoiceId: i.id, of: p.id, amount: -5_000_001 })).rejects.toThrow(/melebihi/);
-    await ins({ invoiceId: i.id, of: p.id, amount: -5_000_000 });
-    await expect(ins({ invoiceId: i.id, of: p.id, amount: -1 })).rejects.toThrow(/melebihi/);
+    // R6-B1 (U-4): di mode S aktif REFUND lewat SQL tanpa nota kredit ditolak gerbang nota kredit saat COMMIT; gerbang itu dimatikan
+    // hanya di sini agar yang diuji tetap trigger batas kumulatif. Mode biasa: tanpa perubahan.
+    await withoutCreditNoteGate([TODAY], async () => {
+      await ins({ invoiceId: i.id, of: p.id, amount: -9_000_000 });
+      await expect(ins({ invoiceId: i.id, of: p.id, amount: -5_000_001 })).rejects.toThrow(/melebihi/);
+      await ins({ invoiceId: i.id, of: p.id, amount: -5_000_000 });
+      await expect(ins({ invoiceId: i.id, of: p.id, amount: -1 })).rejects.toThrow(/melebihi/);
+    });
   });
 
   it("refund harus menunjuk PEMBAYARAN pada invoice yang sama, tidak sebelum tanggalnya, dan bukan yang sudah dibalik", async () => {

@@ -16,12 +16,11 @@ import { CODE_OPENING_EQUITY, trialBalance, type GlAccount, type GlLine } from "
 import { CODE_VAT_OUT } from "../tax";
 import type { OpeningPayableRow } from "./bills";
 import type { OpeningPrepaidRow } from "./prepaid";
-import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE } from "./accounts";
+import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PAYABLE, CODE_RECEIVABLE } from "./accounts";
 import { prevDay } from "./recognition";
 import type { AccrualInvoice, AccrualJournal, AccrualLine, AccrualPayment } from "./types";
 
-export const CODE_RECEIVABLE = "1-1300";
-export const CODE_PAYABLE = "2-1100";
+export { CODE_PAYABLE, CODE_RECEIVABLE }; // kompatibilitas (P2 C-07: sumbernya accounts.ts)
 
 export interface OpeningReceivableRow { invoiceId: string; label: string; total: number; settled: number; receivable: number; tax: number; vatSettled: number; vatUnpaid: number }
 export interface OpeningAdvanceRow { invoiceId: string; label: string; settled: number; vatBooked: number }

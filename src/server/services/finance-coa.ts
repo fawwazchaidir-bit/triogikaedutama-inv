@@ -110,6 +110,11 @@ export async function updateCoaAccount(actor: Actor, id: string, raw: unknown): 
       if (cur.isSystem) throw Errors.conflict("Akun sistem tidak boleh diubah kode/jenisnya.");
       if (cur._count.entries + cur._count.cashAccounts > 0) throw Errors.conflict("Akun sudah dipakai transaksi: kode/jenis tidak dapat diubah. Nonaktifkan lalu buat akun baru.");
       if (await tx.journalLine.findFirst({ where: { accountId: id }, select: { id: true } })) throw Errors.conflict("Akun sudah memiliki jurnal: kode/jenis tidak dapat diubah (laporan lama akan ikut berubah). Nonaktifkan lalu buat akun baru.");
+      // B-16: pagar buku akrual (trigger coa_zz_vendor_bill_freeze / coa_zz_accrual_journal_freeze) diperiksa lebih dulu → 409 berpesan jelas, bukan galat trigger.
+      if (await tx.vendorBillLine.findFirst({ where: { coaAccountId: id }, select: { id: true } })) throw Errors.conflict("Akun sudah dipakai tagihan pemasok: kode/jenis tidak dapat diubah. Nonaktifkan lalu buat akun baru.");
+      if (await tx.accrualJournalLine.findFirst({ where: { accountId: id }, select: { id: true } }) || await tx.accrualTemplate.findFirst({ where: { accountId: id }, select: { id: true } })) {
+        throw Errors.conflict("Akun sudah dipakai jurnal/templat penyesuaian akrual: kode/jenis tidak dapat diubah. Nonaktifkan lalu buat akun baru.");
+      }
     }
     if (input.manualEntry === true && !cur.manualEntry && cur._count.cashAccounts > 0) throw Errors.conflict("Akun dipetakan ke akun kas/bank dan tidak dapat dipilih pada entri kas manual.");
     if (input.isActive === false) {

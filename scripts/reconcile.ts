@@ -23,7 +23,7 @@
  * 7c. nota kredit (WP-05): refund ≥ tanggal mulai buku akrual (dan ≥ tanggal invoice) punya nota kredit (kecuali pengembalian kelebihan bayar yang cerminnya melebihi total/pajak → peringatan); nota kredit refund = cermin refund-nya dan
  *     batal tepat bersama pembalikan refund-nya; Σ nota kredit terbit ≤ total & Σ PPN-nya ≤ pajak invoice; nomor sesuai status, penghitung tidak tertinggal
  * 12. buku akrual berjalan (P0-2/P0-4): buku akrual disusun SEKALI sampai hari ini; setiap diagnostik ERROR mesin (data sumber tidak sah) = galat;
- *     invarian I-1, I-2, I-3, I-6 per akhir bulan S … bulan berjalan + hari ini = galat, I-4/I-5 = peringatan; pembalik jurnal pra-S yang masih
+ *     invarian I-1, I-2, I-3, I-6 per akhir bulan S … bulan berjalan + hari ini dan I-8 sub-buku PPN 2-1210 S … hari ini (R6-A1) = galat, I-4/I-5 = peringatan; pembalik jurnal pra-S yang masih
  *     menyisakan kaki 1-1300/2-1100/laba rugi di buku akrual (R10a, P0-1) = galat
  *  9. tutup buku bulanan: periode tertutup berurutan dari bulan mulai pembukuan tanpa celah, kunci buku = akhir periode tertutup terakhir,
  *     total aset pada foto tiap periode tertutup = hitung ulang SQL murni dari data sumber (mendeteksi perubahan diam-diam pada periode yang sudah ditutup)
@@ -44,7 +44,8 @@ const EXCLUDED_REV = `(SELECT r."id" FROM payments r JOIN payments o ON o."id" =
    WHERE r."entryType" = 'REVERSAL' AND o."cashAccountId" = r."cashAccountId" AND o."paymentDate" < oa."openingDate" AND r."paymentDate" >= oa."openingDate"
      AND (SELECT v."kind"::text FROM payment_reversal_reviews v WHERE v."reversalPaymentId" = r."id" ORDER BY v."seq" DESC LIMIT 1) = 'RECORDING_ERROR')`;
 
-async function main() {
+/** Satu kali rekonsiliasi; `process.exitCode` = 1 bila ada masalah (galat), 2 bila gagal berjalan. Diekspor agar test dapat memanggilnya di proses yang sama (P6-5). */
+export async function main() {
   const problems: Problem[] = [];
   const add = (check: string, rows: { ref: string; detail: string }[]) => rows.forEach((r) => problems.push({ check, ...r }));
   const q = <T>(sql: string) => prisma.$queryRawUnsafe<T[]>(sql);
@@ -281,6 +282,9 @@ async function main() {
     SELECT ${TP} AS ref, 'disetujui lewat jalur persetujuan oleh pencatatnya sendiri' AS detail
       FROM vendor_bills b WHERE b."approvedById" = b."createdById"
        AND EXISTS (SELECT 1 FROM audit_logs a WHERE a."entityType" = 'VendorBill' AND a."entityId" = b."id"::text AND a."action" = 'vendorbill.approve')`));
+  add("tagihan pemasok: disetujui tanpa salinan nama pemasok / salinan pada tagihan belum disetujui (K-14)", await q(`
+    SELECT ${TP} AS ref, 'disetujui=' || (b."approvedAt" IS NOT NULL) || ' salinan=' || COALESCE(b."vendorNameSnapshot", 'KOSONG') AS detail
+      FROM vendor_bills b WHERE (b."approvedAt" IS NULL) <> (b."vendorNameSnapshot" IS NULL) OR (b."vendorNpwpSnapshot" IS NOT NULL AND b."approvedAt" IS NULL)`));
   add("tagihan pemasok di atas Rp1.000.000 tanpa bukti", await q(`
     SELECT ${TP} AS ref, 'total=' || b."total" AS detail FROM vendor_bills b WHERE b."total" > 1000000 AND b."proofFileId" IS NULL`));
   add("tautan pembayaran tagihan tidak sah (entri bukan pengeluaran / akun lawan bukan akun baris / tanggal sebelum tagihan / tagihan belum disetujui)", await q(`
@@ -507,7 +511,7 @@ async function main() {
     if (v?.length) console.log(`Buku akrual dibekukan: ${v.length} bulan (${v.filter((r) => r.ok).length} foto cocok).`);
   }
 
-  // ───── 12. Buku akrual berjalan (P0-2 diagnostik mesin; P0-4 invarian I-1…I-6 per akhir bulan S … bulan berjalan + hari ini; P0-1 R10a) ─────
+  // ───── 12. Buku akrual berjalan (P0-2 diagnostik mesin; P0-4 invarian I-1…I-6 per akhir bulan S … bulan berjalan + hari ini; R6-A1 I-8; P0-1 R10a) ─────
   const accrualWarnings: string[] = [];
   {
     const { checkRunningAccrualBook } = await import("../src/server/services/accrual-integrity");
@@ -519,6 +523,7 @@ async function main() {
     for (const d of r?.diagnostics ?? []) problems.push({ check: `buku akrual berjalan: data tidak sah (${d.code})`, ref: d.sourceId, detail: describeDiagnostic(d) });
     for (const v of r?.errors ?? []) problems.push({ check: `buku akrual berjalan: invarian ${v.code} gagal`, ref: v.date, detail: v.message });
     for (const m of r?.r10aLeaks ?? []) problems.push({ check: "buku akrual berjalan: pembalik jurnal sebelum tanggal mulai tidak dialihkan ke 3-2100 (R10a)", ref: "journal_entries", detail: m });
+    for (const m of r?.r10aListMismatch ?? []) problems.push({ check: "buku akrual berjalan: daftar pembalik jurnal sebelum tanggal mulai berbeda antara pemuat dan SQL independen (P-05)", ref: "journal_entries", detail: m });
     for (const v of r?.warnings ?? []) accrualWarnings.push(`buku akrual berjalan: ${v.code} per ${v.date} — ${v.message}`);
     if (!r) {
       const { runningAccrualSkipReason } = await import("../src/server/services/accrual-integrity");
@@ -546,6 +551,34 @@ async function main() {
       FROM invoices i JOIN payments p ON p."invoiceId" = i."id"
      WHERE i."paymentStatus" = 'PAID' AND i."taxAmount" > 0 GROUP BY i."id" HAVING SUM(p."vatAmount") <> i."taxAmount"`);
   for (const g of vatGap) warnings.push(`invoice lunas ${g.ref}: ${g.detail} (selisih pembulatan/pembayaran lama; tinjau di rekap PPN)`);
+  // Keputusan #91 (C-13, opsi A) — INFORMASI (bukan galat/peringatan): invoice lunas dengan nota kredit terbit yang Σ PPN pembayaran + Σ PPN nota
+  // kredit ≠ pajak invoice (pelunasan terakhir berupa pembayaran setelah nota kredit, ≤ Rp1/invoice). Buku kas tidak diubah; SQL independen.
+  // R6-A5: selisih > Rp1 = GALAT (bukan pembulatan); P6-2: juga pada invoice berpembayaran < S (keterangan saja).
+  const vatResidual = await q<{ ref: string; residual: bigint; legacy: boolean }>(`
+    SELECT COALESCE(i."number", i."id"::text) AS ref, i."taxAmount" - COALESCE(p.vat, 0) - n.vat AS residual,
+           EXISTS (SELECT 1 FROM payments lp JOIN company_settings s ON s."id" = 1
+                    WHERE lp."invoiceId" = i."id" AND s."accrualStartDate" IS NOT NULL AND lp."paymentDate" < s."accrualStartDate") AS legacy
+      FROM invoices i
+      JOIN (SELECT "invoiceId", SUM(amount) AS amount, SUM("vatAmount") AS vat FROM credit_notes WHERE status = 'ISSUED' GROUP BY "invoiceId") n ON n."invoiceId" = i."id"
+      LEFT JOIN (SELECT "invoiceId", SUM(amount + "withholdingAmount") AS settled, SUM("vatAmount") AS vat FROM payments GROUP BY "invoiceId") p ON p."invoiceId" = i."id"
+     WHERE i.status = 'ISSUED' AND i."taxAmount" > 0 AND COALESCE(p.settled, 0) + n.amount >= i."totalAmount"
+       AND i."taxAmount" - COALESCE(p.vat, 0) - n.vat <> 0`);
+  // C-04: alasan nota kredit manual < 5 karakter (data lama lewat SQL/restore) — CHECK `credit_notes_reason_min5` dibiarkan NOT VALID; baris itu
+  // tidak dapat diajukan/diterbitkan/dibatalkan sampai alasannya dilengkapi.
+  const shortReason = await q<{ ref: string }>(`
+    SELECT COALESCE("number", "id"::text) AS ref FROM credit_notes
+     WHERE "refundPaymentId" IS NULL AND (length(btrim("reason")) < 5 OR ("cancelReason" IS NOT NULL AND length(btrim("cancelReason")) < 5))`);
+  if (shortReason.length) warnings.push(`${shortReason.length} nota kredit manual beralasan < 5 karakter (${shortReason.slice(0, 10).map((r) => r.ref).join(", ")}) — constraint credit_notes_reason_min5 belum tervalidasi; lengkapi alasannya lewat Administrator`);
+  // R6-A5 (audit PR #6 A-09): hanya |selisih| ≤ Rp1 per invoice yang berlabel pembulatan (#91, INFO); di atas itu = GALAT.
+  const isRounding = (r: { residual: unknown }) => Math.abs(Number(r.residual)) <= 1; // SUM(bigint) = numeric → Decimal/bigint/string; dibandingkan sebagai angka
+  const rounding = vatResidual.filter(isRounding), beyondRounding = vatResidual.filter((r) => !isRounding(r));
+  // P6-2 (audit 21 Des): SEMUA selisih > Rp1 = GALAT (kriteria R6-A5 apa adanya). Pada invoice yang punya pembayaran sebelum tanggal mulai buku akrual
+  // keterangannya menyebut kemungkinan PPN pembayaran lama (informasi saja). Menurunkannya menjadi peringatan = usulan U-3, menunggu CEO.
+  for (const r of beyondRounding) {
+    problems.push({ check: "PPN: selisih di luar pembulatan setelah nota kredit (> Rp1, bukan pembulatan #91)", ref: r.ref,
+      detail: `pajak − Σ PPN pembayaran − Σ PPN nota kredit = ${r.residual}${r.legacy ? " (invoice punya pembayaran sebelum tanggal mulai buku akrual — periksa juga PPN pembayaran lama di rekap PPN)" : ""}` });
+  }
+  if (rounding.length) console.log(`ℹ INFO (keputusan #91): ${rounding.length} invoice lunas dengan selisih pembulatan PPN setelah nota kredit (≤ Rp1; buku kas tidak diubah): ${rounding.slice(0, 10).map((r) => `${r.ref}=${r.residual}`).join(", ")}${rounding.length > 10 ? ", …" : ""}`);
   const unalloc = await q<{ n: bigint; total: bigint | null }>(`SELECT COUNT(*) AS n, SUM("amount") AS total FROM payments WHERE "cashAccountId" IS NULL`);
   if (unalloc[0] && unalloc[0].n > 0n) warnings.push(`${unalloc[0].n} baris pembayaran invoice belum dialokasikan ke akun kas/bank (saldo penampung 1-1450 = ${unalloc[0].total})`);
   const preOpen = await q<{ n: bigint }>(`SELECT COUNT(*) AS n FROM payments p JOIN cash_accounts a ON a."id" = p."cashAccountId" WHERE p."paymentDate" < a."openingDate"`);
@@ -588,4 +621,8 @@ async function main() {
   process.exitCode = 1;
 }
 
-main().catch((e) => { console.error(e); process.exitCode = 2; }).finally(() => prisma.$disconnect());
+/** Untuk test di proses yang sama (P6-5). */
+export const disconnect = () => prisma.$disconnect();
+
+// Dijalankan sebagai skrip (`npm run db:reconcile` / `tsx scripts/reconcile.ts`); bila diimpor (test) tidak berjalan otomatis.
+if (/reconcile(\.[cm]?[jt]s)?$/.test(process.argv[1] ?? "")) main().catch((e) => { console.error(e); process.exitCode = 2; }).finally(() => prisma.$disconnect());

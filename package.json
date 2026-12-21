@@ -16,6 +16,7 @@
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
+    "test:e2e:prod-config": "E2E_ACCRUAL_START=${E2E_ACCRUAL_START:-today} playwright test",
     "db:generate": "prisma generate",
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate": "prisma migrate deploy",
@@ -30,7 +31,12 @@
     "db:diagnose-reversals": "tsx --conditions=react-server scripts/diagnose-reversals.ts",
     "smoke": "node scripts/smoke.mjs",
     "push:keys": "node scripts/push-keys.mjs",
-    "user:create": "tsx --conditions=react-server scripts/create-user.ts"
+    "user:create": "tsx --conditions=react-server scripts/create-user.ts",
+    "bench:accrual": "bash scripts/bench-accrual.sh",
+    "test:prod-config": "bash scripts/test-prod-config.sh",
+    "test:prod-config:prestart": "bash scripts/test-prod-config.sh --mode=prestart",
+    "test:coverage": "vitest run --coverage",
+    "test:mutation": "tsx scripts/mutation/run.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
@@ -55,6 +61,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/web-push": "^3.6.4",
+    "@vitest/coverage-v8": "^5.0.5",
     "dotenv": "^18.0.9",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.1",

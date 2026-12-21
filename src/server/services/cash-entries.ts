@@ -159,7 +159,7 @@ export async function getEntryByRequestKey(actor: Actor, key: string): Promise<E
   const k = parseInput(z.object({ key: uuid }), { key }).key;
   const e = await prisma.cashEntry.findFirst({ where: { requestKey: k, createdById: actor.userId }, select: { id: true } });
   if (e) return { state: "SAVED", entry: await getEntryDtoById(e.id) };
-  const t = await prisma.requestTombstone.findFirst({ where: { requestKey: k, actorId: actor.userId } });
+  const t = await prisma.requestTombstone.findFirst({ where: { requestKey: k, actorId: actor.userId, scope: "CASH_ENTRY" } }); // R6-A4: jejak nota kredit bukan pengajuan kas
   return t ? { state: "CANCELLED", cancelledAt: t.createdAt.toISOString(), summary: t.summary } : null;
 }
 
@@ -196,7 +196,8 @@ export async function createEntry(actor: Actor, raw: unknown, opts: { requireKey
     }
     const gone = await tx.requestTombstone.findUnique({ where: { requestKey: key } });
     if (gone) {
-      if (gone.actorId !== actor.userId || (gone.requestHash && gone.requestHash !== hash)) {
+      // R6-A4 (A-05): jejak dari cakupan lain (mis. draft nota kredit yang dihapus) = ID dipakai untuk dokumen lain, bukan "pengajuan dibatalkan".
+      if (gone.scope !== "CASH_ENTRY" || gone.actorId !== actor.userId || (gone.requestHash && gone.requestHash !== hash)) {
         throw Errors.conflict("ID permintaan ini sudah dipakai untuk entri lain (nominal, kategori, atau isi berbeda). Periksa daftar entri sebelum mengirim ulang.", { reason: "REQUEST_KEY_MISMATCH" });
       }
       throw Errors.conflict("Pengajuan ini sudah dibatalkan oleh pencatat. Mulai pengajuan baru bila masih diperlukan.", { reason: "REQUEST_CANCELLED" });

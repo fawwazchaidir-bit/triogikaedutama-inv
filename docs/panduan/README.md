@@ -10,6 +10,8 @@ Panduan bergambar **per peran**, dibangun dari satu sumber (`bab/*.md` + `figure
 
 Tiap panduan juga tersedia sebagai `*.html` (gambar di `dist/img/`). Versi `*-mandiri.html` (satu berkas, gambar tertanam; ±15 MB per panduan) dibuat sesuai kebutuhan dengan `--embed` dan tidak disimpan di repo. Panduan gabungan lama (`Panduan-Pengguna-FMS.*`) sudah digantikan oleh ketiga panduan ini.
 
+Bab buku akrual (23–28: buku akrual & dua laporan, periode program, nota kredit, tagihan pemasok, penyesuaian & prabayar, saldo awal & tutup buku akrual) dimuat pada panduan Staf dan Finance Manager; bab 23 dan 28 juga pada panduan Administrator.
+
 ## Lembar ringkas buku akrual (mulai 1 Januari 2027)
 
 Satu halaman per peran, berdiri sendiri (tidak ikut build `bab/`): [Staf Administrasi Keuangan](ringkas-akrual-staf.md) · [Finance Manager](ringkas-akrual-finance-manager.md) · [Administrator](ringkas-akrual-administrator.md). Sumber aturan: `docs/RENCANA-AKRUAL.md` (§1, §1b, §7, §10) dan `docs/INSTRUKSI-P0-AUDIT-AKRUAL.md` P0-8.

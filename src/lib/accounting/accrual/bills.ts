@@ -165,8 +165,9 @@ export function planBills(args: {
     }
     // Tagihan pembuka
     if (b.cancelDate != null && b.cancelDate < S) continue; // batal sebelum buku akrual: tidak berpengaruh
-    const eve = S; // "per S−1": tautan berlaku pada akhir S−1 = entri bertanggal < S yang belum dibalik sebelum S
-    const paidBefore = links.filter((p) => entryDate.get(p.cashEntryId)! < eve && !(p.reversal && p.reversal.date < eve)).reduce((s, p) => s + p.amount, 0);
+    // "per S−1" (x < S ≡ x ≤ prevDay(S), sama dengan opening.ts): tautan berlaku pada akhir S−1 = entri bertanggal < S yang belum dibalik sebelum S
+    const cutoff = S;
+    const paidBefore = links.filter((p) => entryDate.get(p.cashEntryId)! < cutoff && !(p.reversal && p.reversal.date < cutoff)).reduce((s, p) => s + p.amount, 0);
     const remaining = b.total - paidBefore;
     const vat = vatShare(remaining, b.total, b.vat);
     if (remaining > 0) openingRows.push({ billId: b.id, label: b.label, billDate: b.billDate, total: b.total, paidBefore, remaining, vat });
@@ -207,11 +208,14 @@ export function replaceLinkedEntryLines(cashLines: readonly (GlLine | AccrualLin
 /** Saldo utang usaha yang SEHARUSNYA menurut sub-buku tagihan pada tanggal d ≥ S (I-6). */
 export function expectedPayable(bills: readonly AccrualVendorBill[], payments: readonly AccrualBillPayment[], entries: readonly GlEntry[], S: string, d: string): number {
   const entryDate = new Map(entries.map((e) => [e.id, e.date]));
+  // B-09: tautan pembayaran dikelompokkan per tagihan SEKALI (urutan masukan dipertahankan) — `billRemainingAt` per tagihan menyaring semua tautan (O(B×L)).
+  const linksOf = new Map<string, AccrualBillPayment[]>();
+  for (const p of payments) { const g = linksOf.get(p.billId); if (g) g.push(p); else linksOf.set(p.billId, [p]); }
   let total = 0;
   for (const b of bills) {
     if (!b.isOpening && b.billDate > d) continue;
     if (b.cancelDate != null && (b.cancelDate <= d || b.cancelDate < S)) continue;
-    total += billRemainingAt(b, payments, entryDate, d);
+    total += billRemainingAt(b, linksOf.get(b.id) ?? [], entryDate, d);
   }
   return total;
 }

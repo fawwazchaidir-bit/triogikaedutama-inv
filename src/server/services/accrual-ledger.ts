@@ -1,4 +1,5 @@
 import "server-only";
+import { isVatRounding, vatRoundingResiduals } from "@/lib/accounting/accrual/vat-residual";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "../db";
 import { env } from "../env";
@@ -8,7 +9,7 @@ import { dateToIso, isoToDate } from "../json";
 import type { ReportTable } from "../export";
 import { loadGl } from "./finance-ledger";
 import { getAccrualStartDate } from "./accrual-settings";
-import { planInclude, toAccrualInvoice } from "./revenue-plans";
+import { accrualInvoiceSelect, toAccrualInvoice } from "./revenue-plans";
 import { loadAccrualCreditNotes } from "./credit-notes";
 import { loadAccrualJournals } from "./accrual-journals";
 import { loadAccrualVendorBills, type VendorBillInfo } from "./vendor-bills";
@@ -25,8 +26,8 @@ import { comparativeRange, type CompareMode } from "@/lib/accounting/compare";
 import { deriveAccrual, type AccrualResult } from "@/lib/accounting/accrual/derive";
 import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PREPAID_EXPENSE, CODE_REVENUE_CONTRA } from "@/lib/accounting/accrual/accounts";
 import { expectedPrepaid, prepaidRemainingAt } from "@/lib/accounting/accrual/prepaid";
-import { CODE_PAYABLE, CODE_RECEIVABLE } from "@/lib/accounting/accrual/opening";
-import { expectedAdvances, expectedReceivable, netBalance } from "@/lib/accounting/accrual/invariants";
+import { CODE_PAYABLE, CODE_RECEIVABLE } from "@/lib/accounting/accrual/accounts";
+import { checkCrossInvariants, checkVatSubledger, expectedAdvances, expectedReceivable, netBalance, vatSubledger } from "@/lib/accounting/accrual/invariants";
 import { profitBridge } from "@/lib/accounting/accrual/bridge";
 import { billRemainingAt, expectedPayable } from "@/lib/accounting/accrual/bills";
 import { diffDays } from "@/lib/finance/due-date";
@@ -53,7 +54,8 @@ export const ACCRUAL_DISCLAIMER = "Laporan Keuangan — Basis Akrual (SAK EMKM).
 /** Akun sistem yang dibutuhkan buku akrual (selain akun buku kas yang sudah diperiksa loadGl). */
 const ACCRUAL_SYSTEM_CODES = [CODE_RECEIVABLE, CODE_PAYABLE, CODE_DEFERRED_REVENUE, CODE_CUSTOMER_ADVANCE, CODE_REVENUE_CONTRA, CODE_REVENUE, CODE_VAT_OUT, CODE_PPH_CREDIT, CODE_OPENING_EQUITY, CODE_UNALLOCATED];
 
-export interface AccrualInvoiceInfo { number: string; customer: string; invoiceDate: string; total: number; items: Map<string, { lineNo: number; description: string }> }
+/** `cancelDate` = tanggal batal NYATA (tanpa saring upTo; tampilan & inventaris saldo awal) — masukan mesin menyembunyikan pembatalan > upTo (C-12). */
+export interface AccrualInvoiceInfo { number: string; customer: string; invoiceDate: string; cancelDate: string | null; total: number; items: Map<string, { lineNo: number; description: string }> }
 
 export interface AccrualGl {
   startDate: string;
@@ -83,18 +85,25 @@ export async function loadAccrualGl(upTo: string): Promise<AccrualGl> {
   return prisma.$transaction((tx) => loadAccrualGlTx(tx, upTo), { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 60_000 });
 }
 
-/** Sama dengan `loadAccrualGl`, di dalam transaksi pemanggil (kunci saldo awal akrual WP-09 memuatnya setelah memegang kunci). */
-export async function loadAccrualGlTx(tx: Prisma.TransactionClient, upTo: string): Promise<AccrualGl> {
+/** Buku kas yang sudah dimuat pemanggil (`loadGl(upTo, tx)` pada transaksi yang sama). */
+export type LoadedCashGl = Awaited<ReturnType<typeof loadGl>>;
+
+/**
+ * Sama dengan `loadAccrualGl`, di dalam transaksi pemanggil (kunci saldo awal akrual WP-09 memuatnya setelah memegang kunci).
+ * B-09: `cash` = hasil `loadGl(upTo, tx)` yang sudah dimuat pemanggil di transaksi YANG SAMA untuk tanggal YANG SAMA (tutup buku) — tidak dimuat &
+ * diturunkan ulang.
+ */
+export async function loadAccrualGlTx(tx: Prisma.TransactionClient, upTo: string, cash?: LoadedCashGl): Promise<AccrualGl> {
   {
     const startDate = await requireAccrualStart(upTo, tx);
-    const { input, coa } = await loadGl(upTo, tx);
+    const { input, coa, lines: cashLines } = cash ?? await loadGl(upTo, tx);
     const missing = ACCRUAL_SYSTEM_CODES.filter((c) => !coa.some((a) => a.code === c));
     if (missing.length) throw Errors.conflict(`Bagan akun belum siap untuk buku akrual (akun ${missing.join(", ")} tidak ada). Buka Pengaturan → Keuangan lalu terapkan bagan akun usulan.`);
     const until = isoToDate(upTo);
     const [payInvoice, rows, creditNotes, accrualJournals, bills, prepaid, preStart] = await Promise.all([
       tx.payment.findMany({ where: { paymentDate: { lte: until } }, select: { id: true, invoiceId: true } }),
       // SEMUA invoice yang pernah terbit (tanpa batas tanggal): pembayaran ≤ upTo dapat merujuk invoice bertanggal setelahnya (uang muka pelanggan).
-      tx.invoice.findMany({ where: { status: { in: ["ISSUED", "CANCELLED"] } }, orderBy: [{ invoiceDate: "asc" }, { number: "asc" }], include: { items: { orderBy: { lineNo: "asc" }, include: planInclude } } }),
+      tx.invoice.findMany({ where: { status: { in: ["ISSUED", "CANCELLED"] } }, orderBy: [{ invoiceDate: "asc" }, { number: "asc" }], select: accrualInvoiceSelect }), // B-09: kolom yang dipakai saja
       loadAccrualCreditNotes(tx, upTo), // WP-05: nota kredit terbit/batal ≤ upTo
       loadAccrualJournals(tx, upTo), // WP-06: jurnal penyesuaian akrual ≤ upTo (pembalik otomatis diturunkan mesin)
       loadAccrualVendorBills(tx, upTo), // WP-07: tagihan pemasok disetujui ≤ upTo + tautan pembayaran pada entri disetujui ≤ upTo
@@ -110,19 +119,19 @@ export async function loadAccrualGlTx(tx: Prisma.TransactionClient, upTo: string
     const accrualInput: AccrualInput = {
       ...input, startDate,
       payments: input.payments.map((p) => ({ ...p, invoiceId: invoiceOf.get(p.id)! })),
-      invoices: rows.map((i) => toAccrualInvoice(i, tz)),
+      invoices: rows.map((i) => toAccrualInvoice(i, tz, upTo)),
       creditNotes, accrualJournals, vendorBills: bills.vendorBills, billPayments: bills.billPayments, prepaidSchedules: prepaid.prepaidSchedules,
       preStartReversalIds: preStart.map((j) => j.id),
     };
     let result: AccrualResult;
-    try { result = deriveAccrual(accrualInput, { diagnose: true }); } // P0-2: data tidak sah → diagnostik, bukan throw
+    try { result = deriveAccrual(accrualInput, { diagnose: true, cashLines }); } // P0-2: data tidak sah → diagnostik, bukan throw
     catch (e) {
       // Hanya galat PEMROGRAMAN/konfigurasi yang masih dilempar mesin (data bisnis menjadi diagnostik): galat yang dapat ditampilkan, bukan 500.
       if (e instanceof AppError) throw e;
       throw Errors.conflict(`Buku akrual tidak dapat disusun: ${e instanceof Error ? e.message : String(e)}. Hubungi Administrator.`);
     }
     const invoices = new Map(rows.map((i): [string, AccrualInvoiceInfo] => [i.id, {
-      number: i.number ?? "—", customer: i.customerNameSnapshot, invoiceDate: dateToIso(i.invoiceDate), total: Number(i.totalAmount),
+      number: i.number ?? "—", customer: i.customerNameSnapshot, invoiceDate: dateToIso(i.invoiceDate), cancelDate: toAccrualInvoice(i, tz).cancelDate, total: Number(i.totalAmount),
       items: new Map(i.items.map((it) => [it.id, { lineNo: it.lineNo, description: it.description }])),
     }]));
     return { startDate, upTo, coa, input: accrualInput, result, lines: asGlLines(result.lines), invoices, bills: bills.info, prepaid: prepaid.info };
@@ -147,8 +156,16 @@ function diagnosticsNote(gl: AccrualGl, to: string): string {
   return ` Perhatian: ${[missing ? `${missing} baris invoice belum berperiode program` : "", invalid ? `${invalid} baris berperiode tidak valid` : ""].filter(Boolean).join(", ")} — sementara diakui penuh pada tanggal invoice.`;
 }
 
-/** Pemeriksaan silang neraca akrual: kas & bank (I-1), piutang usaha (I-3), utang usaha dan beban dibayar di muka (I-6). */
+/**
+ * Pemeriksaan silang neraca akrual: kas & bank (I-1), jurnal & neraca seimbang (I-2), piutang usaha (I-3), utang usaha dan beban dibayar di muka (I-6).
+ * R6-A1: PPN keluaran 2-1210 vs sub-buku per sumber (I-8) — ikut `ok`, bukan gerbang kunci saldo awal (accrual-opening memakai field per baris).
+ * B-06: angka (buku besar vs sub-buku) untuk baris laporan, sedangkan status `ok` juga memakai pemeriksa invarian yang SAMA dengan daftar periksa tutup
+ * buku (`checkCrossInvariants`: prabayar per entri, baris 1-1500 liar, sisa negatif, jurnal seimbang) — neraca, kunci saldo awal, dan tutup buku tidak
+ * dapat lagi berbeda pendapat.
+ */
 export function accrualCrossChecks(gl: AccrualGl, d: string) {
+  if (d < gl.startDate) throw new Error(`accrualCrossChecks: tanggal ${d} sebelum mulai buku akrual ${gl.startDate}`);
+  const v = checkCrossInvariants(gl.input, gl.result, [d]);
   const cashCoa = [...new Set(gl.input.accounts.map((a) => a.coaAccountId))];
   const perAccount = cashCoa.map((id) => ({ id, accrual: netBalance(gl.result.lines, id, d), cash: netBalance(gl.result.cashLines, id, d) }));
   const accrualCash = perAccount.reduce((s, a) => s + a.accrual, 0), cashCash = perAccount.reduce((s, a) => s + a.cash, 0);
@@ -160,11 +177,20 @@ export function accrualCrossChecks(gl: AccrualGl, d: string) {
   const prepaidId = gl.coa.find((a) => a.code === CODE_PREPAID_EXPENSE)?.id;
   const prepaid = prepaidId ? netBalance(gl.result.lines, prepaidId, d) : 0;
   const expectedPre = expectedPrepaid(gl.result.prepaid, d);
+  const cash = { accrual: accrualCash, cash: cashCash, difference: accrualCash - cashCash, ok: perAccount.every((a) => a.accrual === a.cash) && v.cash.length === 0 };
+  const prepaidRow = { ledger: prepaid, subledger: expectedPre, difference: prepaid - expectedPre, ok: prepaid === expectedPre && v.prepaid.length === 0 };
+  const receivableRow = { ledger: receivable, subledger: expected, difference: receivable - expected, ok: receivable === expected && v.receivable.length === 0 };
+  const payableRow = { ledger: payable, subledger: expectedPay, difference: payable - expectedPay, ok: payable === expectedPay && v.payable.length === 0 };
+  const balanced = { ok: v.balanced.length === 0 };
+  // R6-A1 (audit PR #6 A-01): PPN keluaran 2-1210 vs sub-buku per sumber (I-8) — saldo kewajiban ditampilkan positif. Bukan gerbang kunci saldo awal.
+  const vatId = gl.coa.find((a) => a.code === CODE_VAT_OUT)?.id;
+  const vatSub = vatSubledger(gl.input, gl.result, gl.startDate, d);
+  const vatLedger = vatId ? -netBalance(gl.result.lines, vatId, d) || 0 : 0, vatExpected = -vatSub.expected || 0;
+  const vatViolations = checkVatSubledger(gl.input, gl.result, gl.startDate, d);
+  const vat = { ledger: vatLedger, subledger: vatExpected, difference: vatLedger - vatExpected, ok: vatLedger === vatExpected && vatViolations.length === 0, violations: vatViolations };
   return {
-    cash: { accrual: accrualCash, cash: cashCash, difference: accrualCash - cashCash, ok: perAccount.every((a) => a.accrual === a.cash) },
-    prepaid: { ledger: prepaid, subledger: expectedPre, difference: prepaid - expectedPre, ok: prepaid === expectedPre },
-    receivable: { ledger: receivable, subledger: expected, difference: receivable - expected, ok: receivable === expected },
-    payable: { ledger: payable, subledger: expectedPay, difference: payable - expectedPay, ok: payable === expectedPay },
+    cash, prepaid: prepaidRow, receivable: receivableRow, payable: payableRow, vat, balanced, violations: v,
+    ok: cash.ok && prepaidRow.ok && receivableRow.ok && payableRow.ok && vat.ok && balanced.ok,
   };
 }
 
@@ -184,6 +210,11 @@ function crossCheckRows(gl: AccrualGl, d: string): Row[] {
     line("   Beban dibayar di muka (1-1500) menurut buku besar", c.prepaid.ledger),
     line("   Beban dibayar di muka menurut jadwal prabayar", c.prepaid.subledger),
     line(ok(c.prepaid.ok, "Selisih beban dibayar di muka"), c.prepaid.difference),
+    line("   PPN keluaran (2-1210) menurut buku besar", c.vat.ledger),
+    line("   PPN keluaran menurut sub-buku per sumber (I-8)", c.vat.subledger),
+    line(ok(c.vat.ok, "Selisih PPN keluaran"), c.vat.difference),
+    // B-06: jurnal/neraca saldo tidak seimbang (I-2) — hanya muncul bila gagal (kondisi normal: keluaran tidak berubah).
+    ...(c.balanced.ok ? [] : [{ item: "Jurnal buku akrual seimbang — TIDAK COCOK, hubungi Administrator", amount: null, kind: "total" } satisfies Row]),
   ];
 }
 
@@ -210,8 +241,9 @@ async function buildAccrual(type: AccrualStatementType, p: { from: string; to: s
     };
   }
   if (type === "trial-balance") {
-    const t = trialBalanceTable(trialBalance(g.lines, g.coa, to));
-    return { type, title: "Neraca Saldo (Basis Akrual)", description: "Saldo seluruh akun buku akrual; total debit harus sama dengan total kredit.", ...t, ...base(asOf), totals: t.totals };
+    const tb = trialBalance(g.lines, g.coa, to);
+    const t = trialBalanceTable(tb);
+    return { type, title: "Neraca Saldo (Basis Akrual)", description: "Saldo seluruh akun buku akrual; total debit harus sama dengan total kredit.", ...t, ...base(asOf), totals: t.totals, balanced: tb.balanced };
   }
   if (type === "general-ledger") {
     if (!accountId) throw Errors.validation("Pilih akun untuk buku besar.", { accountId: "Wajib dipilih" });
@@ -224,7 +256,7 @@ async function buildAccrual(type: AccrualStatementType, p: { from: string; to: s
     };
   }
   if (type === "profit-bridge") {
-    const b = profitBridge({ coa: g.coa, cashLines: g.result.cashLines, accrualLines: g.result.lines, from, to, ...(g.input.preStartReversalIds ? { preStartReversalIds: g.input.preStartReversalIds } : {}) });
+    const b = profitBridge({ coa: g.coa, cashLines: g.result.cashLines, accrualLines: g.result.lines, from, to, payments: g.input.payments, ...(g.input.preStartReversalIds ? { preStartReversalIds: g.input.preStartReversalIds } : {}) });
     const rows: Row[] = [
       head("Laba (rugi) bersih menurut kedua buku"),
       line("   Laba (rugi) bersih — buku akrual", b.accrualProfit),
@@ -233,6 +265,22 @@ async function buildAccrual(type: AccrualStatementType, p: { from: string; to: s
       head("Dijelaskan oleh mutasi akun akrual"),
       ...b.rows.map((r) => line(`   ${r.label} (${r.codes.join(", ")})`, r.amount)),
       line("Jumlah yang dijelaskan", b.explained),
+      // B-07: rincian informatif (tidak ikut dijumlah) — ember 3-2100 dan pajak per sumber baris.
+      ...(b.equityBySource.length ? [head("Rincian koreksi saldo awal 3-2100 menurut sumber"), ...b.equityBySource.map((r) => line(`      · ${r.label}`, r.amount))] : []),
+      ...(b.taxBySource.length ? [head("Rincian selisih pengakuan pajak menurut sumber"), ...b.taxBySource.map((r) => line(`      · ${r.label}`, r.amount))] : []),
+      // Keputusan #91 (C-13): selisih pembulatan PPN setelah nota kredit (≤ Rp1/invoice) pada invoice yang LUNAS di periode ini — buku kas tidak
+      // diubah; diberi label, tidak dijumlah (informasi).
+      // R6-A5: selisih > Rp1 bukan pembulatan — baris tersendiri tanpa label pembulatan.
+      ...(() => {
+        const all = vatRoundingResiduals(g.input, to, from);
+        const list = (v: typeof all) => `${v.length} invoice: ${v.slice(0, 5).map((x) => x.label).join(", ")}${v.length > 5 ? ", …" : ""}`;
+        const sum = (v: typeof all) => v.reduce((s, x) => s + x.residual, 0);
+        const rounding = all.filter(isVatRounding), beyond = all.filter((x) => !isVatRounding(x));
+        return [
+          ...(rounding.length ? [line(`      Informasi: selisih pembulatan PPN nota kredit pada invoice yang lunas di periode ini (${list(rounding)}; keputusan #91 — buku kas tidak diubah)`, sum(rounding))] : []),
+          ...(beyond.length ? [line(`      Selisih PPN di luar pembulatan pada invoice yang lunas di periode ini (${list(beyond)}) — hubungi Administrator`, sum(beyond))] : []),
+        ];
+      })(),
       ...(b.otherAccounts.length ? [head("Akun neraca lain yang berbeda antara kedua buku (seharusnya tidak ada)"), ...itemLines(b.otherAccounts)] : []),
       line(ok(b.unexplained === 0, "Selisih tidak terjelaskan"), b.unexplained),
     ];

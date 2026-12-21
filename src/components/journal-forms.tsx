@@ -101,7 +101,7 @@ function JournalDialog({ accounts, startDate, onClose }: { accounts: CoaAccountD
               <p className="mt-1">{similar.number} · {similar.journalDate} · {formatRupiah(similar.total, "PLAIN")} — {similar.description}{similar.reference ? ` (referensi ${similar.reference})` : ""}, dicatat oleh {similar.createdByName}.{similar.sharedAccounts ? ` Akun yang sama: ${similar.sharedAccounts.join(", ")}.` : ""}</p>
               <p className="mt-1">{similar.matchedBy === "SALDO_AWAL_AKUN_SAMA" ? "Mencatat saldo awal akun yang sama dua kali membuat saldonya terhitung ganda." : "Periksa apakah ini jurnal yang sama sebelum melanjutkan."}</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <a href="/journals" target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center rounded-md border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas">Lihat jurnal</a>
+                <a href={`/journals?basis=cash&from=${similar.journalDate}&to=${similar.journalDate}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center rounded-md border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas">Lihat jurnal</a>
                 {!confirmDup && <Button size="sm" onClick={() => setConfirmDup(true)}>Tetap catat sebagai jurnal terpisah</Button>}
                 <Button size="sm" onClick={fresh}>Ubah isian</Button>
               </div>

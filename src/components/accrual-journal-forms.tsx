@@ -1,4 +1,5 @@
 "use client";
+import { CODE_ACCRUED_EXPENSE, CODE_ACCRUED_REVENUE, CODE_REVENUE_CONTRA } from "@/lib/accounting/accrual/accounts";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
@@ -22,9 +23,9 @@ const MATERIALITY_TEXT = "Di bawah batas materialitas; boleh dicatat sebagai pen
 interface Row { key: number; accountId: string; debit: number | null; credit: number | null; memo: string }
 let k = 0;
 const blank = (): Row => ({ key: ++k, accountId: "", debit: null, credit: null, memo: "" });
-const ACCRUED_EXPENSE = "2-1400", ACCRUED_REVENUE = "1-1310";
+const ACCRUED_EXPENSE = CODE_ACCRUED_EXPENSE, ACCRUED_REVENUE = CODE_ACCRUED_REVENUE;
 /** Akun penyesuaian (sama dengan pagar service/trigger): pendapatan/beban selain 4-1900, 1-1310, 2-1400. */
-const adjustable = (a: CoaAccountDto) => a.code === ACCRUED_EXPENSE || a.code === ACCRUED_REVENUE || ((a.type === "PENDAPATAN" || a.type === "BEBAN") && a.code !== "4-1900");
+const adjustable = (a: CoaAccountDto) => a.code === ACCRUED_EXPENSE || a.code === ACCRUED_REVENUE || ((a.type === "PENDAPATAN" || a.type === "BEBAN") && a.code !== CODE_REVENUE_CONTRA);
 
 export interface AccrualFormProps { accounts: CoaAccountDto[]; startDate: string; templates: AccrualTemplateDto[] }
 
@@ -255,7 +256,7 @@ export function AccrualTemplateButton({ accounts, template }: { accounts: CoaAcc
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fe, setFe] = useState<Record<string, string>>({});
-  const options = accounts.filter((a) => a.isActive && (kind === "ACCRUED_EXPENSE" ? a.type === "BEBAN" : a.type === "PENDAPATAN" && a.code !== "4-1900"));
+  const options = accounts.filter((a) => a.isActive && (kind === "ACCRUED_EXPENSE" ? a.type === "BEBAN" : a.type === "PENDAPATAN" && a.code !== CODE_REVENUE_CONTRA));
   async function submit() {
     setBusy(true); setError(null); setFe({});
     try {

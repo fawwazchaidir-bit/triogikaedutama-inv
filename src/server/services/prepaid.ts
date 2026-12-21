@@ -1,3 +1,4 @@
+import { CODE_PREPAID_EXPENSE } from "@/lib/accounting/accrual/accounts";
 import "server-only";
 import { z, type ZodType } from "zod";
 import { prisma, transaction, type Tx } from "../db";
@@ -128,7 +129,7 @@ async function checkChangeAmount(tx: Tx, e: EntryRow, S: string, next: AccrualPr
   const versions = [...rows.map((v) => ({ seq: v.seq, coverageStart: dateToIso(v.coverageStart), coverageEnd: dateToIso(v.coverageEnd), amount: Number(v.amount), effectiveFrom: dateToIso(v.effectiveFrom) })), next];
   const entry: GlEntry = { id: e.id, date: e.entryDate, createdAt: "", direction: "OUT", amount: e.amount, accountId: "", counterAccountId: "", description: e.description, entryType: "ENTRY" };
   const diags: AccrualDiagnostic[] = [];
-  planPrepaid({ schedules: [{ cashEntryId: e.id, label: e.description, versions, reversal: null }], entries: [entry], startDate: S, isExpense: () => true, ids: { prepaid: () => "1-1500" }, issue: issueSink(true, diags) });
+  planPrepaid({ schedules: [{ cashEntryId: e.id, label: e.description, versions, reversal: null }], entries: [entry], startDate: S, isExpense: () => true, ids: { prepaid: () => CODE_PREPAID_EXPENSE }, issue: issueSink(true, diags) });
   if (diags.some((d) => d.code === "PREPAID_BELOW_AMORTIZED")) {
     const msg = `Nominal baru lebih kecil daripada bagian yang sudah dibebankan sebelum ${formatDateLong(next.effectiveFrom)} (periode akrual sampai tanggal itu sudah dibekukan). Naikkan nominalnya, atau buka kembali periodenya di halaman Tutup Buku.`;
     throw Errors.validation(msg, { prepaidAmount: msg });
@@ -221,7 +222,7 @@ export async function getPrepaidSchedule(actor: Actor, entryId: string): Promise
       cashEntryId: e.id, label: e.description, versions: versions.map((v) => ({ seq: v.seq, coverageStart: v.coverageStart, coverageEnd: v.coverageEnd, amount: v.amount, effectiveFrom: v.effectiveFrom })),
       reversal: e.reversal ? { entryId: e.reversal.id, date: dateToIso(e.reversal.entryDate) } : null,
     };
-    const track = planPrepaid({ schedules: [sch], entries, startDate: S, isExpense: () => true, ids: { prepaid: () => "1-1500" }, issue: issueSink(true, []) }).tracks[0];
+    const track = planPrepaid({ schedules: [sch], entries, startDate: S, isExpense: () => true, ids: { prepaid: () => CODE_PREPAID_EXPENSE }, issue: issueSink(true, []) }).tracks[0];
     const t = today();
     let run = 0;
     // Jadwal yang tidak sah (data di luar pagar) tidak punya rencana — ditampilkan tanpa rencana, buku akrual memuat diagnostiknya (P0-2).

@@ -36,6 +36,19 @@ const days = (a: string, b: string) => diffDays(a, b) + 1;
 interface Posting { date: string; code: string; amount: number /* + debit */ }
 interface ModelOut { postings: Posting[]; deferredByItemAt: (itemId: string, d: string) => number }
 
+/**
+ * B-11 cabang B (keputusan #89, pengecualian §2.4): PPN baris pembayaran invoice < S yang DILEWATI buku kas (berakun & sebelum saldo awal akunnya, atau
+ * pembalikan salah catat) selesai di saldo awal. Definisi model independen dari ledger.ts / payment-cash.ts.
+ */
+function settledInOpeningM(input: AccrualInput, p: AccrualInput["payments"][number], invoiceDate: string): boolean {
+  const S = input.startDate;
+  if (invoiceDate >= S) return false;
+  const open = p.accountId ? input.accounts.find((a) => a.id === p.accountId)?.openingDate : undefined;
+  const skipped = p.excluded === true || (open !== undefined && p.date < open);
+  if (!skipped) return false;
+  return p.date < S || (p.excluded === true && open !== undefined && open <= S);
+}
+
 function model(input: AccrualInput): ModelOut {
   const S = input.startDate, eve = add(S, -1);
   const postings: Posting[] = [];
@@ -98,7 +111,8 @@ function model(input: AccrualInput): ModelOut {
         const settled = pay.filter((p) => p.date <= t).reduce((s, p) => s + p.amount + p.withholding, 0);
         const cn = notes.filter((n) => n.date <= t);
         const receivable = inv.total - settled - cn.reduce((s, n) => s + n.amount, 0);
-        const vatRem = inv.tax - cn.reduce((s, n) => s + n.vat, 0);
+        const vatRem = inv.tax - cn.reduce((s, n) => s + n.vat, 0)
+          - pay.filter((p) => p.date <= t && settledInOpeningM(input, p, inv.invoiceDate)).reduce((s, p) => s + p.vat, 0); // #89
         const def = lines.reduce((s, l) => s + l.deferred, 0);
         P(t, "1-1300", -receivable); P(t, "2-1210", vatRem); P(t, "2-1300", def); P(t, "4-1900", receivable - vatRem - def);
         for (const l of lines) { l.deferred = 0; l.next = null; }
@@ -159,6 +173,15 @@ function expected(input: AccrualInput, r: AccrualResult, m: ModelOut, d: string)
   for (const p of m.postings) if (p.date >= S && p.date <= d) addTo(p.code, p.amount);
   const invDate = new Map(input.invoices.map((i) => [i.id, i.invoiceDate]));
   for (const p of input.payments) if (p.date >= S && p.date <= d) addTo(p.date < invDate.get(p.invoiceId)! ? "2-1310" : "1-1300", -(p.amount + p.withholding));
+  // #89: kaki PPN R3c — pembalik salah catat ≥ S atas pembayaran < S invoice < S (invoice tidak batal sebelum S)
+  const invById = new Map(input.invoices.map((i) => [i.id, i]));
+  for (const p of input.payments) {
+    const inv = invById.get(p.invoiceId);
+    if (!inv || p.date < S || p.date > d) continue;
+    const cancel = inv.cancelDate === null ? null : maxD(inv.cancelDate, inv.invoiceDate);
+    if (cancel !== null && cancel < S) continue;
+    if (settledInOpeningM(input, p, inv.invoiceDate)) addTo("2-1210", p.vat);
+  }
   return out;
 }
 

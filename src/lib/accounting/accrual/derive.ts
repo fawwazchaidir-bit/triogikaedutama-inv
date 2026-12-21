@@ -7,9 +7,11 @@
  *   R1b uang diterima < tgl invoice : Dr 2-1310 / Cr 1-1300 (pada tanggal invoice, setelah R1)
  *   R2  pengakuan per segmen        : Dr 2-1300 / Cr 4-1100 (akhir segmen; recognition.ts)
  *   R3  pembayaran & pembaliknya    : sisi kas SAMA PERSIS dengan buku kas (classifyPaymentForBook) / Cr 1-1300 (Cr 2-1310 bila sebelum tanggal invoice); tanpa kaki PPN.
- *       Baris yang tidak dihitung buku kas (pra-saldo-awal, pembalikan salah catat = R3c) → lawannya 3-2100 (koreksi saldo awal), sisi kas & PPh tetap dilewati.
+ *       Baris yang tidak dihitung buku kas (pra-saldo-awal, pembalikan salah catat = R3c) → lawannya 3-2100 (koreksi saldo awal), sisi kas & PPh tetap dilewati;
+ *       pembalik salah catat ≥ S atas pembayaran < S invoice < S juga mendapat kaki 2-1210 sebesar PPN-nya (lawan 3-2100, #89).
  *   R4  nota kredit                 : Dr 2-1210 PPN + Dr 2-1300 (≤ sisa ditangguhkan, pro-rata per baris) + Dr 4-1900 sisanya / Cr 1-1300
- *   R5  pembatalan (≥ S)            : Cr 1-1300 saldo piutang invoice / Dr 2-1210 sisa PPN / Dr 2-1300 sisa ditangguhkan / Dr 4-1900 penyeimbang
+ *   R5  pembatalan (≥ S)            : Cr 1-1300 saldo piutang invoice / Dr 2-1210 sisa PPN (pajak − PPN nota kredit aktif − PPN baris dilewati buku kas yang
+ *                                     selesai di saldo awal, #89) / Dr 2-1300 sisa ditangguhkan / Dr 4-1900 penyeimbang
  *   R6  jurnal penyesuaian akrual   : sebagaimana disimpan + pembalik otomatis tanggal 1 bulan berikutnya; OPENING = bagian saldo awal (adjustments.ts)
  *   R7  tagihan pemasok disetujui   : Dr beban per baris + Dr 1-1410 PPN / Cr 2-1100 total; batal = cermin (bills.ts). Tagihan pembuka → bagian R0.
  *   R8  entri kas tertaut tagihan   : bagian tertaut Dr 2-1100 menggantikan Dr beban; pembalikan entri = cermin (bills.ts)
@@ -25,13 +27,12 @@ import { deriveLines, CODE_OPENING_EQUITY, CODE_REVENUE, CODE_UNALLOCATED, type 
 import { CODE_PPH_CREDIT, CODE_VAT_OUT } from "../tax";
 import { classifyPaymentForBook } from "../payment-cash";
 import { DEFAULT_TIMEZONE, todayIso } from "@/lib/format";
-import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PREPAID_EXPENSE, CODE_REVENUE_CONTRA } from "./accounts";
+import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PAYABLE, CODE_PREPAID_EXPENSE, CODE_RECEIVABLE, CODE_REVENUE_CONTRA, CODE_VAT_IN } from "./accounts";
 import { creditNoteSplit, dppPerLine } from "./allocation";
 import { adjustmentPostings, invalidAccrualJournal } from "./adjustments";
 import { planBills, replaceLinkedEntryLines } from "./bills";
-import { CODE_VAT_IN } from "./bridge";
 import { planPrepaid, type PrepaidTrack } from "./prepaid";
-import { buildAccrualOpening, CODE_PAYABLE, CODE_RECEIVABLE, type AccrualOpening } from "./opening";
+import { buildAccrualOpening, type AccrualOpening } from "./opening";
 import { isValidProgram, LineRecognizer, planTimeline, prevDay, type RecognitionPlan } from "./recognition";
 import type {
   AccrualCreditNote, AccrualDiagnostic, AccrualInput, AccrualInvoice, AccrualLine, AccrualPayment, AccrualSource, ItemMovementKind, ItemTrack,
@@ -72,6 +73,11 @@ export interface DeriveOptions {
    * (kompatibilitas test lama, RENCANA §2.4).
    */
   diagnose?: boolean;
+  /**
+   * B-09: baris buku kas `deriveLines(input)` yang SUDAH diturunkan pemanggil dari sumber yang sama (snapshot/transaksi yang sama) — tidak diturunkan
+   * ulang. `deriveLines` hanya membaca bagian buku kas dari masukan, jadi hasilnya identik. Tanpa opsi: diturunkan di sini seperti sebelumnya.
+   */
+  cashLines?: ReturnType<typeof deriveLines>;
 }
 
 export function deriveAccrual(input: AccrualInput, opts: DeriveOptions = {}): AccrualResult {
@@ -84,7 +90,7 @@ export function deriveAccrual(input: AccrualInput, opts: DeriveOptions = {}): Ac
     contra: accountId(coa, CODE_REVENUE_CONTRA), revenue: accountId(coa, CODE_REVENUE), vat: accountId(coa, CODE_VAT_OUT), pph: accountId(coa, CODE_PPH_CREDIT),
     equity: accountId(coa, CODE_OPENING_EQUITY), unallocated: accountId(coa, CODE_UNALLOCATED),
   };
-  const cashLines = deriveLines(input);
+  const cashLines = opts.cashLines ?? deriveLines(input);
 
   const invoices = new Map(input.invoices.map((i) => [i.id, i]));
   const paymentsOf = new Map<string, AccrualPayment[]>();
@@ -93,6 +99,12 @@ export function deriveAccrual(input: AccrualInput, opts: DeriveOptions = {}): Ac
       // PAYMENT_ORPHAN: sisi kas tetap dibukukan (I-1), lawannya 1-1300 (R3 di bawah).
       issue({ code: "PAYMENT_ORPHAN", source: "INVOICE_PAYMENT", sourceId: p.id, label: p.label, date: p.date, message: `Pembayaran ${p.id} merujuk invoice yang tidak terbit (${p.invoiceId})` });
       continue;
+    }
+    // P2 C-14: pembayaran/refund/pembalik ≥ S bertanggal SETELAH tanggal batal efektif invoicenya (hanya lewat SQL/restore — service mewajibkan ISSUED)
+    // → diagnostik; posting TIDAK berubah (sisi kas tetap I-1, lawan 1-1300 seperti biasa), I-3 menyimpang sebesar nilainya.
+    const cancelled = effectiveCancelDate(invoices.get(p.invoiceId)!);
+    if (p.date >= S && cancelled !== null && p.date > cancelled) {
+      issue({ code: "PAYMENT_AFTER_CANCEL", source: "INVOICE_PAYMENT", sourceId: p.id, label: p.label, date: p.date, message: `Pembayaran ${p.label} bertanggal ${p.date} setelah invoicenya dibatalkan (${cancelled})` });
     }
     (paymentsOf.get(p.invoiceId) ?? paymentsOf.set(p.invoiceId, []).get(p.invoiceId)!).push(p);
   }
@@ -136,6 +148,19 @@ export function deriveAccrual(input: AccrualInput, opts: DeriveOptions = {}): Ac
     }
   };
 
+  // B-11 cabang B (keputusan #89): PPN baris pembayaran invoice < S yang DILEWATI buku kas (sebelum saldo awal akun penerimanya / pembalikan
+  // salah catat) sudah SELESAI di saldo awal (R0 b1 memakai Σ PPN riwayat < S). Satu predikat untuk R5 (sisa PPN yang dibalik) dan R3c (kaki PPN).
+  const openings = new Map(input.accounts.map((a) => [a.id, a.openingDate]));
+  const bookStatus = (p: AccrualPayment) => classifyPaymentForBook({ date: p.date, accountId: p.accountId, ...(p.excluded ? { excluded: true } : {}) }, openings);
+  const vatSettledInOpening = (p: AccrualPayment, inv: AccrualInvoice): boolean => {
+    if (inv.invoiceDate >= S) return false;                                    // keputusan: invoice < S
+    const st = bookStatus(p);
+    if (st !== "BEFORE_OPENING" && st !== "SKIPPED_REVERSAL") return false;   // hanya baris yang dilewati buku kas
+    if (p.date < S) return true;                                               // sama dengan dasar b1 (Σ PPN riwayat < S)
+    const open = p.accountId ? openings.get(p.accountId) : undefined;          // ≥ S: hanya pembalik salah catat atas pembayaran yang pasti < S
+    return st === "SKIPPED_REVERSAL" && open !== undefined && open <= S;       // (BEFORE_OPENING ≥ S / akun dibuka > S: di luar keputusan)
+  };
+
   for (const inv of input.invoices) {
     const cancel = effectiveCancelDate(inv);
     effectiveCancel.set(inv.id, cancel);
@@ -170,11 +195,19 @@ export function deriveAccrual(input: AccrualInput, opts: DeriveOptions = {}): Ac
     });
     const move = (st: (typeof lineState)[number], date: string, kind: ItemMovementKind, amount: number) => { if (amount !== 0) st.track.movements.push({ date, kind, amount }); };
 
+    // P2 C-08: posting pengakuan pertama hari itu = `${invoice}@${hari}` (tetap); posting berikutnya pada hari yang sama (fase lain) diberi
+    // akhiran fase agar Buku Jurnal menampilkannya sebagai jurnal terpisah dengan deskripsinya sendiri. Total tidak berubah.
+    const usedRec = new Set<string>();
+    const PHASE_TAG: Record<string, string> = { "1-3": "jadwal", "1-4y": "nk-batal", "1-6": "segmen" };
     const postRecognition = (day: string, phase: string, recs: { st: (typeof lineState)[number]; amount: number }[], text: string) => {
       const legs = recs.flatMap(({ st, amount }) => [
         { accountId: ids.deferred, amount, invoiceItemId: st.item.id }, { accountId: ids.revenue, amount: -amount, invoiceItemId: st.item.id },
       ]);
-      if (legs.some((l) => l.amount !== 0)) post(day, `${phase}-${inv.id}`, "REVENUE_RECOGNITION", `${inv.id}@${day}`, inv.label, `${text} ${inv.label}`, legs);
+      if (!legs.some((l) => l.amount !== 0)) return;
+      const base = `${inv.id}@${day}`;
+      const sid = usedRec.has(base) ? `${base}#${PHASE_TAG[phase] ?? phase}` : base;
+      usedRec.add(base);
+      post(day, `${phase}-${inv.id}`, "REVENUE_RECOGNITION", sid, inv.label, `${text} ${inv.label}`, legs);
     };
 
     // ── R1 + R1b pada tanggal invoice ──
@@ -283,7 +316,9 @@ export function deriveAccrual(input: AccrualInput, opts: DeriveOptions = {}): Ac
         const settled = payments.filter((p) => p.date <= day).reduce((s, p) => s + settledOf(p), 0);
         const noted = notes.slice(0, noteIdx).filter((n) => n.cancelDate == null || n.cancelDate > day);
         const receivable = inv.total - settled - noted.reduce((s, n) => s + n.amount, 0);
-        const vatRemaining = inv.tax - noted.reduce((s, n) => s + n.vat, 0);
+        // #89: PPN baris yang dilewati buku kas sudah selesai di saldo awal → tidak dibalik lagi (tanpa residu 2-1210); penyeimbang 4-1900.
+        const settledOutside = payments.filter((p) => p.date <= day && vatSettledInOpening(p, inv)).reduce((s, p) => s + p.vat, 0);
+        const vatRemaining = inv.tax - noted.reduce((s, n) => s + n.vat, 0) - settledOutside;
         const legs: { accountId: string; amount: number; invoiceItemId?: string }[] = [{ accountId: ids.receivable, amount: -receivable }, { accountId: ids.vat, amount: vatRemaining }];
         let deferredTotal = 0;
         for (const st of lineState) {
@@ -323,17 +358,19 @@ export function deriveAccrual(input: AccrualInput, opts: DeriveOptions = {}): Ac
   }
 
   // ── R3: pembayaran ≥ S ──
-  const openings = new Map(input.accounts.map((a) => [a.id, a.openingDate]));
+  const bookedIds = new Set(booked.map((i) => i.id));
   const cashCoa = new Map(input.accounts.map((a) => [a.id, a.coaAccountId]));
   for (const p of input.payments) {
     if (p.date < S) continue;
     const inv = invoices.get(p.invoiceId); // undefined = PAYMENT_ORPHAN (diagnostik di atas): lawan 1-1300
-    const status = classifyPaymentForBook({ date: p.date, accountId: p.accountId, ...(p.excluded ? { excluded: true } : {}) }, openings);
+    const status = bookStatus(p);
     const s = settledOf(p);
+    // #89: pembalik salah catat ≥ S atas pembayaran < S invoice < S membatalkan juga PPN yang "selesai" di saldo awal → kaki 2-1210 lawan 3-2100.
+    const v = status === "COUNTED" || status === "NO_ACCOUNT" ? 0 : inv && bookedIds.has(inv.id) && vatSettledInOpening(p, inv) ? p.vat : 0;
     const target = inv && p.date < inv.invoiceDate ? ids.advance : ids.receivable;
     const legs = status === "COUNTED" || status === "NO_ACCOUNT"
       ? [{ accountId: status === "COUNTED" ? cashCoa.get(p.accountId!)! : ids.unallocated, amount: p.amount }, { accountId: ids.pph, amount: p.withholding }, { accountId: target, amount: -s }]
-      : [{ accountId: ids.equity, amount: s }, { accountId: target, amount: -s }]; // pra-saldo-awal / pembalikan salah catat (R3c): koreksi saldo awal
+      : [{ accountId: ids.equity, amount: s - v }, { accountId: ids.vat, amount: v }, { accountId: target, amount: -s }]; // pra-saldo-awal / pembalikan salah catat (R3c): koreksi saldo awal
     const what = p.kind === "REFUND" ? "Refund pembayaran" : p.kind === "REFUND_REVERSAL" ? "Pembalikan refund" : s < 0 ? "Pembalikan pembayaran" : "Pembayaran";
     const note = status === "BEFORE_OPENING" ? " (sebelum saldo awal akun — koreksi saldo awal)" : status === "SKIPPED_REVERSAL" ? " (pembalikan salah catat — koreksi saldo awal)" : "";
     post(p.date, `1-2-${p.createdAt}${p.id}`, "INVOICE_PAYMENT", p.id, p.label, `${what} ${p.label}${note}`, legs);

@@ -101,6 +101,7 @@ cp .env.staging.example .env && chmod 600 .env     # isi APP_URL, ADMIN_EMAIL, d
 bash scripts/gen-secrets.sh                        # nilai acak untuk POSTGRES_PASSWORD, DATA_ENCRYPTION_KEY, ADMIN_PASSWORD
 docker compose up -d --build                       # db -> migrate+seed (idempoten) -> app (127.0.0.1:3000) + backup harian ke ./backups
 SMOKE_URL=https://domain-anda node scripts/smoke.mjs
+# opsional: SMOKE_EMAIL/SMOKE_PASSWORD (cek sesi + laporan akrual), SMOKE_SLOW_MS=10000 (ambang PERINGATAN waktu respons laporan akrual)
 ```
 
 Pasang reverse proxy HTTPS di depan `127.0.0.1:3000`: contoh siap pakai `deploy/Caddyfile` (sertifikat otomatis) atau `deploy/nginx.conf` (+ certbot).
@@ -202,6 +203,10 @@ Laporan audit menyebut "13 migrasi akrual"; daftar aktual adalah **12 migrasi ak
 | 14 | `20261215000100_p0_credit_note_backfill_gate` | P0-3: pintas kunci buku `fms.credit_note_backfill` hanya untuk nota kredit REFUND bertanggal sama dengan refund/pembaliknya yang sudah ada |
 | 15 | `20261215000200_p0_inclusive_tax_block` | P0-6: trigger penolak pajak INCLUSIVE pada transisi ke SUBMITTED/ISSUED untuk invoice ≥ `S` (K-13 cabang A) |
 | 16 | `20261215000300_p0_credit_note_backfill_subxact` | P0-3 lanjutan (review): syarat "refund sudah ada sebelum transaksi" memakai `age(xmin) > 0` sehingga refund yang disisipkan di SAVEPOINT transaksi yang sama juga ditolak |
+| 17 | `20261216000000_vendor_bill_vendor_snapshot` | **PR #6** P1 K-14: salinan nama/NPWP pemasok pada tagihan yang disetujui (diisi dengan data terkini — skrip pra-deploy 0.2 (2)) |
+| 18 | `20261217000000_p2_db_guards` | **PR #6** P2 C-02/C-04: trigger rencana pengakuan (seq 1 = tanggal invoice, kunci buku bersama), alasan nota kredit ≥ 5 karakter |
+| 19 | `20261217000100_p2_c03_creditnote_tombstone` | **PR #6** P2 C-03: cakupan tombstone `CREDIT_NOTE` (pelonggaran CHECK `request_tombstones_scope`, #93) |
+| 20 | `20261222000000_r6b3_program_end_index` | **PR #6** R6-B3: indeks parsial `revenue_recognition_plans ("programEnd") WHERE recognition = 'PROGRAM'` (lonceng & saringan program berakhir) — tanpa perubahan data |
 
 ### 7.3 Backfill nota kredit (otomatis di migrasi `20261209000000`)
 
@@ -220,26 +225,75 @@ Laporan audit menyebut "13 migrasi akrual"; daftar aktual adalah **12 migrasi ak
 
 ### 7.4 Langkah rilis
 
-0. **P0-6 langkah 0 — pemeriksaan PPN inklusif** (hanya-baca; salinan data produksi atau produksi): `npm run db:audit-ppn-inklusif` (mencetak keputusan; kode keluar 0 = cabang A, 3 = cabang B) — atau `psql "<DATABASE_URL tanpa ?schema=…>" -f scripts/sql/audit-ppn-inklusif.sql`
+#### 0. Pra-deploy — SEBELUM backup & migrasi (R6-A2)
+
+Semua pemeriksaan di blok ini **hanya-baca** (`SELECT`) dan dijalankan **Administrator** (bukan developer) pada salinan data produksi di staging, lalu
+pada produksi. `psql` tidak menerima parameter `?schema=` milik Prisma: pakai `psql "<DATABASE_URL tanpa ?schema=…>" -f <skrip>`. Catat keluaran
+setiap langkah di catatan rilis dan di [GERBANG-RILIS-JANUARI-2027.md](GERBANG-RILIS-JANUARI-2027.md) (gerbang 2).
+
+**0.0 Ambil paket skrip pra-deploy (P6-1).** Skrip-skrip di blok ini (`audit-ppn-inklusif.sql`, `pra-deploy-*.sql`) **tidak
+ada** di kode yang sedang terpasang di produksi, dan K-14/C-14/C-18 juga tidak ada di commit PR #5 (`7a7d490`). Karena itu, sebelum langkah apa pun,
+ambil skrip dari commit rilis PR #6 ke folder terpisah — tanpa mengubah checkout yang sedang dipakai:
+
+```bash
+git fetch origin                                   # di folder aplikasi; tidak mengubah checkout
+mkdir -p /tmp/fms-pra-deploy && git archive <SHA_RILIS_PR6> scripts/sql | tar -x -C /tmp/fms-pra-deploy
+ls /tmp/fms-pra-deploy/scripts/sql                 # harus berisi audit-ppn-inklusif.sql dan 4 berkas pra-deploy-*.sql
+```
+
+Semua perintah `psql … -f` di blok 0 memakai salinan ini: `-f /tmp/fms-pra-deploy/scripts/sql/<berkas>`. Sumber paket per jalur (catat SHA-nya di
+gerbang 1–2 lembar gerbang):
+- **deploy gabungan PR #5 + PR #6:** `<SHA_RILIS_PR6>` = commit PR #6 yang akan di-deploy (setelah review #98b) — berisi kelima skrip;
+- **PR #5 di-deploy sendiri** (PR #6 belum siap): pakai `7a7d490` (commit merge PR #5) sebagai pengganti `<SHA_RILIS_PR6>` — berisi
+  `audit-ppn-inklusif.sql` dan `pra-deploy-invoice-2027.sql` (skrip K-14/C-14/C-18 milik PR #6 dijalankan nanti, sebelum migrasi PR #6).
+
+**Prasyarat skema.** Skrip 0.2 (1)–(3) membaca tabel/kolom buku akrual dari migrasi **PR #5** (`invoice_items.recognition`, `vendor_bills`,
+`company_settings.accrualStartDate`). Jadi skrip ini dijalankan **setelah migrasi PR #5 dan sebelum migrasi PR #6**
+(`20261216000000_vendor_bill_vendor_snapshot`, `20261217000000_p2_db_guards`, `20261217000100_p2_c03_creditnote_tombstone`,
+`20261222000000_r6b3_program_end_index`).
+
+- **PR #5 sudah terpasang lebih dulu:** jalankan blok 0 seluruhnya sebelum langkah 2 (backup) rilis PR #6.
+- **Deploy gabungan PR #5 + PR #6 pada 6 Jan 2027 (#97)** — aplikasi tetap **mati** (jendela pemeliharaan) dari awal sampai akhir:
+  1. 0.0 (ambil paket skrip) → 0.1 (PPN inklusif, `psql` dari paket — skema lama sudah cukup) → langkah 1 (environment) → langkah 2 (**backup** — titik rollback);
+  2. **migrasi PR #5:** checkout commit merge PR #5 di `main` (`7a7d490`) → `npm ci` → `npm run db:migrate` (16 migrasi s.d.
+     `20261215000300_p0_credit_note_backfill_subxact`; simpan log + `NOTICE` backfill, 7.3) — **jangan** nyalakan aplikasi;
+  3. **skrip pra-deploy 0.2 (1)–(4) dari paket `/tmp/fms-pra-deploy`** (bukan dari checkout `7a7d490`, yang belum memuat K-14/C-14/C-18) — bila ada penghenti (lihat tabel), hentikan rilis PR #6: `npm run build` (masih di commit PR #5) lalu nyalakan aplikasi versi PR #5 saja
+     atau pulihkan backup sesuai 7.6, lalu laporkan;
+  4. **migrasi PR #6:** checkout commit rilis PR #6 → `npm ci` → `npm run build` → `npm run db:migrate` (~~3~~ 4 migrasi, R6-B3) → nyalakan aplikasi →
+     lanjut langkah 4 (reconcile) dst.
+
+0.1 **P0-6 langkah 0 — pemeriksaan PPN inklusif** (hanya-baca; salinan data produksi atau produksi): pada deploy dari versi lama (kode produksi belum memuat skrip ini) pakai `psql "<DATABASE_URL tanpa ?schema=…>" -f /tmp/fms-pra-deploy/scripts/sql/audit-ppn-inklusif.sql` (P6-1); `npm run db:audit-ppn-inklusif` (mencetak keputusan; kode keluar 0 = cabang A, 3 = cabang B) hanya bila kode PR #5 sudah terpasang
    (`psql` tidak menerima parameter `?schema=` milik Prisma). Catat hasil keempat bagiannya di catatan rilis. **Ada invoice 2026** di bagian 1/2 →
    K-13 cabang B (P1, tenggat sebelum tutup buku Januari 2027) dan laporkan ke CEO; draft di bagian 4 bertanggal ≥ `S` akan ditolak saat diajukan (422); yang sudah diajukan ditolak saat diterbitkan (409) — kembalikan ke staf untuk mengganti pajaknya.
+
+0.2 **Empat skrip pra-deploy, berurutan** (`psql "<DATABASE_URL tanpa ?schema=…>" -f /tmp/fms-pra-deploy/scripts/sql/<berkas>`; diuji dari awal pada
+database kosong berskema lama → migrasi PR #5 → keempat skrip → migrasi PR #6, P6-1):
+
+| # | Skrip | Yang diperiksa | Hasil yang diharapkan | Bila tidak kosong |
+|--:|---|---|---|---|
+| 1 | `scripts/sql/pra-deploy-invoice-2027.sql` | Invoice DRAFT/DIAJUKAN bertanggal ≥ 1 Jan 2027 tanpa periode program / berpajak inklusif (PA-4); bagian 3: invoice TERBIT ≥ 1 Jan 2027 yang diterbitkan versi lama tanpa rencana pengakuan (diakui penuh pada tanggal invoice — FM menjadwalkan ulang sebelum tutup buku Januari) | Boleh ada baris (daftar tinjauan) | Finance Manager meninjau; setelah deploy invoice itu ditolak saat diajukan/diterbitkan sampai staf melengkapi periode (dan mengganti pajaknya). **Bukan** penghenti |
+| 2 | `scripts/sql/pra-deploy-k14-pemasok.sql` | Nama/NPWP pemasok diubah SETELAH tagihannya disetujui (K-14, migrasi `20261216000000` mengisi salinan dengan data terkini) | Bagian pertama **kosong** | Laporkan ke Finance Manager **sebelum** migrasi PR #6 (rekonstruksi salinan dari `audit_logs.before` atau tetap data terkini). Sesudah deploy `db:reconcile` memeriksa "tagihan disetujui tanpa salinan" (harus 0) |
+| 3 | `scripts/sql/pra-deploy-c14-bayar-setelah-batal.sql` | Pembayaran/refund/pembalik ≥ `S` bertanggal setelah tanggal batal **efektif** invoicenya (hari WIB, `GREATEST(tanggal batal, tanggal invoice)`) — diagnostik GALAT `PAYMENT_AFTER_CANCEL` memblokir tutup buku | **Kosong** | Laporkan ke Finance Manager sebelum deploy |
+| 4 | `scripts/sql/pra-deploy-c18-kode-akun.sql` | Kode akun di luar format `d-dddd` (urutan hash foto C-18) | **Kosong** | **PENGHENTI KERAS: JANGAN deploy PR #6.** Laporkan ke Administrator; jangan menghitung ulang/menimpa hash |
+
 1. **Periksa environment:** `APP_TIMEZONE` kosong atau `Asia/Jakarta` (7.1).
 2. **Backup sebelum migrasi** (bagian 5) dan pastikan arsipnya terbaca & tersalin keluar server:
    `BACKUP_DIR=/var/backups/trilogika npm run db:backup`. Catat nama arsip di catatan rilis — inilah titik rollback.
-3. `git pull` → `npm ci` → `npm run build` → **`npm run db:migrate`**; simpan log migrasi (termasuk `NOTICE` backfill, 7.3). Docker: `docker compose up -d --build`
+3. `git pull` → `npm ci` → `npm run build` → **`npm run db:migrate`** (deploy gabungan PR #5 + PR #6: ikuti urutan dua tahap di blok 0); simpan log migrasi (termasuk `NOTICE` backfill, 7.3). Docker: `docker compose up -d --build`
    (layanan `migrate` menjalankan migrasi). Restart service.
-3a. **Invoice bertanggal ≥ 2027 yang masih DRAFT/DIAJUKAN (PA-4):** `psql "<DATABASE_URL tanpa ?schema=…>" -f scripts/sql/pra-deploy-invoice-2027.sql`
-    (hanya `SELECT`) — jalankan **sebelum deploy** pada produksi; Finance Manager meninjau daftar baris tanpa periode program / berpajak inklusif.
-    Sesudah deploy invoice itu ditolak saat diajukan/diterbitkan sampai staf melengkapi periodenya (dan mengganti pajaknya).
+3a. Skrip pra-deploy invoice 2027 (PA-4) dan salinan pemasok (K-14) **dipindah ke blok 0.2** (R6-A2) — dijalankan sebelum backup & migrasi
+    PR #6, bukan sesudahnya.
 
 4. **`npm run db:reconcile` harus bersih** (`✔ Rekonsiliasi bersih`, kode keluar 0). Tiga butir khusus akrual:
    - **10 — saldo awal akrual terkunci (WP-09):** kunci aktif cocok dengan `accrualStartDate`, periode kas `S−1` tertutup dengan hash yang sama, utang
      usaha pada foto = Σ sisa tagihan pembuka, foto = hitung ulang mesin. Sebelum wizard saldo awal dikunci tidak ada yang diperiksa.
    - **11 — foto buku akrual per bulan (WP-10):** foto aktif berurutan dari bulan `S`, setiap foto punya periode kas tertutup, isi = hash, dan = hitung ulang mesin.
    - **12 — buku akrual berjalan (P0-2/P0-4):** buku akrual disusun sampai hari ini; diagnostik ERROR mesin (data sumber tidak sah), invarian I-1/I-2/I-3/I-6
-     per akhir bulan `S` … bulan berjalan + hari ini, dan pembalik jurnal pra-`S` yang tidak dialihkan ke 3-2100 (R10a) = **galat**; I-4/I-5 = **peringatan**.
+     per akhir bulan `S` … bulan berjalan + hari ini, I-8 sub-buku PPN keluaran 2-1210 per sumber `S` … hari ini (R6-A1), dan pembalik jurnal pra-`S`
+     yang tidak dialihkan ke 3-2100 (R10a) = **galat**; I-4/I-5 = **peringatan**.
      Selama hari ini < `S` butir ini **dilewati** dan mencetak `12. Buku akrual berjalan: dilewati — hari ini (…) sebelum tanggal mulai buku akrual (…)`
-     (PA-2) — artinya rekonsiliasi di staging 16 Des dan produksi 22 Des **tidak** memeriksa buku akrual. Karena itu langkah 4a wajib di staging.
+     (PA-2) — artinya rekonsiliasi di staging ~~16 Des dan produksi 22 Des~~ sebelum 1 Jan 2027 **tidak** memeriksa buku akrual. Karena itu langkah 4a wajib di staging.
+     (Jadwal #97: deploy produksi PR #5 **6 Jan 2027**, sesudah `S` = 1 Jan 2027 — butir 12 **berjalan** pada reconcile produksi dan wajib bersih.)
 
 4a. **Hanya di STAGING (salinan data produksi) — periksa buku akrual atas data nyata sebelum 1 Jan 2027 (PA-2, audit P0 P-02):**
     `UPDATE company_settings SET "accrualStartDate" = date_trunc('month', current_date) - interval '2 month' WHERE id = 1;`
@@ -254,7 +308,20 @@ Laporan audit menyebut "13 migrasi akrual"; daftar aktual adalah **12 migrasi ak
 5. **Smoke test:** `SMOKE_URL=https://domain-anda node scripts/smoke.mjs` (tambahkan `SMOKE_EMAIL`/`SMOKE_PASSWORD`[/`SMOKE_TOTP_SECRET`] untuk cek sesi).
    Selain cek keamanan yang sudah ada, smoke memanggil `GET /api/finance/statements/balance-sheet?basis=accrual`: tanpa sesi harus **401/403**, dengan sesi
    **200/409/422** (409 = buku akrual belum aktif, 422 = hari ini < `S`) — **tidak pernah 5xx**. Kode keluar 0 = lulus.
+   **WP-12:** bila neraca akrual dengan sesi = 200, smoke juga membuka laba rugi, neraca, dan neraca saldo basis akrual (hanya GET, format JSON → tanpa
+   entri audit ekspor). **GAGAL** bila: bukan 200/JSON (atau > 60 dtk), neraca saldo tidak seimbang, neraca tidak seimbang, atau ada pemeriksaan silang
+   "TIDAK COCOK". **PERINGATAN** bila: spanduk "Data perlu ditinjau", waktu respons > `SMOKE_SLOW_MS` (bawaan 10 dtk), atau 409 selain "belum diaktifkan"
+   (mis. bagan akun belum siap). **INFO** bila buku akrual belum diaktifkan / hari ini < `S` — wajar sebelum 1 Januari 2027.
 6. Cek `GET /api/health`, lalu catatan rilis: arsip backup, log migrasi + daftar `NOTICE`, keluaran reconcile (termasuk peringatan), hasil smoke, hasil langkah 0.
+
+### 7.4a Urutan rilis terhadap foto akrual Januari (R6-A6, audit PR #6 A-08)
+
+**PR #6 wajib live sebelum pembekuan foto akrual Januari 2027 pertama (tutup buku Januari). B-11 (#89) mengubah keluaran mesin untuk sebagian
+invoice < 2027; foto yang dibekukan oleh versi PR #5 saja akan gagal diverifikasi setelah PR #6 dipasang.**
+
+Pagarnya prosedural (rincian: [CATATAN-RILIS-AKRUAL-PR6.md](CATATAN-RILIS-AKRUAL-PR6.md) §1): Januari paling cepat ditutup 1 Feb 2027 WIB, sedangkan
+PR #6 dijadwalkan live 6–20 Jan (#97). Bila deploy PR #6 tergeser melewati 31 Jan, Finance Manager **menunda tutup buku Januari** sampai PR #6
+live (gerbang 11, [GERBANG-RILIS-JANUARI-2027.md](GERBANG-RILIS-JANUARI-2027.md)).
 
 ### 7.5 Jadwal gerbang rilis (K-10)
 
@@ -262,12 +329,13 @@ Ringkasan [INSTRUKSI-P0-AUDIT-AKRUAL.md §5](INSTRUKSI-P0-AUDIT-AKRUAL.md) — t
 
 | Tanggal | Langkah |
 |---|---|
-| ~~≤ 12 Des~~ **≤ 16 Des pagi** | Pemeriksaan PPN inklusif (langkah 0): Administrator menjalankan `npm run db:audit-ppn-inklusif` pada produksi; Finance Manager membaca & mencatat (keputusan #84; tenggat 12 Des terlewat) |
+| ~~≤ 12 Des~~ ~~**≤ 16 Des pagi**~~ **sebelum deploy 6 Jan 2027** (#97) | Pemeriksaan PPN inklusif (langkah 0): Administrator menjalankan ~~`npm run db:audit-ppn-inklusif`~~ `psql … -f /tmp/fms-pra-deploy/scripts/sql/audit-ppn-inklusif.sql` (paket blok 0.0; skrip npm belum ada di kode produksi lama — P6-1) pada produksi; Finance Manager membaca & mencatat (keputusan #84; tenggat 12 Des terlewat) |
 | 15 Des | Kode P0 selesai, semua test hijau |
 | 16 Des | Deploy **staging dengan salinan data produksi** (backup terbaru dipulihkan); migrasi + backfill; `db:reconcile` bersih |
 | 16–17 Des | UAT ringkas di staging; daftar periksa ditandatangani Finance Manager dan Administrator. Skenario 2027: majukan jam sistem atau mundurkan `accrualStartDate` **hanya di staging** |
-| ≤ 18 Des | Merge ke `main` |
-| ≤ 22 Des | Deploy produksi menurut runbook ini; reconcile bersih; smoke lulus; **persetujuan go-live CEO** |
+| ~~≤ 18 Des~~ | Merge ke `main` (PR #5 sudah di-merge; PR #6 merge 6–20 Jan 2027, #97) |
+| ~~≤ 22 Des~~ **6 Jan 2027** (#97) | Deploy produksi PR #5 menurut runbook ini (deploy gabungan dengan PR #6: urutan dua tahap §7.4 blok 0); reconcile bersih; smoke lulus; **persetujuan go-live CEO** |
+| **6–20 Jan 2027** (#97) | Merge & deploy PR #6 setelah review manusia (#98b) dan semua gerbang [GERBANG-RILIS-JANUARI-2027.md](GERBANG-RILIS-JANUARI-2027.md); wajib sebelum tutup buku Januari (§7.4a) |
 | 23 Des – 5 Jan | Pembekuan perubahan (hanya hotfix dengan persetujuan FM + Admin) |
 | ≤ 30 Des | Briefing per peran memakai lembar ringkas |
 
@@ -285,6 +353,18 @@ Ringkasan [INSTRUKSI-P0-AUDIT-AKRUAL.md §5](INSTRUKSI-P0-AUDIT-AKRUAL.md) — t
 - Rollback setelah transaksi baru tercatat akan **menghilangkan transaksi itu** — putuskan secepatnya (sebaiknya sebelum pengguna kembali bekerja) dan
   catat ulang transaksi yang hilang dari bukti sumber. Sebelum 1 Jan 2027 aturan akrual belum mengikat transaksi harian, sehingga deploy-ulang setelah
   perbaikan tetap mungkin selama masa pembekuan (dengan persetujuan FM + Admin).
+
+### 7.7 SQL ad-hoc di produksi (P-10)
+
+Semua aturan integritas buku (kunci buku, buku akrual, nota kredit, tagihan pemasok, jejak audit) dijaga trigger database. **Role pemilik tabel**
+(role yang menjalankan migrasi; di Jalur B juga superuser `trilogika` di dalam kontainer `db`) dapat mematikan trigger (`ALTER TABLE … DISABLE TRIGGER`)
+di transaksinya sendiri, sehingga pagar-pagar itu tidak melindungi apa pun terhadap SQL yang dijalankan dengan role tersebut. Karena itu:
+
+* SQL ad-hoc di produksi — termasuk skrip hanya-baca `scripts/sql/*.sql` dan `npm run db:audit-*` — **jangan** dijalankan dengan role pemilik tabel.
+  Gunakan role terpisah yang hanya memiliki hak `SELECT` (bukan pemilik tabel, bukan superuser).
+* Di Jalur B, siapa pun yang dapat menjalankan `docker compose exec db psql` adalah superuser: akses ke host/docker produksi sama dengan akses pemilik.
+* Pengecualian yang sudah terdokumentasi (mis. reset 2FA Administrator tunggal di `SECURITY.md`) tetap mengikuti prosedurnya masing-masing.
+* Pembuatan role baca-saja dan pemegang kredensialnya adalah keputusan Administrator (belum diputuskan; lihat catatan rilis P1).
 
 ## 8. Monitoring
 

@@ -2,7 +2,8 @@ import { ROLE_PERMISSIONS, type Permission, type Role } from "./permissions";
 
 /**
  * Katalog notifikasi desktop (push). Penerima ditentukan oleh IZIN (bukan nama peran): siapa pun yang memegang izin kategori itu dapat memilih menerimanya.
- *  • Finance Manager dan Administrator → antrean persetujuan (invoice diajukan, pengeluaran/penerimaan menunggu).
+ *  • Finance Manager dan Administrator → antrean persetujuan (invoice diajukan, pengeluaran/penerimaan menunggu, nota kredit diajukan — B-12,
+ *    tagihan pemasok menunggu — WP-11).
  *  • Staf Administrasi Keuangan → hasil keputusan atas pekerjaannya (invoice dikembalikan/terbit, pengajuan disetujui/ditolak).
  *  • Administrator → peringatan keamanan (akun terkunci).
  *  • Semua peran yang boleh melihat invoice & pembayaran → ringkasan jatuh tempo harian.
@@ -10,6 +11,8 @@ import { ROLE_PERMISSIONS, type Permission, type Role } from "./permissions";
  */
 export const NOTIFICATION_CATEGORIES = [
   { id: "invoice.submitted", label: "Invoice menunggu verifikasi", description: "Staf mengajukan invoice yang perlu Anda periksa dan terbitkan.", permission: "invoice:approve" },
+  { id: "creditnote.submitted", label: "Nota kredit menunggu persetujuan", description: "Nota kredit diajukan dan perlu Anda setujui/terbitkan; ajuan yang tertunda memblokir tutup buku. Push tidak dikirim ke pengajunya sendiri, tetapi lonceng tetap menghitung ajuan Anda sendiri (keputusan #87).", permission: "creditnote:approve" },
+  { id: "bill.pending", label: "Tagihan pemasok menunggu persetujuan", description: "Staf mencatat tagihan pemasok yang perlu Anda setujui atau tolak; tagihan yang Anda catat sendiri tidak dikirim.", permission: "bill:approve" },
   { id: "entry.pending", label: "Pengeluaran / penerimaan menunggu persetujuan", description: "Staf mengajukan pengeluaran, penerimaan lain, atau entri dari mutasi bank.", permission: "expense:approve" },
   { id: "invoice.returned", label: "Invoice Anda dikembalikan", description: "Finance Manager mengembalikan invoice yang Anda ajukan beserta catatannya.", permission: "invoice:submit" },
   { id: "invoice.issued", label: "Invoice Anda diterbitkan", description: "Invoice yang Anda ajukan sudah disetujui dan bernomor.", permission: "invoice:submit" },

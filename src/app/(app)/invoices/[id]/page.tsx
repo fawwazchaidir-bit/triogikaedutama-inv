@@ -150,7 +150,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
 
           {credit && (credit.items.length > 0 || (inv.status === "ISSUED" && can(user.role, "creditnote:submit"))) && (
             <CreditNotesCard summary={credit} invoiceId={inv.id} invoiceIssued={inv.status === "ISSUED"} userId={user.userId} today={todayIso(env().APP_TIMEZONE)}
-              canSubmit={can(user.role, "creditnote:submit")} canApprove={can(user.role, "creditnote:approve")} canPdf={can(user.role, "invoice:pdf")} />
+              canSubmit={can(user.role, "creditnote:submit")} canApprove={can(user.role, "creditnote:approve")} canPdf={can(user.role, "invoice:pdf")} canPreviewDraft={can(user.role, "invoice:preview_draft")} />
           )}
 
           {payments && (

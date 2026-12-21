@@ -6,7 +6,7 @@ import { Card, CardHeader, EmptyState, Notice, PageHeader } from "@/components/u
 import { Badge } from "@/components/ui/badge";
 import { Table, TableWrap, Td, Th } from "@/components/ui/table";
 import { BooksLockPanel } from "@/components/books-lock-panel";
-import { ClosePeriodButton, FreezeAccrualButton, ReopenPeriodButton } from "@/components/closing-forms";
+import { ClosePeriodButton, FreezeAccrualButton, ReopenPeriodButton, ViewChecklistButton } from "@/components/closing-forms";
 import { can } from "@/lib/permissions";
 import { formatRupiah } from "@/lib/finance/money";
 import { formatDateLong, formatDateShort } from "@/lib/format";
@@ -103,6 +103,8 @@ export default async function ClosingPage() {
                           {canLock && p.canClose && <ClosePeriodButton year={p.year} month={p.month} label={p.label} />}
                           {canLock && p.accrual?.canFreeze && <FreezeAccrualButton year={p.year} month={p.month} label={p.label} />}
                           {canLock && p.canReopen && <ReopenPeriodButton year={p.year} month={p.month} label={p.label} accrualFrozen={!!p.accrual?.frozen} />}
+                          {!canLock && p.canClose && <ViewChecklistButton year={p.year} month={p.month} label={p.label} kind="close" />}
+                          {!canLock && p.accrual?.canFreeze && <ViewChecklistButton year={p.year} month={p.month} label={p.label} kind="freeze" />}
                         </div>
                       </Td>
                     </tr>

@@ -36,7 +36,7 @@ interface Checklist { label: string; checks: CheckItem[]; closable: boolean }
 
 const ACCRUAL = "accrual-";
 
-function CheckRows({ checks, ack, toggle }: { checks: CheckItem[]; ack: string[]; toggle: (id: string) => void }) {
+function CheckRows({ checks, ack, toggle, readOnly = false }: { checks: CheckItem[]; ack: string[]; toggle: (id: string) => void; readOnly?: boolean }) {
   return (
     <>
       {checks.map((c) => (
@@ -47,7 +47,7 @@ function CheckRows({ checks, ack, toggle }: { checks: CheckItem[]; ack: string[]
           <div className="min-w-0 flex-1">
             <p className="font-medium">{c.label}{c.severity === "SOFT" && <span className="ml-2 text-xs font-normal text-muted">peringatan</span>}</p>
             <p className={c.ok ? "text-muted" : c.severity === "HARD" ? "text-brand-700" : "text-ink-soft"}>{c.detail}</p>
-            {!c.ok && c.severity === "SOFT" && (
+            {!readOnly && !c.ok && c.severity === "SOFT" && (
               <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" name={`ack-${c.id}`} checked={ack.includes(c.id)} onChange={() => toggle(c.id)} /> Saya sudah meninjau dan menerima ini</label>
             )}
           </div>
@@ -58,16 +58,16 @@ function CheckRows({ checks, ack, toggle }: { checks: CheckItem[]; ack: string[]
 }
 
 /** Daftar periksa; bila ada pemeriksaan buku akrual (id `accrual-…`, WP-10) ditampilkan dalam dua kelompok: buku kas lalu buku akrual. */
-function CheckList({ checks, ack, toggle }: { checks: CheckItem[]; ack: string[]; toggle: (id: string) => void }) {
+function CheckList({ checks, ack, toggle, readOnly = false }: { checks: CheckItem[]; ack: string[]; toggle: (id: string) => void; readOnly?: boolean }) {
   const cash = checks.filter((c) => !c.id.startsWith(ACCRUAL));
   const accrual = checks.filter((c) => c.id.startsWith(ACCRUAL));
   const head = (t: string) => <li className="bg-canvas px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted">{t}</li>;
   return (
     <ul className="divide-y divide-line rounded-lg border border-line text-sm" aria-label="Daftar periksa penutupan">
       {accrual.length > 0 && cash.length > 0 && head("Buku kas")}
-      <CheckRows checks={cash} ack={ack} toggle={toggle} />
+      <CheckRows checks={cash} ack={ack} toggle={toggle} readOnly={readOnly} />
       {accrual.length > 0 && cash.length > 0 && head("Buku akrual")}
-      <CheckRows checks={accrual} ack={ack} toggle={toggle} />
+      <CheckRows checks={accrual} ack={ack} toggle={toggle} readOnly={readOnly} />
     </ul>
   );
 }
@@ -189,6 +189,43 @@ export function FreezeAccrualButton({ year, month, label }: { year: number; mont
             {list && !list.freezable && !list.blockedReason && <Notice tone="warn">Ada syarat wajib yang belum terpenuhi. Selesaikan dulu, lalu buka dialog ini lagi.</Notice>}
             <TextAreaField label="Alasan" required rows={2} name="reason" value={reason} onChange={(e) => setReason(e.target.value)} error={a.fe.reason}
               placeholder="mis. Oktober ditutup sebelum saldo awal akrual dikunci; laporan akrual Oktober direview" />
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+/**
+ * P2 C-16 (§7: Staf melihat daftar periksa tutup buku): daftar periksa HANYA-BACA untuk pengguna tanpa `books:lock` — tanpa pengakuan peringatan,
+ * tanpa catatan, tanpa aksi. API-nya sudah `finance:view`; penutupan & pembekuan tetap Finance Manager/Administrator.
+ */
+export function ViewChecklistButton({ year, month, label, kind }: { year: number; month: number; label: string; kind: "close" | "freeze" }) {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<{ checks: CheckItem[]; ready: boolean; blockedReason: string | null } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    const load = kind === "close"
+      ? api<Checklist>(`/api/finance/periods/checklist?year=${year}&month=${month}`).then((r) => ({ checks: r.checks, ready: r.closable, blockedReason: null }))
+      : api<FreezeChecklist>(`/api/finance/periods/accrual-checklist?year=${year}&month=${month}`).then((r) => ({ checks: r.checks, ready: r.freezable, blockedReason: r.blockedReason }));
+    load.then((r) => { if (!cancelled) { setList(r); setLoadError(null); } }).catch((e) => { if (!cancelled) setLoadError(errorMessage(e)); });
+    return () => { cancelled = true; };
+  }, [open, year, month, kind]);
+  const title = kind === "close" ? `Daftar periksa penutupan ${label}` : `Daftar periksa pembekuan akrual ${label}`;
+  return (
+    <>
+      <Button size="sm" disabled={open} onClick={() => { setList(null); setLoadError(null); setOpen(true); }}>{kind === "close" ? "Lihat daftar periksa" : "Lihat daftar periksa akrual"}</Button>
+      {open && (
+        <Dialog open size="lg" onClose={() => setOpen(false)} title={title}
+          description="Hanya-baca. Penutupan buku dan pembekuan buku akrual dilakukan Finance Manager/Administrator."
+          footer={<Button onClick={() => setOpen(false)}>Tutup dialog</Button>}>
+          <div className="space-y-4" data-testid="checklist-readonly">
+            {loadError && <Notice tone="danger">{loadError}</Notice>}
+            {!list && !loadError && <p className="text-sm text-muted">Memeriksa pembukuan…</p>}
+            {list && <CheckList checks={list.checks} ack={[]} toggle={() => {}} readOnly />}
+            {list && <Notice tone={list.ready ? "info" : "warn"}>{list.ready ? "Syarat wajib terpenuhi." : `Ada syarat wajib yang belum terpenuhi.${list.blockedReason ? ` ${list.blockedReason}` : ""}`}</Notice>}
           </div>
         </Dialog>
       )}

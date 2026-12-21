@@ -31,7 +31,28 @@ export const planInclude = { recognitionPlans: { orderBy: { seq: "asc" }, includ
 type ItemWithPlans = Prisma.InvoiceItemGetPayload<{ include: typeof planInclude }>;
 type InvoiceWithPlans = Prisma.InvoiceGetPayload<{ include: { items: { include: typeof planInclude } } }>;
 
-const toPlan = (p: ItemWithPlans["recognitionPlans"][number]): RecognitionPlan => ({
+/**
+ * B-09: kolom yang dibaca pemuat buku akrual saja (tanpa snapshot JSON invoice/baris dan tanpa pembuat rencana) — muat ±3× lebih cepat pada volume 3 tahun.
+ * Urutan (baris per lineNo, rencana per seq) sama dengan `planInclude`; `toAccrualInvoice` hanya membaca kolom-kolom ini.
+ */
+export const accrualInvoiceSelect = {
+  id: true, number: true, invoiceDate: true, cancelledAt: true, totalAmount: true, taxAmount: true, extraDiscountAmount: true, customerNameSnapshot: true,
+  items: {
+    orderBy: { lineNo: "asc" },
+    select: {
+      id: true, lineNo: true, netAmount: true, description: true,
+      recognitionPlans: { orderBy: { seq: "asc" }, select: { seq: true, recognition: true, programStart: true, programEnd: true, effectiveFrom: true } },
+    },
+  },
+} satisfies Prisma.InvoiceSelect;
+
+/** Bentuk minimal yang dibaca `toAccrualInvoice` (dipenuhi baik oleh `accrualInvoiceSelect` maupun `include: planInclude`). */
+type PlanFields = Pick<ItemWithPlans["recognitionPlans"][number], "seq" | "recognition" | "programStart" | "programEnd" | "effectiveFrom">;
+type AccrualInvoiceSource = Pick<InvoiceWithPlans, "id" | "number" | "invoiceDate" | "cancelledAt" | "totalAmount" | "taxAmount" | "extraDiscountAmount"> & {
+  items: (Pick<ItemWithPlans, "id" | "lineNo" | "netAmount"> & { recognitionPlans: PlanFields[] })[];
+};
+
+const toPlan = (p: PlanFields): RecognitionPlan => ({
   seq: p.seq, recognition: p.recognition, programStart: p.programStart ? dateToIso(p.programStart) : null,
   programEnd: p.programEnd ? dateToIso(p.programEnd) : null, effectiveFrom: dateToIso(p.effectiveFrom),
 });
@@ -40,10 +61,14 @@ const toPlanDto = (p: ItemWithPlans["recognitionPlans"][number]): RevenuePlanDto
   ...toPlan(p), reason: p.reason, createdByName: p.createdBy.name, createdAt: p.createdAt.toISOString(),
 });
 
-/** Invoice tersimpan → masukan mesin akrual (dipakai juga pemuat buku akrual WP-04). */
-export function toAccrualInvoice(i: InvoiceWithPlans, timeZone: string): AccrualInvoice {
+/**
+ * Invoice tersimpan → masukan mesin akrual (dipakai juga pemuat buku akrual WP-04). `upTo` (P2 C-12): pembatalan SETELAH tanggal laporan tidak
+ * terlihat (sama dengan sumber lain yang disaring ≤ upTo), sehingga laporan "per tanggal" dapat direproduksi persis kemudian.
+ */
+export function toAccrualInvoice(i: AccrualInvoiceSource, timeZone: string, upTo?: string): AccrualInvoice {
+  const cancel = i.cancelledAt ? cancelDateOf(i.cancelledAt, timeZone) : null;
   return {
-    id: i.id, label: i.number ?? i.id, invoiceDate: dateToIso(i.invoiceDate), cancelDate: i.cancelledAt ? cancelDateOf(i.cancelledAt, timeZone) : null,
+    id: i.id, label: i.number ?? i.id, invoiceDate: dateToIso(i.invoiceDate), cancelDate: cancel !== null && (upTo === undefined || cancel <= upTo) ? cancel : null,
     total: Number(i.totalAmount), tax: Number(i.taxAmount), extraDiscount: Number(i.extraDiscountAmount),
     items: i.items.map((it) => ({ id: it.id, lineNo: it.lineNo, netAmount: Number(it.netAmount), plans: it.recognitionPlans.map(toPlan) })),
   };
