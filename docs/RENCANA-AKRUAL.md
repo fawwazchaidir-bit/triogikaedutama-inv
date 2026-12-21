@@ -82,6 +82,7 @@ Dikonfirmasi langsung oleh CEO di sesi audit atas [`KEPUTUSAN-CEO-2026-12-20.md`
 | **K-23** | Urutan hash foto = code unit disahkan (#100, C-18). | Skrip pra-deploy C-18 kosong + `db:reconcile` cocok setelah deploy. |
 | **K-24** | Residu PPN > Rp1 setelah nota kredit selalu galat (#101). | Tanpa pelonggaran untuk invoice berpembayaran lama. |
 | **K-25** | PR #6 di-merge 21 Des 2026, pengecualian #97 (jadwal merge) dan #98(b) (review sebelum merge) khusus PR ini (#102). | Deploy produksi tetap menurut #97 dan gerbangnya. |
+| **K-26** | Test integrasi lama boleh disesuaikan berbatas mode akrual aktif: 7 berkas + `integration-env.ts`, 2 skip beralasan (#103, perluasan #90(b)). | Mode biasa: masukan & assertion identik. |
 
 ---
 
