@@ -83,8 +83,9 @@ export async function runReport(actor: Actor, type: string, raw: unknown = {}): 
          WHERE i."status" NOT IN ('DRAFT','SUBMITTED') AND ${range} ${customer}
          ORDER BY i."invoiceDate", i."numberSeq" NULLS LAST`;
       columns = [text("number", "Nomor", 14), date("invoiceDate", "Tanggal"), text("customer", "Pelanggan"), money("total", "Total Invoice"), money("paid", "Dibayar"), money("balance", "Sisa Tagihan"),
-        money("credited", "Nota Kredit"), money("afterCredit", "Sisa setelah Nota Kredit"),
-        date("dueDate", "Jatuh Tempo"), text("status", "Status Invoice", 14), text("paymentStatus", "Status Pembayaran", 18), text("creator", "Pembuat", 20)];
+        date("dueDate", "Jatuh Tempo"), text("status", "Status Invoice", 14), text("paymentStatus", "Status Pembayaran", 18), text("creator", "Pembuat", 20),
+        // R6-A3 (A-03): kolom baru P1-B13 di AKHIR — pembaca CSV/Excel berbasis posisi (urutan sebelum PR #5) tidak bergeser.
+        money("credited", "Nota Kredit"), money("afterCredit", "Sisa setelah Nota Kredit")];
       rows = r.map((x) => {
         const cancelled = x.status === "CANCELLED";
         const creditSettled = x.status === "ISSUED" && n(x.balanceAmount) > 0 && n(x.balanceAmount) <= n(x.credited); // WP-05: selesai oleh nota kredit

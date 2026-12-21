@@ -71,6 +71,8 @@ describe("B-13 sisa setelah nota kredit", () => {
 
     const report = await runReport(fx.finance, "invoices", { from: "2027-01-01", to: "2027-01-31" });
     expect(report.columns.map((c) => c.label)).toEqual(expect.arrayContaining(["Sisa Tagihan", "Nota Kredit", "Sisa setelah Nota Kredit"]));
+    // R6-A3 (review): laporan "Daftar Invoice" (modul Laporan) juga menaruh kolom nota kredit di AKHIR; urutan lama = sebelum PR #5.
+    expect(report.columns.map((c) => c.label)).toEqual(["Nomor", "Tanggal", "Pelanggan", "Total Invoice", "Dibayar", "Sisa Tagihan", "Jatuh Tempo", "Status Invoice", "Status Pembayaran", "Pembuat", "Nota Kredit", "Sisa setelah Nota Kredit"]);
     expect(report.totals).toMatchObject({ balance: 7_000_000, credited: 3_200_000, afterCredit: 3_800_000 });
 
     const csv = (await exportInvoiceList(fx.finance, {}, "csv")).body.toString("utf8");

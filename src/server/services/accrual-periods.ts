@@ -158,8 +158,9 @@ export async function computeAccrualChecks(db: Tx | Client, year: number, month:
     i7.length === 0 ? `Selisih laba ${R(br.difference)} terjelaskan seluruhnya; koreksi saldo awal 3-2100 ${R(equityRow)}` : detail(i7, "lihat laporan Rekonsiliasi Laba Kas ↔ Akrual"));
   // R6-A5 (audit PR #6 A-09): selisih PPN setelah nota kredit > Rp1 pada invoice yang lunas bulan ini bukan pembulatan (#91) — PERINGATAN.
   const residuals = vatRoundingResiduals(gl.input, end, bridgeFrom).filter((r) => !isVatRounding(r));
+  const legacyPaid = new Set(gl.input.payments.filter((p) => p.date < gl.startDate).map((p) => p.invoiceId));
   add("vat-residual", `Selisih PPN setelah nota kredit pada invoice yang lunas bulan ini tidak melebihi pembulatan ${R(VAT_ROUNDING_LIMIT)}`, "SOFT", residuals.length === 0,
-    residuals.length === 0 ? "Tidak ada" : `${residuals.slice(0, 3).map((r) => `${r.label}: ${R(r.residual)}`).join("; ")}${residuals.length > 3 ? ` (+${residuals.length - 3} lainnya)` : ""} — hubungi Administrator`);
+    residuals.length === 0 ? "Tidak ada" : `${residuals.slice(0, 3).map((r) => `${r.label}: ${R(r.residual)}${legacyPaid.has(r.invoiceId) ? " (ada pembayaran sebelum buku akrual — kemungkinan selisih PPN pembayaran lama)" : ""}`).join("; ")}${residuals.length > 3 ? ` (+${residuals.length - 3} lainnya)` : ""} — hubungi Administrator`);
   // R6-A1 (audit PR #6 A-01): I-8 sub-buku PPN keluaran 2-1210 per sumber untuk bulan ini — PERINGATAN (pola #88).
   const i8 = checkVatSubledger(gl.input, gl.result, bridgeFrom, end);
   add("vat-subledger", "PPN keluaran 2-1210 cocok dengan sub-buku per sumber (I-8)", "SOFT", i8.length === 0,

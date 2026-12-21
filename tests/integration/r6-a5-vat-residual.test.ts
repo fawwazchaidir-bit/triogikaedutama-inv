@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
@@ -72,9 +72,10 @@ afterAll(async () => { await prisma.$disconnect(); });
 import { createCreditNote, issueCreditNote, submitCreditNote } from "@/server/services/credit-notes";
 import { runAccrualStatement } from "@/server/services/accrual-ledger";
 
+/** `db:reconcile` sebagai proses nyata; keluaran = stdout + stderr (peringatan dicetak lewat console.warn). */
 const reconcile = () => {
-  try { return { code: 0, text: execFileSync("npx", ["tsx", "--conditions=react-server", "scripts/reconcile.ts"], { cwd: process.cwd(), env: { ...process.env, DATABASE_URL: process.env.TEST_DATABASE_URL }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) }; }
-  catch (x) { const y = x as { status?: number; stdout?: string; stderr?: string }; return { code: y.status ?? 99, text: `${y.stdout ?? ""}${y.stderr ?? ""}` }; }
+  const r = spawnSync("npx", ["tsx", "--conditions=react-server", "scripts/reconcile.ts"], { cwd: process.cwd(), env: { ...process.env, DATABASE_URL: process.env.TEST_DATABASE_URL }, encoding: "utf8" });
+  return { code: r.status ?? 99, text: `${r.stdout ?? ""}${r.stderr ?? ""}` };
 };
 
 /** Invoice berpajak Oktober + nota kredit + pelunasan; PPN pembayaran disetel lewat SQL agar selisih = `residual`. */
@@ -112,6 +113,7 @@ describe("R6-A5 selisih PPN setelah nota kredit", () => {
     expect(br.rows.find((r) => String(r.item).includes("selisih pembulatan PPN nota kredit"))).toMatchObject({ amount: 1 });
     expect(br.rows.some((r) => String(r.item).includes("di luar pembulatan"))).toBe(false);
     const rec = reconcile();
+    expect(rec.code, rec.text).toBe(0);
     expect(rec.text).toMatch(/ℹ INFO \(keputusan #91\): 1 invoice lunas dengan selisih pembulatan PPN/);
     expect(rec.text).not.toMatch(/selisih di luar pembulatan/);
     expect(rec.text).toContain(`${inv.number}=1`);
@@ -134,5 +136,28 @@ describe("R6-A5 selisih PPN setelah nota kredit", () => {
     expect(rec.code).not.toBe(0);
     expect(rec.text).toMatch(/PPN: selisih di luar pembulatan setelah nota kredit/);
     expect(rec.text).toContain(inv.number!);
+  });
+
+  it("review R6-A: selisih > Rp1 pada invoice yang punya pembayaran SEBELUM tanggal mulai buku akrual → PERINGATAN reconcile (kemungkinan PPN pembayaran lama), bukan galat", async () => {
+    setDay("2026-09-05");
+    const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, {
+      invoiceDate: "2026-09-05", paymentTermDays: 60,
+      lines: [{ productId: fx.productId, description: "Diklat berpajak", quantity: 1, unit: "Pax", unitPrice: 1_000_000, discount: 0, taxConfigId: fx.ppnId, programStart: "2026-09-06", programEnd: "2026-09-08" }],
+    }))).id);
+    setDay("2026-09-10");
+    const p = await pay(inv.id, 555_000, "2026-09-10");
+    setDay("2026-10-10");
+    const total = Number((await prisma.invoice.findUniqueOrThrow({ where: { id: inv.id } })).totalAmount);
+    const d = await createCreditNote(fx.staff, { invoiceId: inv.id, creditNoteDate: "2026-10-10", amount: total - 555_000, reason: "Sisa tagihan dihapus (uji)", requestKey: randomUUID() });
+    await submitCreditNote(fx.staff, d.id);
+    await issueCreditNote(fx.finance, d.id);
+    await prisma.$transaction(async (tx) => { // PPN pembayaran lama 2 rupiah lebih kecil dari seharusnya
+      await tx.$executeRawUnsafe(`ALTER TABLE payments DISABLE TRIGGER USER`);
+      await tx.$executeRawUnsafe(`UPDATE payments SET "vatAmount" = "vatAmount" - 2 WHERE id = '${p.id}'`);
+      await tx.$executeRawUnsafe(`ALTER TABLE payments ENABLE TRIGGER USER`);
+    });
+    const rec = reconcile();
+    expect(rec.text).not.toMatch(/PPN: selisih di luar pembulatan setelah nota kredit/);
+    expect(rec.text).toContain(`invoice lunas ${inv.number}: selisih PPN setelah nota kredit 2 (> Rp1) pada invoice dengan pembayaran sebelum tanggal mulai buku akrual`);
   });
 });

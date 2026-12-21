@@ -39,7 +39,7 @@ Fungsi ini juga dipakai foto **buku kas**, sehingga menyentuh aturan main RENCAN
 Perubahan ini belum punya nomor keputusan.
 
 **Bukti hash tersimpan tetap cocok** (laporan audit PR #6 §5, "C-18 (urutan hash)"):
-- untuk kode berformat `d-dddd`, urutan baru identik dengan `localeCompare` (diuji 600 ribu pasang acak; `tests/unit/p2-c18-hash-order.test.ts`);
+- untuk kode berformat `d-dddd`, urutan baru identik dengan `localeCompare` ~~(diuji 600 ribu pasang acak; `tests/unit/p2-c18-hash-order.test.ts`)~~ (koreksi: diuji **auditor** 600 ribu pasang acak — laporan audit §5; test repo `tests/unit/p2-c18-hash-order.test.ts` memakai sampel ±2.400 kode);
 - validasi bagan akun memaksa format `d-dddd`, sehingga semua kode yang ada mengikuti format itu;
 - skrip `scripts/sql/pra-deploy-c18-kode-akun.sql` menjadi **penghenti keras** bila ada kode di luar format itu (DEPLOYMENT §7.4 blok 0.2 (4));
 - sesudah deploy, `npm run db:reconcile` memverifikasi semua foto kas, saldo awal, dan foto akrual.

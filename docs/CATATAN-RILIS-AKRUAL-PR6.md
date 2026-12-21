@@ -19,7 +19,7 @@ live, sehingga tidak berguna sebagai pagar.)
 **Pagar yang dipakai: prosedural dan berbasis kalender**, karena pagar teknis hanya mungkin di kode PR #5 sendiri (kode PR #5 tidak mengetahui versi
 berikutnya; mengubah PR #5 butuh keputusan CEO, #98):
 - Foto akrual Januari 2027 dibuat saat **bulan Januari ditutup** (tutup buku bulan ≥ `S` setelah saldo awal akrual dikunci wajib berfoto akrual —
-  `closePeriod`/`freezeAccrualPeriod`, `accrual-periods.ts`). Bulan Januari **paling cepat ditutup 1 Februari 2027 WIB** (`periodHasEnded`:
+  `closePeriod` di `periods.ts`, `freezeAccrualPeriod` di `accrual-periods.ts`). Bulan Januari **paling cepat ditutup 1 Februari 2027 WIB** (`periodHasEnded`:
   hari terakhir bulan harus sudah lewat), dan foto mensyaratkan buku kas bulan itu sudah tertutup.
 - Jadwal #97 (PR #6 live 6–20 Jan 2027) berada **sebelum** tanggal itu. Bila deploy PR #6 tergeser melewati 31 Jan 2027, Finance Manager
   **menunda tutup buku Januari** sampai PR #6 live — dicatat sebagai gerbang 11 di [`GERBANG-RILIS-JANUARI-2027.md`](GERBANG-RILIS-JANUARI-2027.md).
@@ -39,7 +39,8 @@ berikutnya; mengubah PR #5 butuh keputusan CEO, #98):
 | Notifikasi push baru: `bill.pending` (tagihan pemasok menunggu persetujuan), `creditnote.submitted` (nota kredit diajukan) | Penyetuju | WP-11, P2 B-12 |
 | Daftar periksa tutup buku: I-4, I-5, I-7 sebagai **PERINGATAN**; hash saldo awal akrual dihitung ulang saat tutup buku/bekukan (WAJIB) | FM | P1 B-07/B-08, #88 |
 | Laporan **Neraca Saldo basis akrual** menampilkan status "Seimbang" | Semua | B-18 |
-| Ekspor **Daftar Invoice**: kolom baru **Nota Kredit** dan **Sisa setelah Nota Kredit** ditambahkan **di akhir baris** (urutan kolom lama tidak bergeser) | Pengguna ekspor | P1 B-13, R6-A3 |
+| Ekspor **Daftar Invoice** (halaman Invoice) dan laporan **Daftar Invoice** (modul Laporan, CSV/Excel): kolom baru **Nota Kredit** dan **Sisa setelah Nota Kredit** ditambahkan **di akhir baris** (urutan kolom lama tidak bergeser). Catatan: laporan **Piutang**/jatuh tempo memuat kolom nota kredit sejak PR #5 (tidak diubah) | Pengguna ekspor | P1 B-13, R6-A3 |
+| Daftar periksa tutup buku: PERINGATAN baru **I-8 sub-buku PPN keluaran** (`accrual-vat-subledger`) dan **selisih PPN setelah nota kredit > Rp1** (`accrual-vat-residual`); neraca akrual: baris pemeriksaan silang **PPN keluaran 2-1210**; Rekonsiliasi Laba: baris **Selisih PPN di luar pembulatan**; `db:reconcile`: I-8 = galat, selisih > Rp1 = galat (peringatan bila invoice punya pembayaran sebelum buku akrual) | FM, Administrator | R6-A1, R6-A5 |
 | Alasan nota kredit (dan alasan pembatalannya) minimal 5 karakter, dijaga juga di database | FM | P2 C-04 |
 | Panduan pengguna bab 23–28 (PDF tiga peran), lembar UAT Januari 2027, smoke test laporan akrual | Semua | WP-12 |
 
@@ -61,8 +62,20 @@ kredit; C-16 daftar periksa hanya-baca untuk Staf; C-18 urutan kode akun pada ha
 
 **WP-12 (20 Des):** panduan bab 23–28 + PDF, lembar UAT Januari 2027, smoke test laporan akrual.
 
-**Perbaikan audit PR #6 (R6-A1 … R6-A7, R6-B1 … R6-B9):** status per paket di [`INSTRUKSI-PERBAIKAN-PR6.md`](INSTRUKSI-PERBAIKAN-PR6.md) dan
-laporan audit §7.
+**Perbaikan audit PR #6 (R6-A1 … R6-A7, R6-B1 … R6-B9):** status Bagian A di §3a; Bagian B menyusul (≤ 15 Jan 2027). Instruksi:
+[`INSTRUKSI-PERBAIKAN-PR6.md`](INSTRUKSI-PERBAIKAN-PR6.md).
+
+## 3a. Status perbaikan audit Bagian A (R6-A1 … R6-A7) dan penyimpangan dari teks instruksi
+
+| Paket | Status | Penyimpangan / tafsiran (dicatat terbuka) |
+|---|---|---|
+| R6-A1 | Selesai | (1) "Sumber lain = 0" ditafsirkan: baris 2-1210 dari entri kas / jurnal manual / transfer / saldo awal kas = **cermin buku kas** (setoran PPN sah); sumber akrual lain = 0. Bagian saldo awal juga memuat `opening:transfer` (pindahan saldo 2-1210 buku kas). Toleransi 0 (residu C-13 berasal dari PPN pembayaran buku kas, tidak dari baris akrual). (2) Test integrasi "buku dirusak lewat SQL" diganti perusakan **keluaran mesin** (`vi.mock`): data rusak lewat SQL dibaca mesin dan ekspektasi sekaligus sehingga tidak dapat memicu I-8; I-8 menangkap salah posting mesin. Jalur galat → kode keluar `db:reconcile` dibuktikan test lama `accrual-reconcile-running`. (3) I-8 menjumlah per sumber — salah atribusi antar-dokumen dalam sumber yang sama tidak terdeteksi (batas rancangan). Rincian: ARCHITECTURE §10m |
+| R6-A2 | Selesai | Contoh test instruksi "batal 23.30 WIB, bayar keesokan harinya → kosong" bertentangan dengan mesin (tanggal batal WIB = hari itu, bayar keesokan harinya = melanggar). Test memakai kasus itu sebagai **melanggar**, dan kasus kosong "batal 00.30 WIB, bayar hari itu" |
+| R6-A3 | Selesai | Usulan U-1 (#17) menunggu CEO |
+| R6-A4 | Selesai | Jejak cakupan lain → `REQUEST_KEY_MISMATCH` (ditolak, bukan diterima) karena kunci primer jejak tunggal per ID. Usulan U-2 (C-18) menunggu CEO |
+| R6-A5 | Selesai | Selisih ≤ Rp1 berlaku untuk kedua tanda, mengikuti teks instruksi. Selisih > Rp1 pada invoice yang punya pembayaran sebelum tanggal mulai buku akrual = **peringatan** reconcile (kemungkinan PPN pembayaran lama, sama dengan peringatan "invoice lunas … pembayaran lama"), bukan galat rilis |
+| R6-A6 | Selesai | Pagar **prosedural & kalender** (opsi peringatan di halaman Tutup Buku tidak berguna karena baru tampil setelah PR #6 live); §1 |
+| R6-A7 | Selesai | Kolom isian saja; tidak diisi developer |
 
 ## 4. Migrasi baru (3, semua aditif)
 
@@ -82,7 +95,7 @@ Ikuti [`DEPLOYMENT.md`](DEPLOYMENT.md) §7.4 blok **0. Pra-deploy** (R6-A2): cek
 | Pagar | Status |
 |---|---|
 | ~~Peringatan di halaman Tutup Buku sampai PR #6 live~~ (dikoreksi R6-A6, lihat §1) | — |
-| Prosedural & kalender: PR #6 live sebelum tutup buku Januari (paling cepat 1 Feb 2027); FM menunda tutup buku Januari bila PR #6 belum live | Dicatat di DEPLOYMENT §7.5 dan catatan ini; gerbang **11** di lembar gerbang (PR #6) |
+| Prosedural & kalender: PR #6 live sebelum tutup buku Januari (paling cepat 1 Feb 2027); FM menunda tutup buku Januari bila PR #6 belum live | Dicatat di DEPLOYMENT §7.4a & §7.5 dan catatan ini; gerbang **11** di lembar gerbang (PR #6) |
 
 ## 7. Pengesahan (#96) — diisi oleh pengesah, bukan developer
 

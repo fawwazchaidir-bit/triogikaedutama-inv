@@ -324,8 +324,9 @@ const CASH_MIRROR: ReadonlySet<string> = new Set<AccrualSource>(["CASH_ENTRY", "
  *   CASH_ENTRY / MANUAL / TRANSFER / OPENING_CASH   = baris 2-1210 buku kas yang sama (setoran PPN, jurnal manual) — tafsiran R6-A1: buku akrual
  *                    menyalin baris itu apa adanya (R10), sehingga "sumber lain = 0" tidak berlaku untuknya (lihat ARCHITECTURE §10m)
  *   sumber lain      0 (REVENUE_RECOGNITION, BILL, PREPAID_AMORTIZATION, ACCRUAL_JOURNAL tidak pernah menyentuh 2-1210)
- * Keputusan validasi masukan (invoice/nota kredit tidak sah) memakai diagnostik mesin, seperti I-7(c). Entri kas yang tertaut tagihan pemasok /
- * berjadwal prabayar dikeluarkan dari kedua sisi (kaki lawannya diganti R8/R9). Residu pembulatan C-13 (#91) tidak berlaku di sini: residu itu
+ * Keputusan validasi masukan (invoice/nota kredit tidak sah) memakai diagnostik mesin, seperti I-7(c). Entri kas tertaut tagihan pemasok / berjadwal
+ * prabayar TIDAK dikecualikan: R8/R9 hanya mengganti kaki lawan berakun beban (layanan mewajibkannya), sehingga baris 2-1210-nya (bila ada) tetap
+ * cermin buku kas; baris 2-1210 yang diganti/hilang pada entri itu = pelanggaran. Residu pembulatan C-13 (#91) tidak berlaku di sini: residu itu
  * berasal dari PPN pembayaran di buku KAS, sedangkan buku akrual tidak punya kaki PPN pembayaran selain R3c — toleransi = 0.
  */
 export function vatSubledger(input: AccrualInput, result: AccrualResult, from: string, to: string): VatSubledger {
@@ -337,10 +338,8 @@ export function vatSubledger(input: AccrualInput, result: AccrualResult, from: s
   const add = (m: Map<string, number>, key: string, v: number) => { if (v !== 0) m.set(key, (m.get(key) ?? 0) + v); };
   if (to < f || !vatId) return { from: f, to, rows: [], book: 0, expected: 0 };
 
-  const linkedEntries = new Set([...input.billPayments.map((b) => b.cashEntryId), ...input.prepaidSchedules.map((p) => p.cashEntryId)]);
   const keyOf = (l: { source: string; sourceId: string }) => (l.source === "ACCRUAL_OPENING" ? `ACCRUAL_OPENING:${l.sourceId}` : l.source);
-  const skipLinked = (l: { source: string; sourceId: string }) => l.source === "CASH_ENTRY" && linkedEntries.has(l.sourceId);
-  for (const l of result.lines) if (l.accountId === vatId && inRange(l.date) && !skipLinked(l)) add(book, keyOf(l), l.debit - l.credit);
+  for (const l of result.lines) if (l.accountId === vatId && inRange(l.date)) add(book, keyOf(l), l.debit - l.credit);
 
   const diag = (code: string) => new Set(result.diagnostics.filter((x) => x.code === code).map((x) => x.sourceId));
   const invalidInv = diag("INVOICE_INVALID"), invalidNote = diag("CREDIT_NOTE_INVALID");
@@ -398,7 +397,7 @@ export function vatSubledger(input: AccrualInput, result: AccrualResult, from: s
   for (const l of result.cashLines) {
     if (l.accountId !== vatId) continue;
     if (openingInRange && l.date < S) add(expected, "ACCRUAL_OPENING:opening:transfer", l.debit - l.credit);
-    else if (l.date >= S && inRange(l.date) && CASH_MIRROR.has(l.source) && !skipLinked(l)) add(expected, l.source, l.debit - l.credit);
+    else if (l.date >= S && inRange(l.date) && CASH_MIRROR.has(l.source)) add(expected, l.source, l.debit - l.credit);
   }
 
   const keys = [...new Set([...book.keys(), ...expected.keys()])].sort();

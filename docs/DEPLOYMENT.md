@@ -239,7 +239,7 @@ setiap langkah di catatan rilis dan di [GERBANG-RILIS-JANUARI-2027.md](GERBANG-R
   1. 0.1 (PPN inklusif) → langkah 1 (environment) → langkah 2 (**backup** — titik rollback);
   2. **migrasi PR #5:** checkout commit merge PR #5 di `main` (`7a7d490`) → `npm ci` → `npm run db:migrate` (16 migrasi s.d.
      `20261215000300_p0_credit_note_backfill_subxact`; simpan log + `NOTICE` backfill, 7.3) — **jangan** nyalakan aplikasi;
-  3. **skrip pra-deploy 0.2 (1)–(4)** — bila ada penghenti (lihat tabel), hentikan rilis PR #6: nyalakan aplikasi versi PR #5 saja
+  3. **skrip pra-deploy 0.2 (1)–(4)** — bila ada penghenti (lihat tabel), hentikan rilis PR #6: `npm run build` (masih di commit PR #5) lalu nyalakan aplikasi versi PR #5 saja
      atau pulihkan backup sesuai 7.6, lalu laporkan;
   4. **migrasi PR #6:** checkout commit rilis PR #6 → `npm ci` → `npm run build` → `npm run db:migrate` (3 migrasi) → nyalakan aplikasi →
      lanjut langkah 4 (reconcile) dst.
@@ -252,7 +252,7 @@ setiap langkah di catatan rilis dan di [GERBANG-RILIS-JANUARI-2027.md](GERBANG-R
 
 | # | Skrip | Yang diperiksa | Hasil yang diharapkan | Bila tidak kosong |
 |--:|---|---|---|---|
-| 1 | `scripts/sql/pra-deploy-invoice-2027.sql` | Invoice DRAFT/DIAJUKAN bertanggal ≥ 1 Jan 2027 tanpa periode program / berpajak inklusif (PA-4) | Boleh ada baris (daftar tinjauan) | Finance Manager meninjau; setelah deploy invoice itu ditolak saat diajukan/diterbitkan sampai staf melengkapi periode (dan mengganti pajaknya). **Bukan** penghenti |
+| 1 | `scripts/sql/pra-deploy-invoice-2027.sql` | Invoice DRAFT/DIAJUKAN bertanggal ≥ 1 Jan 2027 tanpa periode program / berpajak inklusif (PA-4); bagian 3: invoice TERBIT ≥ 1 Jan 2027 yang diterbitkan versi lama tanpa rencana pengakuan (diakui penuh pada tanggal invoice — FM menjadwalkan ulang sebelum tutup buku Januari) | Boleh ada baris (daftar tinjauan) | Finance Manager meninjau; setelah deploy invoice itu ditolak saat diajukan/diterbitkan sampai staf melengkapi periode (dan mengganti pajaknya). **Bukan** penghenti |
 | 2 | `scripts/sql/pra-deploy-k14-pemasok.sql` | Nama/NPWP pemasok diubah SETELAH tagihannya disetujui (K-14, migrasi `20261216000000` mengisi salinan dengan data terkini) | Bagian pertama **kosong** | Laporkan ke Finance Manager **sebelum** migrasi PR #6 (rekonstruksi salinan dari `audit_logs.before` atau tetap data terkini). Sesudah deploy `db:reconcile` memeriksa "tagihan disetujui tanpa salinan" (harus 0) |
 | 3 | `scripts/sql/pra-deploy-c14-bayar-setelah-batal.sql` | Pembayaran/refund/pembalik ≥ `S` bertanggal setelah tanggal batal **efektif** invoicenya (hari WIB, `GREATEST(tanggal batal, tanggal invoice)`) — diagnostik GALAT `PAYMENT_AFTER_CANCEL` memblokir tutup buku | **Kosong** | Laporkan ke Finance Manager sebelum deploy |
 | 4 | `scripts/sql/pra-deploy-c18-kode-akun.sql` | Kode akun di luar format `d-dddd` (urutan hash foto C-18) | **Kosong** | **PENGHENTI KERAS: JANGAN deploy PR #6.** Laporkan ke Administrator; jangan menghitung ulang/menimpa hash |
@@ -273,7 +273,8 @@ setiap langkah di catatan rilis dan di [GERBANG-RILIS-JANUARI-2027.md](GERBANG-R
      per akhir bulan `S` … bulan berjalan + hari ini, I-8 sub-buku PPN keluaran 2-1210 per sumber `S` … hari ini (R6-A1), dan pembalik jurnal pra-`S`
      yang tidak dialihkan ke 3-2100 (R10a) = **galat**; I-4/I-5 = **peringatan**.
      Selama hari ini < `S` butir ini **dilewati** dan mencetak `12. Buku akrual berjalan: dilewati — hari ini (…) sebelum tanggal mulai buku akrual (…)`
-     (PA-2) — artinya rekonsiliasi di staging 16 Des dan produksi 22 Des **tidak** memeriksa buku akrual. Karena itu langkah 4a wajib di staging.
+     (PA-2) — artinya rekonsiliasi di staging ~~16 Des dan produksi 22 Des~~ sebelum 1 Jan 2027 **tidak** memeriksa buku akrual. Karena itu langkah 4a wajib di staging.
+     (Jadwal #97: deploy produksi PR #5 **6 Jan 2027**, sesudah `S` = 1 Jan 2027 — butir 12 **berjalan** pada reconcile produksi dan wajib bersih.)
 
 4a. **Hanya di STAGING (salinan data produksi) — periksa buku akrual atas data nyata sebelum 1 Jan 2027 (PA-2, audit P0 P-02):**
     `UPDATE company_settings SET "accrualStartDate" = date_trunc('month', current_date) - interval '2 month' WHERE id = 1;`
@@ -309,12 +310,13 @@ Ringkasan [INSTRUKSI-P0-AUDIT-AKRUAL.md §5](INSTRUKSI-P0-AUDIT-AKRUAL.md) — t
 
 | Tanggal | Langkah |
 |---|---|
-| ~~≤ 12 Des~~ **≤ 16 Des pagi** | Pemeriksaan PPN inklusif (langkah 0): Administrator menjalankan `npm run db:audit-ppn-inklusif` pada produksi; Finance Manager membaca & mencatat (keputusan #84; tenggat 12 Des terlewat) |
+| ~~≤ 12 Des~~ ~~**≤ 16 Des pagi**~~ **sebelum deploy 6 Jan 2027** (#97) | Pemeriksaan PPN inklusif (langkah 0): Administrator menjalankan `npm run db:audit-ppn-inklusif` pada produksi; Finance Manager membaca & mencatat (keputusan #84; tenggat 12 Des terlewat) |
 | 15 Des | Kode P0 selesai, semua test hijau |
 | 16 Des | Deploy **staging dengan salinan data produksi** (backup terbaru dipulihkan); migrasi + backfill; `db:reconcile` bersih |
 | 16–17 Des | UAT ringkas di staging; daftar periksa ditandatangani Finance Manager dan Administrator. Skenario 2027: majukan jam sistem atau mundurkan `accrualStartDate` **hanya di staging** |
-| ≤ 18 Des | Merge ke `main` |
-| ≤ 22 Des | Deploy produksi menurut runbook ini; reconcile bersih; smoke lulus; **persetujuan go-live CEO** |
+| ~~≤ 18 Des~~ | Merge ke `main` (PR #5 sudah di-merge; PR #6 merge 6–20 Jan 2027, #97) |
+| ~~≤ 22 Des~~ **6 Jan 2027** (#97) | Deploy produksi PR #5 menurut runbook ini (deploy gabungan dengan PR #6: urutan dua tahap §7.4 blok 0); reconcile bersih; smoke lulus; **persetujuan go-live CEO** |
+| **6–20 Jan 2027** (#97) | Merge & deploy PR #6 setelah review manusia (#98b) dan semua gerbang [GERBANG-RILIS-JANUARI-2027.md](GERBANG-RILIS-JANUARI-2027.md); wajib sebelum tutup buku Januari (§7.4a) |
 | 23 Des – 5 Jan | Pembekuan perubahan (hanya hotfix dengan persetujuan FM + Admin) |
 | ≤ 30 Des | Briefing per peran memakai lembar ringkas |
 

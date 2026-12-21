@@ -78,6 +78,13 @@ describe("R6-A4 jejak ID permintaan disaring menurut cakupan", () => {
       requestKey: key, entryDate: "2027-01-12", cashAccountId: fx.bankAcctId, counterAccountId: fx.coa["5-1100"]!, amount: 500_000, description: "Bayar honor", reference: "TRF-JEJAK", proofFileId: await proof(fx.staff),
     }, { requireKey: true }));
     expect([e?.code, e?.extra]).toEqual(["CONFLICT", { reason: "REQUEST_KEY_MISMATCH" }]);
+    // review R6-A: jejak cakupan lain TANPA hash (hanya saringan cakupan yang membedakan) — sebelum R6-A4 menjadi REQUEST_CANCELLED
+    const bare = randomUUID();
+    await prisma.requestTombstone.create({ data: { requestKey: bare, scope: "CREDIT_NOTE", actorId: fx.staff.userId, requestHash: null, outcome: "CANCELLED", summary: "Draft nota kredit dihapus (uji)" } });
+    const e2 = await err(payVendorBill(fx.staff, bill.id, {
+      requestKey: bare, entryDate: "2027-01-12", cashAccountId: fx.bankAcctId, counterAccountId: fx.coa["5-1100"]!, amount: 500_000, description: "Bayar honor", reference: "TRF-JEJAK2", proofFileId: await proof(fx.staff),
+    }, { requireKey: true }));
+    expect(e2?.extra).toEqual({ reason: "REQUEST_KEY_MISMATCH" });
   });
 
   it("sebaliknya: nota kredit dengan ID jejak entri kas yang dibatalkan → MISMATCH, bukan 'draft sudah dihapus'", async () => {

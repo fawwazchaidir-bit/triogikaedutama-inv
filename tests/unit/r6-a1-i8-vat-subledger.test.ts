@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deriveAccrual, type AccrualResult } from "@/lib/accounting/accrual/derive";
-import { checkAccrualInvariants, checkProfitBridge, checkVatSubledger, vatSubledger } from "@/lib/accounting/accrual/invariants";
+import { checkAccrualInvariants, checkProfitBridge, checkVatSubledger, netBalance, vatSubledger } from "@/lib/accounting/accrual/invariants";
 import { profitBridge } from "@/lib/accounting/accrual/bridge";
 import type { AccrualInput, AccrualLine } from "@/lib/accounting/accrual/types";
 import { atIssue, base, bal, checkDates, creditNote, id, invoice, payment, program } from "../helpers/accrual";
@@ -163,7 +163,7 @@ describe("I-8 — perusakan per sumber", () => {
       expect(checkVatSubledger(input, r, input.startDate, TO).map((v) => v.message), part).toEqual([expect.stringContaining(`sumber ACCRUAL_OPENING:opening:${part}`)]);
     }
   });
-  it("baris 2-1210 liar dari sumber yang tidak pernah menyentuh PPN (BILL) → I-8; baris entri kas tertaut tagihan dikeluarkan dari kedua sisi", () => {
+  it("baris 2-1210 liar dari sumber yang tidak pernah menyentuh PPN (BILL) → I-8; baris 2-1210 pada entri kas (tertaut tagihan atau tidak) tanpa cermin di buku kas → I-8", () => {
     const r0 = deriveAccrual(inputA);
     const stray: AccrualLine[] = [
       { date: "2027-04-01", order: "9", source: "BILL", sourceId: "b1", sourceLabel: "TG-1", description: "liar", accountId: id("2-1210"), debit: 0, credit: 7_000 },
@@ -171,10 +171,12 @@ describe("I-8 — perusakan per sumber", () => {
     ];
     const r = { ...r0, lines: [...r0.lines, ...stray] };
     expect(checkVatSubledger(inputA, r, inputA.startDate, TO).map((v) => v.message)).toEqual([expect.stringContaining("sumber BILL: buku akrual -7000 ≠ ekspektasi 0")]);
+    // review R6-A: entri tertaut tagihan TIDAK dikecualikan (R8/R9 hanya mengganti kaki lawan berakun beban) — tidak ada titik buta, dan neraca = I-8
     const linked = { ...inputA, billPayments: [{ id: "bp", billId: "b1", cashEntryId: "e1", amount: 7_000, reversal: null }] };
     const viaEntry = { ...r0, lines: [...r0.lines, { ...stray[0]!, source: "CASH_ENTRY" as const, sourceId: "e1" }, { ...stray[1]!, source: "CASH_ENTRY" as const, sourceId: "e1" }] };
-    expect(checkVatSubledger(linked, viaEntry, inputA.startDate, TO)).toEqual([]);
-    expect(checkVatSubledger(inputA, viaEntry, inputA.startDate, TO)).toHaveLength(1); // tidak tertaut → cermin buku kas (tidak ada) → I-8
+    expect(checkVatSubledger(linked, viaEntry, inputA.startDate, TO).map((v) => v.message)).toEqual([expect.stringContaining("sumber CASH_ENTRY: buku akrual -7000 ≠ ekspektasi 0")]);
+    expect(checkVatSubledger(inputA, viaEntry, inputA.startDate, TO)).toHaveLength(1);
+    expect(vatSubledger(linked, viaEntry, inputA.startDate, TO).book).toBe(netBalance(viaEntry.lines, id("2-1210"), TO)); // sisi buku I-8 = saldo penuh 2-1210 (sama dengan baris neraca)
   });
   it("invoice tidak sah (INVOICE_INVALID) dan invoice < S yang batal < S tidak diharapkan memukul 2-1210", () => {
     const input = base({
