@@ -472,6 +472,8 @@ Total ±49 hari kerja developer. Standar pengujian repo ini (fuzz + oracle SQL +
 
 Semua daftar di bawah nanti **diimpor** lewat wizard WP-09. Pakai format CSV ini persis: UTF-8, pemisah `;`, tanggal `YYYY-MM-DD`, nominal tanpa titik/koma.
 
+**Template siap pakai + petunjuk pengisian:** `docs/akrual/template-csv/` (mulai dari `PETUNJUK.md`). Pengertian kolom di petunjuk itu **mengikat** untuk importir WP-09 (mis. pada G0-3 `nominal`/`ppn_masukan` = bagian yang belum dibayar per 31 Des 2026; pada G0-6 = nilai penuh tagihan; satu tagihan multi-akun = beberapa baris dengan `pemasok` + `no_tagihan` sama; jadwal berubah = baris baru, yang terakhir berlaku). Importir wajib menerima BOM UTF-8 dan akhir baris CRLF.
+
 | # | Tugas | Tenggat | Format CSV (kolom) |
 |---|---|---|---|
 | G0-1 | **Inventarisasi program**: semua invoice 2026 yang programnya **masih/akan berlangsung** pada atau setelah 1 Jan 2027 | 31 Des 2026 | `nomor_invoice;no_baris;tanggal_mulai;tanggal_selesai;catatan` |
