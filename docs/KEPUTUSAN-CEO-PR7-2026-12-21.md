@@ -2,7 +2,7 @@
 
 > **Untuk:** Fawwaz Chaidir, S.Psi. (CEO)
 > **Dasar:** [`AUDIT-PR6-PR7-PR8-2026-12-21.md`](AUDIT-PR6-PR7-PR8-2026-12-21.md) §4; kontrak integrasi `docs/INTEGRASI-WEB-UTAMA.md` (di branch PR #7).
-> **Mengapa perlu:** PR #7 berisi "keputusan pemilik" yang dicatat sesi developer (#88 dan #89 versi PR #7, kontrak v1.0/v1.1, sembilan pertanyaan terbuka). Bapak belum pernah mengonfirmasinya di daftar keputusan resmi. Nomornya juga bentrok dengan #88/#89 yang sudah Bapak konfirmasi untuk buku akrual. Jawaban Bapak di lembar ini akan dicatat sesi audit sebagai **#103 dst.**
+> **Mengapa perlu:** PR #7 berisi "keputusan pemilik" yang dicatat sesi developer (#88 dan #89 versi PR #7, kontrak v1.0/v1.1, sembilan pertanyaan terbuka). Bapak belum pernah mengonfirmasinya di daftar keputusan resmi. Nomornya juga bentrok dengan #88/#89 yang sudah Bapak konfirmasi untuk buku akrual. Jawaban Bapak di lembar ini akan dicatat sesi audit sebagai **#104 dst.**
 > **Cara menjawab:** balas per nomor, misalnya *"1a setuju, 2d tolak — …"*. Butir yang Bapak tidak tahu jawabannya boleh dikosongkan.
 > **Tidak mendesak:** PR #7 baru dikerjakan lagi setelah PR #6 terpasang (6–20 Jan 2027). Jawaban paling lambat **8 Januari 2027** sudah cukup.
 
@@ -67,6 +67,6 @@ Label "K-1…K-11" di PR #7 akan diganti **WI-1…WI-11** agar tidak tertukar de
 
 **Setelah Bapak menjawab:**
 
-1. Sesi audit mencatat jawaban sebagai keputusan **#103 dst.** dengan keterangan "dikonfirmasi langsung oleh CEO".
+1. Sesi audit mencatat jawaban sebagai keputusan **#104 dst.** dengan keterangan "dikonfirmasi langsung oleh CEO".
 2. Developer menjalankan [`INSTRUKSI-PERBAIKAN-PR7.md`](INSTRUKSI-PERBAIKAN-PR7.md) sesuai jawaban itu.
 3. PR #7 diaudit ulang sebelum merge.

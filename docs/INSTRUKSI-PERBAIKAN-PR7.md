@@ -15,7 +15,7 @@
 
 ## 1. Aturan main (wajib)
 
-1. **#98(a):** developer **tidak mencatat keputusan.** Jangan menulis ke `docs/BUSINESS-DECISIONS.md` atau `docs/RENCANA-AKRUAL.md` §1. Isi keputusan PR #7 dipindah ke `docs/USULAN-KEPUTUSAN.md` (paket A1). Nomor resmi (#103 dst.) diberikan **sesi audit** setelah CEO menjawab.
+1. **#98(a):** developer **tidak mencatat keputusan.** Jangan menulis ke `docs/BUSINESS-DECISIONS.md` atau `docs/RENCANA-AKRUAL.md` §1. Isi keputusan PR #7 dipindah ke `docs/USULAN-KEPUTUSAN.md` (paket A1). Nomor resmi (#104 dst.) diberikan **sesi audit** setelah CEO menjawab.
 2. **#98(c):** tidak menambah fitur baru di luar instruksi ini. Fase 2 integrasi (pelunasan, refund, void) = PR terpisah.
 3. Aturan main [`RENCANA-AKRUAL.md`](RENCANA-AKRUAL.md) §2 tetap berlaku: buku kas tidak bergeser (test emas kas lulus **tanpa** memperbarui baseline); migrasi aditif; perubahan pada tabel lama dan test lama hanya dengan catatan pengecualian yang punya **nomor keputusan**.
 4. Jangan menulis "disetujui pemilik" atau "disetujui CEO" tanpa nomor keputusan resmi. Teks yang dikoreksi **dicoret**, bukan ditimpa.
@@ -126,7 +126,7 @@ Mulai **hanya setelah PR #6 di-merge** ke `main`.
 
 ```
 Baca docs/INSTRUKSI-PERBAIKAN-PR7.md (seluruhnya), docs/AUDIT-PR6-PR7-PR8-2026-12-21.md §4, docs/KEPUTUSAN-CEO-PR7-2026-12-21.md
-(beserta jawaban CEO bila sudah ada di docs/BUSINESS-DECISIONS.md #103 dst.), dan docs/BUSINESS-DECISIONS.md #97–#102.
+(beserta jawaban CEO bila sudah ada di docs/BUSINESS-DECISIONS.md #104 dst.), dan docs/BUSINESS-DECISIONS.md #97–#103.
 Kerjakan di branch claude/invoice-management-system-ypdl2e: bagian A sekarang; bagian B hanya setelah PR #6 ada di main; bagian C hanya
 untuk butir yang sudah dijawab CEO. Satu commit per paket (awalan "R7-…"). JANGAN menulis ke BUSINESS-DECISIONS.md atau RENCANA §1;
 butuh keputusan → docs/USULAN-KEPUTUSAN.md lalu tanya. Jangan merge, jangan menambah fitur di luar instruksi, jangan menyentuh produksi.
