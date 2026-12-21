@@ -35,7 +35,14 @@ beforeEach(async () => {
   fx = await seedFixtures({ finance: true, openingDate: "2026-01-01" });
   await prisma.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: new Date("2027-01-01T00:00:00.000Z") } });
 });
-afterEach(() => { vi.useRealTimers(); });
+afterEach(async () => {
+  vi.useRealTimers();
+  // Pulihkan keadaan DB test: hapus baris lama yang melanggar lalu VALIDATE (keadaan normal setelah migrasi C-04 pada data bersih) —
+  // test lain (p2-c02-c04-db-guards) memeriksa constraint tervalidasi.
+  await resetDb();
+  await sql(`ALTER TABLE credit_notes VALIDATE CONSTRAINT credit_notes_reason_min5`);
+  await sql(`ALTER TABLE credit_notes VALIDATE CONSTRAINT credit_notes_cancel_reason_min5`);
+});
 afterAll(async () => { await prisma.$disconnect(); });
 
 describe("R6-B5 CHECK alasan nota kredit → 422 per kolom", () => {
