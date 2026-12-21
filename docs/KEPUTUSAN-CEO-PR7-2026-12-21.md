@@ -7,11 +7,11 @@
 > **Tidak mendesak:** PR #7 baru dikerjakan lagi setelah PR #6 terpasang (6–20 Jan 2027). Jawaban paling lambat **8 Januari 2027** sudah cukup.
 
 
-> **✅ DIJAWAB CEO 21 Des 2026, dicatat sebagai #104–#116** (`BUSINESS-DECISIONS.md`):
+> **✅ DIJAWAB CEO 21 Des 2026, dicatat sebagai #104–#117** (`BUSINESS-DECISIONS.md`):
 > 1a ya, dimajukan → target per rekomendasi (setelah tutup buku Januari 2027 & PR #6 terpasang), #104 · 1b setuju → #105 · 1c **CEO** → #106 ·
 > 2a setuju bersyarat → #107 · 2b → #108 · 2c → #109 · 2d setuju + pengaman → #110 · 2e → #111 · 2f → #112 · 2g → #113 ·
 > 3.1–3.9 setuju → #114 (3.6 juga #109) · 4a → #115 · 4b ikuti 1a → #104 · 4c → #116 · 4d ikuti 2a → #107 ·
-> 5a **non-PKP** → #110 · 5b **Alfina Nur Atika** → #107 · 5c **Alfina Nur Atika** → #113.
+> 5a **non-PKP** (dikonfirmasi konsultan pajak, menurut CEO) → #110 · 5b **Alfina Nur Atika** → #107 · 5c **Alfina Nur Atika** → #113 · cadangan 5b/5c **Elva Aditya** → #117.
 
 ---
 

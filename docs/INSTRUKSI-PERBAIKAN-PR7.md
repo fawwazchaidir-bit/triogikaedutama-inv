@@ -6,7 +6,7 @@
 > **Jadwal (keputusan #97, #98):**
 > - Pembekuan 23 Des 2026 – 5 Jan 2027: boleh mengerjakan bagian A di branch, tanpa merge.
 > - Bagian B (rebase) **baru dimulai setelah PR #6 masuk `main`**.
-> - Bagian C: **CEO sudah menjawab 21 Des 2026 → keputusan #104–#116.** Semua paket C1–C8 dikerjakan (tidak ada butir yang ditolak).
+> - Bagian C: **CEO sudah menjawab 21 Des 2026 → keputusan #104–#117.** Semua paket C1–C8 dikerjakan (tidak ada butir yang ditolak).
 > - Merge PR #7 hanya setelah audit ulang, CI GitHub hijau, review manusia (Elva Aditya & Alfina Nur Atika), serta staging & UAT sendiri.
 >
 > **Estimasi:** A ±1 hari · B ±1 hari · C ±2–3 hari · D ±1 hari.
@@ -15,7 +15,7 @@
 
 ## 1. Aturan main (wajib)
 
-1. **#98(a):** developer **tidak mencatat keputusan.** Jangan menulis ke `docs/BUSINESS-DECISIONS.md` atau `docs/RENCANA-AKRUAL.md` §1. Isi keputusan PR #7 dipindah ke `docs/USULAN-KEPUTUSAN.md` (paket A1). Nomor resmi sudah diberikan sesi audit: **#104–#116**. Usulan baru (W-3, W-4) tetap ke `USULAN-KEPUTUSAN.md`.
+1. **#98(a):** developer **tidak mencatat keputusan.** Jangan menulis ke `docs/BUSINESS-DECISIONS.md` atau `docs/RENCANA-AKRUAL.md` §1. Isi keputusan PR #7 dipindah ke `docs/USULAN-KEPUTUSAN.md` (paket A1). Nomor resmi sudah diberikan sesi audit: **#104–#117**. Usulan baru (W-3, W-4) tetap ke `USULAN-KEPUTUSAN.md`.
 2. **#98(c):** tidak menambah fitur baru di luar instruksi ini. Fase 2 integrasi (pelunasan, refund, void) = PR terpisah.
 3. Aturan main [`RENCANA-AKRUAL.md`](RENCANA-AKRUAL.md) §2 tetap berlaku: buku kas tidak bergeser (test emas kas lulus **tanpa** memperbarui baseline); migrasi aditif; perubahan pada tabel lama dan test lama hanya dengan catatan pengecualian yang punya **nomor keputusan**.
 4. Jangan menulis "disetujui pemilik" atau "disetujui CEO" tanpa nomor keputusan resmi. Teks yang dikoreksi **dicoret**, bukan ditimpa.
@@ -28,7 +28,7 @@
 ### R7-A1 · Keluarkan "keputusan" PR #7 dari daftar keputusan resmi (P7-G1, P7-G2)
 
 1. **Hapus** baris #88 dan #89 versi PR #7 dari `docs/BUSINESS-DECISIONS.md` di branch PR #7. Nomor #88/#89 di `main` milik buku akrual dan sudah dikonfirmasi CEO.
-2. ~~Pindahkan isinya ke `docs/USULAN-KEPUTUSAN.md` sebagai usulan W-1/W-2.~~ **Diganti (CEO sudah menjawab):** tidak perlu usulan W-1/W-2. Isi resminya: **#104–#116** di `docs/BUSINESS-DECISIONS.md` (branch audit `claude/wonderful-archimedes-hj018u`; masuk `main` lewat PR dokumen audit).
+2. ~~Pindahkan isinya ke `docs/USULAN-KEPUTUSAN.md` sebagai usulan W-1/W-2.~~ **Diganti (CEO sudah menjawab):** tidak perlu usulan W-1/W-2. Isi resminya: **#104–#117** di `docs/BUSINESS-DECISIONS.md` (branch audit `claude/wonderful-archimedes-hj018u`; masuk `main` lewat PR dokumen audit).
 3. Di `docs/INTEGRASI-WEB-UTAMA.md`:
    - ganti "Keputusan pemilik (sudah final)" dan "disetujui pemilik sesuai usulan" dengan rujukan ke nomor resmi (**#107–#116**), teks lama dicoret; sesuaikan isi bila berbeda dari keputusan (mis. syarat #107, pengaman PKP #110, fraud status & pencocokan #113, jadwal #104);
    - riwayat versi tetap ada, tetapi baris v1.0 tidak lagi menyebut "disetujui pemilik".
@@ -89,7 +89,7 @@ Mulai **hanya setelah PR #6 di-merge** ke `main`.
 | Paket | Temuan | Bergantung pada jawaban | Lingkup & kriteria |
 |---|---|---|---|
 | **R7-C1** | P7-1 | 2g | **Status kartu:** skema menerima `transactionStatus: "capture"` hanya bila `fraudStatus = "accept"` (field baru wajib untuk `capture`; `settlement` tetap). Selain itu → 422 `FRAUD_NOT_ACCEPTED` ke kotak Pengecualian. Kontrak dinaikkan ke v1.2 (aditif). Test: `capture` + `challenge` ditolak; `capture` + `accept` diterima. |
-| **R7-C2** | P7-1 | 2g, 5c | **Pencocokan settlement Midtrans:** (a) kolom status pencocokan pada pembayaran web: `BELUM_DICOCOKKAN` / `COCOK` / `SELISIH`; (b) impor CSV laporan settlement Midtrans (pola impor rekening koran yang ada) yang mencocokkan `transactionId`/`orderId` + nominal; (c) laporan harian "pembayaran web belum dicocokkan > 2 hari" + lonceng untuk Finance; (d) pemeriksaan pembayaran (`payment-checks`) **tidak** menganggap `EXTERNAL` terbukti sebelum `COCOK`. Tidak mengubah buku kas. Test hitung tangan + SQL langsung. CEO menyetujui 2g (#113) → **wajib**; pelaksana pencocokan: Alfina Nur Atika. |
+| **R7-C2** | P7-1 | 2g, 5c | **Pencocokan settlement Midtrans:** (a) kolom status pencocokan pada pembayaran web: `BELUM_DICOCOKKAN` / `COCOK` / `SELISIH`; (b) impor CSV laporan settlement Midtrans (pola impor rekening koran yang ada) yang mencocokkan `transactionId`/`orderId` + nominal; (c) laporan harian "pembayaran web belum dicocokkan > 2 hari" + lonceng untuk Finance; (d) pemeriksaan pembayaran (`payment-checks`) **tidak** menganggap `EXTERNAL` terbukti sebelum `COCOK`. Tidak mengubah buku kas. Test hitung tangan + SQL langsung. CEO menyetujui 2g (#113) → **wajib**; pelaksana pencocokan: Alfina Nur Atika, cadangan Elva Aditya (#117) — lonceng/laporan harian dikirim ke keduanya. |
 | **R7-C3** | P7-2 | 2d, 5a | **Pengaman PKP:** sebelum membuat invoice, baca `company_settings.isPkp`. Bila `true` → tolak ke kotak Pengecualian dengan alasan baru `TAX_PROFILE_MISMATCH` (katalog 16 → 17), tanpa membuat invoice. Test: PKP → ditolak; non-PKP → jalan seperti sekarang. |
 | **R7-C4** | P7-4 | 2b | **Akun penerima = akun penampung:** tambahkan penanda pada akun kas, misalnya `isPaymentGatewayClearing` (kolom baru di `cash_accounts` = tabel lama → masukkan ke usulan W-3 dulu, **atau** simpan di tabel pengaturan kredensial integrasi agar tabel lama tidak disentuh, **pilihan yang disarankan**). `validateReceiving` (`integration-clients.ts:143`) menolak akun bank biasa. Test. |
 | **R7-C5** | P7-3 | — | **Pesanan terikat ke kredensial:** simpan `apiClientId` pada invoice/pembayaran asal web (kolom baru di tabel integrasi, bukan di tabel lama, bila memungkinkan); GET status/PDF dan pembayaran lanjutan hanya oleh kredensial yang sama. Ubah test "TEMUAN" (`participant-payments-adversarial.test.ts`) menjadi penolakan. |
@@ -126,9 +126,9 @@ Mulai **hanya setelah PR #6 di-merge** ke `main`.
 
 ```
 Baca docs/INSTRUKSI-PERBAIKAN-PR7.md (seluruhnya), docs/AUDIT-PR6-PR7-PR8-2026-12-21.md §4, docs/KEPUTUSAN-CEO-PR7-2026-12-21.md
-(jawaban CEO = docs/BUSINESS-DECISIONS.md #104–#116), dan docs/BUSINESS-DECISIONS.md #97–#103.
+(jawaban CEO = docs/BUSINESS-DECISIONS.md #104–#117), dan docs/BUSINESS-DECISIONS.md #97–#103.
 Kerjakan di branch claude/invoice-management-system-ypdl2e: bagian A sekarang; bagian B hanya setelah PR #6 ada di main; bagian C sesuai
-#104–#116. Satu commit per paket (awalan "R7-…"). JANGAN menulis ke BUSINESS-DECISIONS.md atau RENCANA §1;
+#104–#117. Satu commit per paket (awalan "R7-…"). JANGAN menulis ke BUSINESS-DECISIONS.md atau RENCANA §1;
 butuh keputusan → docs/USULAN-KEPUTUSAN.md lalu tanya. Jangan merge, jangan menambah fitur di luar instruksi, jangan menyentuh produksi.
 Jangan mengubah deriveLines/loadGl atau perilaku buku kas. Jalankan seluruh test sebelum selesai, laporkan hasilnya apa adanya, lalu
 commit & push.
