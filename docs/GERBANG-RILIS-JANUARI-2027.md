@@ -40,6 +40,7 @@ Pembekuan perubahan 23 Des 2026 – 5 Jan 2027.
 | 8 | **CI GitHub hijau** pada `main` dan PR #6 (G-4); tautan run dilampirkan di komentar PR | Administrator / developer melampirkan tautan setelah billing pulih | | | |
 | 9 | Review manusia (#98b): ringkasan reviewer di komentar PR sudah dibaca dan disetujui | Elva Aditya · Alfina Nur Atika | | | |
 | 10 | Persetujuan go-live CEO | CEO | | | |
+| 11 | **PR #6 live sebelum tutup buku Januari 2027** (pembekuan foto akrual Januari pertama, paling cepat 1 Feb 2027; R6-A6). Bila belum live per 31 Jan: tutup buku Januari ditunda | Finance Manager (Elva Aditya) · Administrator (Alfina Nur Atika) | | | |
 
 **Catatan G-4.** Bila billing GitHub Actions belum pulih saat 6 Jan 2027, gerbang 8 **tidak** boleh diganti dengan rujukan keputusan #86 (hanya
 untuk PR #5). Developer menulis usulan keputusan di [`USULAN-KEPUTUSAN.md`](USULAN-KEPUTUSAN.md) dan menunggu CEO.

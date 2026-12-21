@@ -11,8 +11,20 @@
 **PR #6 wajib live sebelum pembekuan foto akrual Januari 2027 pertama (tutup buku Januari).** B-11 (#89) mengubah keluaran mesin untuk sebagian
 invoice < 2027; foto yang dibekukan oleh versi PR #5 saja akan gagal diverifikasi setelah PR #6 dipasang.
 
-Pagar yang dipilih: **peringatan di halaman Tutup Buku** sampai PR #6 live (lihat §6), bukan penolakan teknis di `freezeAccrualMonth`/`closePeriod`
-— kode PR #5 yang terpasang lebih dulu tidak dapat mengetahui versi berikutnya, sehingga pagar teknis hanya mungkin di PR #5 itu sendiri.
+~~Pagar yang dipilih: **peringatan di halaman Tutup Buku** sampai PR #6 live (lihat §6), bukan penolakan teknis di `freezeAccrualMonth`/`closePeriod`
+— kode PR #5 yang terpasang lebih dulu tidak dapat mengetahui versi berikutnya, sehingga pagar teknis hanya mungkin di PR #5 itu sendiri.~~
+(dikoreksi R6-A6: nama fungsi yang benar `freezeAccrualPeriod`; peringatan di halaman Tutup Buku yang ditulis di PR #6 baru tampil setelah PR #6
+live, sehingga tidak berguna sebagai pagar.)
+
+**Pagar yang dipakai: prosedural dan berbasis kalender**, karena pagar teknis hanya mungkin di kode PR #5 sendiri (kode PR #5 tidak mengetahui versi
+berikutnya; mengubah PR #5 butuh keputusan CEO, #98):
+- Foto akrual Januari 2027 dibuat saat **bulan Januari ditutup** (tutup buku bulan ≥ `S` setelah saldo awal akrual dikunci wajib berfoto akrual —
+  `closePeriod`/`freezeAccrualPeriod`, `accrual-periods.ts`). Bulan Januari **paling cepat ditutup 1 Februari 2027 WIB** (`periodHasEnded`:
+  hari terakhir bulan harus sudah lewat), dan foto mensyaratkan buku kas bulan itu sudah tertutup.
+- Jadwal #97 (PR #6 live 6–20 Jan 2027) berada **sebelum** tanggal itu. Bila deploy PR #6 tergeser melewati 31 Jan 2027, Finance Manager
+  **menunda tutup buku Januari** sampai PR #6 live — dicatat sebagai gerbang 11 di [`GERBANG-RILIS-JANUARI-2027.md`](GERBANG-RILIS-JANUARI-2027.md).
+- Bila foto Januari terlanjur dibekukan oleh versi PR #5: `db:reconcile` butir 11 melaporkan foto tidak cocok dengan hitung ulang setelah PR #6
+  dipasang. Penanganannya (buka kembali periode dan bekukan ulang) memerlukan persetujuan Finance Manager + Administrator.
 
 ## 2. Perubahan yang terasa bagi pengguna / integrasi
 
@@ -69,7 +81,8 @@ Ikuti [`DEPLOYMENT.md`](DEPLOYMENT.md) §7.4 blok **0. Pra-deploy** (R6-A2): cek
 
 | Pagar | Status |
 |---|---|
-| Peringatan di halaman Tutup Buku sampai PR #6 live | Dicatat di runbook §7 dan catatan ini; Finance Manager **tidak** membekukan foto akrual Januari sebelum PR #6 live (gerbang 9–10 di lembar gerbang) |
+| ~~Peringatan di halaman Tutup Buku sampai PR #6 live~~ (dikoreksi R6-A6, lihat §1) | — |
+| Prosedural & kalender: PR #6 live sebelum tutup buku Januari (paling cepat 1 Feb 2027); FM menunda tutup buku Januari bila PR #6 belum live | Dicatat di DEPLOYMENT §7.5 dan catatan ini; gerbang **11** di lembar gerbang (PR #6) |
 
 ## 7. Pengesahan (#96) — diisi oleh pengesah, bukan developer
 

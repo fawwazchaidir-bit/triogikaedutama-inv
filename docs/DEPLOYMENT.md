@@ -293,6 +293,15 @@ setiap langkah di catatan rilis dan di [GERBANG-RILIS-JANUARI-2027.md](GERBANG-R
    (mis. bagan akun belum siap). **INFO** bila buku akrual belum diaktifkan / hari ini < `S` — wajar sebelum 1 Januari 2027.
 6. Cek `GET /api/health`, lalu catatan rilis: arsip backup, log migrasi + daftar `NOTICE`, keluaran reconcile (termasuk peringatan), hasil smoke, hasil langkah 0.
 
+### 7.4a Urutan rilis terhadap foto akrual Januari (R6-A6, audit PR #6 A-08)
+
+**PR #6 wajib live sebelum pembekuan foto akrual Januari 2027 pertama (tutup buku Januari). B-11 (#89) mengubah keluaran mesin untuk sebagian
+invoice < 2027; foto yang dibekukan oleh versi PR #5 saja akan gagal diverifikasi setelah PR #6 dipasang.**
+
+Pagarnya prosedural (rincian: [CATATAN-RILIS-AKRUAL-PR6.md](CATATAN-RILIS-AKRUAL-PR6.md) §1): Januari paling cepat ditutup 1 Feb 2027 WIB, sedangkan
+PR #6 dijadwalkan live 6–20 Jan (#97). Bila deploy PR #6 tergeser melewati 31 Jan, Finance Manager **menunda tutup buku Januari** sampai PR #6
+live (gerbang 11, [GERBANG-RILIS-JANUARI-2027.md](GERBANG-RILIS-JANUARI-2027.md)).
+
 ### 7.5 Jadwal gerbang rilis (K-10)
 
 Ringkasan [INSTRUKSI-P0-AUDIT-AKRUAL.md §5](INSTRUKSI-P0-AUDIT-AKRUAL.md) — tabel lengkap (penanggung jawab, bukti, skenario UAT) ada di sana:
