@@ -6,6 +6,7 @@ import type { MachineCreds } from "../helpers/machine";
 import { GO_LIVE, OPENING, PROG_END, PROG_START, extIdOf, makeCallers, next, orderOf, payloadAhead as payload, type Json } from "../helpers/participant-payload";
 import { createApiClient } from "@/server/services/integration-clients";
 import { markClearing } from "../helpers/clearing";
+import { setAccrualStart } from "../helpers/accrual-era";
 import { EXCEPTION_REASON_IDS } from "@/lib/integration/exception-reasons";
 
 /**
@@ -157,6 +158,9 @@ describe("R7-C7(c): event berikutnya (externalId baru) untuk pesanan yang sama",
   });
 
   it("pesanan yang dicatat TANPA jadwal: event berikutnya yang membawa jadwal ditolak (jadwal muncul = berbeda dari yang dilaporkan semula); tanpa jadwal lagi → 201", async () => {
+    // Test ini menguji ERA KAS (tanpa jadwal sah). Pada job konfigurasi produksi (S = TEST_ACCRUAL_START < tanggal uji) pesanan tanpa jadwal ditolak PROGRAM_PERIOD_REQUIRED
+    // (WI-1 / #115, dicakup participant-payments-eras); S dikosongkan eksplisit agar test ini sama di semua mode CI (pola R7-B2 di participant-payments.test.ts).
+    await setAccrualStart(null);
     const p = withProgram(payload(), { scheduleId: null, scheduleStart: null, scheduleEnd: null });
     expect((await post(p)).status).toBe(201); // era kas: tanpa jadwal tidak ditolak karena periode
     const withSchedule = withProgram(next(p, { payment: { amount: 500_000, serviceFee: 0, grossAmount: 500_000 } }), { scheduleStart: PROG_START, scheduleEnd: PROG_END });
