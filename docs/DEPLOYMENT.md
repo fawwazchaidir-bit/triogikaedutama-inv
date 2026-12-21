@@ -270,7 +270,8 @@ setiap langkah di catatan rilis dan di [GERBANG-RILIS-JANUARI-2027.md](GERBANG-R
      usaha pada foto = Σ sisa tagihan pembuka, foto = hitung ulang mesin. Sebelum wizard saldo awal dikunci tidak ada yang diperiksa.
    - **11 — foto buku akrual per bulan (WP-10):** foto aktif berurutan dari bulan `S`, setiap foto punya periode kas tertutup, isi = hash, dan = hitung ulang mesin.
    - **12 — buku akrual berjalan (P0-2/P0-4):** buku akrual disusun sampai hari ini; diagnostik ERROR mesin (data sumber tidak sah), invarian I-1/I-2/I-3/I-6
-     per akhir bulan `S` … bulan berjalan + hari ini, dan pembalik jurnal pra-`S` yang tidak dialihkan ke 3-2100 (R10a) = **galat**; I-4/I-5 = **peringatan**.
+     per akhir bulan `S` … bulan berjalan + hari ini, I-8 sub-buku PPN keluaran 2-1210 per sumber `S` … hari ini (R6-A1), dan pembalik jurnal pra-`S`
+     yang tidak dialihkan ke 3-2100 (R10a) = **galat**; I-4/I-5 = **peringatan**.
      Selama hari ini < `S` butir ini **dilewati** dan mencetak `12. Buku akrual berjalan: dilewati — hari ini (…) sebelum tanggal mulai buku akrual (…)`
      (PA-2) — artinya rekonsiliasi di staging 16 Des dan produksi 22 Des **tidak** memeriksa buku akrual. Karena itu langkah 4a wajib di staging.
 

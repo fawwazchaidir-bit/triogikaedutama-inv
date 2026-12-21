@@ -27,7 +27,7 @@ import { deriveAccrual, type AccrualResult } from "@/lib/accounting/accrual/deri
 import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PREPAID_EXPENSE, CODE_REVENUE_CONTRA } from "@/lib/accounting/accrual/accounts";
 import { expectedPrepaid, prepaidRemainingAt } from "@/lib/accounting/accrual/prepaid";
 import { CODE_PAYABLE, CODE_RECEIVABLE } from "@/lib/accounting/accrual/accounts";
-import { checkCrossInvariants, expectedAdvances, expectedReceivable, netBalance } from "@/lib/accounting/accrual/invariants";
+import { checkCrossInvariants, checkVatSubledger, expectedAdvances, expectedReceivable, netBalance, vatSubledger } from "@/lib/accounting/accrual/invariants";
 import { profitBridge } from "@/lib/accounting/accrual/bridge";
 import { billRemainingAt, expectedPayable } from "@/lib/accounting/accrual/bills";
 import { diffDays } from "@/lib/finance/due-date";
@@ -158,6 +158,7 @@ function diagnosticsNote(gl: AccrualGl, to: string): string {
 
 /**
  * Pemeriksaan silang neraca akrual: kas & bank (I-1), jurnal & neraca seimbang (I-2), piutang usaha (I-3), utang usaha dan beban dibayar di muka (I-6).
+ * R6-A1: PPN keluaran 2-1210 vs sub-buku per sumber (I-8) — ikut `ok`, bukan gerbang kunci saldo awal (accrual-opening memakai field per baris).
  * B-06: angka (buku besar vs sub-buku) untuk baris laporan, sedangkan status `ok` juga memakai pemeriksa invarian yang SAMA dengan daftar periksa tutup
  * buku (`checkCrossInvariants`: prabayar per entri, baris 1-1500 liar, sisa negatif, jurnal seimbang) — neraca, kunci saldo awal, dan tutup buku tidak
  * dapat lagi berbeda pendapat.
@@ -181,9 +182,15 @@ export function accrualCrossChecks(gl: AccrualGl, d: string) {
   const receivableRow = { ledger: receivable, subledger: expected, difference: receivable - expected, ok: receivable === expected && v.receivable.length === 0 };
   const payableRow = { ledger: payable, subledger: expectedPay, difference: payable - expectedPay, ok: payable === expectedPay && v.payable.length === 0 };
   const balanced = { ok: v.balanced.length === 0 };
+  // R6-A1 (audit PR #6 A-01): PPN keluaran 2-1210 vs sub-buku per sumber (I-8) — saldo kewajiban ditampilkan positif. Bukan gerbang kunci saldo awal.
+  const vatId = gl.coa.find((a) => a.code === CODE_VAT_OUT)?.id;
+  const vatSub = vatSubledger(gl.input, gl.result, gl.startDate, d);
+  const vatLedger = vatId ? -netBalance(gl.result.lines, vatId, d) || 0 : 0, vatExpected = -vatSub.expected || 0;
+  const vatViolations = checkVatSubledger(gl.input, gl.result, gl.startDate, d);
+  const vat = { ledger: vatLedger, subledger: vatExpected, difference: vatLedger - vatExpected, ok: vatLedger === vatExpected && vatViolations.length === 0, violations: vatViolations };
   return {
-    cash, prepaid: prepaidRow, receivable: receivableRow, payable: payableRow, balanced, violations: v,
-    ok: cash.ok && prepaidRow.ok && receivableRow.ok && payableRow.ok && balanced.ok,
+    cash, prepaid: prepaidRow, receivable: receivableRow, payable: payableRow, vat, balanced, violations: v,
+    ok: cash.ok && prepaidRow.ok && receivableRow.ok && payableRow.ok && vat.ok && balanced.ok,
   };
 }
 
@@ -203,6 +210,9 @@ function crossCheckRows(gl: AccrualGl, d: string): Row[] {
     line("   Beban dibayar di muka (1-1500) menurut buku besar", c.prepaid.ledger),
     line("   Beban dibayar di muka menurut jadwal prabayar", c.prepaid.subledger),
     line(ok(c.prepaid.ok, "Selisih beban dibayar di muka"), c.prepaid.difference),
+    line("   PPN keluaran (2-1210) menurut buku besar", c.vat.ledger),
+    line("   PPN keluaran menurut sub-buku per sumber (I-8)", c.vat.subledger),
+    line(ok(c.vat.ok, "Selisih PPN keluaran"), c.vat.difference),
     // B-06: jurnal/neraca saldo tidak seimbang (I-2) — hanya muncul bila gagal (kondisi normal: keluaran tidak berubah).
     ...(c.balanced.ok ? [] : [{ item: "Jurnal buku akrual seimbang — TIDAK COCOK, hubungi Administrator", amount: null, kind: "total" } satisfies Row]),
   ];

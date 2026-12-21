@@ -394,5 +394,58 @@
         "file": "tests/integration/p2-c09-c10-closing.test.ts"
       }
     ]
+  },
+  {
+    "id": "R6-A1-R1-vat-to-revenue",
+    "why": "kaki PPN R1 (invoice terbit) diposting ke 4-1100 alih-alih 2-1210 — salah posting seimbang yang lolos I-1…I-7 (Lampiran A kasus d)",
+    "file": "src/lib/accounting/accrual/derive.ts",
+    "find": "{ accountId: ids.vat, amount: -inv.tax }",
+    "replace": "{ accountId: ids.revenue, amount: -inv.tax }",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/r6-a1-i8-vat-subledger.test.ts",
+        "t": "I-8 sub-buku PPN keluaran — buku bersih"
+      }
+    ]
+  },
+  {
+    "id": "R6-A1-checker-issue-sign",
+    "why": "pemeriksa I-8 sendiri: ekspektasi PPN invoice terbit bertanda salah",
+    "file": "src/lib/accounting/accrual/invariants.ts",
+    "find": "add(expected, \"INVOICE_ISSUE\", -inv.tax)",
+    "replace": "add(expected, \"INVOICE_ISSUE\", inv.tax)",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/r6-a1-i8-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R6-A1-close-checklist",
+    "why": "butir PERINGATAN I-8 di daftar periksa tutup buku selalu dianggap cocok",
+    "file": "src/server/services/accrual-periods.ts",
+    "find": "\"SOFT\", i8.length === 0,",
+    "replace": "\"SOFT\", true,",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/r6-a1-i8-real-book.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R6-A1-reconcile-error",
+    "why": "I-8 tidak lagi menjadi GALAT db:reconcile butir 12 (turun ke peringatan)",
+    "file": "src/server/services/accrual-integrity.ts",
+    "find": "\"I-6\", \"I-8\"",
+    "replace": "\"I-6\"",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/r6-a1-i8-real-book.test.ts"
+      }
+    ]
   }
 ]

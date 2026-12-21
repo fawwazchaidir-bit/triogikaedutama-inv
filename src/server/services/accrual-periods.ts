@@ -13,7 +13,7 @@ import { accrualTemplatesNotRecorded } from "./accrual-journals";
 import { recomputeOpeningHash } from "./accrual-opening";
 import { hashTb } from "./period-hash";
 import { balanceSheet, glIncome, trialBalance } from "@/lib/accounting/ledger";
-import { checkConservation, checkCrossInvariants, checkProfitBridge, checkSubledgers, crossViolations, type InvariantViolation } from "@/lib/accounting/accrual/invariants";
+import { checkConservation, checkCrossInvariants, checkProfitBridge, checkSubledgers, checkVatSubledger, crossViolations, type InvariantViolation } from "@/lib/accounting/accrual/invariants";
 import { profitBridge } from "@/lib/accounting/accrual/bridge";
 import { dppPerLine } from "@/lib/accounting/accrual/allocation";
 import { billRemainingAt } from "@/lib/accounting/accrual/bills";
@@ -155,6 +155,10 @@ export async function computeAccrualChecks(db: Tx | Client, year: number, month:
   const equityRow = br.rows.find((r) => r.key === "r3c")?.amount ?? 0;
   add("i7-bridge", "Rekonsiliasi laba kas ↔ akrual bulan ini terjelaskan (I-7)", "SOFT", i7.length === 0,
     i7.length === 0 ? `Selisih laba ${R(br.difference)} terjelaskan seluruhnya; koreksi saldo awal 3-2100 ${R(equityRow)}` : detail(i7, "lihat laporan Rekonsiliasi Laba Kas ↔ Akrual"));
+  // R6-A1 (audit PR #6 A-01): I-8 sub-buku PPN keluaran 2-1210 per sumber untuk bulan ini — PERINGATAN (pola #88).
+  const i8 = checkVatSubledger(gl.input, gl.result, bridgeFrom, end);
+  add("vat-subledger", "PPN keluaran 2-1210 cocok dengan sub-buku per sumber (I-8)", "SOFT", i8.length === 0,
+    i8.length === 0 ? `Cocok per ${formatDateLong(end)}` : detail(i8, "hubungi Administrator"));
 
   // P0-2: data sumber yang tidak dapat dibukukan apa adanya (diagnostik ERROR bertanggal ≤ akhir bulan) — buku memakai perlakuan aman sementara.
   const errs = errorDiagnostics(gl.result.diagnostics, end);

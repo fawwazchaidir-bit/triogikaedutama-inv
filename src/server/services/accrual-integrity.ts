@@ -4,7 +4,7 @@ import { prisma } from "../db";
 import { getAccrualStartDate } from "./accrual-settings";
 import { loadAccrualGl } from "./accrual-ledger";
 import { errorDiagnostics, type AccrualDiagnostic } from "@/lib/accounting/accrual/types";
-import { checkAccrualInvariants, preStartReversalLeaks, type InvariantViolation } from "@/lib/accounting/accrual/invariants";
+import { checkAccrualInvariants, checkVatSubledger, preStartReversalLeaks, type InvariantViolation } from "@/lib/accounting/accrual/invariants";
 import { monthEnd } from "@/lib/accounting/accrual/recognition";
 import { todayIso } from "@/lib/format";
 
@@ -12,6 +12,7 @@ import { todayIso } from "@/lib/format";
  * ═══════════ INTEGRITAS BUKU AKRUAL BERJALAN (`db:reconcile` butir 12) ═══════════
  * P0-2 (B-04): buku akrual disusun SEKALI sampai hari ini dalam mode diagnostik; setiap diagnostik ERROR = galat reconcile.
  * P0-4 (B-05) menambahkan invarian I-1…I-6 per akhir bulan dari S sampai bulan berjalan + hari ini, dan pemeriksaan R10a (P0-1).
+ * R6-A1 (audit PR #6 A-01): I-8 sub-buku PPN keluaran 2-1210 per sumber untuk S … hari ini = GALAT.
  */
 export interface RunningAccrualCheck {
   asOf: string;
@@ -19,7 +20,7 @@ export interface RunningAccrualCheck {
   /** Tanggal yang diperiksa invarian (akhir bulan S … bulan berjalan, ditambah hari ini). */
   dates: string[];
   diagnostics: AccrualDiagnostic[];
-  /** P0-4: I-1, I-2, I-3, I-6 (galat). */
+  /** P0-4: I-1, I-2, I-3, I-6; R6-A1: I-8 (galat). */
   errors: InvariantViolation[];
   /** P0-4: I-4, I-5 (peringatan). */
   warnings: InvariantViolation[];
@@ -30,7 +31,7 @@ export interface RunningAccrualCheck {
   /** Lama menyusun & memeriksa buku (ms). */
   ms: number;
 }
-const ERROR_CODES = new Set(["I-1", "I-2", "I-3", "I-6"]);
+const ERROR_CODES = new Set(["I-1", "I-2", "I-3", "I-6", "I-8"]);
 
 /** Akhir bulan dari bulan `S` sampai bulan `today` (inklusif), ditambah `today` — terurut, unik. */
 export function monthEndsThrough(S: string, today: string): string[] {
@@ -51,7 +52,7 @@ export async function checkRunningAccrualBook(today: string = todayIso(env().APP
   const t0 = performance.now();
   const gl = await loadAccrualGl(today);
   const dates = monthEndsThrough(S, today);
-  const violations = checkAccrualInvariants(gl.input, gl.result, dates);
+  const violations = [...checkAccrualInvariants(gl.input, gl.result, dates), ...checkVatSubledger(gl.input, gl.result, S, today)];
   // P-05 (audit P0): daftar pembalik jurnal pra-S diambil ULANG lewat SQL yang ditulis dari teks K-9 (jurnal manual pembalik bertanggal S…hari ini
   // atas jurnal bertanggal < S), tidak dari pemuat. Pemeriksaan kebocoran memakai daftar SQL ini, sehingga jurnal yang terlewat pemuat tetap tertangkap.
   const sqlIds = (await prisma.$queryRaw<{ id: string }[]>`

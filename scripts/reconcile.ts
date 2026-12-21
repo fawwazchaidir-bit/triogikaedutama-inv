@@ -23,7 +23,7 @@
  * 7c. nota kredit (WP-05): refund ≥ tanggal mulai buku akrual (dan ≥ tanggal invoice) punya nota kredit (kecuali pengembalian kelebihan bayar yang cerminnya melebihi total/pajak → peringatan); nota kredit refund = cermin refund-nya dan
  *     batal tepat bersama pembalikan refund-nya; Σ nota kredit terbit ≤ total & Σ PPN-nya ≤ pajak invoice; nomor sesuai status, penghitung tidak tertinggal
  * 12. buku akrual berjalan (P0-2/P0-4): buku akrual disusun SEKALI sampai hari ini; setiap diagnostik ERROR mesin (data sumber tidak sah) = galat;
- *     invarian I-1, I-2, I-3, I-6 per akhir bulan S … bulan berjalan + hari ini = galat, I-4/I-5 = peringatan; pembalik jurnal pra-S yang masih
+ *     invarian I-1, I-2, I-3, I-6 per akhir bulan S … bulan berjalan + hari ini dan I-8 sub-buku PPN 2-1210 S … hari ini (R6-A1) = galat, I-4/I-5 = peringatan; pembalik jurnal pra-S yang masih
  *     menyisakan kaki 1-1300/2-1100/laba rugi di buku akrual (R10a, P0-1) = galat
  *  9. tutup buku bulanan: periode tertutup berurutan dari bulan mulai pembukuan tanpa celah, kunci buku = akhir periode tertutup terakhir,
  *     total aset pada foto tiap periode tertutup = hitung ulang SQL murni dari data sumber (mendeteksi perubahan diam-diam pada periode yang sudah ditutup)
@@ -510,7 +510,7 @@ async function main() {
     if (v?.length) console.log(`Buku akrual dibekukan: ${v.length} bulan (${v.filter((r) => r.ok).length} foto cocok).`);
   }
 
-  // ───── 12. Buku akrual berjalan (P0-2 diagnostik mesin; P0-4 invarian I-1…I-6 per akhir bulan S … bulan berjalan + hari ini; P0-1 R10a) ─────
+  // ───── 12. Buku akrual berjalan (P0-2 diagnostik mesin; P0-4 invarian I-1…I-6 per akhir bulan S … bulan berjalan + hari ini; R6-A1 I-8; P0-1 R10a) ─────
   const accrualWarnings: string[] = [];
   {
     const { checkRunningAccrualBook } = await import("../src/server/services/accrual-integrity");

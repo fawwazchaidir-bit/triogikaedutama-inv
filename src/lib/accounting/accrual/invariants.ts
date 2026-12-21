@@ -9,6 +9,10 @@
  *   I-5  per baris invoice: diakui + sisa ditangguhkan + nota kredit ke 2-1300 + pembatalan = porsi DPP (dibuktikan dari baris BUKU BESAR, bukan hanya jejak mesin)
  *   I-6  saldo 2-1100 = Σ sisa tagihan pemasok disetujui (WP-07); saldo 1-1500 = Σ sisa jadwal prabayar (WP-08) — per entri dibuktikan dari baris
  *        BUKU BESAR (kaki lawan entri & pembaliknya, amortisasi, bagian saldo awal), tidak pernah negatif, nol setelah manfaat berakhir / entri dibalik
+ *   I-7  jembatan laba kas ↔ akrual (`checkProfitBridge`). Catatan (audit PR #6 A-01): I-7(a) "selisih tidak terjelaskan = 0" SETARA dengan I-2 —
+ *        terpenuhi setiap jurnal seimbang, sehingga salah posting yang seimbang (mis. kaki PPN ke pendapatan) lolos I-7(a).
+ *   I-8  sub-buku PPN keluaran 2-1210 (`checkVatSubledger`, R6-A1): mutasi 2-1210 per SUMBER = ekspektasi yang dihitung dari MASUKAN. Inilah
+ *        pemeriksa PPN; salah posting PPN ↔ pendapatan yang lolos I-1…I-7 tertangkap di sini.
  */
 import { balanceSheet, CODE_REVENUE, groupJournals, trialBalance, type GlAccount } from "../ledger";
 import { CODE_CUSTOMER_ADVANCE, CODE_DEFERRED_REVENUE, CODE_PAYABLE, CODE_PREPAID_EXPENSE, CODE_RECEIVABLE } from "./accounts";
@@ -18,8 +22,11 @@ import { effectiveCancelDate, type AccrualResult } from "./derive";
 import { asGlLines, deferredDelta, type AccrualInput, type AccrualLine } from "./types";
 import { profitBridge, type ProfitBridge } from "./bridge";
 import { CODE_OPENING_EQUITY } from "../ledger";
+import { CODE_VAT_OUT } from "../tax";
+import { classifyPaymentForBook } from "../payment-cash";
+import type { AccrualSource } from "./types";
 
-export type InvariantCode = "I-1" | "I-2" | "I-3" | "I-4" | "I-5" | "I-6" | "I-7";
+export type InvariantCode = "I-1" | "I-2" | "I-3" | "I-4" | "I-5" | "I-6" | "I-7" | "I-8";
 export interface InvariantViolation { code: InvariantCode; date: string; message: string }
 
 /** Saldo debit − kredit akun sampai dengan `d`. */
@@ -228,7 +235,8 @@ export function checkAccrualInvariants(input: AccrualInput, result: AccrualResul
  *   c. R3c: mutasi 3-2100 dari pembayaran = Σ (uang + PPh) pembayaran dalam rentang yang TIDAK dibukukan buku kas (dihitung dari keluaran buku kas,
  *      bukan dari klasifikasi mesin akrual);
  *   d. R10a: mutasi 3-2100 dari jurnal pembalik pra-S = Σ kaki laba rugi, piutang, utang usaha, dan 3-2100 jurnal yang sama di buku kas.
- * Pembatalan tagihan pemasok pembuka dan selisih pajak hanya DIRINCI (bridge.ts) — rumus ekspektasinya belum ditetapkan dokumen.
+ * Pembatalan tagihan pemasok pembuka hanya DIRINCI (bridge.ts). Selisih pajak: PPN keluaran 2-1210 diperiksa per sumber oleh I-8
+ * (`checkVatSubledger`); I-7(a) setara I-2 sehingga tidak menangkap salah posting seimbang.
  */
 export function checkProfitBridge(input: AccrualInput, result: AccrualResult, from: string, to: string, bridge?: ProfitBridge): InvariantViolation[] {
   const f = from < input.startDate ? input.startDate : from;
@@ -295,4 +303,115 @@ export function preStartReversalLeaks(input: AccrualInput, result: AccrualResult
     }
   }
   return out;
+}
+
+/** Satu kunci sub-buku PPN: sumber (ACCRUAL_OPENING dipecah per bagian `opening:<bagian>`). Nilai = debit − kredit 2-1210 dalam rentang. */
+export interface VatSubledgerRow { key: string; book: number; expected: number; difference: number }
+export interface VatSubledger { from: string; to: string; rows: VatSubledgerRow[]; book: number; expected: number }
+
+const CASH_MIRROR: ReadonlySet<string> = new Set<AccrualSource>(["CASH_ENTRY", "MANUAL", "TRANSFER", "OPENING_CASH"]);
+
+/**
+ * I-8 (R6-A1, audit PR #6 A-01): sub-buku PPN keluaran 2-1210 buku akrual untuk rentang [from, to] (dipotong ke ≥ S). Sisi BUKU = Σ (debit − kredit)
+ * baris 2-1210 hasil mesin per sumber. Sisi EKSPEKTASI dihitung dari MASUKAN (invoice, pembayaran, nota kredit, akun kas) — bukan dari baris mesin
+ * akrual — dengan aturan RENCANA §5 / keputusan #89 (debit − kredit):
+ *   INVOICE_ISSUE    −Σ pajak invoice terbit dalam rentang (R1)
+ *   CREDIT_NOTE      +Σ PPN nota kredit terbit dalam rentang; −Σ PPN nota kredit yang dibatalkan dalam rentang (R4)
+ *   INVOICE_CANCEL   +Σ (pajak − PPN nota kredit aktif − PPN pembayaran yang selesai di saldo awal, #89) atas invoice batal dalam rentang (R5)
+ *   INVOICE_PAYMENT  +Σ PPN pembalik salah catat ≥ S atas pembayaran < S invoice < S (R3c, #89)
+ *   ACCRUAL_OPENING  hanya bila S dalam rentang — opening:transfer = saldo 2-1210 buku kas per S−1; opening:receivable (b1) = −Σ PPN belum dibayar
+ *                    invoice < S; opening:advance (b3) = +Σ PPN yang dibukukan buku kas atas uang muka < S invoice ≥ S
+ *   CASH_ENTRY / MANUAL / TRANSFER / OPENING_CASH   = baris 2-1210 buku kas yang sama (setoran PPN, jurnal manual) — tafsiran R6-A1: buku akrual
+ *                    menyalin baris itu apa adanya (R10), sehingga "sumber lain = 0" tidak berlaku untuknya (lihat ARCHITECTURE §10m)
+ *   sumber lain      0 (REVENUE_RECOGNITION, BILL, PREPAID_AMORTIZATION, ACCRUAL_JOURNAL tidak pernah menyentuh 2-1210)
+ * Keputusan validasi masukan (invoice/nota kredit tidak sah) memakai diagnostik mesin, seperti I-7(c). Entri kas yang tertaut tagihan pemasok /
+ * berjadwal prabayar dikeluarkan dari kedua sisi (kaki lawannya diganti R8/R9). Residu pembulatan C-13 (#91) tidak berlaku di sini: residu itu
+ * berasal dari PPN pembayaran di buku KAS, sedangkan buku akrual tidak punya kaki PPN pembayaran selain R3c — toleransi = 0.
+ */
+export function vatSubledger(input: AccrualInput, result: AccrualResult, from: string, to: string): VatSubledger {
+  const S = input.startDate;
+  const f = from < S ? S : from;
+  const vatId = idOf(input.coa, CODE_VAT_OUT);
+  const inRange = (d: string) => d >= f && d <= to;
+  const book = new Map<string, number>(), expected = new Map<string, number>();
+  const add = (m: Map<string, number>, key: string, v: number) => { if (v !== 0) m.set(key, (m.get(key) ?? 0) + v); };
+  if (to < f || !vatId) return { from: f, to, rows: [], book: 0, expected: 0 };
+
+  const linkedEntries = new Set([...input.billPayments.map((b) => b.cashEntryId), ...input.prepaidSchedules.map((p) => p.cashEntryId)]);
+  const keyOf = (l: { source: string; sourceId: string }) => (l.source === "ACCRUAL_OPENING" ? `ACCRUAL_OPENING:${l.sourceId}` : l.source);
+  const skipLinked = (l: { source: string; sourceId: string }) => l.source === "CASH_ENTRY" && linkedEntries.has(l.sourceId);
+  for (const l of result.lines) if (l.accountId === vatId && inRange(l.date) && !skipLinked(l)) add(book, keyOf(l), l.debit - l.credit);
+
+  const diag = (code: string) => new Set(result.diagnostics.filter((x) => x.code === code).map((x) => x.sourceId));
+  const invalidInv = diag("INVOICE_INVALID"), invalidNote = diag("CREDIT_NOTE_INVALID");
+  const bookable = (inv: AccrualInput["invoices"][number]) => {
+    if (invalidInv.has(inv.id)) return false;
+    const c = effectiveCancelDate(inv);
+    return !(inv.invoiceDate < S && c !== null && c < S);
+  };
+  const openings = new Map(input.accounts.map((a) => [a.id, a.openingDate]));
+  type Pay = AccrualInput["payments"][number];
+  const status = (p: Pay) => classifyPaymentForBook({ date: p.date, accountId: p.accountId, ...(p.excluded ? { excluded: true } : {}) }, openings);
+  /** #89: PPN pembayaran invoice < S yang dilewati buku kas sudah selesai di saldo awal (diturunkan ulang dari teks keputusan). */
+  const settledInOpening = (p: Pay, inv: AccrualInput["invoices"][number]) => {
+    if (inv.invoiceDate >= S) return false;
+    const st = status(p);
+    if (st !== "BEFORE_OPENING" && st !== "SKIPPED_REVERSAL") return false;
+    if (p.date < S) return true;
+    const open = p.accountId ? openings.get(p.accountId) : undefined;
+    return st === "SKIPPED_REVERSAL" && open !== undefined && open <= S;
+  };
+  const paysOf = new Map<string, Pay[]>();
+  for (const p of input.payments) (paysOf.get(p.invoiceId) ?? paysOf.set(p.invoiceId, []).get(p.invoiceId)!).push(p);
+  const notesOf = new Map<string, AccrualInput["creditNotes"]>();
+  for (const n of input.creditNotes) if (!invalidNote.has(n.id)) (notesOf.get(n.invoiceId) ?? notesOf.set(n.invoiceId, []).get(n.invoiceId)!).push(n);
+
+  const vatBookedByCash = new Map<string, number>(); // PPN yang dibukukan buku kas per pembayaran (kredit − debit)
+  for (const l of result.cashLines) if (l.source === "INVOICE_PAYMENT" && l.accountId === vatId) vatBookedByCash.set(l.sourceId, (vatBookedByCash.get(l.sourceId) ?? 0) + l.credit - l.debit);
+  const openingInRange = inRange(S);
+
+  for (const inv of input.invoices) {
+    if (!bookable(inv)) continue;
+    const pays = paysOf.get(inv.id) ?? [];
+    if (inv.invoiceDate >= S && inRange(inv.invoiceDate)) add(expected, "INVOICE_ISSUE", -inv.tax);
+    for (const n of notesOf.get(inv.id) ?? []) {
+      if (inRange(n.date)) add(expected, "CREDIT_NOTE", n.vat);
+      if (n.cancelDate != null && inRange(n.cancelDate)) add(expected, "CREDIT_NOTE", -n.vat);
+    }
+    const c = effectiveCancelDate(inv);
+    if (c !== null && c >= S && inRange(c)) {
+      const noted = (notesOf.get(inv.id) ?? []).filter((n) => n.date <= c && (n.cancelDate == null || n.cancelDate > c)).reduce((s, n) => s + n.vat, 0);
+      const outside = pays.filter((p) => p.date <= c && settledInOpening(p, inv)).reduce((s, p) => s + p.vat, 0);
+      add(expected, "INVOICE_CANCEL", inv.tax - noted - outside);
+    }
+    for (const p of pays) {
+      if (p.date < S || !inRange(p.date)) continue;
+      const st = status(p);
+      if (st !== "COUNTED" && st !== "NO_ACCOUNT" && settledInOpening(p, inv)) add(expected, "INVOICE_PAYMENT", p.vat);
+    }
+    if (openingInRange) {
+      const before = pays.filter((p) => p.date < S);
+      if (inv.invoiceDate < S) add(expected, "ACCRUAL_OPENING:opening:receivable", -(inv.tax - before.reduce((s, p) => s + p.vat, 0)));
+      else add(expected, "ACCRUAL_OPENING:opening:advance", before.reduce((s, p) => s + (vatBookedByCash.get(p.id) ?? 0), 0));
+    }
+  }
+  for (const l of result.cashLines) {
+    if (l.accountId !== vatId) continue;
+    if (openingInRange && l.date < S) add(expected, "ACCRUAL_OPENING:opening:transfer", l.debit - l.credit);
+    else if (l.date >= S && inRange(l.date) && CASH_MIRROR.has(l.source) && !skipLinked(l)) add(expected, l.source, l.debit - l.credit);
+  }
+
+  const keys = [...new Set([...book.keys(), ...expected.keys()])].sort();
+  const rows = keys.map((key) => { const b = book.get(key) ?? 0, e = expected.get(key) ?? 0; return { key, book: b, expected: e, difference: b - e }; })
+    .filter((r) => r.book !== 0 || r.expected !== 0); // kunci yang bersih nol di kedua sisi (mis. nota kredit terbit lalu batal) tidak ditampilkan
+  return { from: f, to, rows, book: rows.reduce((s, r) => s + r.book, 0), expected: rows.reduce((s, r) => s + r.expected, 0) };
+}
+
+/** I-8: satu pelanggaran per sumber yang mutasi 2-1210-nya berbeda dari ekspektasi masukan (toleransi 0). */
+export function checkVatSubledger(input: AccrualInput, result: AccrualResult, from: string, to: string): InvariantViolation[] {
+  const v = vatSubledger(input, result, from, to);
+  return v.rows.filter((r) => r.difference !== 0).map((r) => ({
+    code: "I-8" as const, date: to,
+    message: `sub-buku PPN 2-1210 ${v.from}…${v.to} sumber ${r.key}: buku akrual ${r.book} ≠ ekspektasi ${r.expected} (selisih ${r.difference})`,
+  }));
 }
