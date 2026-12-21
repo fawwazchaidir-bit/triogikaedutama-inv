@@ -2,20 +2,23 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { Prisma } from "@prisma/client";
 
 /**
- * Sela uji: `beforeAllocate` dijalankan SETELAH penerbitan lolos `assertBooksOpen` dan SEBELUM nomor dialokasikan (di dalam transaksi pemrosesan web) —
- * tempat tutup buku sungguhan (`closePeriod`) dapat berlomba dengan pemrosesan. Kunci bersama 'books_lock' baru dipegang transaksi web pada UPDATE invoice
- * (trigger invoices_zz_issue_lock), SESUDAH sela ini; sebelum itu tutup buku (kunci eksklusif) dapat selesai.
+ * Sela uji: `afterPrecheck` dijalankan di dalam transaksi pemrosesan web SETELAH pra-cek lolos (buku masih terbuka) dan SEBELUM invoice dibuat/dikunci
+ * (titik `peekNextInvoiceNumber`) — tempat tutup buku sungguhan (`closePeriod`) dapat berlomba dengan pemrosesan.
+ * Penyesuaian R7-B1 (penggabungan dengan main, R6-B4/A-11): `lockInvoice` kini mengambil kunci bersama 'books_lock' LEBIH DULU daripada baris invoice, jadi
+ * sejak transaksi web memegang kunci invoice (penerbitan) tutup buku (kunci eksklusif) menunggu transaksi itu selesai. Sela lama (sebelum nomor dialokasikan,
+ * sesudah kunci invoice) menjalankan `closePeriod` DI DALAM transaksi web yang sedang memegang kunci bersama itu = menunggu dirinya sendiri (test habis waktu).
+ * Sela dipindah ke sebelum kunci invoice: tutup buku yang menang di sela ini ditolak pemeriksaan buku saat penerbitan → 409 BOOKS_CLOSED, rollback total.
  */
-const hooks = vi.hoisted(() => ({ beforeAllocate: null as null | (() => Promise<void>) }));
+const hooks = vi.hoisted(() => ({ afterPrecheck: null as null | (() => Promise<void>) }));
 vi.mock("@/server/services/numbering", async (importOriginal) => {
   const m = await importOriginal<typeof import("@/server/services/numbering")>();
   return {
     ...m,
-    allocateInvoiceNumber: async (...a: Parameters<typeof m.allocateInvoiceNumber>) => {
-      const h = hooks.beforeAllocate;
-      hooks.beforeAllocate = null;
+    peekNextInvoiceNumber: async (...a: Parameters<typeof m.peekNextInvoiceNumber>) => {
+      const h = hooks.afterPrecheck;
+      hooks.afterPrecheck = null;
       await h?.();
-      return m.allocateInvoiceNumber(...a);
+      return m.peekNextInvoiceNumber(...a);
     },
   };
 });
@@ -86,7 +89,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   setDay("2026-12-08");
   await resetDb();
-  hooks.beforeAllocate = null;
+  hooks.afterPrecheck = null;
   fx = await seedFixtures({ finance: true, openingDate: "2026-09-01" });
   await setAccrualStart(S);
   const coa = await prisma.coaAccount.create({ data: { code: "1-1210", name: "Midtrans (dalam penyelesaian)", type: "ASET", manualEntry: false } });
@@ -122,12 +125,13 @@ describe("balapan tutup buku (kas + akrual SUNGGUHAN) di sela pemrosesan pembaya
     await closeThroughOctober();
     const p = payload({ registration: { registeredAt: "2026-11-10T13:58:41+07:00" }, payment: { paidAt: PAID } });
     expect(p).toBeTruthy();
-    hooks.beforeAllocate = async () => { await close(11, "November ditutup di sela pemrosesan web"); };
+    hooks.afterPrecheck = async () => { await close(11, "November ditutup di sela pemrosesan web"); };
     const before = await counts();
     const r = await post(p);
     expect(r.status, JSON.stringify(r.body)).toBe(409);
     expect(r.body.error).toMatchObject({ code: "CONFLICT", reason: "BOOKS_CLOSED" });
-    expect(r.body.error?.message).toMatch(/^Buku sudah ditutup sampai 2026-11-30/);
+    // R7-B1: penolakan kini datang dari pemeriksaan buku layanan penerbitan (tanggal dalam kata-kata), bukan dari trigger (tanggal ISO) — kode dan alasan sama.
+    expect(r.body.error?.message).toMatch(/^Buku sudah ditutup sampai 30 November 2026/);
     expect(await counts()).toEqual(before); // tak ada pelanggan, produk, invoice, pembayaran, ataupun nomor terpakai
     expect(await expectAccrualLockWithinCashLock()).toEqual({ accrual: "2026-11-30", cash: "2026-11-30" });
     const [ev] = await prisma.integrationEvent.findMany({ where: { externalId: extIdOf(p) } });
