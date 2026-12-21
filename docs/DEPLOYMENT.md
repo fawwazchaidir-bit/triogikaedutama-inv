@@ -230,25 +230,39 @@ Semua pemeriksaan di blok ini **hanya-baca** (`SELECT`) dan dijalankan **Adminis
 pada produksi. `psql` tidak menerima parameter `?schema=` milik Prisma: pakai `psql "<DATABASE_URL tanpa ?schema=…>" -f <skrip>`. Catat keluaran
 setiap langkah di catatan rilis dan di [GERBANG-RILIS-JANUARI-2027.md](GERBANG-RILIS-JANUARI-2027.md) (gerbang 2).
 
+**0.0 Ambil paket skrip pra-deploy dari commit rilis PR #6 (P6-1).** Skrip-skrip di blok ini (`audit-ppn-inklusif.sql`, `pra-deploy-*.sql`) **tidak
+ada** di kode yang sedang terpasang di produksi, dan K-14/C-14/C-18 juga tidak ada di commit PR #5 (`7a7d490`). Karena itu, sebelum langkah apa pun,
+ambil skrip dari commit rilis PR #6 ke folder terpisah — tanpa mengubah checkout yang sedang dipakai:
+
+```bash
+git fetch origin                                   # di folder aplikasi; tidak mengubah checkout
+mkdir -p /tmp/fms-pra-deploy && git archive <SHA_RILIS_PR6> scripts/sql | tar -x -C /tmp/fms-pra-deploy
+ls /tmp/fms-pra-deploy/scripts/sql                 # harus berisi audit-ppn-inklusif.sql dan 4 berkas pra-deploy-*.sql
+```
+
+Semua perintah `psql … -f` di blok 0 memakai salinan ini: `-f /tmp/fms-pra-deploy/scripts/sql/<berkas>`. `<SHA_RILIS_PR6>` = commit yang akan
+di-deploy (dicatat di gerbang 2 lembar gerbang).
+
 **Prasyarat skema.** Skrip 0.2 (1)–(3) membaca tabel/kolom buku akrual dari migrasi **PR #5** (`invoice_items.recognition`, `vendor_bills`,
 `company_settings.accrualStartDate`). Jadi skrip ini dijalankan **setelah migrasi PR #5 dan sebelum migrasi PR #6**
 (`20261216000000_vendor_bill_vendor_snapshot`, `20261217000000_p2_db_guards`, `20261217000100_p2_c03_creditnote_tombstone`).
 
 - **PR #5 sudah terpasang lebih dulu:** jalankan blok 0 seluruhnya sebelum langkah 2 (backup) rilis PR #6.
 - **Deploy gabungan PR #5 + PR #6 pada 6 Jan 2027 (#97)** — aplikasi tetap **mati** (jendela pemeliharaan) dari awal sampai akhir:
-  1. 0.1 (PPN inklusif) → langkah 1 (environment) → langkah 2 (**backup** — titik rollback);
+  1. 0.0 (ambil paket skrip) → 0.1 (PPN inklusif, `psql` dari paket — skema lama sudah cukup) → langkah 1 (environment) → langkah 2 (**backup** — titik rollback);
   2. **migrasi PR #5:** checkout commit merge PR #5 di `main` (`7a7d490`) → `npm ci` → `npm run db:migrate` (16 migrasi s.d.
      `20261215000300_p0_credit_note_backfill_subxact`; simpan log + `NOTICE` backfill, 7.3) — **jangan** nyalakan aplikasi;
-  3. **skrip pra-deploy 0.2 (1)–(4)** — bila ada penghenti (lihat tabel), hentikan rilis PR #6: `npm run build` (masih di commit PR #5) lalu nyalakan aplikasi versi PR #5 saja
+  3. **skrip pra-deploy 0.2 (1)–(4) dari paket `/tmp/fms-pra-deploy`** (bukan dari checkout `7a7d490`, yang belum memuat K-14/C-14/C-18) — bila ada penghenti (lihat tabel), hentikan rilis PR #6: `npm run build` (masih di commit PR #5) lalu nyalakan aplikasi versi PR #5 saja
      atau pulihkan backup sesuai 7.6, lalu laporkan;
   4. **migrasi PR #6:** checkout commit rilis PR #6 → `npm ci` → `npm run build` → `npm run db:migrate` (3 migrasi) → nyalakan aplikasi →
      lanjut langkah 4 (reconcile) dst.
 
-0.1 **P0-6 langkah 0 — pemeriksaan PPN inklusif** (hanya-baca; salinan data produksi atau produksi): `npm run db:audit-ppn-inklusif` (mencetak keputusan; kode keluar 0 = cabang A, 3 = cabang B) — atau `psql "<DATABASE_URL tanpa ?schema=…>" -f scripts/sql/audit-ppn-inklusif.sql`
+0.1 **P0-6 langkah 0 — pemeriksaan PPN inklusif** (hanya-baca; salinan data produksi atau produksi): pada deploy dari versi lama (kode produksi belum memuat skrip ini) pakai `psql "<DATABASE_URL tanpa ?schema=…>" -f /tmp/fms-pra-deploy/scripts/sql/audit-ppn-inklusif.sql` (P6-1); `npm run db:audit-ppn-inklusif` (mencetak keputusan; kode keluar 0 = cabang A, 3 = cabang B) hanya bila kode PR #5 sudah terpasang
    (`psql` tidak menerima parameter `?schema=` milik Prisma). Catat hasil keempat bagiannya di catatan rilis. **Ada invoice 2026** di bagian 1/2 →
    K-13 cabang B (P1, tenggat sebelum tutup buku Januari 2027) dan laporkan ke CEO; draft di bagian 4 bertanggal ≥ `S` akan ditolak saat diajukan (422); yang sudah diajukan ditolak saat diterbitkan (409) — kembalikan ke staf untuk mengganti pajaknya.
 
-0.2 **Empat skrip pra-deploy, berurutan:**
+0.2 **Empat skrip pra-deploy, berurutan** (`psql "<DATABASE_URL tanpa ?schema=…>" -f /tmp/fms-pra-deploy/scripts/sql/<berkas>`; diuji dari awal pada
+database kosong berskema lama → migrasi PR #5 → keempat skrip → migrasi PR #6, P6-1):
 
 | # | Skrip | Yang diperiksa | Hasil yang diharapkan | Bila tidak kosong |
 |--:|---|---|---|---|
