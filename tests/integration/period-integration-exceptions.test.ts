@@ -8,7 +8,7 @@ import { closePeriod, getPeriodChecklist } from "@/server/services/periods";
 import { todayIso } from "@/lib/format";
 
 /**
- * WI-9 (usulan W-2): pemeriksaan tutup periode memuat butir PERINGATAN (SOFT) "pengecualian integrasi OPEN bertanggal ≤ akhir bulan". Pengecualian yang
+ * WI-9 (keputusan CEO #116): pemeriksaan tutup periode memuat butir PERINGATAN (SOFT) "pengecualian integrasi OPEN bertanggal ≤ akhir bulan". Pengecualian yang
  * diselesaikan SESUDAH bulannya ditutup memaksa bulan itu dibuka kembali (dan membuka kembali bulan akrual yang beku itu mahal) — jadi Finance harus
  * mengakuinya satu per satu (dengan catatan, seperti peringatan tutup buku lainnya). Tanggal = tanggal bayar (WIB) dari payload tersimpan.
  * Baris kotak masuk dibuat langsung (isi payload minimal) agar tes ini tidak bergantung pada jalur pemrosesan pembayaran.

@@ -10,10 +10,10 @@
 | U-2 | 21 Des 2026 | Urutan kode akun pada hash foto (C-18) — pengesahan perubahan `period-hash.ts` | ~~Menunggu CEO~~ **Disetujui CEO 21 Des 2026: opsi A (sahkan urutan hash code unit C-18)** — belum dicatat di BUSINESS-DECISIONS (wewenang CEO/sesi audit, #98a) → **dicatat sebagai #100 oleh sesi audit, 21 Des 2026** |
 | U-3 | 21 Des 2026 | Selisih PPN > Rp1 setelah nota kredit pada invoice berpembayaran lama: galat atau peringatan `db:reconcile` | ~~Menunggu CEO~~ **Dijawab CEO 21 Des 2026: opsi A (tetap GALAT)** — belum dicatat di BUSINESS-DECISIONS (wewenang CEO/sesi audit, #98a) → **dicatat sebagai #101 oleh sesi audit, 21 Des 2026** |
 | U-4 | 21 Des 2026 | R6-B1: penyesuaian berbatas mode pada 7 berkas test integrasi lama + 2 skip beralasan (perluasan pengecualian §2.4 #90(b)) | **Disetujui CEO 21 Des 2026: opsi A** — dicatat sesi audit sebagai **#103** |
-| W-1 | 21 Des 2026 | Integrasi web utama → FMS fase 1: enam butir keputusan integrasi + sembilan pertanyaan terbuka kontrak §14 (isi yang sebelumnya ditulis sebagai baris bernomor 88 versi PR #7; audit P7-G1/P7-G2) | **Menunggu CEO** — lembar keputusan [`KEPUTUSAN-CEO-PR7-2026-12-21.md`](KEPUTUSAN-CEO-PR7-2026-12-21.md) butir 2a–2g dan 3.1–3.9; belum dicatat di BUSINESS-DECISIONS (wewenang CEO/sesi audit, #98a) |
-| W-2 | 21 Des 2026 | Integrasi web utama → FMS di era buku akrual: ketetapan WI-1…WI-11 (isi yang sebelumnya ditulis sebagai baris bernomor 89 versi PR #7; audit P7-G1/P7-G2/P7-G3) | **Menunggu CEO** — lembar keputusan [`KEPUTUSAN-CEO-PR7-2026-12-21.md`](KEPUTUSAN-CEO-PR7-2026-12-21.md) butir 1a, 4a–4d, 5a; belum dicatat di BUSINESS-DECISIONS (wewenang CEO/sesi audit, #98a) |
 | W-3 | 21 Des 2026 | Pengecualian aturan main RENCANA-AKRUAL §2 oleh PR #7: kolom baru pada tabel lama `invoices` dan `payments` (§2.3), trigger baru pada tabel lama (`invoices_external_immutable`, `customers_external_immutable`; K-12), penggantian indeks unik pelanggan dengan indeks parsial, dan perubahan 14 berkas test lama (§2.4) (audit P7-G5) | **Menunggu CEO** — setelah dijawab, sesi audit menambahkannya ke RENCANA §2 dengan nomor keputusan |
 | W-4 | 21 Des 2026 | Retensi data pribadi pada `integration_events.requestBody` (audit P7-6; INSTRUKSI-PERBAIKAN-PR7 R7-C7(d)) | **Menunggu CEO** — pengerjaan menunggu keputusan |
+
+> **Catatan penomoran (R7-A1, revisi 21 Des 2026).** ~~W-1~~ dan ~~W-2~~ **tidak ada lagi**: keduanya (integrasi web utama fase 1 + sembilan pertanyaan kontrak, dan ketetapan WI-1…WI-11 era buku akrual) sudah **dijawab CEO pada 21 Des 2026** dan dicatat sesi audit sebagai keputusan resmi **#104–#117** di [`BUSINESS-DECISIONS.md`](BUSINESS-DECISIONS.md) (lembar keputusan: [`KEPUTUSAN-CEO-PR7-2026-12-21.md`](KEPUTUSAN-CEO-PR7-2026-12-21.md); pemetaan label kontrak → nomor resmi: [`INTEGRASI-WEB-UTAMA.md`](INTEGRASI-WEB-UTAMA.md) §1.1). Nomor W-3 dan W-4 tidak diganti agar rujukan yang sudah beredar tetap berlaku.
 
 ---
 
@@ -104,103 +104,6 @@ bernomor di `BUSINESS-DECISIONS.md` dan baris pengecualian di RENCANA §2 mengik
 
 ---
 
-## W-1 · Integrasi web utama → FMS fase 1: enam butir keputusan integrasi dan sembilan pertanyaan terbuka kontrak (R7-A1; audit PR #7, temuan P7-G1 dan P7-G2)
-
-**Asal-usul (fakta; tidak dilebih-lebihkan dan tidak dikurangi).**
-
-- Enam butir di bawah **disampaikan langsung oleh CEO di sesi developer** pada brief integrasi, 19 Des 2026, bersama permintaan: *"Catat keputusan ini dan susun kontrak API nya untuk saya review dulu"*. Kontrak [`INTEGRASI-WEB-UTAMA.md`](INTEGRASI-WEB-UTAMA.md) disusun sesudahnya, untuk di-review CEO.
-- Sembilan pertanyaan terbuka kontrak (§14) **dijawab CEO di sesi developer 20 Des 2026** dengan kalimat *"1-9 saya setuju semua sesuai usulan"*.
-- Sesi developer lalu mencatat keduanya di `BUSINESS-DECISIONS.md` (mula-mula sebagai "#68" pada 15 Des, nomor yang bentrok, lalu diberi nomor ulang 88 pada 20 Des tanpa memeriksa PR #6) dan menandai kontrak "disetujui pemilik". Itu **bukan** pencatatan resmi: pencatatan keputusan adalah wewenang CEO/sesi audit (#98a), dan nomor 88 versi PR #7 bertabrakan dengan keputusan buku akrual bernomor sama (I-4/I-5/I-7) yang sudah dikonfirmasi CEO 21 Des 2026 (audit PR #6/#7/#8 §4, P7-G1/P7-G2).
-- R7-A1 mengeluarkan baris itu dari `BUSINESS-DECISIONS.md` di branch PR #7 (versi `main` dipakai seluruhnya) dan memindahkan isinya ke sini. **Belum ada satu pun butir di bawah yang tercatat sebagai keputusan bernomor.** Nomor resmi (#103 dst.) diberikan sesi audit setelah CEO menjawab lembar keputusan (jawaban paling lambat 8 Jan 2027).
-
-**Pertanyaan.** Apakah CEO mengonfirmasi (atau mengubah) enam butir integrasi fase 1 berikut dan jawaban atas sembilan pertanyaan terbuka kontrak, agar dicatat resmi? Kode fase 1 sudah dibuat mengikuti butir-butir ini, tetapi PR #7 belum di-merge dan belum ada di produksi.
-
-**Isi usulan (dari kontrak §1).**
-
-| # | Butir | Konsekuensi teknis (sebagaimana terimplementasi) |
-|---|---|---|
-| 1 | Invoice **terbit otomatis** tanpa persetujuan Finance; pengamannya laporan/kotak **Pengecualian integrasi** | Endpoint membuat dan menerbitkan invoice dalam satu transaksi, oleh pengguna sistem berperan Finance Manager. Penolakan bisnis masuk kotak Pengecualian (lonceng + notifikasi desktop). Ini pengecualian atas pola Staf-ajukan / Finance-Manager-setujui (#23, #75) — lihat juga W-2 (WI-10) |
-| 2 | Dibuat akun kas **"Midtrans (dalam penyelesaian)"**; pembayaran masuk ke sana, pencairan ke BCA dicatat Finance sebagai **Transfer** | Kredensial integrasi punya pengaturan *Akun penerima pembayaran* dan *Tanggal go-live*. Pencairan = fase 3 (di luar PR ini) |
-| 3 | **Biaya layanan Midtrans tidak dicatat** per transaksi; selisih kecil dibereskan saat pencairan | `payment.amount` = nominal program; `serviceFee`/`grossAmount` hanya informasi di `payments.externalMeta` |
-| 4 | **Tanpa PPN** (asumsi non-PKP) | Produk dan baris invoice tanpa konfigurasi pajak. Bila Trilogika PKP atau kelak PKP → kontrak versi baru (lihat pertanyaan 5a di lembar keputusan) |
-| 5 | **Satu pelanggan per peserta**, kunci unik = **email** (huruf kecil) | Pelanggan asal web diidentifikasi `(web-utama, email)`, bukan nama+kota |
-| 6 | **Hanya pesanan online berbayar setelah tanggal go-live** yang dibuatkan invoice; gratis, manual, dan data lama tidak | Filter di web dan di FMS (`BEFORE_GO_LIVE`) |
-
-Mekanisme: web mencatat pembayaran terverifikasi → outbox → `POST /api/integration/v1/participant-payments` (HMAC + `Idempotency-Key` + kunci alami `externalId`) → FMS membuat dan menerbitkan invoice serta mencatat pembayaran dalam satu transaksi → web menarik PDF dan mengirim email. Pendaftaran/pembayaran peserta tidak pernah menunggu FMS.
-
-**Sembilan pertanyaan terbuka kontrak (§14) dan usulannya.**
-
-| # | Pertanyaan | Usulan |
-|---|---|---|
-| 3.1 | Satuan baris invoice | "Peserta" |
-| 3.2 | Pengguna sistem | Satu pengguna sistem non-login per kredensial |
-| 3.3 | Email peserta kosong/tidak sah | Tidak dikirim ke FMS; ditandai "perlu tindakan admin" di web |
-| 3.4 | Rekening di invoice DP | Rekening BCA lembaga |
-| 3.5 | Pengirim & isi email | Templat disetujui pemilik (dikirim web; sakelar email bawaan mati) |
-| 3.6 | Residu pembulatan saat pencairan | Lebih → 4-2100 Pendapatan Lain-lain; kurang → 6-1800 Administrasi & Biaya Bank (manual Finance) |
-| 3.7 | Nama program berubah setelah invoice terbit | Invoice lama tidak berubah (snapshot) |
-| 3.8 | Kegagalan permanen lalu diperbaiki | Web mengirim ulang dengan `Idempotency-Key` baru; anti-ganda tetap terjaga oleh `externalId` |
-| 3.9 | Pesanan dengan promo/referral | Hanya potongan harga yang dicatat; kode promo sebagai informasi |
-
-**Catatan implementasi v1.0** (tidak mengubah enam butir; daftar lengkap deviasi dari draf v0.1 ada di kontrak §15): (a) akun penerima dan go-live diatur per kredensial; tanggal saldo awal akun harus sebelum go-live dan pembayaran sesudah saldo awal akun (`ACCOUNT_OPENING_DATE`); akun Midtrans dibuat Administrator; (b) pelaku invoice/pembayaran = pengguna sistem non-login per kredensial (peran Finance Manager); (c) pembayaran web dicatat sebagai pembayaran biasa (bukan DP-saat-terbit, tanpa bukti file) dan penerimaan kas serupa tidak pernah menolaknya (penanda `AUTO:` + audit); (d) kiriman ulang untuk `externalId` yang sudah tercatat selalu dijawab `200` meski buku kemudian ditutup, dan setelah perbaikan di FMS web memakai `Idempotency-Key` baru; (e) kotak **Pengecualian integrasi** (izin `integration:exceptions`) menyimpan payload lengkap agar **Proses ulang** dapat dijalankan Finance; **Tandai selesai** wajib beralasan dan tidak membukukan apa pun; (f) pelanggan asal web tidak muncul di pilihan invoice, nama pelanggan lama tidak ditimpa; (g) pelunasan, refund, void, dan pembatalan pendaftaran belum diotomasi (fase 2 = PR terpisah, #98c).
-
-**Rekomendasi auditor** (lembar keputusan CEO, bagian 2–3; bukan jawaban CEO): 2a setuju **bersyarat** (pencocokan harian dengan laporan settlement Midtrans; FM meninjau daftar invoice otomatis mingguan; kotak Pengecualian bersih sebelum tutup buku); 2b setuju, dengan sistem **mewajibkan** akun penerima = akun penampung; 2c setuju; 2d setuju bila lembaga memang non-PKP, **dengan pengaman** (pengaturan PKP → pesanan ditolak ke Pengecualian); 2e dan 2f setuju; 2g (usulan auditor: `fraud_status` wajib untuk `capture`, pencocokan harian settlement) belum ada di kode — pekerjaan Bagian C INSTRUKSI-PERBAIKAN-PR7, menunggu jawaban CEO; sembilan pertanyaan: setujui sesuai usulan. Bagian C **tidak** dikerjakan sebelum CEO menjawab.
-
-**Opsi.**
-
-| Opsi | Isi | Dampak |
-|---|---|---|
-| **A (usulan)** | Catat enam butir dan sembilan jawaban seperti di atas (dengan syarat/pengaman rekomendasi auditor) sebagai keputusan bernomor #103 dst. | Kontrak v1.x diberi rujukan nomor resmi (INSTRUKSI D4); kode fase 1 tetap |
-| B | Ubah atau tolak butir tertentu (mis. 1: FM tetap menyetujui; 4: invoice berpajak) | Kontrak direvisi (versi) lebih dulu, baru kode; perubahan dapat berarti pekerjaan baru di PR #7 |
-
-**Jawaban CEO:** belum ada jawaban pada lembar keputusan. Yang sudah disampaikan langsung oleh CEO di sesi developer: enam butir (brief integrasi 19 Des 2026, lihat Asal-usul) dan *"1-9 saya setuju semua sesuai usulan"* atas sembilan pertanyaan (20 Des 2026). Pencatatan sebagai keputusan bernomor di `BUSINESS-DECISIONS.md` dilakukan CEO/sesi audit (#98a); status W-1 tetap **Menunggu CEO** sampai itu.
-
----
-
-## W-2 · Integrasi web utama → FMS di era buku akrual: ketetapan WI-1…WI-11 (R7-A1/R7-A2; audit PR #7, temuan P7-G1, P7-G2, P7-G3)
-
-**Asal-usul (fakta; tidak dilebih-lebihkan dan tidak dikurangi).**
-
-- Isi ini ditulis sesi developer pada 20 Des 2026 sebagai kontrak v1.1 dan dicatat di `BUSINESS-DECISIONS.md` sebagai baris bernomor 89 versi PR #7 — nomor yang bentrok dengan keputusan buku akrual bernomor sama (PPN B-11, sudah dikonfirmasi CEO 21 Des 2026). Sesudah buku akrual digabung, integrasi fase 1 memerlukan penyesuaian untuk invoice bertanggal ≥ `accrualStartDate`, karena penerbitan invoice mensyaratkan periode pelaksanaan program per baris (#70).
-- **Ketetapan era akrual ini tidak pernah dijawab CEO.** Dua di antaranya, WI-1 dan WI-2, sudah tertulis di kontrak dan di baris lama sebagai "default yang dipakai, perlu persetujuan pemilik". Tidak ada yang tercatat resmi bernomor di `BUSINESS-DECISIONS.md` (wewenang CEO/sesi audit, #98a). WI-10 (pengecualian maker ≠ checker) bergantung pada butir 1 di W-1.
-- Label **WI-1…WI-11** menggantikan label berawalan "K" yang sebelumnya dipakai kontrak v1.1 (R7-A2), agar tidak tertukar dengan kode K di `RENCANA-AKRUAL.md` §1 yang milik buku akrual.
-- Lembar keputusan CEO: [`KEPUTUSAN-CEO-PR7-2026-12-21.md`](KEPUTUSAN-CEO-PR7-2026-12-21.md) (butir 1a, 4a–4d, 5a); nomor resmi #103 dst. diberikan sesi audit setelah CEO menjawab (jawaban paling lambat 8 Jan 2027).
-
-**Pertanyaan.** Apakah CEO mengonfirmasi (atau mengubah) ketetapan WI-1…WI-11 berikut untuk invoice integrasi bertanggal ≥ 1 Jan 2027, agar dicatat resmi?
-
-**Aturan umum (era kas tidak berubah).** Era kas (tanggal invoice < `accrualStartDate`, atau tanggal itu kosong) tidak berubah dan tidak pernah ditolak karena periode. Kontrak dinaikkan ke v1.1 secara **aditif** (web v1.0 yang mengabaikan field tak dikenal tetap jalan). Pemetaan jadwal → periode baris (tanggal invoice = tanggal `paidAt` WIB event pertama yang diproses; S = `accrualStartDate`): S kosong → tanpa periode; tanggal invoice < S → petakan `scheduleStart/End` hanya bila lengkap, sah (selesai ≥ mulai, ≤ 366 hari inklusif) **dan** `scheduleEnd` ≥ S, selain itu tanpa periode dan tidak pernah menolak; tanggal invoice ≥ S → petakan bila lengkap dan sah; bila tidak ada jadwal yang dapat dipakai dan produk `WEB-<id>` bertanda "diakui saat terbit" (`AT_ISSUE`) → tanpa periode; selain itu tolak `422` `PROGRAM_PERIOD_INVALID` (selesai < mulai) atau `PROGRAM_PERIOD_REQUIRED` (kosong, satu sisi, atau > 366 hari). Pra-cek ini murni dan dijalankan sebelum nomor invoice dialokasikan.
-
-**Isi usulan.**
-
-| Label | Butir | Ketetapan | Catatan |
-|---|---|---|---|
-| **WI-1** | Pesanan web tanpa jadwal sah pada invoice ≥ S | **Ditolak ke kotak Pengecualian** (`PROGRAM_PERIOD_REQUIRED`); FMS **tidak pernah diam-diam memilih tanggal** (pengakuan pendapatan = kebijakan akuntansi, #70). Akuntan memutuskan **per produk**; bila memang diakui saat terbit, Administrator/Finance Manager menandai produk `WEB-<id>` "diakui saat terbit" lalu **Proses ulang**. Produk `WEB-<id>` tetap tersimpan walau permintaan ditolak supaya dapat ditandai | Default yang dipakai |
-| **WI-2** | Tanggal go-live dan pembuatan akun Midtrans | Rekomendasi dokumen/checklist (**bukan** perubahan kode): go-live ≥ 2027-01-01; akun kas Midtrans dibuat sebelum Desember 2026 ditutup dengan tanggal saldo awal ≤ 2026-12-31, atau bila dibuat sesudahnya tanggal saldo awal ≥ 2027-01-01 dan go-live ≥ 2027-01-02 | Default yang dipakai. Auditor menyarankan **diganti** oleh jawaban 1a: go-live setelah tutup buku Januari 2027; akun Midtrans dengan tanggal saldo awal ≥ 1 Jan 2027, di luar masa pembekuan 23 Des 2026 – 5 Jan 2027 |
-| **WI-3** | Rentang jadwal > 366 hari | Dianggap **tidak ada jadwal** (tidak dipotong) | Ketetapan teknis |
-| **WI-4** | Jadwal satu sisi (hanya mulai atau hanya selesai) | **Tidak lengkap** (bukan "satu hari") | Ketetapan teknis |
-| **WI-5** | "Proses ulang dengan Finance mengisi periode" | **Tidak ada layar**: cukup web kirim ulang (`wp:<externalId>:r<n>`) atau produk ditandai `AT_ISSUE` | Ketetapan teknis |
-| **WI-6** | Nota kredit pada DTO invoice | Bidang aditif `credited`, `payable`, `settledByCreditNote` (invoice) dan `refunded` (`payments[]`); `balance` dan `paymentStatus` tetap dari ledger pembayaran. Alasan pengecualian `SETTLED_BY_CREDIT_NOTE` (409; kelanjutan #78) | Ketetapan teknis |
-| **WI-7** | PDF invoice menampilkan nota kredit/periode | **Tidak diubah** (ditunda) | Ketetapan teknis |
-| **WI-8** | Perubahan jadwal oleh web setelah invoice terbit | **Manual oleh Finance** (**Ubah jadwal**, `revenue:reschedule`) pada fase 1 | Ketetapan teknis |
-| **WI-9** | Pemeriksaan tutup periode | Butir **PERINGATAN** "pengecualian integrasi OPEN bertanggal ≤ akhir bulan" (membuka kembali bulan akrual yang beku itu mahal) | Ketetapan teknis |
-| **WI-10** | Terbit otomatis oleh pengguna sistem vs pola Staf-ajukan / FM-setujui (#23, #75) | **Pengecualian terdokumentasi** (maker ≠ checker): pengguna sistem berperan Finance Manager menerbitkan draftnya sendiri; tidak ada aturan kode maker ≠ checker pada invoice. Kontrol pengganti: kotak Pengecualian, audit mesin dan layanan, pra-cek harga, idempotensi | Bergantung pada W-1 butir 1; auditor: ikuti jawaban 2a |
-| **WI-11** | Komunikasi ke Finance | Panduan dan checklist go-live menjelaskan bahwa laporan resmi = akrual (#69): pembayaran web tidak menjadi pendapatan sampai program berjalan; **laba kas ≠ laba akrual** | Ketetapan teknis |
-
-Alasan pengecualian baru (katalog 13 → 16): `PROGRAM_PERIOD_REQUIRED` (422), `PROGRAM_PERIOD_INVALID` (422), `SETTLED_BY_CREDIT_NOTE` (409). Tidak ada `ACCRUAL_PERIOD_CLOSED` (kunci akrual selalu bagian dari kunci kas); pesan trigger akrual yang kalah balapan diterjemahkan ke `BOOKS_CLOSED`. Contoh hitung tangan (harga 3.500.000 − diskon 250.000, DP 1.000.000, program 15–19 Feb 2027): terbit `Dr 1-1300 3.250.000 / Cr 2-1300 3.250.000`; bayar `Dr akun Midtrans 1.000.000 / Cr 1-1300 1.000.000`; 19 Feb `Dr 2-1300 / Cr 4-1100 3.250.000`. Seluruh aturan: kontrak §5–§7, §10, §14b; tes: `participant-payments-eras.test.ts`, `participant-payments-accrual-race.test.ts`, `period-integration-exceptions.test.ts`.
-
-**Rekomendasi auditor** (lembar keputusan CEO, bagian 4; bukan jawaban CEO): 4a (WI-1) setuju; 4b (WI-2) diganti oleh 1a; 4c (WI-3…WI-9 dan WI-11) setuju; 4d (WI-10) ikut jawaban 2a. Pertanyaan 5a (status PKP Trilogika Edutama) memengaruhi W-1 butir 4.
-
-**Opsi.**
-
-| Opsi | Isi | Dampak |
-|---|---|---|
-| **A (usulan)** | Catat WI-1, WI-3…WI-9, WI-11 sesuai usulan, WI-2 mengikuti jawaban 1a, WI-10 mengikuti jawaban 2a | Kontrak v1.x mengacu nomor keputusan resmi (INSTRUKSI D4); kode era akrual tetap |
-| B | Ubah WI-1 (mis. pesanan tanpa jadwal otomatis diakui saat terbit, atau Finance mengisi periode saat Proses ulang) atau WI-2 (go-live lebih awal) | Kontrak direvisi (versi) lebih dulu, baru kode |
-
-**Jawaban CEO:** belum ada. Ketetapan era akrual tidak pernah dijawab CEO (lembar keputusan 21 Des 2026 menunggu jawaban paling lambat 8 Jan 2027). Pencatatan sebagai keputusan bernomor di `BUSINESS-DECISIONS.md` dilakukan CEO/sesi audit (#98a); status W-2 tetap **Menunggu CEO**.
-
----
-
 ## W-3 · Pengecualian aturan main RENCANA-AKRUAL §2 oleh PR #7 (R7-A3; audit PR #7, temuan P7-G5)
 
 **Asal-usul.** RENCANA-AKRUAL §2 mensyaratkan migrasi aditif tanpa mengubah tabel lama (§2.3), trigger baru pada tabel lama hanya dengan keputusan + test + hanya menolak (§2.2, K-12), dan test lama tidak diubah (§2.4). PR #7 menyimpang dari ketiganya tanpa catatan keputusan (audit P7-G5: "perilakunya setara dan beruji, tetapi tidak tercatat"). Karena RENCANA §2 hanya diubah dengan nomor keputusan, pengecualiannya dicatat di sini sebagai **usulan** (bukan di RENCANA §2); setelah CEO menjawab, sesi audit menambahkannya ke RENCANA §2. Semua perubahan skema ada di satu migrasi, `20261223000000_integration_participant_payments` (sebelumnya bernomor `20261220000000`; diganti nama pada R7-B1 agar berurutan setelah migrasi main terbaru `20261222000000_r6b3_program_end_index`; isi SQL tidak diubah). Migrasi tidak berisi `INSERT`/`UPDATE` data: baris lama tidak diubah dan tidak dipindahkan.
@@ -223,9 +126,9 @@ Tabel baru: `integration_events` (+ enum `IntegrationEventStatus`). Tidak ada ko
 
 **Butir 2 — trigger baru pada tabel lama (K-12).** `invoices_external_immutable` dan `customers_external_immutable` (keduanya `BEFORE UPDATE`, fungsi `trg_external_origin_immutable()`): **hanya menolak** (`RAISE EXCEPTION`, `restrict_violation`), dan hanya bila baris **sudah** berasal dari sumber eksternal (`externalSource`/`externalRef` terisi) lalu nilainya diubah atau dikosongkan. Baris lama (NULL) tidak pernah ditolak; mengisi baris NULL satu kali diperbolehkan; fungsi pagar invoices yang besar (`trg_invoices_guard`) tidak ditulis ulang; trigger tidak mengubah `NEW`. Berbeda dari trigger K-12 lain, pembatasnya bukan tanggal ≥ `S` melainkan **data bertanda asal eksternal** (hanya ada pada data hasil integrasi). Interaksi dengan trigger `main` (R7-B1): urutan `BEFORE UPDATE` pada `invoices` = `invoices_external_immutable` → `invoices_guard` → `invoices_yy_accrual_period` → `invoices_zz_inclusive_tax` → `invoices_zz_issue_lock` (`AFTER`: `invoices_recognition_plans`); migrasi `20261216`–`20261222` milik `main` tidak menyentuh `invoices`, `customers`, `payments`, maupun objek bernama sama. Test: `integration-schema.test.ts` — "invoices: asal eksternal › trigger: setelah terisi tidak boleh diubah atau dikosongkan (draft maupun terbit); mengisi baris NULL sekali boleh"; `web-customers.test.ts` — "skema › trigger: asal eksternal pelanggan tidak boleh diubah/dikosongkan setelah terisi; kolom lain bebas; baris manual boleh diisi sekali".
 
-**Butir 3 — penggantian indeks unik pelanggan (pelonggaran terbatas).** `customers_normalizedName_cityKey_key` (unik atas semua baris) diganti indeks unik **parsial** `customers_identity_manual_key` pada `(normalizedName, cityKey) WHERE externalSource IS NULL`. Alasan: dua peserta web bernama sama (email berbeda) harus boleh ada (W-1 butir 5). Semua pelanggan lama `externalSource IS NULL`, sehingga himpunan baris dan aturan keunikan untuk data lama **persis sama**; yang longgar hanya pelanggan asal web. Test: `integration-schema.test.ts` — "pembersihan tes & katalog › indeks pelanggan manual bersifat unik PARSIAL (WHERE externalSource IS NULL) dan indeks lama sudah tidak ada"; `web-customers.test.ts` — "pelanggan MANUAL dengan nama+kota sama ditolak di DB (indeks parsial), juga untuk kota kosong" dan "pelanggan manual kembar tetap DITOLAK KERAS (tak dapat ditimpa confirmDistinct) — walau ada banyak peserta web bernama sama"; test lama yang **tidak diubah** `master-data.test.ts` — "pelanggan › pencegahan duplikasi: identik ditolak; mirip butuh konfirmasi; NPWP/email sama terdeteksi".
+**Butir 3 — penggantian indeks unik pelanggan (pelonggaran terbatas).** `customers_normalizedName_cityKey_key` (unik atas semua baris) diganti indeks unik **parsial** `customers_identity_manual_key` pada `(normalizedName, cityKey) WHERE externalSource IS NULL`. Alasan: dua peserta web bernama sama (email berbeda) harus boleh ada — satu pelanggan per peserta, dikenali dari email (keputusan CEO #111). Semua pelanggan lama `externalSource IS NULL`, sehingga himpunan baris dan aturan keunikan untuk data lama **persis sama**; yang longgar hanya pelanggan asal web. Test: `integration-schema.test.ts` — "pembersihan tes & katalog › indeks pelanggan manual bersifat unik PARSIAL (WHERE externalSource IS NULL) dan indeks lama sudah tidak ada"; `web-customers.test.ts` — "pelanggan MANUAL dengan nama+kota sama ditolak di DB (indeks parsial), juga untuk kota kosong" dan "pelanggan manual kembar tetap DITOLAK KERAS (tak dapat ditimpa confirmDistinct) — walau ada banyak peserta web bernama sama"; test lama yang **tidak diubah** `master-data.test.ts` — "pelanggan › pencegahan duplikasi: identik ditolak; mirip butuh konfirmasi; NPWP/email sama terdeteksi".
 
-**Butir 4 — test lama yang diubah (§2.4).** Daftar sebenarnya dari `git diff 7a7d490..625ef01` pada berkas `tests/` berstatus **M** adalah **14 berkas** (bukan hanya enam): enam berkas mengubah **assertion lama**, delapan berkas hanya **menambah** isi. Tidak ada assertion peran Staf yang dilonggarkan.
+**Butir 4 — test lama yang diubah (§2.4).** Daftar sebenarnya dari `git diff --name-status 05961e0..HEAD -- tests` (`05961e0` = `main` yang sudah memuat PR #6 dan keputusan #104–#117) pada berkas berstatus **M** adalah **14 berkas** (bukan hanya enam): enam berkas mengubah **assertion lama**, delapan berkas hanya **menambah** isi. Tidak ada assertion peran Staf yang dilonggarkan.
 
 | Berkas | Isi perubahan | Assertion lama berubah? |
 |---|---|---|

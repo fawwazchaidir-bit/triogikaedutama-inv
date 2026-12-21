@@ -135,8 +135,8 @@ Syarat dan peringatan:
 - Bagan akun harus memuat akun sistem buku akrual (1-1300, 2-1300, 2-1310, 4-1100, dst.); bila tidak, laporan akrual menjawab "Bagan akun belum siap" — terapkan bagan akun usulan (Pengaturan → Keuangan).
 - Jangan mengunci saldo awal akrual atau menutup periode akrual di staging ini: itu mengunci `accrualStartDate` dan menutup jendela uji.
 - Skenario uji era akrual dan hasil yang diharapkan: `docs/INTEGRASI-WEB-UTAMA.md` §17.6b dan §17.9. Hasil buku besar dapat dicocokkan dengan hitung tangan di §10.1 (saldo 1-1300, 2-1300, 4-1100, dan akun Midtrans pada **Laporan → Keuangan basis akrual**).
-- **Rekomendasi tanggal go-live produksi (WI-2, usulan W-2 — default yang dipakai; menunggu keputusan CEO):** go-live ≥ 2027-01-01; akun kas Midtrans dibuat **sebelum Desember 2026 ditutup** dengan tanggal saldo awal ≤ 2026-12-31, atau (bila dibuat sesudahnya) tanggal saldo awal ≥ 2027-01-01 dan go-live ≥ 2027-01-02. Ini rekomendasi, bukan batasan sistem.
-- Putuskan kebijakan pengakuan pendapatan per program (WI-1, default yang dipakai: pesanan tanpa jadwal ditolak ke Pengecualian sampai akuntan menandai produk `WEB-<id>` "diakui saat terbit") **sebelum** go-live — lihat kontrak §11.
+- **Jadwal go-live produksi (keputusan CEO #104, menggantikan ~~WI-2~~):** go-live **setelah tutup buku akrual Januari 2027 selesai dan PR #6 terpasang di produksi** (paling cepat Februari 2027). Akun kas Midtrans dibuat dengan **tanggal saldo awal ≥ 2027-01-01**, di luar pembekuan perubahan 23 Des 2026 – 5 Jan 2027 (#97). ~~Go-live ≥ 2027-01-01; akun dibuat sebelum Desember 2026 ditutup dengan tanggal saldo awal ≤ 2026-12-31.~~ Ini jadwal operasional, bukan batasan sistem (aturan "saldo awal akun < go-live" tetap ditegakkan sistem).
+- Putuskan kebijakan pengakuan pendapatan per program (WI-1, keputusan CEO #115: pesanan tanpa jadwal ditolak ke Pengecualian sampai akuntan menandai produk `WEB-<id>` "diakui saat terbit") **sebelum** go-live — lihat kontrak §11.
 
 ## 8. Uji paralel (UAT) — 2 sampai 4 minggu
 

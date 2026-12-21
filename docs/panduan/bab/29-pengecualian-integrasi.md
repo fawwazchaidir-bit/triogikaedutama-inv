@@ -90,7 +90,7 @@ Mulai 1 Januari 2027 setiap invoice wajib berperiode pelaksanaan program, karena
 
 Anda **tidak** mengisi tanggal program saat Proses ulang (tidak ada layar untuk itu): jalannya hanya dua — website memperbaiki jadwal dan mengirim ulang, atau produk ditandai. Jadwal yang sah **selalu dipakai** walau produknya bertanda "diakui saat terbit". Perubahan jadwal oleh website **sesudah** invoice terbit tidak otomatis: ubah manual lewat **Ubah jadwal** pada invoicenya (izin Administrator/Finance Manager).
 
-> **Status keputusan:** perlakuan di atas (pesanan tanpa jadwal ditolak ke Pengecualian dan akuntan memutuskan per produk) adalah **default yang dipakai; usulan — menunggu keputusan CEO** (kontrak integrasi v1.1, usulan W-2, butir WI-1). Bila CEO memutuskan lain, bab ini diperbarui.
+> **Status keputusan:** perlakuan di atas (pesanan tanpa jadwal ditolak ke Pengecualian dan akuntan memutuskan per produk) adalah **keputusan CEO #115** (butir WI-1 kontrak integrasi v1.1; ~~usulan — menunggu keputusan CEO~~). FMS tidak menebak tanggal; akuntan memutuskan per produk, dan produk boleh ditandai "diakui saat terbit".
 
 Hal yang perlu diketahui:
 
