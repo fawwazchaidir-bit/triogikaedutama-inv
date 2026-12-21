@@ -272,7 +272,8 @@ export function checkProfitBridge(input: AccrualInput, result: AccrualResult, fr
   };
   let r3cExpected = 0;
   // legVat berstatus (sisa PPN b1 per invoice): pembayaran ≥ S dihitung urut tanggal sejak S, termasuk yang sebelum rentang laporan.
-  for (const p of [...input.payments].filter((x) => x.date >= S0 && x.date <= to).sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : x.createdAt < y.createdAt ? -1 : x.createdAt > y.createdAt ? 1 : 0))) {
+  const order = (x: { date: string; createdAt: string }) => `${x.date}|${x.createdAt}`;
+  for (const p of input.payments.filter((x) => x.date >= S0 && x.date <= to).sort((x, y) => (order(x) < order(y) ? -1 : order(x) > order(y) ? 1 : 0))) {
     if (p.amount + p.withholding === 0 || booked.has(p.id)) continue;
     const v = legVat(p);
     if (inRange(p.date)) r3cExpected += p.amount + p.withholding - v;

@@ -48,6 +48,22 @@ describe("R6-B8 — ekspektasi PPN R3c dari baris saldo awal b1", () => {
     expect(r3c(tampered)).toEqual([msg(-2_000_000, -2_220_000)]);
   });
 
+  it("akun pembalik tidak dikenal → tanpa kaki PPN yang diharapkan", () => {
+    const ghost = { ...input, payments: [x8, { ...x11, accountId: "hantu" }] };
+    expect(checkProfitBridge(ghost, r, S, TO).map((x) => x.message).filter((m) => /R3c/.test(m))).toEqual([msg(-2_000_000, -2_220_000)]);
+  });
+
+  it("PPN pembalik bertanda positif (data janggal) tidak dibatasi b1 → ekspektasi = s − PPN apa adanya", () => {
+    const pos = { ...input, payments: [x8, { ...x11, vat: 50_000 }] };
+    expect(checkProfitBridge(pos, r, S, TO).map((x) => x.message).filter((m) => /R3c/.test(m))).toEqual([msg(-2_000_000, -2_270_000)]);
+  });
+
+  it("beberapa pembalik: urut tanggal lalu waktu catat; total kaki PPN yang diharapkan tetap dibatasi PPN selesai di b1 (220.000)", () => {
+    const extra = (pid: string, date: string, createdAt: string) => ({ ...x11, id: pid, date, createdAt, amount: -1_000_000, vat: -100_000 });
+    const many = { ...input, payments: [x8, extra("e1", "2026-11-12", "2026-11-12T02:00:00.000Z"), x11, extra("e2", "2026-11-12", "2026-11-12T01:00:00.000Z"), extra("e3", "2026-11-11", x11.createdAt)] };
+    expect(checkProfitBridge(many, r, S, TO).map((x) => x.message).filter((m) => /R3c/.test(m))).toEqual([msg(-2_000_000, -5_000_000)]);
+  });
+
   it("pembalik pada akun yang dibuka sesudah S → tanpa kaki PPN yang diharapkan walau b1 mencatat PPN selesai", () => {
     const late = { ...input, accounts: input.accounts.map((a) => (a.id === "bni" ? { ...a, openingDate: "2026-11-15" } : a)) };
     expect(checkProfitBridge(late, r, S, TO).map((x) => x.message).filter((m) => /R3c/.test(m))).toEqual([msg(-2_000_000, -2_220_000)]);
