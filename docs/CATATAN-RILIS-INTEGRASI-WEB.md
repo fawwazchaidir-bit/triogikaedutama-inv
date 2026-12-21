@@ -67,6 +67,8 @@ Bentuk kabel v1.1 tetap berlaku; v1.2 **aditif**, dengan **satu keharusan baru**
 
 Tidak berubah: tanda tangan HMAC, `Idempotency-Key`, bentuk respons sukses, endpoint, scope, dan perilaku era kas.
 
+**Keadaan sisi web (apa adanya).** Perubahan v1.2 di sisi web (meneruskan `fraud_status`; `capture` yang fraud status-nya tidak diketahui tidak dikirim dan ditandai butuh tindakan admin; katalog 18 alasan) dikerjakan **terpisah di repositori web** (commit `f2e5581` dan `f7b49cf`), **bukan bagian PR #7**; PR ini tidak mengubah repositori web. Yang **belum tercatat**: uji lintas sistem HTTP untuk v1.2 (yang tercatat di kontrak §15b butir 41 adalah v1.1) dan bukti webhook server Midtrans di staging (#105).
+
 ## 5. Keputusan resmi yang menjadi dasar
 
 Pemetaan label kontrak → nomor resmi ada di [kontrak §1.1](INTEGRASI-WEB-UTAMA.md). Label "K-1…K-11" versi sebelumnya sudah diganti **WI-1…WI-11**.
@@ -125,7 +127,7 @@ Urutan ini **wajib**; **Tanggal go-live diisi paling akhir** karena go-live koso
 
 | Paket | Status | Isi dan penyimpangan yang dicatat terbuka | Commit |
 |---|---|---|---|
-| R7-A1 | Selesai | Usulan W-1/W-2 dihapus (dijawab CEO → #104–#117); rujukan "#88/#89" versi PR #7 diganti nomor resmi; `BUSINESS-DECISIONS.md` identik dengan `main` | `2bab66c` |
+| R7-A1 | Selesai | Dua usulan awal integrasi dihapus (dijawab CEO → #104–#117); rujukan ke nomor keputusan lama versi PR #7 diganti nomor resmi; `BUSINESS-DECISIONS.md` identik dengan `main` | `2bab66c` |
 | R7-A2 | Selesai | Label K-1…K-11 milik integrasi → WI-1…WI-11 | `e42fc30` |
 | R7-A3 | Selesai | Usulan **W-3** (pengecualian aturan main §2; bukti kesetaraan) dan **W-4** (retensi data pribadi); catatan tahap C ditambahkan | `23e9c70` |
 | R7-B1 | Selesai | `main` digabung (merge commit); konflik diselesaikan sesuai tabel instruksi; panduan dibangun ulang; satu test balapan tutup buku **milik integrasi** disesuaikan dengan urutan kunci baru (R6-B4); kode produksi tidak berubah | `8917066`, `9fb0f16`, `148dc43` |
@@ -170,7 +172,7 @@ setelah diubah (repositori web tidak diubah oleh PR ini).
 ## 10. Risiko terbuka
 
 1. **Format CSV settlement Midtrans diasumsikan** (kontrak §14c, §13 butir 14). Gagal-aman (tidak pernah COCOK palsu) tetapi pencocokan harian bisa tidak berjalan sampai alias ditambahkan. UAT Alfina dengan berkas nyata = syarat go-live.
-2. **Web harus diubah** untuk `fraudStatus` (kontrak §9 butir 13) dan dibuktikan memakai webhook server (#105); keduanya di luar repositori ini.
+2. **Sisi web di luar repositori ini:** perubahan `fraudStatus` ada di repositori web tetapi uji lintas sistem v1.2 belum tercatat, dan bukti webhook server (#105) belum ada; keduanya syarat go-live (kontrak §9 butir 13, §11).
 3. **W-3 dan W-4 menunggu CEO.** Selama W-3 belum dijawab, pengecualian aturan main §2 belum bernomor.
 4. **Peninjauan manual bergantung orang**: kotak Pengecualian bersih sebelum tutup buku dan tinjauan mingguan adalah prosedur; sistem hanya memberi PERINGATAN, bukan memblokir (#116). Sistem tidak menyimpan tanda "sudah ditinjau".
 5. Penanda akun penampung adalah tindakan Administrator yang diaudit; sistem tidak dapat mengenali apakah akun yang ditandai benar-benar "dalam penyelesaian" — pengawasnya pencocokan settlement.
