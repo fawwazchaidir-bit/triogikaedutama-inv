@@ -625,4 +625,4 @@ export async function main() {
 export const disconnect = () => prisma.$disconnect();
 
 // Dijalankan sebagai skrip (`npm run db:reconcile` / `tsx scripts/reconcile.ts`); bila diimpor (test) tidak berjalan otomatis.
-if (/reconcile\.ts$/.test(process.argv[1] ?? "")) main().catch((e) => { console.error(e); process.exitCode = 2; }).finally(() => prisma.$disconnect());
+if (/reconcile(\.[cm]?[jt]s)?$/.test(process.argv[1] ?? "")) main().catch((e) => { console.error(e); process.exitCode = 2; }).finally(() => prisma.$disconnect());

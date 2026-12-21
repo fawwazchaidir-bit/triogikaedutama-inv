@@ -15,8 +15,8 @@ Pembekuan perubahan 23 Des 2026 – 5 Jan 2027.
 
 | # | Gerbang | Penanggung jawab | Tanggal | Bukti (log / commit / run CI / berkas) | Paraf |
 |--:|---|---|---|---|---|
-| 1 | Cek PPN inklusif **produksi** (`npm run db:audit-ppn-inklusif`; hasil dicatat di catatan rilis P0 §2) | Administrator (Alfina Nur Atika) menjalankan; Finance Manager (Elva Aditya) mencatat | | | |
-| 2 | Skrip pra-deploy (DEPLOYMENT §7.4 blok 0.2, dari paket commit rilis PR #6 — blok 0.0) dijalankan **setelah migrasi PR #5** (skrip (1)–(3) membaca tabel PR #5); hasil sesuai tabel (C-18 kosong; invoice-2027 boleh berisi baris tinjauan) | Administrator | | | |
+| 1 | Cek PPN inklusif **produksi** (~~`npm run db:audit-ppn-inklusif`~~ — skrip npm belum ada di kode produksi lama; P6-1: `psql "<DATABASE_URL tanpa ?schema=…>" -f /tmp/fms-pra-deploy/scripts/sql/audit-ppn-inklusif.sql` dari paket DEPLOYMENT §7.4 blok 0.0; catat SHA paket; hasil dicatat di catatan rilis P0 §2) | Administrator (Alfina Nur Atika) menjalankan; Finance Manager (Elva Aditya) mencatat | | | |
+| 2 | Skrip pra-deploy dari paket blok 0.0 — **PR #5 sendiri:** paket `7a7d490`, hanya `pra-deploy-invoice-2027.sql` (setelah migrasi PR #5, sebelum aplikasi dinyalakan; boleh berisi baris = daftar tinjauan FM). **Deploy gabungan:** paket commit rilis PR #6, keempat skrip setelah migrasi PR #5 (C-18 kosong = penghenti keras) — lihat gerbang 2 PR #6 | Administrator | | | |
 | 3 | Backup sebelum migrasi terbaca & tersalin keluar server (nama arsip) | Administrator | | | |
 | 4 | `db:reconcile` bersih di staging, termasuk butir 12 dengan `accrualStartDate` dimundurkan (**khusus staging**, §7.4 langkah 4a) | Administrator | | | |
 | 5 | Latihan rollback (§7.6) di staging berhasil | Administrator | | | |

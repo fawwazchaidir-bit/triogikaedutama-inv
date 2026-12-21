@@ -133,7 +133,7 @@ describe("R6-A5 selisih PPN setelah nota kredit", () => {
     expect(br.rows.find((r) => String(r.item).includes("Selisih PPN di luar pembulatan"))).toMatchObject({ amount: 2 });
     expect(br.rows.some((r) => String(r.item).includes("selisih pembulatan PPN nota kredit"))).toBe(false);
     const rec = reconcile();
-    expect(rec.code).not.toBe(0);
+    expect(rec.code, rec.text).toBe(1);
     expect(rec.text).toMatch(/PPN: selisih di luar pembulatan setelah nota kredit/);
     expect(rec.text).toContain(inv.number!);
   });
@@ -157,7 +157,7 @@ describe("R6-A5 selisih PPN setelah nota kredit", () => {
       await tx.$executeRawUnsafe(`ALTER TABLE payments ENABLE TRIGGER USER`);
     });
     const rec = reconcile();
-    expect(rec.code).not.toBe(0);
+    expect(rec.code, rec.text).toBe(1); // galat (bukan 2 = skrip gagal berjalan)
     expect(rec.text).toMatch(/PPN: selisih di luar pembulatan setelah nota kredit/);
     expect(rec.text).toContain(`${inv.number}: pajak − Σ PPN pembayaran − Σ PPN nota kredit = 2 (invoice punya pembayaran sebelum tanggal mulai buku akrual`);
     expect(rec.text).not.toMatch(/⚠ PERINGATAN: invoice lunas .*selisih PPN setelah nota kredit/);

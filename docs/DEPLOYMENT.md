@@ -230,7 +230,7 @@ Semua pemeriksaan di blok ini **hanya-baca** (`SELECT`) dan dijalankan **Adminis
 pada produksi. `psql` tidak menerima parameter `?schema=` milik Prisma: pakai `psql "<DATABASE_URL tanpa ?schema=…>" -f <skrip>`. Catat keluaran
 setiap langkah di catatan rilis dan di [GERBANG-RILIS-JANUARI-2027.md](GERBANG-RILIS-JANUARI-2027.md) (gerbang 2).
 
-**0.0 Ambil paket skrip pra-deploy dari commit rilis PR #6 (P6-1).** Skrip-skrip di blok ini (`audit-ppn-inklusif.sql`, `pra-deploy-*.sql`) **tidak
+**0.0 Ambil paket skrip pra-deploy (P6-1).** Skrip-skrip di blok ini (`audit-ppn-inklusif.sql`, `pra-deploy-*.sql`) **tidak
 ada** di kode yang sedang terpasang di produksi, dan K-14/C-14/C-18 juga tidak ada di commit PR #5 (`7a7d490`). Karena itu, sebelum langkah apa pun,
 ambil skrip dari commit rilis PR #6 ke folder terpisah — tanpa mengubah checkout yang sedang dipakai:
 
@@ -240,8 +240,11 @@ mkdir -p /tmp/fms-pra-deploy && git archive <SHA_RILIS_PR6> scripts/sql | tar -x
 ls /tmp/fms-pra-deploy/scripts/sql                 # harus berisi audit-ppn-inklusif.sql dan 4 berkas pra-deploy-*.sql
 ```
 
-Semua perintah `psql … -f` di blok 0 memakai salinan ini: `-f /tmp/fms-pra-deploy/scripts/sql/<berkas>`. `<SHA_RILIS_PR6>` = commit yang akan
-di-deploy (dicatat di gerbang 2 lembar gerbang).
+Semua perintah `psql … -f` di blok 0 memakai salinan ini: `-f /tmp/fms-pra-deploy/scripts/sql/<berkas>`. Sumber paket per jalur (catat SHA-nya di
+gerbang 1–2 lembar gerbang):
+- **deploy gabungan PR #5 + PR #6:** `<SHA_RILIS_PR6>` = commit PR #6 yang akan di-deploy (setelah review #98b) — berisi kelima skrip;
+- **PR #5 di-deploy sendiri** (PR #6 belum siap): pakai `7a7d490` (commit merge PR #5) sebagai pengganti `<SHA_RILIS_PR6>` — berisi
+  `audit-ppn-inklusif.sql` dan `pra-deploy-invoice-2027.sql` (skrip K-14/C-14/C-18 milik PR #6 dijalankan nanti, sebelum migrasi PR #6).
 
 **Prasyarat skema.** Skrip 0.2 (1)–(3) membaca tabel/kolom buku akrual dari migrasi **PR #5** (`invoice_items.recognition`, `vendor_bills`,
 `company_settings.accrualStartDate`). Jadi skrip ini dijalankan **setelah migrasi PR #5 dan sebelum migrasi PR #6**
@@ -324,7 +327,7 @@ Ringkasan [INSTRUKSI-P0-AUDIT-AKRUAL.md §5](INSTRUKSI-P0-AUDIT-AKRUAL.md) — t
 
 | Tanggal | Langkah |
 |---|---|
-| ~~≤ 12 Des~~ ~~**≤ 16 Des pagi**~~ **sebelum deploy 6 Jan 2027** (#97) | Pemeriksaan PPN inklusif (langkah 0): Administrator menjalankan `npm run db:audit-ppn-inklusif` pada produksi; Finance Manager membaca & mencatat (keputusan #84; tenggat 12 Des terlewat) |
+| ~~≤ 12 Des~~ ~~**≤ 16 Des pagi**~~ **sebelum deploy 6 Jan 2027** (#97) | Pemeriksaan PPN inklusif (langkah 0): Administrator menjalankan ~~`npm run db:audit-ppn-inklusif`~~ `psql … -f /tmp/fms-pra-deploy/scripts/sql/audit-ppn-inklusif.sql` (paket blok 0.0; skrip npm belum ada di kode produksi lama — P6-1) pada produksi; Finance Manager membaca & mencatat (keputusan #84; tenggat 12 Des terlewat) |
 | 15 Des | Kode P0 selesai, semua test hijau |
 | 16 Des | Deploy **staging dengan salinan data produksi** (backup terbaru dipulihkan); migrasi + backfill; `db:reconcile` bersih |
 | 16–17 Des | UAT ringkas di staging; daftar periksa ditandatangani Finance Manager dan Administrator. Skenario 2027: majukan jam sistem atau mundurkan `accrualStartDate` **hanya di staging** |
