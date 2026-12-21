@@ -253,31 +253,22 @@ export function checkProfitBridge(input: AccrualInput, result: AccrualResult, fr
   const inRange = (d: string) => d >= f && d <= to;
   const booked = new Set(result.cashLines.filter((l) => l.source === "INVOICE_PAYMENT").map((l) => l.sourceId));
   // #89 (B-11 cabang B): pembalik salah catat ≥ S atas pembayaran < S invoice < S membawa kaki PPN 2-1210 → bagian 3-2100 = s − PPN.
-  // R6-B8 (audit A-16): ekspektasi diturunkan dari baris saldo awal b1 — PPN yang sudah dikeluarkan dari "PPN belum dibayar" per invoice
-  // (`opening.receivable.rows[].vatSettled`), bukan menyalin predikat mesin. Hanya invoice yang punya baris b1 (invoice < S, tidak batal < S, sah)
-  // yang PPN-nya "selesai" di saldo awal; pembalik salah catat (ditandai `excluded`) pada akun yang dibuka ≤ S membalik pembayaran yang pasti < S
-  // (pembayaran yang dilewati buku kas bertanggal sebelum saldo awal akunnya). PPN yang dibalik tidak dapat melebihi PPN yang selesai di b1.
+  // R6-B8 (audit A-16): ekspektasi diturunkan dari baris saldo awal b1 (`opening.receivable.rows`), bukan menyalin predikat mesin. Invoice yang
+  // punya baris b1 (invoice < S, tidak batal < S, sah) adalah invoice yang PPN pembayaran < S-nya "selesai" di saldo awal; pembalik salah catat
+  // (ditandai `excluded`) pada akun yang dibuka ≤ S membalik pembayaran yang pasti < S (yang dilewati buku kas bertanggal sebelum saldo awal
+  // akunnya), sehingga kaki PPN-nya = PPN baris itu. Tidak dibatasi `vatSettled` b1: angka itu neto setelah refund < S, padahal refund < S yang
+  // dibalik ≥ S membuat pembalik salah catat sah melebihi angka neto (review R6-B: rantai refund → pembalikan refund → pembalik salah catat).
   const S0 = input.startDate;
   const openingOf = new Map(input.accounts.map((a) => [a.id, a.openingDate]));
-  const vatLeft = new Map(result.opening.receivable.rows.map((r) => [r.invoiceId, r.vatSettled]));
+  const inB1 = new Set(result.opening.receivable.rows.map((r) => r.invoiceId));
   // Fakta masukan (bukan klasifikasi mesin) ikut diperiksa silang: invoice yang menurut masukan batal < S tidak punya PPN "selesai" di saldo awal.
   const cancelledBeforeS = new Set(input.invoices.filter((i) => { const c = effectiveCancelDate(i); return c !== null && c < S0; }).map((i) => i.id));
   const legVat = (p: AccrualInput["payments"][number]) => {
-    const left = vatLeft.get(p.invoiceId);
     const open = p.accountId ? openingOf.get(p.accountId) : undefined;
-    if (left === undefined || cancelledBeforeS.has(p.invoiceId) || !p.excluded || open === undefined || open > S0) return 0;
-    const v = p.vat < 0 ? -Math.min(-p.vat, Math.max(left, 0)) : p.vat;
-    vatLeft.set(p.invoiceId, left + v);
-    return v;
+    return inB1.has(p.invoiceId) && !cancelledBeforeS.has(p.invoiceId) && p.excluded && open !== undefined && open <= S0 ? p.vat : 0;
   };
   let r3cExpected = 0;
-  // legVat berstatus (sisa PPN b1 per invoice): pembayaran ≥ S dihitung urut tanggal sejak S, termasuk yang sebelum rentang laporan.
-  const order = (x: { date: string; createdAt: string }) => `${x.date}|${x.createdAt}`;
-  for (const p of input.payments.filter((x) => x.date >= S0 && x.date <= to).sort((x, y) => (order(x) < order(y) ? -1 : order(x) > order(y) ? 1 : 0))) {
-    if (p.amount + p.withholding === 0 || booked.has(p.id)) continue;
-    const v = legVat(p);
-    if (inRange(p.date)) r3cExpected += p.amount + p.withholding - v;
-  }
+  for (const p of input.payments) if (inRange(p.date) && p.amount + p.withholding !== 0 && !booked.has(p.id)) r3cExpected += p.amount + p.withholding - legVat(p);
   let r3cBook = 0, r10aBook = 0;
   const reversals = new Set(input.preStartReversalIds ?? []);
   for (const l of result.lines) {

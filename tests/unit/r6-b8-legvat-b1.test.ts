@@ -6,7 +6,8 @@ import { atIssue, base, id, invoice, payment } from "../helpers/accrual";
 /**
  * R6-B8 (audit PR #6 A-16): ekspektasi PPN R3c (`legVat`) di pemeriksa jembatan laba diturunkan dari baris saldo awal b1
  * (`opening.receivable.rows[].vatSettled` — PPN yang sudah dikeluarkan dari "PPN belum dibayar"), bukan salinan predikat mesin
- * `vatSettledInOpening`. Maka: bila mesin salah memutuskan kaki PPN (mis. predikatnya dimutasi), pemeriksa GAGAL; bila b1 berubah, ekspektasi ikut.
+ * `vatSettledInOpening`. Maka: bila mesin salah memutuskan kaki PPN (mis. predikatnya dimutasi), pemeriksa GAGAL; bila invoice tidak punya baris b1,
+ * tidak ada kaki PPN yang diharapkan. Tidak dibatasi `vatSettled` b1 (angka neto setelah refund < S) — lihat rantai refund di bawah.
  * Skenario B-11 H2 (#89): lunas 8 Nov sebelum saldo awal BNI (9 Nov), dibalik salah catat 11 Nov ≥ S → R3c 3-2100 = −2.220.000 − (−220.000).
  */
 const S = "2026-11-10", TO = "2026-11-30";
@@ -37,12 +38,6 @@ describe("R6-B8 — ekspektasi PPN R3c dari baris saldo awal b1", () => {
     expect(r3c(withoutVatLeg(r))).toEqual([msg(-2_220_000, -2_000_000)]);
   });
 
-  it("ekspektasi mengikuti b1: PPN selesai di b1 hanya 100.000 → kaki PPN yang diharapkan dibatasi 100.000", () => {
-    const rows = r.opening.receivable.rows.map((x) => (x.invoiceId === "X" ? { ...x, vatSettled: 100_000 } : x));
-    const tampered = { ...r, opening: { ...r.opening, receivable: { ...r.opening.receivable, rows } } };
-    expect(r3c(tampered)).toEqual([msg(-2_000_000, -2_120_000)]);
-  });
-
   it("invoice tanpa baris b1 (mis. dikeluarkan dari saldo awal) → tanpa kaki PPN yang diharapkan", () => {
     const tampered = { ...r, opening: { ...r.opening, receivable: { ...r.opening.receivable, rows: [] } } };
     expect(r3c(tampered)).toEqual([msg(-2_000_000, -2_220_000)]);
@@ -53,15 +48,24 @@ describe("R6-B8 — ekspektasi PPN R3c dari baris saldo awal b1", () => {
     expect(checkProfitBridge(ghost, r, S, TO).map((x) => x.message).filter((m) => /R3c/.test(m))).toEqual([msg(-2_000_000, -2_220_000)]);
   });
 
-  it("PPN pembalik bertanda positif (data janggal) tidak dibatasi b1 → ekspektasi = s − PPN apa adanya", () => {
+  it("PPN pembalik bertanda positif (data janggal) → ekspektasi = s − PPN apa adanya", () => {
     const pos = { ...input, payments: [x8, { ...x11, vat: 50_000 }] };
     expect(checkProfitBridge(pos, r, S, TO).map((x) => x.message).filter((m) => /R3c/.test(m))).toEqual([msg(-2_000_000, -2_270_000)]);
   });
 
-  it("beberapa pembalik: urut tanggal lalu waktu catat; total kaki PPN yang diharapkan tetap dibatasi PPN selesai di b1 (220.000)", () => {
-    const extra = (pid: string, date: string, createdAt: string) => ({ ...x11, id: pid, date, createdAt, amount: -1_000_000, vat: -100_000 });
-    const many = { ...input, payments: [x8, extra("e1", "2026-11-12", "2026-11-12T02:00:00.000Z"), x11, extra("e2", "2026-11-12", "2026-11-12T01:00:00.000Z"), extra("e3", "2026-11-11", x11.createdAt)] };
-    expect(checkProfitBridge(many, r, S, TO).map((x) => x.message).filter((m) => /R3c/.test(m))).toEqual([msg(-2_000_000, -5_000_000)]);
+  it("rantai sah: bayar sebelum saldo awal akun → refund < S → pembalikan refund ≥ S → pembalik salah catat ≥ S: mesin & pemeriksa sepakat (tanpa I-7 palsu)", () => {
+    const S2 = "2027-01-01";
+    const inv2 = invoice({ id: "R", date: "2026-12-01", tax: 110_000, lines: [{ net: 1_000_000, plans: [atIssue()] }] });
+    const p1 = payment("R", "2026-12-10", 1_110_000, { id: "p1", vat: 110_000, accountId: "bni" }); // BNI dibuka 15 Des → dilewati buku kas
+    const rf = payment("R", "2026-12-20", -1_110_000, { id: "rf", vat: -110_000, kind: "REFUND" }); // bank → dihitung
+    const rr = payment("R", "2027-01-05", 1_110_000, { id: "rr", vat: 110_000, kind: "REFUND_REVERSAL" });
+    const rv = payment("R", "2027-01-10", -1_110_000, { id: "rv", vat: -110_000, accountId: "bni", excluded: true });
+    const bni2 = { ...bni, openingDate: "2026-12-15" };
+    const chain = base({ startDate: S2, accounts: [...base().accounts, bni2], invoices: [inv2], payments: [p1, rf, rr, rv] });
+    const res = deriveAccrual(chain, { diagnose: true });
+    expect(res.diagnostics.filter((d) => d.severity === "ERROR")).toEqual([]);
+    expect(res.opening.receivable.rows.find((x) => x.invoiceId === "R")).toMatchObject({ vatSettled: 0, vatUnpaid: 110_000 });
+    expect(checkProfitBridge(chain, res, S2, "2027-01-31")).toEqual([]);
   });
 
   it("pembalik pada akun yang dibuka sesudah S → tanpa kaki PPN yang diharapkan walau b1 mencatat PPN selesai", () => {

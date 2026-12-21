@@ -802,24 +802,11 @@
     ]
   },
   {
-    "id": "R6-B8-checker-b1-cap",
-    "why": "pemeriksa: kaki PPN yang diharapkan tidak lagi dibatasi PPN selesai di baris b1",
-    "file": "src/lib/accounting/accrual/invariants.ts",
-    "find": "const v = p.vat < 0 ? -Math.min(-p.vat, Math.max(left, 0)) : p.vat;",
-    "replace": "const v = p.vat;",
-    "targets": [
-      {
-        "project": "unit",
-        "file": "tests/unit/r6-b8-legvat-b1.test.ts"
-      }
-    ]
-  },
-  {
     "id": "R6-B8-checker-b1-row",
     "why": "pemeriksa: invoice tanpa baris b1 tetap diharapkan berkaki PPN",
     "file": "src/lib/accounting/accrual/invariants.ts",
-    "find": "if (left === undefined || cancelledBeforeS.has(p.invoiceId)",
-    "replace": "if (cancelledBeforeS.has(p.invoiceId)",
+    "find": "return inB1.has(p.invoiceId) && !cancelledBeforeS.has(p.invoiceId)",
+    "replace": "return !cancelledBeforeS.has(p.invoiceId)",
     "targets": [
       {
         "project": "unit",

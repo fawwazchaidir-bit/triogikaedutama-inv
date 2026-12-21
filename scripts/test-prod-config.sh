@@ -54,6 +54,7 @@ args=()
 for f in "${EXCLUDE[@]}"; do args+=(--exclude "$f"); done
 echo "test:prod-config mode=$MODE S=$TEST_ACCRUAL_START hari-ini=${TEST_FAKE_TODAY:-(jam nyata)}"
 status=0
+rm -f "$out"   # ringkasan hanya dari run ini (bukan laporan basi run sebelumnya)
 npx vitest run --project integration "${args[@]}" --reporter=default --reporter=json --outputFile="$out" ${pass[@]+"${pass[@]}"} || status=$?
 if [[ -f "$out" ]]; then
   node -e 'const r=require(process.argv[1]);const files=r.testResults.length;console.log(`ringkasan mode ${process.argv[2]}: ${files} file / ${r.numTotalTests} test / ${r.numPassedTests} lulus / ${r.numFailedTests} gagal / ${r.numPendingTests+r.numTodoTests} dilewati`)' "$PWD/$out" "$MODE"

@@ -58,17 +58,23 @@ async function restoreDef(ref: SqlRef, original: string): Promise<void> {
   await db!.$executeRawUnsafe(applySql(ref, original, false));
   if ((await readDef(ref)) !== original) throw new Error("definisi sesudah pemulihan berbeda dari aslinya — pulihkan manual (hanya DB test)");
 }
+type Pending = { id: string; kind: "file"; file: string; original: string; mutated: string } | { id: string; kind: "sql"; ref: SqlRef; original: string; mutated: string };
+/** Mutan yang tertinggal (runner mati keras: SIGKILL, terminal ditutup). Dipulihkan HANYA bila keadaan sekarang tepat sama dengan teks mutan yang
+ *  dicatat — bila berbeda (berkas diubah, pindah branch, DB di-migrate ulang), runner berhenti dan meminta pemeriksaan manual (tidak menimpa buta). */
 async function restorePending(): Promise<void> {
   if (!existsSync(pendingFile)) return;
-  const p = JSON.parse(readFileSync(pendingFile, "utf8")) as { id: string; ref: SqlRef; original: string };
-  console.error(`Memulihkan definisi SQL mutan ${p.id} yang tertinggal dari run sebelumnya…`);
-  await restoreDef(p.ref, p.original);
+  const p = JSON.parse(readFileSync(pendingFile, "utf8")) as Pending;
+  const current = p.kind === "file" ? readFileSync(path.join(root, p.file), "utf8") : await readDef(p.ref);
+  if (current === p.original) { rmSync(pendingFile); return; }
+  if (current !== p.mutated) throw new Error(`mutan ${p.id} tertinggal di ${pendingFile}, tetapi ${p.kind === "file" ? p.file : "definisi basis data"} sudah berubah sejak itu — periksa manual lalu hapus berkas itu`);
+  console.error(`Memulihkan mutan ${p.id} yang tertinggal dari run sebelumnya…`);
+  if (p.kind === "file") writeFileSync(path.join(root, p.file), p.original); else await restoreDef(p.ref, p.original);
   rmSync(pendingFile);
 }
 
 let restoreFile: (() => void) | null = null;
 let restoreDb: (() => Promise<void>) | null = null;
-for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => {
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () => {
   restoreFile?.();
   void (restoreDb ? restoreDb() : Promise.resolve()).finally(() => process.exit(130));
 });
@@ -104,7 +110,7 @@ function classify(t: Target, run: ReturnType<typeof runTarget>, baseline: Set<st
 }
 
 async function main(): Promise<number> {
-  if (db) await restorePending();
+  await restorePending();
   // Garis dasar: setiap target LULUS tanpa mutan, dengan ≥ 1 test benar-benar berjalan (saringan -t yang tidak cocok = galat).
   const baseline = new Set<string>();
   for (const t of new Map(selected.flatMap((m) => m.targets).map((t) => [key(t), t])).values()) {
@@ -126,8 +132,10 @@ async function main(): Promise<number> {
       const original = readFileSync(file, "utf8");
       const count = original.split(m.find).length - 1;
       if (count !== 1) { results.push({ id: m.id, kind, status: "INVALID", failedTests: [], firstMessage: `potongan teks ditemukan ${count}× (harus tepat 1) — perbarui mutants.json` }); console.log(`✘ INVALID ${m.id}`); continue; }
-      restoreFile = () => writeFileSync(file, original);
-      writeFileSync(file, original.replace(m.find, m.replace));
+      const mutated = original.replace(m.find, m.replace);
+      writeFileSync(pendingFile, JSON.stringify({ id: m.id, kind: "file", file: m.file!, original, mutated } satisfies Pending));
+      restoreFile = () => { writeFileSync(file, original); rmSync(pendingFile, { force: true }); };
+      writeFileSync(file, mutated);
       try { for (const t of m.targets) outcomes.push(classify(t, runTarget(t), baseline)); } finally { restoreFile(); restoreFile = null; }
     } else {
       const ref = m.sql!;
@@ -135,14 +143,16 @@ async function main(): Promise<number> {
       const count = original.split(m.find).length - 1;
       if (count !== 1) { results.push({ id: m.id, kind, status: "INVALID", failedTests: [], firstMessage: `potongan teks ditemukan ${count}× di definisi basis data (harus tepat 1)` }); console.log(`✘ INVALID ${m.id}`); continue; }
       const mutated = original.replace(m.find, m.replace);
-      writeFileSync(pendingFile, JSON.stringify({ id: m.id, ref, original }));
+      writeFileSync(pendingFile, JSON.stringify({ id: m.id, kind: "sql", ref, original, mutated: "" } satisfies Pending));
       restoreDb = async () => {
         await restoreDef(ref, original);
         rmSync(pendingFile, { force: true });
       };
       try {
         await db!.$executeRawUnsafe(applySql(ref, mutated, true));
-        if (!(await readDef(ref)).includes(m.replace)) throw new Error(`mutan ${m.id} tidak terpasang`);
+        const installed = await readDef(ref);
+        if (!installed.includes(m.replace)) throw new Error(`mutan ${m.id} tidak terpasang`);
+        writeFileSync(pendingFile, JSON.stringify({ id: m.id, kind: "sql", ref, original, mutated: installed } satisfies Pending));
         for (const t of m.targets) outcomes.push(classify(t, runTarget(t), baseline));
       } finally { await restoreDb(); restoreDb = null; }
     }

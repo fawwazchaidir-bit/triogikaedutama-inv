@@ -29,6 +29,13 @@ describe("R6-B3 rentang saringan program berakhir", () => {
     expect((await asApi(listInvoicesForExport(fx.finance, { programEndFrom: "2020-01-01", programEndTo: "2030-12-31" }))).status).toBe(422);
   });
 
+  it("tanggal yang tidak ada di kalender (30 Feb, 29 Feb tahun bukan kabisat) → 422 per kolom, bukan 500 — daftar & ekspor", async () => {
+    const a = await asApi(listInvoices(fx.finance, { programEndFrom: "2027-02-30", programEndTo: "2027-03-15" }));
+    expect([a.status, a.body.error.code, a.body.error.fieldErrors?.programEndFrom]).toEqual([422, "VALIDATION", "Tanggal tidak ada di kalender"]);
+    const b = await asApi(listInvoicesForExport(fx.finance, { programEndFrom: "2027-02-01", programEndTo: "2027-02-29" }));
+    expect([b.status, b.body.error.fieldErrors?.programEndTo]).toEqual([422, "Tanggal tidak ada di kalender"]);
+  });
+
   it("indeks parsial programEnd untuk baris PROGRAM terpasang", async () => {
     const rows = await prisma.$queryRawUnsafe<{ indexdef: string }[]>(`SELECT indexdef FROM pg_indexes WHERE indexname = 'revenue_recognition_plans_program_end_idx'`);
     expect(rows).toHaveLength(1);
