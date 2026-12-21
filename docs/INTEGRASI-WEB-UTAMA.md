@@ -51,7 +51,7 @@ Butir 1 di atas (invoice terbit otomatis tanpa persetujuan Finance) tetap berlak
 
 ### 1.1 Pemetaan label kontrak → nomor keputusan resmi
 
-Label "butir 1–6" (§1), "WI-1…WI-11" (§14b) dan "pertanyaan 3.1–3.9" (§14) adalah label **kontrak ini**; yang berlaku adalah nomor di `BUSINESS-DECISIONS.md`. Label "K-1…K-11" yang dipakai draf v1.1 diganti **WI-1…WI-11** (#116) agar tidak tertukar dengan kode K buku akrual di `RENCANA-AKRUAL.md` §1.
+Label "butir 1–6" (§1), "WI-1…WI-11" (§14b) dan "pertanyaan 3.1–3.9" (§14) adalah label **kontrak ini**; yang berlaku adalah nomor di `BUSINESS-DECISIONS.md`. Label berawalan "K" yang dipakai draf v1.1 diganti **WI-1…WI-11** (#116) agar tidak tertukar dengan kode K keputusan buku akrual di `RENCANA-AKRUAL.md` §1.
 
 | Label / butir kontrak | Isi | Keputusan resmi | Implementasi di FMS |
 |---|---|---|---|
