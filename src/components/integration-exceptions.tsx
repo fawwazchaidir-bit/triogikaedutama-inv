@@ -54,7 +54,7 @@ export function ReprocessExceptionButton({ item }: { item: IntegrationExceptionD
   }
   return (
     <>
-      <Button size="sm" variant="primary" disabled={blocked} title={blocked ? "Kredensial sudah dicabut — gunakan Tandai selesai" : undefined}
+      <Button size="sm" variant="primary" disabled={blocked} title={blocked ? (item.clientScopeMissing && !item.clientRevoked ? "Kredensial tidak lagi berizin mengirim pembayaran (scope participant-payments:write) — kembalikan izinnya atau gunakan Tandai selesai" : "Kredensial sudah dicabut — gunakan Tandai selesai") : undefined}
         onClick={() => { setError(null); setOpen(true); }} data-testid="reprocess-open">Proses ulang</Button>
       <Dialog open={open} onClose={() => !busy && setOpen(false)} size="md" title="Proses ulang pembayaran" description={describe(item)}
         footer={<><Button onClick={() => setOpen(false)} disabled={busy}>Tutup</Button><Button variant="primary" onClick={() => void submit()} loading={busy} data-testid="reprocess-submit">Proses ulang sekarang</Button></>}>

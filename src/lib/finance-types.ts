@@ -198,6 +198,8 @@ export interface IntegrationExceptionDto {
   clientName: string;
   /** Kredensial sudah dicabut → tidak dapat diproses ulang (hanya ditandai selesai). */
   clientRevoked: boolean;
+  /** Kredensial tidak lagi berscope `participant-payments:write` (R7-C7(a)) → tidak dapat diproses ulang, hanya ditandai selesai. */
+  clientScopeMissing: boolean;
   participantName: string | null;
   participantEmail: string | null;
   programTitle: string | null;
@@ -217,7 +219,7 @@ export interface IntegrationExceptionDto {
   resolutionNote: string | null;
   invoiceId: string | null;
   invoiceNumber: string | null;
-  /** Hanya OPEN dan kredensialnya masih aktif. */
+  /** Hanya OPEN, kredensialnya masih aktif, dan masih berscope tulis. */
   canReprocess: boolean;
 }
 

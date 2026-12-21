@@ -97,7 +97,7 @@ Anda **tidak** mengisi tanggal program saat Proses ulang (tidak ada layar untuk 
 Hal yang perlu diketahui:
 
 - Pada alasan yang **tidak dapat diperbaiki di FMS** (kolom terakhir tabel 29.3 "tidak"), dialog memberi peringatan: memproses ulang isi yang sama akan ditolak lagi kecuali keadaan di FMS ikut berubah. Pilihan yang benar biasanya website mengirim ulang data yang sudah dibetulkan, atau **Tandai selesai**.
-- Tombol **Proses ulang** **nonaktif** bila kredensial pengirim sudah **dicabut** (Pengaturan → Integrasi). Gunakan **Tandai selesai**.
+- Tombol **Proses ulang** **nonaktif** bila kredensial pengirim sudah **dicabut** (Pengaturan → Integrasi), atau bila kredensial itu **tidak lagi berizin mengirim pembayaran** (izin/scope *participant-payments:write* sudah dicabut — tampil keterangan di bawah baris). Hak kredensial diperiksa ulang pada saat Anda menekan Proses ulang, bukan hanya saat pembayaran pertama datang; penolakan karena ini **tidak mengubah apa pun** (percobaan tidak bertambah). Minta Administrator mengembalikan izinnya lalu Proses ulang, atau gunakan **Tandai selesai** beserta alasan.
 - Bila dua orang menekan hampir bersamaan, yang kedua mendapat pemberitahuan bahwa pembayaran itu sudah tercatat atau pengecualiannya sudah ditangani; tidak pernah ada pencatatan ganda.
 - Setiap Proses ulang — berhasil atau gagal — tercatat di **Audit Log** (siapa, kapan, hasil).
 - **FMS tidak memberi tahu website** secara otomatis. Bila website menunggu untuk mengirim email invoice ke peserta, sampaikan kepada admin website bahwa pengecualian sudah diproses agar mereka menekan *Kirim ulang* (kiriman ulang itu dijawab "sudah tercatat" tanpa membuat apa pun yang baru).

@@ -8,7 +8,7 @@ import { assertCan, type Actor } from "../actor";
 import { parseInput } from "../validate";
 import { writeAudit } from "../audit";
 import type { MachinePrincipal } from "../integration/machine-route";
-import { participantPaymentSchema, processParticipantPayment } from "./participant-payments";
+import { PAYMENT_WRITE_SCOPE, participantPaymentSchema, processParticipantPayment, scopeMissingError } from "./participant-payments";
 import { describeExceptionReason } from "@/lib/integration/exception-reasons";
 import { isScope } from "@/lib/integration/scopes";
 import { requiredText, uuid } from "@/lib/validation/common";
@@ -52,7 +52,7 @@ export const resolveExceptionSchema = z.object({ reason: requiredText(5, 400, "A
 // ───────────────────────────── DTO ─────────────────────────────
 
 const include = {
-  client: { select: { name: true, isActive: true, revokedAt: true } },
+  client: { select: { name: true, isActive: true, revokedAt: true, scopes: true } },
   resolvedBy: { select: { name: true } },
   invoice: { select: { number: true } },
 } satisfies Prisma.IntegrationEventInclude;
@@ -76,15 +76,16 @@ function summarizeBody(body: unknown) {
 function toDto(r: Row): IntegrationExceptionDto {
   const info = describeExceptionReason(r.reason);
   const clientRevoked = !r.client.isActive || r.client.revokedAt !== null;
+  const clientScopeMissing = !r.client.scopes.includes(PAYMENT_WRITE_SCOPE);
   return {
     id: r.id, status: r.status, reason: r.reason, reasonLabel: info.label, cause: info.cause, fix: info.fix, fixableInFms: info.fixableInFms, message: r.message,
-    orderId: r.orderId, externalId: r.externalId, clientId: r.clientId, clientName: r.client.name, clientRevoked,
+    orderId: r.orderId, externalId: r.externalId, clientId: r.clientId, clientName: r.client.name, clientRevoked, clientScopeMissing,
     ...summarizeBody(r.requestBody),
     attempts: r.attempts, firstSeenAt: r.firstSeenAt.toISOString(), lastSeenAt: r.lastSeenAt.toISOString(),
     resolvedAt: r.resolvedAt?.toISOString() ?? null, resolvedByName: r.resolvedBy?.name ?? null,
     resolution: r.resolution === "PROCESSED" || r.resolution === "DISMISSED" ? r.resolution : null, resolutionNote: r.resolutionNote,
     invoiceId: r.invoiceId, invoiceNumber: r.invoice?.number ?? null,
-    canReprocess: r.status === "OPEN" && !clientRevoked,
+    canReprocess: r.status === "OPEN" && !clientRevoked && !clientScopeMissing,
   };
 }
 
@@ -165,7 +166,8 @@ async function noteFailedAttempt(ev: Row, e: AppError, actor: Actor, requestId: 
  * kredensial pengirimnya (akun penerima & go-live kredensial itu — tidak pernah milik kredensial lain) dan badan permintaan lengkap yang tersimpan.
  * Sukses (201, atau 200 bila ternyata sudah tercatat) → baris RESOLVED/PROCESSED, `resolvedById` = Finance yang menekan, audit tindakan manusia atomik dengan pembayarannya.
  * Galat bisnis → baris tetap OPEN (percobaan + 1, pesan baru) dan galat itu dilempar ulang apa adanya agar layar menampilkan alasannya.
- * Ditolak 409 bila kredensial sudah dicabut atau baris sudah tidak OPEN.
+ * Ditolak 409 bila kredensial sudah dicabut, bila kredensial sudah tidak berscope `participant-payments:write` (R7-C7(a): `CLIENT_SCOPE_MISSING`, tanpa efek samping),
+ * atau bila baris sudah tidak OPEN.
  */
 export async function reprocessIntegrationException(actor: Actor, idRaw: string, raw: unknown): Promise<IntegrationReprocessResultDto> {
   assertCan(actor, PERMISSION);
@@ -181,6 +183,9 @@ export async function reprocessIntegrationException(actor: Actor, idRaw: string,
       { reason: "CLIENT_REVOKED" },
     );
   }
+  // [R7-C7(a), audit P7-6] Hak kredensial diperiksa ulang SAAT Proses ulang: scope tulis yang sudah dicabut/dikurangi menolak lebih dulu, sebelum ada yang disentuh
+  // (tanpa percobaan + 1, tanpa audit gagal, tanpa invoice/pembayaran). Akun penerima, go-live, akun penampung, dan buku diperiksa ulang oleh pemrosesan itu sendiri.
+  if (!ev.client.scopes.includes(PAYMENT_WRITE_SCOPE)) throw scopeMissingError(ev.client.name);
   const parsed = participantPaymentSchema.safeParse(ev.requestBody);
   if (!parsed.success || parsed.data.payment.externalId !== ev.externalId || parsed.data.registration.orderId !== ev.orderId) {
     throw new AppError("VALIDATION", "Isi permintaan yang tersimpan tidak lagi dapat dibaca atau tidak sesuai dengan catatannya, sehingga tidak dapat diproses ulang. Minta web utama mengirim ulang pembayaran ini, atau klik Tandai selesai beserta alasannya.", undefined, { reason: "STORED_PAYLOAD_INVALID" });

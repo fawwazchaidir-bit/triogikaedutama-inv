@@ -47,6 +47,19 @@ import { isoDate, normalizeName, rupiah, uuid } from "@/lib/validation/common";
  */
 
 export const WEB_SOURCE = "web-utama";
+/** Scope yang wajib dimiliki kredensial untuk melaporkan pembayaran peserta (lapisan mesin) dan untuk "Proses ulang" Finance (R7-C7(a)). */
+export const PAYMENT_WRITE_SCOPE = "participant-payments:write";
+/**
+ * [R7-C7(a), audit P7-6] "Proses ulang" menjalankan pemrosesan atas nama kredensial pengirim, jadi kredensial itu harus MASIH berhak melaporkan pembayaran: scope
+ * `participant-payments:write` diperiksa ulang saat Proses ulang (bukan hanya saat event pertama). Dilempar sebelum ada yang diubah (pemanggil: `reprocessIntegrationException`,
+ * tanpa menaikkan percobaan) dan di dalam transaksi pemrosesan sebagai pagar balapan.
+ */
+export const scopeMissingError = (clientName: string): AppError =>
+  new AppError(
+    "CONFLICT",
+    `Kredensial integrasi "${clientName}" sudah tidak memiliki izin (scope) ${PAYMENT_WRITE_SCOPE}, sehingga pembayaran ini tidak dapat diproses ulang atas namanya. Administrator dapat mengembalikan izin itu di Pengaturan → Integrasi lalu Proses ulang; bila sudah ditangani di luar jalur otomatis, klik Tandai selesai beserta alasannya.`,
+    undefined, { reason: "CLIENT_SCOPE_MISSING" },
+  );
 const PRODUCT_CATEGORY = "Web Utama";
 const PRODUCT_UNIT = "Peserta";
 /** Toleransi selisih jam server pengirim: paidAt boleh paling jauh sekian di depan jam FMS. */
@@ -682,6 +695,8 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
 
   const client = await tx.apiClient.findUnique({ where: { id: ctx.principal.clientId } });
   if (!client || !client.isActive) throw new AppError("CONFLICT", "Kredensial integrasi tidak ditemukan atau sudah dicabut.", undefined, { reason: "CLIENT_INACTIVE" });
+  // [R7-C7(a)] Proses ulang memakai prinsipal bentukan (bukan hasil autentikasi mesin): hak tulis kredensial dibaca ULANG di sini, dalam transaksi yang sama.
+  if (ctx.via === "reprocess" && !client.scopes.includes(PAYMENT_WRITE_SCOPE)) throw scopeMissingError(client.name);
   const systemUser = await systemUserForActingTx(tx, client);
   const actor = actorForSystemUser(systemUser, { ip: ctx.principal.ip, userAgent: ctx.principal.userAgent });
 

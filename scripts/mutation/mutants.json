@@ -933,5 +933,47 @@
         "file": "tests/integration/participant-payments-ownership.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-C7a-precheck",
+    "why": "R7-C7(a) (P7-6): Proses ulang tidak lagi menolak lebih dulu kredensial yang scope tulisnya dicabut (penolakan baru datang dari dalam transaksi: percobaan + 1 dan alasan baris berubah = efek samping)",
+    "file": "src/server/services/integration-exceptions.ts",
+    "find": "if (!ev.client.scopes.includes(PAYMENT_WRITE_SCOPE)) throw scopeMissingError(ev.client.name);",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-exceptions.test.ts",
+        "t": "R7-C7"
+      }
+    ]
+  },
+  {
+    "id": "R7-C7a-in-tx",
+    "why": "R7-C7(a) (P7-6): pagar scope di dalam transaksi pemrosesan dihapus — scope yang dicabut di sela pembacaan dan pemrosesan tetap memproses pembayaran",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "if (ctx.via === \"reprocess\" && !client.scopes.includes(PAYMENT_WRITE_SCOPE)) throw scopeMissingError(client.name);",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-exceptions.test.ts",
+        "t": "R7-C7"
+      }
+    ]
+  },
+  {
+    "id": "R7-C7a-dto",
+    "why": "R7-C7(a) (P7-6): DTO tetap menandai baris dapat diproses ulang walau scope tulis kredensial sudah dicabut (tombol Proses ulang aktif tetapi pasti ditolak)",
+    "file": "src/server/services/integration-exceptions.ts",
+    "find": "canReprocess: r.status === \"OPEN\" && !clientRevoked && !clientScopeMissing,",
+    "replace": "canReprocess: r.status === \"OPEN\" && !clientRevoked,",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-exceptions.test.ts",
+        "t": "R7-C7"
+      }
+    ]
   }
 ]

@@ -551,6 +551,101 @@ describe("kredensial dicabut", () => {
   });
 });
 
+// ───────────────────────────── Hak kredensial diperiksa ulang saat Proses ulang (R7-C7(a)) ─────────────────────────────
+
+describe("R7-C7(a): Proses ulang memeriksa ulang hak kredensial (scope, aktif, akun penerima, go-live), bukan hanya saat event pertama", () => {
+  /** Keadaan yang TIDAK boleh berubah oleh penolakan tanpa efek samping: baris kotak apa adanya, hitungan data, audit "gagal". */
+  const snapshot = async (evId: string) => ({
+    counts: await counts(), ev: await prisma.integrationEvent.findUniqueOrThrow({ where: { id: evId } }),
+    failedAudits: (await audit("integration.exception.reprocess_failed")).length, humanAudits: (await audit("integration.exception.reprocess")).length,
+  });
+
+  it("scope participant-payments:write dicabut sesudah pengecualian tercatat → 409 CLIENT_SCOPE_MISSING (pesan Indonesia), TANPA efek samping; DTO canReprocess=false; scope dikembalikan → Proses ulang berhasil", async () => {
+    const { p, ev } = await rejectByLock();
+    await lockBooksThrough(null);
+    await updateApiClient(fx.admin, creds.id, { scopes: ["participant-payments:read"] });
+    const before = await snapshot(ev.id);
+
+    const e = await err(reprocessIntegrationException(fx.finance, ev.id, {}));
+    expect(e).toMatchObject({ status: 409, code: "CONFLICT", extra: { reason: "CLIENT_SCOPE_MISSING" } });
+    expect(e.message).toMatch(/tidak memiliki izin \(scope\) participant-payments:write/);
+    expect(e.message).toMatch(/Tandai selesai/);
+    expect(await snapshot(ev.id), "tidak ada percobaan + 1, pesan, alasan, audit gagal, invoice, pembayaran, atau nomor yang berubah").toEqual(before);
+
+    const dto = (await listIntegrationExceptions(fx.finance, { status: "OPEN" })).items[0]!;
+    expect(dto).toMatchObject({ clientRevoked: false, clientScopeMissing: true, canReprocess: false, reason: "BOOKS_CLOSED", attempts: 1 });
+    // Scope dikembalikan → berhasil seperti biasa.
+    await updateApiClient(fx.admin, creds.id, { scopes: ["participant-payments:write", "participant-payments:read"] });
+    expect((await listIntegrationExceptions(fx.finance, { status: "OPEN" })).items[0]).toMatchObject({ clientScopeMissing: false, canReprocess: true });
+    const ok = await reprocessIntegrationException(fx.finance, ev.id, {});
+    expect(ok.exception).toMatchObject({ status: "RESOLVED", resolution: "PROCESSED" });
+    expect(await prisma.payment.count({ where: { externalRef: extIdOf(p) } })).toBe(1);
+  });
+
+  it("scope dicabut di SELA pembacaan baris dan pemrosesan (balapan): pagar di dalam transaksi menolak CLIENT_SCOPE_MISSING; tidak ada invoice/pembayaran/pelanggan/produk/nomor yang tersisa", async () => {
+    const { ev } = await rejectByLock();
+    await lockBooksThrough(null);
+    const principal: MachinePrincipal = { clientId: creds.id, keyId: "x", name: "Web utama", scopes: ["participant-payments:write"], ip: null, userAgent: null, requestId: randomUUID() };
+    await updateApiClient(fx.admin, creds.id, { scopes: ["participant-payments:read"] });
+    const before = await counts();
+    const input = participantPaymentSchema.parse(ev.requestBody);
+    const e = await err(processParticipantPayment(prisma, input, { principal, via: "reprocess", resolvedById: fx.finance.userId }));
+    expect(e).toMatchObject({ extra: { reason: "CLIENT_SCOPE_MISSING" } });
+    expect(await counts()).toEqual(before);
+    expect(await prisma.product.count({ where: { code: { startsWith: "WEB-" } } })).toBe(0);
+    // Jalur mesin tidak terpengaruh pagar ini (lapisan mesin sendiri yang memeriksa scope): via "machine" tidak memeriksa scope di dalam transaksi.
+    const ok = await processParticipantPayment(prisma, input, { principal });
+    expect(ok.status).toBe(201);
+  });
+
+  it("go-live digeser melewati tanggal bayar sesudah pengecualian → Proses ulang ditolak BEFORE_GO_LIVE (diperiksa dari pengaturan kredensial SAAT ini), percobaan + 1, tanpa invoice; go-live dikembalikan → berhasil", async () => {
+    const { p, ev } = await rejectByLock();
+    await lockBooksThrough(null);
+    await updateApiClient(fx.admin, creds.id, { goLiveDate: D(1) });
+    const e = await err(reprocessIntegrationException(fx.finance, ev.id, {}));
+    expect(e.extra).toMatchObject({ reason: "BEFORE_GO_LIVE" });
+    expect(await prisma.integrationEvent.findUniqueOrThrow({ where: { id: ev.id } })).toMatchObject({ status: "OPEN", attempts: 2, reason: "BEFORE_GO_LIVE" });
+    expect(await prisma.invoice.count()).toBe(0);
+    await updateApiClient(fx.admin, creds.id, { goLiveDate: GO_LIVE });
+    expect((await reprocessIntegrationException(fx.finance, ev.id, {})).exception.status).toBe("RESOLVED");
+    expect(await prisma.payment.count({ where: { externalRef: extIdOf(p) } })).toBe(1);
+  });
+
+  it("akun penerima dikosongkan, atau dialihkan ke rekening BUKAN akun penampung (#108), sesudah pengecualian → Proses ulang ditolak ACCOUNT_NOT_CONFIGURED tanpa invoice/pembayaran; akun penampung dipulihkan → berhasil", async () => {
+    const { p, ev } = await rejectByLock();
+    await lockBooksThrough(null);
+    await updateApiClient(fx.admin, creds.id, { receivingCashAccountId: null });
+    const none = await err(reprocessIntegrationException(fx.finance, ev.id, {}));
+    expect(none.extra).toMatchObject({ reason: "ACCOUNT_NOT_CONFIGURED" });
+    expect(await prisma.integrationEvent.findUniqueOrThrow({ where: { id: ev.id } })).toMatchObject({ status: "OPEN", attempts: 2, reason: "ACCOUNT_NOT_CONFIGURED" });
+
+    // Kredensial lama beralamat rekening biasa (mis. data sebelum aturan #108): disimulasikan langsung di DB karena layanan menolaknya saat disimpan.
+    await prisma.apiClient.update({ where: { id: creds.id }, data: { receivingCashAccountId: fx.bankAcctId } });
+    const plain = await err(reprocessIntegrationException(fx.finance, ev.id, {}));
+    expect(plain.extra).toMatchObject({ reason: "ACCOUNT_NOT_CONFIGURED" });
+    expect(plain.message).toMatch(/bukan akun penampung/);
+    expect(await prisma.integrationEvent.findUniqueOrThrow({ where: { id: ev.id } })).toMatchObject({ status: "OPEN", attempts: 3 });
+    expect(await prisma.invoice.count()).toBe(0);
+    expect(await prisma.payment.count()).toBe(0);
+
+    await prisma.apiClient.update({ where: { id: creds.id }, data: { receivingCashAccountId: acctA } });
+    expect((await reprocessIntegrationException(fx.finance, ev.id, {})).exception.status).toBe("RESOLVED");
+    expect(await prisma.payment.count({ where: { externalRef: extIdOf(p) } })).toBe(1);
+  });
+
+  it("kredensial dicabut DAN scope hilang → yang dilaporkan CLIENT_REVOKED (pemeriksaan dicabut lebih dulu); kredensial lain yang masih berscope tetap dapat memproses ulang barisnya", async () => {
+    const acctB = await newAccount("1-1213", "Midtrans C");
+    const credB = await useCredential({ receivingCashAccountId: acctB }, "Web C");
+    const a = await rejectByLock(payload(), creds);
+    const b = await rejectByLock(payload(), credB);
+    await lockBooksThrough(null);
+    await updateApiClient(fx.admin, creds.id, { scopes: [] });
+    await revokeApiClient(fx.admin, creds.id, { reason: "Dicabut untuk uji" });
+    expect((await err(reprocessIntegrationException(fx.finance, a.ev.id, {}))).extra).toMatchObject({ reason: "CLIENT_REVOKED" });
+    expect((await reprocessIntegrationException(fx.finance, b.ev.id, {})).exception.status).toBe("RESOLVED");
+  });
+});
+
 // ───────────────────────────── Tandai selesai ─────────────────────────────
 
 describe("tandai selesai (abaikan)", () => {
@@ -794,6 +889,19 @@ describe("route manusia: izin, CSRF, bentuk jawaban, dan galat bisnis diteruskan
     const r = await REPROCESS_ROUTE(postReq(`${ev.id}/reprocess`, {}), ctx(ev.id));
     expect(r.status).toBe(409);
     expect((await json(r)).error).toMatchObject({ code: "CONFLICT", reason: "CLIENT_REVOKED" });
+  });
+
+  it("R7-C7(a): POST reprocess pada kredensial yang scope tulisnya dicabut → 409 CLIENT_SCOPE_MISSING tanpa efek samping; Tandai selesai (route) tetap bisa", async () => {
+    const { ev } = await rejectByLock();
+    await updateApiClient(fx.admin, creds.id, { scopes: ["participant-payments:read"] });
+    as(fx.finance);
+    const fail = await REPROCESS_ROUTE(postReq(`${ev.id}/reprocess`, { requestId: randomUUID() }), ctx(ev.id));
+    expect(fail.status).toBe(409);
+    expect((await json(fail)).error).toMatchObject({ code: "CONFLICT", reason: "CLIENT_SCOPE_MISSING" });
+    expect(await prisma.integrationEvent.findUniqueOrThrow({ where: { id: ev.id } })).toMatchObject({ status: "OPEN", attempts: 1, reason: "BOOKS_CLOSED" });
+    const done = await RESOLVE_ROUTE(postReq(`${ev.id}/resolve`, { reason: "Dicatat manual; kredensial dikurangi izinnya" }), ctx(ev.id));
+    expect(done.status).toBe(200);
+    expect((await json(done)).data).toMatchObject({ status: "DISMISSED", resolution: "DISMISSED", clientScopeMissing: true, canReprocess: false });
   });
 
   it("POST resolve: alasan pendek → 422 dengan fieldErrors.reason; alasan sah → 200 DISMISSED", async () => {

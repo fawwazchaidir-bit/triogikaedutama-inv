@@ -93,6 +93,7 @@ export default async function IntegrationExceptionsPage({ searchParams }: { sear
                         </p>
                       )}
                       {it.clientRevoked && it.status === "OPEN" && <p className="mt-1 text-xs text-brand-700">Kredensial sudah dicabut: tidak dapat diproses ulang.</p>}
+                      {!it.clientRevoked && it.clientScopeMissing && it.status === "OPEN" && <p className="mt-1 text-xs text-brand-700" data-testid="exception-scope-missing">Kredensial tidak lagi berizin mengirim pembayaran (scope participant-payments:write): tidak dapat diproses ulang sampai izinnya dikembalikan.</p>}
                     </Td>
                     <Td align="right" className="whitespace-nowrap"><span data-testid="exception-attempts">{it.attempts}</span>×</Td>
                     <Td align="right">
