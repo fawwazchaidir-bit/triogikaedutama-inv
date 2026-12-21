@@ -67,7 +67,7 @@ Bentuk kabel v1.1 tetap berlaku; v1.2 **aditif**, dengan **satu keharusan baru**
 
 Tidak berubah: tanda tangan HMAC, `Idempotency-Key`, bentuk respons sukses, endpoint, scope, dan perilaku era kas.
 
-**Keadaan sisi web (apa adanya).** Perubahan v1.2 di sisi web (meneruskan `fraud_status`; `capture` yang fraud status-nya tidak diketahui tidak dikirim dan ditandai butuh tindakan admin; katalog 18 alasan) dikerjakan **terpisah di repositori web** (commit `f2e5581` dan `f7b49cf`), **bukan bagian PR #7**; PR ini tidak mengubah repositori web. Yang **belum tercatat**: uji lintas sistem HTTP untuk v1.2 (yang tercatat di kontrak §15b butir 41 adalah v1.1) dan bukti webhook server Midtrans di staging (#105).
+**Keadaan sisi web (apa adanya).** Perubahan v1.2 di sisi web (meneruskan `fraud_status`; `capture` yang fraud status-nya tidak diketahui tidak dikirim dan ditandai butuh tindakan admin; katalog 18 alasan) dikerjakan **terpisah di repositori web** (commit `f2e5581` dan `f7b49cf`), **bukan bagian PR #7**; PR ini tidak mengubah repositori web. Uji lintas sistem HTTP untuk v1.2 **sudah dijalankan pada tahap X2** (kontrak §15c butir 52; kedua era, tanpa ketidakselarasan pada kabel). Yang **belum ada**: bukti webhook server Midtrans di staging (#105), UAT impor berkas settlement NYATA (kontrak §14c), dan pengambilan status terbaru dari Midtrans oleh "Bangun ulang" web.
 
 ## 5. Keputusan resmi yang menjadi dasar
 
@@ -173,7 +173,7 @@ setelah diubah (repositori web tidak diubah oleh PR ini).
 ## 10. Risiko terbuka
 
 1. **Format CSV settlement Midtrans diasumsikan** (kontrak §14c, §13 butir 14). Gagal-aman (tidak pernah COCOK palsu) tetapi pencocokan harian bisa tidak berjalan sampai alias ditambahkan. UAT Alfina dengan berkas nyata = syarat go-live.
-2. **Sisi web di luar repositori ini:** perubahan `fraudStatus` ada di repositori web tetapi uji lintas sistem v1.2 belum tercatat, dan bukti webhook server (#105) belum ada; keduanya syarat go-live (kontrak §9 butir 13, §11).
+2. **Sisi web di luar repositori ini:** perubahan `fraudStatus` ada di repositori web dan sudah diuji lintas sistem pada tahap X2 (kontrak §15c butir 52); bukti webhook server (#105) belum ada dan tetap syarat go-live (kontrak §9 butir 13, §11).
 3. **W-3, W-4, dan W-5 menunggu CEO.** Selama W-3 belum dijawab, pengecualian aturan main §2 belum bernomor.
 4. **Peninjauan manual bergantung orang**: kotak Pengecualian bersih sebelum tutup buku dan tinjauan mingguan adalah prosedur; sistem hanya memberi PERINGATAN, bukan memblokir (#116). Sistem tidak menyimpan tanda "sudah ditinjau": akibatnya lonceng dan ringkasan settlement tetap menghitung pembayaran web yang sudah dibalik/direfund di FMS (usulan **W-5**, menunggu CEO).
 5. Penanda akun penampung adalah tindakan Administrator yang diaudit; sistem tidak dapat mengenali apakah akun yang ditandai benar-benar "dalam penyelesaian" — pengawasnya pencocokan settlement.
