@@ -306,7 +306,8 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
   });
   test("Finance Manager: jurnal manual seimbang → buku jurnal, neraca saldo, neraca, buku besar; pembalikan; penutupan buku", async ({ page }) => {
     await login(page, "finance");
-    // Keputusan #92 (C-11): sesudah S halaman Jurnal berbawaan akrual — spesifikasi buku kas ini meminta basis kas di mode konfigurasi produksi.
+    // Pengecualian test #90(b) (penyesuaian berbatas mode B-18): sesudah S halaman Jurnal berbawaan akrual (perilaku #92, C-11) — spesifikasi buku
+    // kas ini meminta basis kas di mode konfigurasi produksi.
     await page.goto(cashBasisUrl("/journals"));
     await expect(page.getByRole("heading", { name: "Jurnal" })).toBeVisible();
     // pembayaran/entri kas dari tes sebelumnya sudah muncul otomatis sebagai jurnal (tanpa input ganda)

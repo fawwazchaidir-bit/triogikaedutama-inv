@@ -259,7 +259,8 @@ export async function createCreditNote(actor: Actor, raw: unknown): Promise<Cred
       // Draft yang sudah dihapus pencatatnya (jejak request_tombstones): kirim ulang tidak membuat draft baru (keputusan #93).
       const gone = await tx.requestTombstone.findUnique({ where: { requestKey: input.requestKey } });
       if (gone) {
-        if (gone.actorId !== actor.userId || (gone.requestHash && gone.requestHash !== hash)) throw mismatch();
+        // R6-A4: jejak entri kas yang dibatalkan (cakupan lain) = ID dipakai untuk dokumen lain.
+        if (gone.scope !== "CREDIT_NOTE" || gone.actorId !== actor.userId || (gone.requestHash && gone.requestHash !== hash)) throw mismatch();
         throw Errors.conflict("Draft nota kredit ini sudah dihapus. Buat nota kredit baru bila masih diperlukan.", { reason: "REQUEST_CANCELLED" });
       }
     }
