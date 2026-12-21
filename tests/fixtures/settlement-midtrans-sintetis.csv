@@ -1,0 +1,4 @@
+Order ID,Transaction ID,Payment Type,Transaction Time,Settlement Time,Gross Amount,Status
+SIM-0001,sim-trx-0001,bank_transfer,2027-02-01 09:15:10,2027-02-02 03:00:00,1004440.00,settlement
+SIM-0002,sim-trx-0002,qris,2027-02-01 10:00:00,2027-02-02 03:00:00,3240000.00,settlement
+SIM-9999,sim-trx-9999,gopay,2027-02-01 11:30:00,2027-02-02 03:00:00,500000.00,settlement

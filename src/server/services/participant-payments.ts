@@ -23,6 +23,7 @@ import { isClearingAccount, notClearingMessage } from "./integration-clearing-ac
 import { createDraftTx, issueInvoiceTx } from "./invoices";
 import { peekNextInvoiceNumber } from "./numbering";
 import { closeOpenExceptionsTx, recordIntegrationException } from "./integration-events";
+import { createSettlementMatchTx } from "./integration-settlement";
 import { derivePaymentStatus } from "@/lib/finance/calculate";
 import { isValidIsoDate } from "@/lib/finance/due-date";
 import { formatRupiah } from "@/lib/finance/money";
@@ -1040,6 +1041,11 @@ async function recordWebPayment(
         schedule: scheduleOf(reg.program), // [R7-C7(c)] jadwal seperti dikirim web: pembanding event/kiriman ulang berikutnya
       }),
     },
+  });
+  // [R7-C2, #113] Pembayaran web "belum dicocokkan" sampai muncul di laporan settlement Midtrans: baris pencocokan dibuat di transaksi yang SAMA (tabel integrasi baru; tidak menyentuh
+  // buku). Pembayaran, invoice, dan baris ini tercatat bersama atau tidak sama sekali.
+  await createSettlementMatchTx(tx, {
+    paymentId: payment.id, externalId: pay.externalId, midtransOrderId: pay.midtrans.orderId, midtransTransactionId: pay.midtrans.transactionId, grossAmount: pay.grossAmount, paidAt: new Date(pay.paidAt),
   });
   await writeAudit(tx, actor, {
     action: "payment.record", entityType: "Invoice", entityId: a.invoiceId,

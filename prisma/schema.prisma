@@ -229,6 +229,7 @@ model User {
   apiClient                        ApiClient?                        @relation("ApiClientSystemUser")
   eventsResolved                   IntegrationEvent[]                @relation("IntegrationEventResolvedBy")
   clearingAccountsDesignated       IntegrationClearingAccount[]      @relation("ClearingAccountDesignatedBy")
+  settlementBatchesImported        IntegrationSettlementBatch[]      @relation("SettlementBatchImportedBy")
 
   @@map("users")
 }
@@ -966,6 +967,8 @@ model Payment {
   creditNote                CreditNote?             @relation("CreditNoteRefund")
   /// Nota kredit yang dibatalkan otomatis oleh REFUND_REVERSAL ini.
   creditNoteCancelled       CreditNote?             @relation("CreditNoteCancelPayment")
+  /// Status pencocokan settlement Midtrans bila pembayaran ini asal web (R7-C2, keputusan #113); null untuk pembayaran biasa. Tidak ada kolom di tabel `payments`.
+  settlementMatch           IntegrationSettlementMatch?
 
   @@unique([externalSource, externalRef])
   @@index([invoiceId])
@@ -1533,6 +1536,137 @@ model IntegrationClearingAccount {
   designatedBy User        @relation("ClearingAccountDesignatedBy", fields: [designatedById], references: [id], onDelete: Restrict)
 
   @@map("integration_clearing_accounts")
+}
+
+// ───────────────────────────── Pencocokan settlement Midtrans (R7-C2, keputusan #113) ─────────────────────────────
+// Pembayaran web "belum dicocokkan" sampai FMS melihatnya di laporan settlement Midtrans (CSV dari dashboard Midtrans). Seluruhnya di tabel INTEGRASI baru:
+// tabel kas lama (payments, invoices, cash_accounts, ...) tidak diubah dan buku kas/akrual tidak bergeser — pencocokan hanya bukti, bukan pembukuan.
+
+enum SettlementMatchStatus {
+  /// Belum ada baris laporan settlement yang membuktikan pembayaran ini (status awal saat pembayaran web dicatat).
+  BELUM_DICOCOKKAN
+  /// Laporan settlement memuat transaksi ini dengan nominal sama dan status settlement/capture-accept.
+  COCOK
+  /// Laporan memuat transaksi ini tetapi berbeda (nominal, status refund/chargeback/expire/…, id transaksi) — temuan yang harus ditinjau Finance.
+  SELISIH
+}
+
+enum SettlementRowOutcome {
+  /// Baris cocok dengan pembayaran web (baru terbukti oleh impor ini).
+  COCOK
+  /// Baris memuat transaksi yang dikenal tetapi berbeda dari yang dicatat FMS.
+  SELISIH
+  /// Pembayaran sudah COCOK sebelumnya dan baris ini menguatkannya; tidak ada perubahan.
+  SUDAH_COCOK
+  /// order id tidak ada di pembayaran web mana pun (informasi, bukan galat: mis. pesanan manual/lain, atau pembayaran web belum sampai ke FMS).
+  TAK_DIKENAL
+  /// Baris kembar (isi sama) di berkas yang sama; hanya yang pertama dihitung.
+  DUPLIKAT
+  /// order id cocok lebih dari satu pembayaran web dan id transaksi tidak membedakannya; tidak dicocokkan.
+  AMBIGU
+}
+
+/// Satu baris per pembayaran asal web (pembayaran `payments` dengan externalSource = web-utama). Dibuat DI TRANSAKSI YANG SAMA dengan pembayarannya (status awal
+/// BELUM_DICOCOKKAN); impor CSV settlement memperbaruinya. Baris yang belum ada (pembayaran lama) dianggap BELUM_DICOCOKKAN dan dibuat oleh `backfill`/impor.
+model IntegrationSettlementMatch {
+  id                    String                @id @default(uuid()) @db.Uuid
+  paymentId             String                @unique @db.Uuid
+  /// payment.externalId dari web (kunci alami pembayaran; biasanya `midtrans:<order_id>`).
+  externalId            String
+  /// `midtrans.orderId` yang dikirim web = kolom order id di laporan settlement Midtrans.
+  midtransOrderId       String
+  /// `midtrans.transactionId` yang dikirim web.
+  midtransTransactionId String
+  /// Nominal yang DICHARGE Midtrans (`grossAmount` = nominal program + biaya layanan): pembanding dengan gross_amount di laporan. Rupiah bulat.
+  expectedAmount        BigInt
+  /// Waktu bayar menurut web (`paidAt`): dasar umur "belum dicocokkan > 2 hari".
+  paidAt                DateTime?
+  status                SettlementMatchStatus @default(BELUM_DICOCOKKAN)
+  /// Waktu status COCOK ditetapkan.
+  matchedAt             DateTime?
+  /// Berkas impor yang menetapkan status terakhir (COCOK/SELISIH); null selama BELUM_DICOCOKKAN.
+  batchId               String?               @db.Uuid
+  /// SELISIH: kode alasan terstruktur (lihat src/lib/integration/settlement-match.ts) dan keterangan bahasa Indonesia.
+  reasonCode            String?
+  reasonDetail          String?
+  /// Nominal dan tanggal settlement pada baris laporan yang menetapkan status (informasi).
+  reportAmount          BigInt?
+  settlementDate        DateTime?             @db.Date
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  payment Payment                      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  batch   IntegrationSettlementBatch?  @relation("SettlementMatchBatch", fields: [batchId], references: [id], onDelete: Restrict)
+  rows    IntegrationSettlementRow[]
+
+  @@index([status, paidAt])
+  @@index([midtransOrderId])
+  @@index([midtransTransactionId])
+  @@map("integration_settlement_matches")
+}
+
+/// Satu impor CSV laporan settlement Midtrans. `fileSha256` unik: berkas yang sama tidak diproses dua kali (idempoten).
+model IntegrationSettlementBatch {
+  id                  String   @id @default(uuid()) @db.Uuid
+  fileName            String
+  /// SHA-256 isi (BOM dibuang, akhir baris dinormalkan ke LF) — heksa 64 karakter huruf kecil.
+  fileSha256          String   @unique
+  /// Baris data yang terbaca sah (bukan baris judul, bukan baris galat).
+  rowCount            Int
+  /// Baris yang ditolak parser (kolom wajib kosong/angka rusak); rinciannya ada di `errors`.
+  errorCount          Int
+  /// Pembayaran yang BARU menjadi COCOK karena impor ini.
+  matchedCount        Int
+  /// Pembayaran yang berstatus SELISIH setelah impor ini (baru atau tetap).
+  mismatchCount       Int
+  /// Pembayaran yang statusnya BERUBAH dari keputusan sebelumnya (COCOK→SELISIH atau SELISIH→COCOK); tiap perubahan juga masuk audit log.
+  changedCount        Int
+  /// Baris: order id tak dikenal, sudah cocok sebelumnya, kembar, ambigu.
+  unknownCount        Int
+  alreadyMatchedCount Int
+  duplicateCount      Int
+  ambiguousCount      Int
+  /// Pemetaan kolom yang terdeteksi (nama kolom di berkas → peran) dan galat/peringatan per baris (dipangkas 200).
+  mapping             Json
+  errors              Json
+  importedById        String   @db.Uuid
+  importedAt          DateTime @default(now())
+
+  importedBy User                         @relation("SettlementBatchImportedBy", fields: [importedById], references: [id], onDelete: Restrict)
+  rows       IntegrationSettlementRow[]
+  matches    IntegrationSettlementMatch[] @relation("SettlementMatchBatch")
+
+  @@index([importedAt])
+  @@map("integration_settlement_batches")
+}
+
+/// Baris laporan yang sah di sebuah impor beserta hasil pencocokannya (jejak bukti; tidak pernah diubah). Teks bebas dari berkas disimpan dalam bentuk aman-tampil
+/// (karakter kontrol dibuang, diawali tanda petik bila dimulai = + - @ agar tidak menjadi rumus saat dibuka di spreadsheet).
+model IntegrationSettlementRow {
+  id                    String               @id @default(uuid()) @db.Uuid
+  batchId               String               @db.Uuid
+  /// Nomor baris pada berkas (1 = baris judul).
+  rowNo                 Int
+  midtransOrderId       String
+  midtransTransactionId String?
+  /// Nominal bruto pada laporan (Rupiah bulat, bertanda).
+  grossAmount           BigInt
+  statusText            String?
+  paymentType           String?
+  fraudStatusText       String?
+  settlementDate        DateTime?            @db.Date
+  outcome               SettlementRowOutcome
+  /// Pembayaran web yang dirujuk (null untuk TAK_DIKENAL/AMBIGU).
+  matchId               String?              @db.Uuid
+  detail                String?
+
+  batch IntegrationSettlementBatch  @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  match IntegrationSettlementMatch? @relation(fields: [matchId], references: [id], onDelete: Restrict)
+
+  @@unique([batchId, rowNo])
+  @@index([midtransOrderId])
+  @@index([matchId])
+  @@map("integration_settlement_rows")
 }
 
 // ───────────────────────────── Autentikasi dua langkah ─────────────────────────────

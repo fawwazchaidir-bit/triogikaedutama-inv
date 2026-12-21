@@ -177,7 +177,9 @@ describe("matriks hak akses (least privilege)", () => {
       "bill:approve", // buku akrual WP-07 (docs/RENCANA-AKRUAL.md §7): setujui/tolak/batalkan tagihan pemasok (maker ≠ checker)
       "books:lock", "cash:record",
       "creditnote:approve", // buku akrual WP-05 (docs/RENCANA-AKRUAL.md §7): setujui & terbitkan / kembalikan / batalkan nota kredit
-      "dashboard:view", "expense:approve", "expense:void", "integration:exceptions", "invoice:approve", "invoice:cancel", "journal:record", "payment:reverse",
+      "dashboard:view", "expense:approve", "expense:void", "integration:exceptions",
+      "integration:settlement", // R7-C2 (#113): impor laporan settlement Midtrans — Administrator (pelaksana) & Finance Manager (cadangan, #117); bukan Staf
+      "invoice:approve", "invoice:cancel", "journal:record", "payment:reverse",
       "revenue:reschedule", // buku akrual WP-03 (docs/RENCANA-AKRUAL.md §7): ubah jadwal program & bendera produk "diakui saat terbit"
     ]);
     expect([...st].filter((p) => !f.has(p)).sort()).toEqual(["expense:view_own", "invoice:submit"]);

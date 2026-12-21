@@ -18,6 +18,7 @@ import { getAccountLedger, runStatement } from "@/server/services/finance-statem
 import { getDashboard } from "@/server/services/dashboard";
 import { getIntegrationException, listIntegrationExceptions, reprocessIntegrationException, resolveIntegrationException } from "@/server/services/integration-exceptions";
 import { listApiClients } from "@/server/services/integration-clients";
+import { getSettlementBatch, importSettlementCsv, listSettlementBatches, listSettlementMatches, previewSettlementImport } from "@/server/services/integration-settlement";
 import { designateClearingAccount, listClearingAccounts, revokeClearingAccount } from "@/server/services/integration-clearing-accounts";
 import { rescheduleInvoice } from "@/server/services/revenue-plans";
 import { createProduct } from "@/server/services/products";
@@ -158,6 +159,12 @@ const CASES: Case[] = [
   { name: "lihat pengecualian integrasi (detail)", run: (a) => getIntegrationException(a, RANDOM), allow: FIN },
   { name: "proses ulang pengecualian integrasi", run: (a) => reprocessIntegrationException(a, RANDOM, {}), allow: FIN },
   { name: "tandai selesai pengecualian integrasi", run: (a) => resolveIntegrationException(a, RANDOM, { reason: "Uji matriks peran" }), allow: FIN },
+  // ── pencocokan settlement Midtrans (R7-C2, #113; pelaksana Administrator, cadangan Finance Manager #117; Staf tidak) ──
+  { name: "lihat pembayaran web & status pencocokan settlement (#113)", run: (a) => listSettlementMatches(a, {}), allow: FIN },
+  { name: "lihat riwayat impor laporan settlement Midtrans (#113)", run: (a) => listSettlementBatches(a, {}), allow: FIN },
+  { name: "lihat rincian impor laporan settlement Midtrans (#113)", run: (a) => getSettlementBatch(a, RANDOM, {}), allow: FIN },
+  { name: "pratinjau impor laporan settlement Midtrans (#113)", run: (a) => previewSettlementImport(a, {}), allow: FIN },
+  { name: "impor laporan settlement Midtrans (#113)", run: (a) => importSettlementCsv(a, {}), allow: FIN },
 ];
 
 describe("matriks peran × aksi", () => {
