@@ -228,6 +228,29 @@ Semua angka klaim PR **terbukti sama persis** pada replika audit. Yang tidak ter
 
 ---
 
+## 8. Status perbaikan oleh developer (diisi developer; teks temuan di atas tidak diubah)
+
+> Diperbarui 21 Des 2026, head `d1a43f6` (branch `claude/wonderful-archimedes-hj018u`, **belum di-merge** — pembekuan #97). Rincian per paket dan
+> penyimpangan dari teks instruksi: [`CATATAN-RILIS-AKRUAL-PR6.md`](CATATAN-RILIS-AKRUAL-PR6.md) §3a. Status ini bukan pernyataan penerimaan; penutupan
+> temuan tetap wewenang auditor.
+
+| Temuan | Paket | Status developer | Commit |
+|---|---|---|---|
+| A-01 | R6-A1 | Diperbaiki: I-8 sub-buku PPN 2-1210 per sumber (PERINGATAN tutup buku, GALAT reconcile, baris neraca); test unit + Lampiran A a–e + fuzz 1.200 skenario + integrasi + 4 mutan. Tafsiran "sumber lain = 0" dicatat | `bef7e04`, `d1a43f6` |
+| A-02 | R6-A2 | Diperbaiki: blok pra-deploy §7.4 (4 skrip, C-18 penghenti keras, urutan dua tahap deploy gabungan 6 Jan) | `f4b58ce`, `d1a43f6` |
+| A-03 | R6-A3 | Diperbaiki: catatan rilis PR #6; kolom nota kredit di akhir (ekspor & laporan Daftar Invoice); #17 → usulan U-1 (menunggu CEO) | `d564b58`, `d1a43f6` |
+| A-04 | R6-B1 | Belum (Bagian B, ≤ 15 Jan 2027) | — |
+| A-05 | R6-A4 | Diperbaiki: §2.2/§2.4 dilengkapi (#93, #90), rujukan #92 → #90(b), saringan scope tombstone; C-18 → usulan U-2 (menunggu CEO) | `516bfc2`, `ed9f392`, `d1a43f6` |
+| A-06 | R6-B2 | Sebagian: mutasi dijalankan di head (35/35 mati, `d1a43f6`); runner & mutan trigger = Bagian B | — |
+| A-07 | R6-A2 | Diperbaiki: skrip C-14 memakai hari WIB dan GREATEST(batal, tanggal invoice); test integrasi | `f4b58ce` |
+| A-08 | R6-A6 | Diperbaiki (prosedural): DEPLOYMENT §7.4a, catatan rilis §1, gerbang 11 | `c7d0926` |
+| A-09 | R6-A5 | Diperbaiki: \|residu\| > Rp1 = GALAT reconcile / PERINGATAN tutup buku / baris laporan (peringatan bila invoice berpembayaran < S) | `77d26fc`, `d1a43f6` |
+| A-10 … A-16 | R6-B3 … R6-B9 | Belum (Bagian B) | — |
+| G-3 | R6-A7 | Kolom isian disiapkan (catatan rilis P0 §2/§4, `GERBANG-RILIS-JANUARI-2027.md`); pelaksanaan oleh FM/Administrator — **terbuka** | `9d3e052` |
+| G-4 | R6-A7 | Terbuka: billing GitHub Actions belum pulih (semua run "job was not started"). Replika CI lokal di `d1a43f6`: lint, typecheck, unit+integrasi 149 file / 1.587 test (cakupan baris 100%, cabang 99,23%), prod-config 85 file / 888 test, build, E2E 139, E2E prod-config 118, mutasi 35/35 — semua lulus | — |
+
+---
+
 ## Lampiran A — Reproduksi A-01 (salah posting PPN tidak terdeteksi)
 
 Skenario satu invoice ≥ S berpajak, hasil mesin dirusak secara seimbang (setiap jurnal tetap seimbang), lalu semua pemeriksa dijalankan:
