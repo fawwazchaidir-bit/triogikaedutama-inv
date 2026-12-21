@@ -102,7 +102,7 @@ Tidak ada migrasi yang berisi `INSERT`/`UPDATE` data; baris lama tidak diubah. P
 
 PR ini menyimpang dari aturan "tabel lama tidak disentuh" dan "test lama tidak diubah" (kolom/trigger/indeks pada tabel lama; 14 berkas test lama berubah karena satu izin baru, satu menu baru,
 satu kategori notifikasi baru, dan daftar tabel `TRUNCATE`). Seluruhnya dicatat dengan bukti kesetaraan perilaku data lama di [`USULAN-KEPUTUSAN.md`](USULAN-KEPUTUSAN.md) **W-3**
-(status: **Menunggu CEO**); retensi data pribadi di **W-4** (**Menunggu CEO**). Paket perbaikan R7-C1 … R7-C8 menambah **satu** kolom opsional pada tabel milik integrasi (`api_clients.invoiceTermDays`, R7-C6) dan tabel integrasi **baru**; **tidak** ada kolom, trigger, atau indeks baru pada `invoices`, `payments`, `cash_accounts`, atau tabel keuangan lain (catatan per tahap di W-3).
+(status: **Menunggu CEO**); retensi data pribadi di **W-4** (**Menunggu CEO**); penanda "sudah ditangani" untuk lonceng settlement di **W-5** (**Menunggu CEO**; bukan pengecualian aturan main). Paket perbaikan R7-C1 … R7-C8 menambah **satu** kolom opsional pada tabel milik integrasi (`api_clients.invoiceTermDays`, R7-C6) dan tabel integrasi **baru**; **tidak** ada kolom, trigger, atau indeks baru pada `invoices`, `payments`, `cash_accounts`, atau tabel keuangan lain (catatan per tahap di W-3).
 
 ## 7. Langkah pra-deploy dan urutan go-live
 
@@ -174,7 +174,7 @@ setelah diubah (repositori web tidak diubah oleh PR ini).
 
 1. **Format CSV settlement Midtrans diasumsikan** (kontrak §14c, §13 butir 14). Gagal-aman (tidak pernah COCOK palsu) tetapi pencocokan harian bisa tidak berjalan sampai alias ditambahkan. UAT Alfina dengan berkas nyata = syarat go-live.
 2. **Sisi web di luar repositori ini:** perubahan `fraudStatus` ada di repositori web tetapi uji lintas sistem v1.2 belum tercatat, dan bukti webhook server (#105) belum ada; keduanya syarat go-live (kontrak §9 butir 13, §11).
-3. **W-3 dan W-4 menunggu CEO.** Selama W-3 belum dijawab, pengecualian aturan main §2 belum bernomor.
+3. **W-3, W-4, dan W-5 menunggu CEO.** Selama W-3 belum dijawab, pengecualian aturan main §2 belum bernomor.
 4. **Peninjauan manual bergantung orang**: kotak Pengecualian bersih sebelum tutup buku dan tinjauan mingguan adalah prosedur; sistem hanya memberi PERINGATAN, bukan memblokir (#116). Sistem tidak menyimpan tanda "sudah ditinjau": akibatnya lonceng dan ringkasan settlement tetap menghitung pembayaran web yang sudah dibalik/direfund di FMS (usulan **W-5**, menunggu CEO).
 5. Penanda akun penampung adalah tindakan Administrator yang diaudit; sistem tidak dapat mengenali apakah akun yang ditandai benar-benar "dalam penyelesaian" — pengawasnya pencocokan settlement.
 6. Pelunasan, refund, void, dan pembatalan dari web belum otomatis (fase 2): angka FMS bisa tertinggal dari web sampai Finance mencatat manual (kontrak §13 butir 1).
@@ -185,5 +185,5 @@ setelah diubah (repositori web tidak diubah oleh PR ini).
 |---|---|---|---|---|
 | Finance Manager (reviewer alur & angka, #98b) | Elva Aditya | Alur invoice/pembayaran/lonceng/laporan; contoh hitung tangan; SOP mingguan dan tutup buku | | |
 | Administrator (reviewer deploy, #98b) | Alfina Nur Atika | Migrasi, akun penampung, kredensial, pencocokan settlement harian (UAT berkas nyata), saksi bukti webhook | | |
-| Penanggung jawab sisi website (#106) | Fawwaz Chaidir (CEO) | `fraudStatus` diteruskan; bukti webhook server Midtrans di staging; keputusan W-3 dan W-4 | | |
+| Penanggung jawab sisi website (#106) | Fawwaz Chaidir (CEO) | `fraudStatus` diteruskan; bukti webhook server Midtrans di staging; keputusan W-3, W-4, dan W-5 | | |
 | Konsultan pajak | Nur Sahbir Khan | Konfirmasi tertulis status non-PKP (#110), dilampirkan bersama pengesahan 15 Jan 2027 (#96) | | |
