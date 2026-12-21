@@ -31,6 +31,7 @@ import { invoiceInputSchema } from "@/lib/validation/invoice";
 import { programPeriodErrors } from "@/lib/accounting/accrual/program-period";
 import { PROGRAM_MAX_DAYS } from "@/lib/accounting/accrual/recognition";
 import { isoDate, normalizeName, rupiah, uuid } from "@/lib/validation/common";
+import { webProductCode } from "@/lib/integration/web-product";
 
 /**
  * ═══════════ PEMBAYARAN PESERTA DARI WEB UTAMA → INVOICE OTOMATIS ═══════════
@@ -392,7 +393,7 @@ async function upsertWebCustomer(tx: Tx, actor: Actor, p: ParticipantPaymentInpu
  * dan produk arsip diaktifkan kembali. Bukan `createProduct`/`updateProduct` (butuh izin manusia dan PUT penuh).
  */
 async function upsertWebProduct(tx: Tx, actor: Actor, program: ParticipantPaymentInput["registration"]["program"], programPrice: number): Promise<{ productId: string; created: boolean }> {
-  const code = `WEB-${program.id}`;
+  const code = webProductCode(program.id);
   await advisoryLock(tx, `web-product:${program.id}`);
   const name = clip(program.title, MAX_NAME);
   const found = await tx.product.findUnique({ where: { code } });
@@ -471,7 +472,7 @@ export function decideProgramPeriod(a: {
 /** Memuat `accrualStartDate` dan bendera produk `WEB-<id>` (hanya baca — tanpa efek samping) lalu memutuskan periode. Dipanggil SEBELUM nomor invoice dialokasikan. */
 async function resolveProgramPeriod(tx: Tx, program: ParticipantPaymentInput["registration"]["program"], invoiceDate: string): Promise<ProgramPeriodDecision> {
   const S = await getAccrualStartDate(tx);
-  const flag = await tx.product.findUnique({ where: { code: `WEB-${program.id}` }, select: { revenueRecognition: true } });
+  const flag = await tx.product.findUnique({ where: { code: webProductCode(program.id) }, select: { revenueRecognition: true } });
   return decideProgramPeriod({ invoiceDate, accrualStartDate: S, scheduleStart: program.scheduleStart, scheduleEnd: program.scheduleEnd, atIssueProduct: flag?.revenueRecognition === "AT_ISSUE" });
 }
 
@@ -868,7 +869,7 @@ function assertRegistrationMatches(inv: Invoice & { customer: Customer; items: {
   if (Number(inv.totalAmount) !== pricing.totalBill) diffs.push("pricing.totalBill");
   if (!line || Number(line.unitPrice) !== pricing.programPrice) diffs.push("pricing.programPrice");
   if (!line || Number(line.discountAmount) !== pricing.discountAmount) diffs.push("pricing.discountAmount");
-  if (!line || line.productCode !== `WEB-${program.id}`) diffs.push("program.id");
+  if (!line || line.productCode !== webProductCode(program.id)) diffs.push("program.id");
   if (inv.customer.externalRef !== participant.email) diffs.push("participant.email");
   if (diffs.length > 0) {
     throw invalid(

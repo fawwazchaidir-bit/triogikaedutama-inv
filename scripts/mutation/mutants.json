@@ -975,5 +975,57 @@
         "t": "R7-C7"
       }
     ]
+  },
+  {
+    "id": "R7-C7b-create",
+    "why": "R7-C7(b) (P7-6): layanan Produk lagi-lagi mengizinkan manusia MEMBUAT produk berawalan WEB- (produk buatan manusia dapat diambil alih integrasi)",
+    "file": "src/server/services/products.ts",
+    "find": "  assertCodeNotReserved(input.code, null);\n",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/web-product-reserved.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C7b-update-reserved",
+    "why": "R7-C7(b) (P7-6): mengganti kode produk menjadi berawalan WEB- lewat Ubah produk tidak lagi ditolak",
+    "file": "src/server/services/products.ts",
+    "find": "  if (isReservedProductCode(code)) throw Errors.validation(RESERVED_CODE_MESSAGE, { code: RESERVED_CODE_MESSAGE });\n",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/web-product-reserved.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C7b-web-lock",
+    "why": "R7-C7(b) (P7-6): kode produk asal web (WEB-<id>) dapat diganti manusia — pemetaan program web ↔ produk putus",
+    "file": "src/server/services/products.ts",
+    "find": "  if (before && isWebOriginProductCode(before.code)) throw Errors.validation(WEB_CODE_LOCKED_MESSAGE, { code: WEB_CODE_LOCKED_MESSAGE });\n",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/web-product-reserved.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C7b-unchanged-code",
+    "why": "R7-C7(b)/WI-1 (#115): pengecualian 'kode tidak berubah' dihapus — Administrator/Finance Manager tidak dapat lagi menandai produk WEB-<id> 'diakui saat terbit' (alur WI-1 mati)",
+    "file": "src/server/services/products.ts",
+    "find": "  if (before && code === before.code) return;",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/web-product-reserved.test.ts"
+      }
+    ]
   }
 ]
