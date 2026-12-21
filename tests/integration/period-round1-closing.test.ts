@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { legacyPayment, resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
+import { legacyPayment, resetDb, seedFixtures, demiChefInput, makeProof, withAccrualAck, withoutAccrualAck, type Fixtures } from "../helpers/db";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment } from "@/server/services/payments";
 import { approveEntry, createEntry, createTransfer, rejectEntry } from "@/server/services/cash-entries";
@@ -30,7 +30,7 @@ beforeEach(async () => {
 });
 afterAll(async () => { await prisma.$disconnect(); });
 
-const close = (month: number, ack: string[] = [], note = "Laporan final direview", actor = fx.finance, year = 2026) => closePeriod(actor, { year, month, acknowledge: ack, note });
+const close = (month: number, ack: string[] = [], note = "Laporan final direview", actor = fx.finance, year = 2026) => closePeriod(actor, { year, month, acknowledge: withAccrualAck(ack), note });
 const row = async (month: number) => (await listPeriods(fx.finance)).periods.find((p) => p.year === 2026 && p.month === month)!;
 const inv = async (date: string) => issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: date, paymentTermDays: 30 }))).id);
 
@@ -80,7 +80,7 @@ describe("Januari: dari daftar periksa sampai ditutup", () => {
       state: "CLOSED", closedByName: "Finance Uji", note: "Laporan Januari direview; rekonsiliasi menyusul", verified: true, canClose: false, canReopen: true,
       snapshot: { totalDebit: 16_000_000, assets: 15_600_000, liabilities: 0, equity: 15_600_000, revenue: 5_000_000, profitBeforeTax: 4_600_000 },
     });
-    expect(closed.acknowledged.map((a) => a.id)).toEqual(["bank-recon"]);
+    expect(withoutAccrualAck(closed.acknowledged).map((a) => a.id)).toEqual(["bank-recon"]);
     expect(closed.acknowledged[0]!.detail).toContain("Bank Mandiri");
     expect((await readBooksLock(fx.finance)).lockedThrough).toBe("2026-01-31");
     const db = await prisma.accountingPeriod.findUniqueOrThrow({ where: { year_month: { year: 2026, month: 1 } } });
@@ -257,7 +257,7 @@ describe("pemeriksaan PERINGATAN", () => {
     const list = await getPeriodChecklist(fx.finance, { year: 2026, month: 1 });
     expect(list.checks.find((x) => x.id === "bank-recon")).toMatchObject({ ok: true });
     const done = await close(1, [], "Rekonsiliasi final");
-    expect(done.acknowledged).toEqual([]);
+    expect(withoutAccrualAck(done.acknowledged)).toEqual([]);
     // Februari tanpa mutasi bank → tidak diwajibkan rekonsiliasi
     expect((await getPeriodChecklist(fx.finance, { year: 2026, month: 2 })).checks.find((x) => x.id === "bank-recon")!.ok).toBe(true);
     expect(a.id).toBeDefined();

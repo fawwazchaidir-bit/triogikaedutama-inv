@@ -676,6 +676,19 @@ trigger), `tests/unit/accrual-accounts.test.ts`, `tests/integration/cash-golden.
   tanggal invoice, setara fixture integrasi, WP-03), jawaban "Tidak" pada pertanyaan prabayar (WP-08), `cashBasisUrl` (laporan default berbasis akrual
   sesudah S, WP-04 — spesifikasi buku kas meminta `basis=cash`). Temuan saat pertama dijalankan: kontras saklar basis aktif di tema gelap 1,14 (diperbaiki,
   `text-surface`); neraca saldo basis akrual belum menampilkan status "Seimbang" seperti basis kas — diperbaiki 16 Des 2026 (`ReportTable.balanced`, `tb-balance-status`).
+* **Konfigurasi produksi — tiga mode (R6-B1, audit PR #6 B-18(c)):** (1) mode biasa (`npm run test:integration`, S kosong); (2) **S aktif**
+  `npm run test:prod-config` (S = 2026-01-01, semua transaksi uji ≥ S); (3) **prestart** `npm run test:prod-config:prestart` (S = 2027-01-01, hari ini < S —
+  keadaan sesudah deploy sebelum S berlaku). Mode S aktif kini mengecualikan hanya 6 file (3 test akrual yang mengatur S sendiri, `creditnote-backfill-gate`,
+  `p09-creditnote-cancel-gate`, `cash-golden`); mode prestart 5 file (tanpa `cash-golden` — golden kas harus identik byte per byte). Tujuh file lama
+  (period-round1/2/3, invoice-flow, payment-refund, payment-refund-reversal, dp-money-account) ikut berjalan dengan penyesuaian berbatas mode
+  (U-4, perluasan pengecualian §2.4 #90(b), disetujui CEO — nomor keputusan dicatat sesi audit): helper `tests/helpers/db.ts` `withAccrualAck`/`withoutAccrualAck`
+  (peringatan tutup buku `accrual-opening`), `withoutCreditNoteGate` (mematikan constraint trigger `payments_credit_notes` hanya di sekitar INSERT SQL yang sah
+  di mode biasa), `accrualAppliesTo`; dua test di-skip di mode S aktif dengan alasan (bayar ulang sesudah refund ≥ S ditolak K-11/#72 — dicakup
+  `creditnote-round1.test.ts`). Mode biasa: masukan dan assertion identik. Selama tanggal kalender < S mode prestart memakai jam nyata; sesudahnya
+  `TEST_FAKE_TODAY=2026-12-28` menggeser `Date` uji per hari utuh (`tests/helpers/integration-env.ts`) dan `push-notifications.test.ts` dikecualikan (membandingkan
+  jam aplikasi dengan `now()` basis data). Keterbatasan: `CURRENT_DATE`/`now()` basis data dan proses anak `db:reconcile` tetap jam nyata; E2E tidak punya
+  mode prestart (`page.clock` tidak menggeser jam server). Perilaku khusus "S di masa depan" diuji tersendiri di `tests/integration/r6-b1-prestart.test.ts`
+  (berjalan di semua mode). Skrip mencetak ringkasan per mode dari reporter JSON (`tests/.artifacts/prod-config-<mode>.json`).
 * **Cakupan (B-18):** `npm run test:coverage` (CI) mengukur `src/lib/accounting/accrual/**` dengan ambang sebagai penjaga regresi
   (statements 99 / cabang 98 / fungsi 99 / baris 99). Terukur 16 Des 2026 (unit + integrasi): statements 99,9%, **cabang 99,7%** (1007/1010), fungsi
   99,7% — target WP-02 cabang ≥ 95% **tercapai** (tes `tests/unit/b18-branches-*.test.ts`: diagnostik `bills.ts`/`prepaid.ts`/`opening.ts`, jalur langka

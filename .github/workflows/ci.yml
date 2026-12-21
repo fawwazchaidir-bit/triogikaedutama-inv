@@ -75,6 +75,9 @@ jobs:
       - run: npx prisma migrate deploy
       - name: Suite integrasi lama — tanggal mulai buku akrual aktif (TEST_ACCRUAL_START=2026-01-01)
         run: npm run test:prod-config
+      # R6-B1: mode ketiga — S = 2027-01-01 dan "hari ini" < S (jam Date uji disematkan; scripts/test-prod-config.sh).
+      - name: Suite integrasi lama — S = 2027-01-01, hari ini sebelum S (mode prestart)
+        run: npm run test:prod-config:prestart
       - name: Browser untuk E2E
         run: npx playwright install --with-deps chromium
       # Spesifikasi E2E lama dengan S = hari ini (WIB); spesifikasi buku akrual yang mengatur S sendiri dijalankan di job `test` (playwright.config.ts).

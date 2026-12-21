@@ -34,6 +34,7 @@
     "user:create": "tsx --conditions=react-server scripts/create-user.ts",
     "bench:accrual": "bash scripts/bench-accrual.sh",
     "test:prod-config": "bash scripts/test-prod-config.sh",
+    "test:prod-config:prestart": "bash scripts/test-prod-config.sh --mode=prestart",
     "test:coverage": "vitest run --coverage",
     "test:mutation": "tsx scripts/mutation/run.ts"
   },

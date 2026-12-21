@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { resetDb, seedFixtures, demiChefInput, withoutCreditNoteGate, type Fixtures } from "../helpers/db";
 import { createDraft, duplicateInvoice, getInvoice, issueInvoice, submitInvoice, updateDraft } from "@/server/services/invoices";
 import { listPayments, recordPayment, refundPayment, reversePayment } from "@/server/services/payments";
 import { createEntry } from "@/server/services/cash-entries";
@@ -159,7 +159,8 @@ describe("AKUN WAJIB — penjaga BASIS DATA (memintas aplikasi)", () => {
     const pre = await insertRefund(D(3), fx.cashAcctId).then(() => null, (e: Error) => e);
     expect(pre?.message).toMatch(/saldo awal/i);
     expect(await prisma.payment.count({ where: { invoiceId: i.id, entryType: "REFUND" } })).toBe(0);
-    await insertRefund(D(2), fx.cashAcctId); // pada/ setelah saldo awal: sah
+    // R6-B1 (U-4): di mode S aktif REFUND SQL ≥ S tanpa nota kredit ditolak gerbang nota kredit saat COMMIT — gerbang dimatikan hanya di sini.
+    await withoutCreditNoteGate([D(2)], () => insertRefund(D(2), fx.cashAcctId)); // pada/ setelah saldo awal: sah
     expect(await prisma.payment.count({ where: { invoiceId: i.id, entryType: "REFUND" } })).toBe(1);
   });
 

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { resetDb, seedFixtures, demiChefInput, accrualAppliesTo, withoutCreditNoteGate, type Fixtures } from "../helpers/db";
 import { cancelInvoice, createDraft, issueInvoice } from "@/server/services/invoices";
 import { listPayments, recordPayment, refundPayment, reversePayment } from "@/server/services/payments";
 import { listCashAccounts } from "@/server/services/cash-accounts";
@@ -117,7 +117,8 @@ describe("BALIKKAN REFUND yang salah catat", () => {
     expect(await prisma.payment.count({ where: { entryType: "REFUND_REVERSAL" } })).toBe(0);
   });
 
-  it("pelanggan sudah membayar ulang setelah refund: pembalikan akan membuat pembayaran melebihi tagihan → ditolak, tidak ada yang berubah", async () => {
+  // R6-B1 (U-4): di mode S aktif bayar ulang sesudah refund ≥ S ditolak (nota kredit mengurangi tagihan, K-11/#72) — skenario mustahil sesudah S.
+  it.skipIf(accrualAppliesTo(TODAY))("pelanggan sudah membayar ulang setelah refund: pembalikan akan membuat pembayaran melebihi tagihan → ditolak, tidak ada yang berubah", async () => {
     const i = await invoice();
     const p = await pay(i.id);
     const r = await refund(p.id); // paid 0
@@ -210,8 +211,12 @@ describe("BALIKKAN REFUND yang salah catat", () => {
     await expect(ins({ of: r.id, refunds: q.id, amount: 4_000_000 })).rejects.toThrow(/pembayaran yang sama/); // refundsPaymentId ≠ pembayaran milik refund
     await expect(ins({ of: p.id, refunds: p.id, amount: 4_000_000 })).rejects.toThrow(/merujuk refund/); // menunjuk PEMBAYARAN, bukan refund
     await expect(ins({ of: r.id, refunds: p.id, amount: -4_000_000 })).rejects.toThrow(/payments_entry_shape|sama persis/); // harus positif (pemicu mencegat lebih dulu)
-    await ins({ of: r.id, refunds: p.id, amount: 4_000_000 });
-    await expect(ins({ of: r.id, refunds: p.id, amount: 4_000_000 })).rejects.toThrow(/already exists|payments_reversesPaymentId_key|unique|duplicate/i); // sekali saja
+    // R6-B1 (U-4): di mode S aktif baris ini (sah di mode biasa) ditolak gerbang nota kredit saat COMMIT; gerbang dimatikan hanya di sini
+    // agar yang diuji tetap trigger bentuk/cermin. Mode biasa: tanpa perubahan.
+    await withoutCreditNoteGate([TODAY], async () => {
+      await ins({ of: r.id, refunds: p.id, amount: 4_000_000 });
+      await expect(ins({ of: r.id, refunds: p.id, amount: 4_000_000 })).rejects.toThrow(/already exists|payments_reversesPaymentId_key|unique|duplicate/i); // sekali saja
+    });
     const v = await prisma.payment.findFirstOrThrow({ where: { entryType: "REFUND_REVERSAL" } });
     await expect(sql(`UPDATE payments SET amount = 1 WHERE id = '${v.id}'`)).rejects.toThrow();
     await expect(sql(`DELETE FROM payments WHERE id = '${v.id}'`)).rejects.toThrow();
@@ -343,7 +348,11 @@ describe("REFUND KHUSUS PPh (bukti potong dibatalkan, tanpa uang keluar)", () =>
     await expect(ins({ amount: 0, wh: 0, acct: fx.bankAcctId })).rejects.toThrow(/payments_entry_shape/);
     await expect(ins({ amount: -100, wh: 0, acct: null })).rejects.toThrow(/payments_entry_shape|Akun kas\/bank refund tidak aktif/);
     await expect(ins({ amount: 0, wh: -280_001, acct: null })).rejects.toThrow(/PPh dipotong yang dibatalkan melebihi/);
-    await ins({ amount: 0, wh: -280_000, acct: null });
-    await expect(ins({ amount: 0, wh: -1, acct: null })).rejects.toThrow(/PPh dipotong yang dibatalkan melebihi/);
+    // R6-B1 (U-4): di mode S aktif baris ini (sah di mode biasa) ditolak gerbang nota kredit saat COMMIT; gerbang dimatikan hanya di sini
+    // agar yang diuji tetap trigger bentuk/cermin. Mode biasa: tanpa perubahan.
+    await withoutCreditNoteGate([TODAY], async () => {
+      await ins({ amount: 0, wh: -280_000, acct: null });
+      await expect(ins({ amount: 0, wh: -1, acct: null })).rejects.toThrow(/PPh dipotong yang dibatalkan melebihi/);
+    });
   });
 });
