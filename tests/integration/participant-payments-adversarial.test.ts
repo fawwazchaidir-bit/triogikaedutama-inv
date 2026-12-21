@@ -627,16 +627,18 @@ describe("pembukuan: jurnal, neraca saldo, kas, pemeriksaan pembayaran, refund/p
     expect(dash.paidCount).toBe(1);
   });
 
-  it("mesin pemeriksaan pembayaran TIDAK menandai pembayaran mesin sebagai bendera merah (tanpa bendera, tak perlu perhatian, ringkasan nol)", async () => {
+  it("mesin pemeriksaan pembayaran TIDAK menandai pembayaran mesin sebagai bendera merah (tak perlu perhatian, ringkasan nol); [R7-C2, #113] satu-satunya bendera = PERINGATAN 'menunggu settlement Midtrans' karena belum dicocokkan dengan laporan settlement", async () => {
     await seedThree();
     const items = await loadPaymentChecks(prisma);
     expect(items).toHaveLength(3);
     for (const it of items) {
-      expect(it.flags, `bendera pada ${it.invoiceNumber}`).toEqual([]);
+      // R7-C2: dulu `[]` (pembayaran web dianggap terbukti begitu diterima); kini belum terbukti sampai COCOK dengan laporan settlement — peringatan saja, bukan temuan.
+      expect(it.flags, `bendera pada ${it.invoiceNumber}`).toEqual(["SETTLEMENT_PENDING"]);
+      expect(it.accountProof).toBe("EXTERNAL_PENDING");
       expect(it.needsAttention).toBe(false);
       expect(it.open).toEqual([]);
     }
-    expect((await listPaymentChecks(fx.finance)).summary).toMatchObject({ total: 3, open: 0 });
+    expect((await listPaymentChecks(fx.finance)).summary).toMatchObject({ total: 3, open: 0, settlement: { pending: 3, mismatch: 0, matched: 0 } });
   });
 
   it("pelunasan MANUAL Finance ke akun LAIN (BCA) setelah DP web (alur fase 1 yang disarankan sistem): pembayaran mesin tetap TIDAK ditandai merah, juga pembayaran manualnya tak salah ditandai gara-gara akun Midtrans", async () => {

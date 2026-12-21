@@ -19,6 +19,7 @@ const CATS: [PaymentCheckCategory | "", string][] = [["", "Semua"], ["NO_ACCOUNT
 const FLAG: Record<PaymentCheckFlag, [string, "amber" | "red" | "blue" | "gray" | "purple"]> = {
   NO_ACCOUNT: ["Tanpa akun", "red"], ACCOUNT_UNPROVEN: ["Rekening belum terbukti", "amber"], BEFORE_OPENING: ["Sebelum saldo awal — perlu pemeriksaan", "purple"], AT_OPENING: ["Tepat saldo awal", "purple"],
   HAS_REVERSAL: ["Ada pembalikan", "blue"], HAS_REFUND: ["Ada refund", "blue"], POSSIBLE_DUPLICATE: ["Mungkin ganda", "amber"],
+  SETTLEMENT_PENDING: ["Web: menunggu settlement Midtrans — belum terbukti", "amber"], SETTLEMENT_MISMATCH: ["Web: SELISIH dengan laporan settlement — tinjau", "red"],
 };
 
 export default async function PaymentChecksPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -29,7 +30,7 @@ export default async function PaymentChecksPage({ searchParams }: { searchParams
   const invoice = one("invoice");
   const open = one("open") === "1";
   const reviewed = one("reviewed") === "1";
-  const proof = one("proof") === "NONE" ? "NONE" : undefined;
+  const proof = one("proof") === "NONE" ? "NONE" : one("proof") === "SETTLEMENT" ? "SETTLEMENT" : undefined;
   const page = Math.max(1, Number(one("page") ?? 1) || 1);
   const canAct = can(user.role, "payment:reverse");
   const [res, accounts, dp] = await Promise.all([
@@ -62,7 +63,8 @@ export default async function PaymentChecksPage({ searchParams }: { searchParams
       <nav className="mb-4 flex flex-wrap gap-2 text-sm" aria-label="Kelompok">
         {CATS.map(([c, label]) => <Link key={c || "all"} href={qs({ category: c || undefined, page: undefined })} className={`rounded-full px-3 py-1 ${(category ?? "") === c ? "bg-ink text-surface" : "bg-stone-100 text-stone-700 hover:bg-stone-200"}`}>{label}</Link>)}
         <Link href={qs({ open: open ? undefined : "1", page: undefined })} className={`rounded-full px-3 py-1 ${open ? "bg-ink text-surface" : "bg-stone-100 text-stone-700 hover:bg-stone-200"}`}>Hanya yang perlu tindakan</Link>
-        <Link href={qs({ proof: proof ? undefined : "NONE", page: undefined })} className={`rounded-full px-3 py-1 ${proof ? "bg-ink text-surface" : "bg-stone-100 text-stone-700 hover:bg-stone-200"}`}>Rekening belum terbukti</Link>
+        <Link href={qs({ proof: proof === "NONE" ? undefined : "NONE", page: undefined })} className={`rounded-full px-3 py-1 ${proof === "NONE" ? "bg-ink text-surface" : "bg-stone-100 text-stone-700 hover:bg-stone-200"}`}>Rekening belum terbukti</Link>
+        <Link href={qs({ proof: proof === "SETTLEMENT" ? undefined : "SETTLEMENT", page: undefined })} data-testid="filter-settlement" className={`rounded-full px-3 py-1 ${proof === "SETTLEMENT" ? "bg-ink text-surface" : "bg-stone-100 text-stone-700 hover:bg-stone-200"}`}>Web belum terbukti (settlement)</Link>
         <Link href={qs({ reviewed: reviewed ? undefined : "1", open: undefined, page: undefined })} data-testid="filter-reviewed" className={`rounded-full px-3 py-1 ${reviewed ? "bg-ink text-surface" : "bg-stone-100 text-stone-700 hover:bg-stone-200"}`}>Sudah ditinjau (data uji)</Link>
       </nav>
       <p className="mb-3 text-xs text-muted" data-testid="view-explainer">
@@ -110,7 +112,7 @@ export default async function PaymentChecksPage({ searchParams }: { searchParams
                     {canAct && it.open.includes("DUPLICATE") && <ConfirmCheckButton paymentId={it.paymentId} kind="CONFIRM_NOT_DUPLICATE" />}
                   </div>
                 </div>
-                <p className="text-xs text-muted">Akun: {it.accountName ?? "— (belum berakun)"} · bukti rekening: {it.accountProof === "BANK_MATCHED" ? "tercocok mutasi bank" : it.accountProof === "CONFIRMED" ? "dikonfirmasi Finance" : it.accountProof === "EXTERNAL" ? "terbukti transaksi gerbang pembayaran (web utama)" : it.accountProof === "NONE" ? "belum terbukti" : "—"}</p>
+                <p className="text-xs text-muted">Akun: {it.accountName ?? "— (belum berakun)"} · bukti rekening: {it.accountProof === "BANK_MATCHED" ? "tercocok mutasi bank" : it.accountProof === "CONFIRMED" ? "dikonfirmasi Finance" : it.accountProof === "EXTERNAL" ? "terbukti: cocok dengan laporan settlement Midtrans" : it.accountProof === "EXTERNAL_PENDING" ? "belum terbukti (menunggu laporan settlement Midtrans)" : it.accountProof === "EXTERNAL_MISMATCH" ? "SELISIH dengan laporan settlement Midtrans (tinjau)" : it.accountProof === "NONE" ? "belum terbukti" : "—"}</p>
                 <ul className="list-disc pl-5 text-xs">{it.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
                 {it.testData.current && (
                   <p className="rounded-md border border-line bg-canvas p-2 text-xs" data-testid="test-data-current">

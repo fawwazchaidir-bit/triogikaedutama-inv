@@ -27,6 +27,7 @@
     "db:reconcile": "tsx --conditions=react-server scripts/reconcile.ts",
     "accrual:backfill-credit-notes": "tsx scripts/backfill-credit-notes.ts",
     "db:audit-payments": "tsx --conditions=react-server scripts/audit-payments.ts",
+    "db:settlement-backfill": "tsx --conditions=react-server scripts/settlement-backfill.ts",
     "db:audit-ppn-inklusif": "tsx scripts/audit-ppn-inklusif.ts",
     "db:diagnose-reversals": "tsx --conditions=react-server scripts/diagnose-reversals.ts",
     "smoke": "node scripts/smoke.mjs",

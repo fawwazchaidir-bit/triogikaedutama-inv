@@ -13,6 +13,8 @@ import { lockBankItems } from "./bank-match-guard";
 import { getBooksLock, shareLockFreeze } from "./books-lock";
 import { shareLockCashAccount } from "./cash-accounts";
 import { loadStmtData } from "./finance-data";
+import { loadSettlementStates } from "./integration-settlement";
+import { SETTLEMENT_REASONS } from "@/lib/integration/settlement-match";
 import { accountBalance } from "@/lib/accounting/statements";
 import { formatRupiah } from "@/lib/finance/money";
 import { formatDateLong, todayIso } from "@/lib/format";
@@ -20,7 +22,7 @@ import { env } from "../env";
 import { requiredText, uuid } from "@/lib/validation/common";
 import { TEST_DATA_RESOLVES, deriveTestDataState, evaluateTestDataEligibility } from "@/lib/accounting/test-data-review";
 import type {
-  AllocationHold, AllocationPreview, AllocationWarning, InvoiceDpCheckDto, PaymentCheckCategory, PaymentCheckFlag, PaymentCheckItemDto, PaymentCheckKindValue, PaymentCheckSummary,
+  AllocationHold, AllocationPreview, AllocationWarning, InvoiceDpCheckDto, PaymentCheckCategory, PaymentCheckFlag, PaymentCheckItemDto, PaymentCheckKindValue, PaymentCheckSettlementDto, PaymentCheckSummary,
 } from "@/lib/finance-types";
 
 /**
@@ -43,7 +45,9 @@ const dayDiff = (a: string, b: string) => Math.abs((Date.parse(`${a}T00:00:00Z`)
 const R = (n: number) => formatRupiah(n, "PLAIN");
 
 export interface PaymentCheckFilters {
-  category?: PaymentCheckCategory; paymentId?: string; invoice?: string; accountId?: string; q?: string; proof?: "NONE";
+  category?: PaymentCheckCategory; paymentId?: string; invoice?: string; accountId?: string; q?: string;
+  /** NONE = rekening belum terbukti (non-web); SETTLEMENT = pembayaran web yang BELUM terbukti oleh laporan settlement (belum dicocokkan atau selisih). */
+  proof?: "NONE" | "SETTLEMENT";
 }
 
 const checkInclude = {
@@ -86,6 +90,8 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
     db.payment.findMany({ where: { invoiceId: { in: [...new Set(pays.map((p) => p.invoiceId))] }, entryType: "PAYMENT", cashAccountId: { not: null }, externalSource: null }, select: { invoiceId: true, cashAccountId: true, cashAccount: { select: { name: true } } } }),
   ]);
   const matchBy = new Map(matches.map((m) => [m.sourceId, m.statement]));
+  // [R7-C2, #113] Pencocokan settlement Midtrans untuk pembayaran asal web. Baris yang belum ada = belum dicocokkan.
+  const settleStates = await loadSettlementStates(db, pays.filter((p) => p.externalSource).map((p) => p.id));
 
   const out: PaymentCheckItemDto[] = [];
   for (const p of pays) {
@@ -156,11 +162,31 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
       notes.push(`Ada penerimaan lain bernominal sama (±7 hari): ${similarEntries.map((e) => `${e.date} ${e.accountName} “${e.description}”`).join("; ")} — mungkin uang yang sama dicatat dua kali.`);
       if (!has("CONFIRM_NOT_DUPLICATE")) open.push("DUPLICATE");
     }
+    // 6. [R7-C2, keputusan #113] pembayaran asal web: terbukti HANYA setelah dicocokkan dengan laporan settlement Midtrans.
+    //    Belum dicocokkan = PERINGATAN (belum terbukti; bukan galat dan tidak menahan tutup buku — jalur tutup buku tidak memakai mesin ini); SELISIH = temuan yang harus ditinjau.
+    //    Tidak menyentuh pembayaran non-web dan tidak mengubah angka buku mana pun.
+    let settlement: PaymentCheckSettlementDto | null = null;
+    if (p.externalSource) {
+      const st = settleStates.get(p.id);
+      const status = st?.status ?? "BELUM_DICOCOKKAN";
+      settlement = {
+        status, reasonCode: st?.reasonCode ?? null, reasonLabel: st?.reasonCode ? SETTLEMENT_REASONS[st.reasonCode].label : null, reasonDetail: st?.reasonDetail ?? null,
+        matchedAt: st?.matchedAt ?? null, settlementDate: st?.settlementDate ?? null,
+      };
+      if (status === "BELUM_DICOCOKKAN") {
+        flags.push("SETTLEMENT_PENDING");
+        notes.push("Pembayaran web ini BELUM TERBUKTI: belum muncul di laporan settlement Midtrans (keputusan #113). Impor laporan settlement dari dashboard Midtrans; peringatan ini tidak menahan tutup buku.");
+      } else if (status === "SELISIH") {
+        flags.push("SETTLEMENT_MISMATCH");
+        notes.push(`SELISIH dengan laporan settlement Midtrans${st?.reasonCode ? ` — ${SETTLEMENT_REASONS[st.reasonCode].label}` : ""}: ${st?.reasonDetail ?? "periksa berkas impor"}. ${st?.reasonCode ? SETTLEMENT_REASONS[st.reasonCode].hint : ""}`.trim());
+      }
+    }
     // 2. akun mungkin salah
-    let proof: "BANK_MATCHED" | "CONFIRMED" | "EXTERNAL" | "NONE" | "N/A" = "N/A";
+    let proof: PaymentCheckItemDto["accountProof"] = "N/A";
     if (acct) {
-      // Pembayaran asal integrasi: akun penerimanya terbukti oleh transaksi gerbang pembayaran yang sudah diverifikasi web (bukan dugaan Finance) → tak pernah "belum terbukti".
-      proof = p.externalSource ? "EXTERNAL" : ms ? "BANK_MATCHED" : has("CONFIRM_ACCOUNT", acct.id) ? "CONFIRMED" : "NONE";
+      // Pembayaran asal integrasi: akun penerimanya (akun penampung #108) terbukti bila Midtrans sendiri menyatakannya di laporan settlement (COCOK) — bukan hanya kiriman website.
+      // Belum dicocokkan / selisih = belum terbukti (nilai tersendiri; bukan "NONE" agar tidak memicu petunjuk salah-rekening yang berlaku untuk pembayaran manual).
+      proof = settlement ? (settlement.status === "COCOK" ? "EXTERNAL" : settlement.status === "SELISIH" ? "EXTERNAL_MISMATCH" : "EXTERNAL_PENDING") : ms ? "BANK_MATCHED" : has("CONFIRM_ACCOUNT", acct.id) ? "CONFIRMED" : "NONE";
       if (proof === "NONE") {
         const red: string[] = [];
         const m = p.method.trim().toLowerCase();
@@ -173,6 +199,7 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
       }
     }
     if (f.proof === "NONE" && proof !== "NONE") continue;
+    if (f.proof === "SETTLEMENT" && !(settlement && settlement.status !== "COCOK")) continue;
 
     // penandaan "data uji — sudah diperiksa": syarat dibaca ulang dari data SAAT INI; keputusan lama yang syaratnya berubah TIDAK diam-diam dianggap selesai
     const rv = p.reversal;
@@ -213,7 +240,8 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
         reversal: rv ? { id: rv.id, date: dateToIso(rv.paymentDate), amount: Number(rv.amount), withholding: Number(rv.withholdingAmount), vat: Number(rv.vatAmount), hasAccount: rv.cashAccountId !== null } : null,
         decisions, current: tdCurrent,
       },
-      needsAttention: open.length > 0 || tdState === "STALE",
+      settlement,
+      needsAttention: open.length > 0 || tdState === "STALE" || settlement?.status === "SELISIH",
     });
   }
   return out;
@@ -231,9 +259,11 @@ export function summarizeChecks(items: PaymentCheckItemDto[]): PaymentCheckSumma
     for (const c of Object.keys(CATEGORY_FLAGS) as PaymentCheckCategory[]) if (CATEGORY_FLAGS[c].some((f) => it.flags.includes(f))) flaggedByCategory[c]++;
   }
   const td = (st: string) => items.filter((i) => i.testData.state === st).length;
+  const sd = (st: string) => items.filter((i) => i.settlement?.status === st).length;
   return {
     total: items.length, openByCategory, flaggedByCategory, open: items.filter((i) => i.needsAttention).length,
     testData: { reviewed: td("REVIEWED"), stale: td("STALE"), reopened: td("REOPENED"), eligibleUnreviewed: items.filter((i) => i.testData.eligibility.eligible && (i.testData.state === "NONE" || i.testData.state === "REOPENED")).length },
+    settlement: { pending: sd("BELUM_DICOCOKKAN"), mismatch: sd("SELISIH"), matched: sd("COCOK") },
   };
 }
 
@@ -243,7 +273,7 @@ export async function listPaymentChecks(actor: Actor, raw: unknown = {}): Promis
     category: z.enum(["NO_ACCOUNT", "ACCOUNT", "OPENING", "REVERSAL_REFUND", "DUPLICATE"]).optional(), open: z.coerce.boolean().optional(),
     /** Tampilan "Sudah ditinjau": penandaan data uji yang berlaku (atau tidak berlaku lagi karena syaratnya berubah). */
     reviewed: z.union([z.boolean(), z.enum(["1", "true"]).transform(() => true)]).optional(), invoice: z.string().trim().max(80).optional(),
-    accountId: uuid.optional(), q: z.string().trim().max(80).optional(), proof: z.enum(["NONE"]).optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(30),
+    accountId: uuid.optional(), q: z.string().trim().max(80).optional(), proof: z.enum(["NONE", "SETTLEMENT"]).optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(30),
   }), raw ?? {});
   const all = await loadPaymentChecks(prisma, { invoice: q.invoice || undefined, accountId: q.accountId, q: q.q || undefined, proof: q.proof });
   const summary = summarizeChecks(all);
