@@ -3446,7 +3446,7 @@ Aktifkan kembali lewat tombol <strong>Aktifkan</strong> di daftar pemasok.</li>
 <p><strong>Peran:</strong> Finance Manager ✔ · Administrator ✔ (lihat, <strong>Proses ulang</strong>, <strong>Tandai selesai</strong>) · Staf Administrasi Keuangan: tidak ada menu maupun akses</p>
 </blockquote>
 <p>Website pendaftaran program mengirim setiap <strong>pembayaran peserta yang sudah terverifikasi</strong> (Midtrans) ke FMS. FMS mengerjakannya <strong>otomatis</strong>: membuat atau memakai pelanggan peserta, menerbitkan invoice bernomor, lalu mencatat pembayarannya ke akun penerima (mis. &quot;Midtrans (dalam penyelesaian)&quot;). Pada keadaan normal <strong>Anda tidak perlu berbuat apa-apa</strong>.</p>
-<p>Bab ini membahas yang terjadi bila FMS <strong>menolak</strong> sebuah pembayaran karena aturan pembukuan, dan apa yang Anda lakukan. Sejak buku akrual berlaku (1 Januari 2027) ada tiga alasan penolakan tambahan — jadwal program dan nota kredit — dan satu hal yang perlu Anda pahami lebih dulu: <strong>laporan resmi memakai basis akrual, sehingga pembayaran peserta tidak langsung menjadi pendapatan</strong> (bagian 29.7).</p>
+<p>Bab ini membahas yang terjadi bila FMS <strong>menolak</strong> sebuah pembayaran karena aturan pembukuan, dan apa yang Anda lakukan. Sejak buku akrual berlaku (1 Januari 2027) ada tiga alasan penolakan tambahan — jadwal program dan nota kredit — dan, atas keputusan CEO, dua alasan pengaman: <strong>status kartu</strong> (#113; pembayaran kartu yang belum lolos pemeriksaan fraud Midtrans) dan <strong>profil pajak</strong> (#110; perusahaan berstatus PKP). Ada juga satu hal yang perlu Anda pahami lebih dulu: <strong>laporan resmi memakai basis akrual, sehingga pembayaran peserta tidak langsung menjadi pendapatan</strong> (bagian 29.7).</p>
 <h2 id="s-181">22.1 Apa itu pengecualian integrasi?</h2>
 <p>Bila sebuah pembayaran peserta tidak dapat dibukukan (misalnya buku periodenya sudah ditutup, atau penomoran invoice belum dikonfirmasi), FMS <strong>tidak membuat apa pun</strong> — tidak ada invoice, tidak ada pembayaran, tidak ada nomor yang terpakai. Pembayaran itu masuk ke <strong>Pengecualian integrasi</strong>. <strong>Uang peserta tidak hilang:</strong> seluruh data kiriman tersimpan penuh di FMS sampai Anda menanganinya.</p>
 <p>Anda diberi tahu lewat tiga cara:</p>
@@ -3590,6 +3590,18 @@ Aktifkan kembali lewat tombol <strong>Aktifkan</strong> di daftar pemasok.</li>
 <td><strong>Sisa tagihan sudah habis oleh nota kredit</strong> (<code>SETTLED_BY_CREDIT_NOTE</code>)</td>
 <td>Invoice pesanan ini sudah punya nota kredit terbit sehingga sisa yang masih dapat dibayar (sisa tagihan dikurangi nota kredit) nol atau lebih kecil daripada pembayaran ini</td>
 <td>Bila nota kredit <strong>keliru</strong>: Finance Manager membatalkannya (menu Nota Kredit), lalu <strong>Proses ulang</strong>. Bila nota kredit <strong>benar</strong>: kembalikan uang peserta (Refund), lalu <strong>Tandai selesai</strong> beserta alasan</td>
+<td align="center">ya</td>
+</tr>
+<tr>
+<td><strong>Pembayaran kartu belum berstatus accept (fraud status)</strong> (<code>FRAUD_NOT_ACCEPTED</code>)</td>
+<td>Pembayaran kartu dilaporkan berstatus <em>capture</em>, tetapi <code>fraudStatus</code> dari Midtrans bukan <em>accept</em> (<em>challenge</em> atau <em>deny</em>) atau tidak dikirim website. Uang <strong>belum pasti diterima</strong>, jadi FMS tidak menerbitkan invoice dan tidak mencatat pembayarannya (keputusan CEO #113)</td>
+<td><strong>Jangan dicatat manual dulu.</strong> Periksa transaksinya di dasbor Midtrans. Bila Midtrans sudah menyetujuinya (<em>accept</em>/<em>settlement</em>): minta website mengirim ulang dengan status terbaru (kunci idempotensi baru) — barisnya menutup sendiri. Bila ditolak (<em>deny</em>) atau tidak jadi dibayar: <strong>Tandai selesai</strong> beserta alasan</td>
+<td align="center">tidak</td>
+</tr>
+<tr>
+<td><strong>Perusahaan berstatus PKP, invoice web diterbitkan tanpa PPN</strong> (<code>TAX_PROFILE_MISMATCH</code>)</td>
+<td>Pengaturan perusahaan menandai lembaga sebagai PKP, padahal invoice dari website diterbitkan tanpa PPN (keputusan CEO #110: lembaga non-PKP). Pesanan <strong>baru</strong> ini tidak diterbitkan; tidak ada invoice, pelanggan, produk, atau pembayaran yang dibuat</td>
+<td><strong>Administrator</strong> memeriksa <strong>Pajak → Ubah profil pajak</strong> (hanya Administrator). Bila lembaga memang bukan PKP: hilangkan centang PKP, lalu <strong>Proses ulang</strong>. Bila lembaga sudah PKP: <strong>jangan</strong> mengubah profil; integrasi belum mendukung PPN — buat invoice (dengan PPN) dan catat pembayarannya manual, <strong>Tandai selesai</strong> beserta alasan, dan laporkan ke CEO untuk keputusan baru</td>
 <td align="center">ya</td>
 </tr>
 </tbody></table>
@@ -4665,6 +4677,16 @@ Aktifkan kembali lewat tombol <strong>Aktifkan</strong> di daftar pemasok.</li>
 <td>“… (SETTLED_BY_CREDIT_NOTE): Sisa tagihan invoice ini sudah habis oleh nota kredit …”</td>
 <td>Nota kredit terbit menghabiskan sisa yang dapat dibayar</td>
 <td>Finance Manager membatalkan nota kredit yang keliru lalu <strong>Proses ulang</strong>; bila benar, refund uang peserta lalu <strong>Tandai selesai</strong></td>
+</tr>
+<tr>
+<td>“… (FRAUD_NOT_ACCEPTED): Status transaksi capture dengan fraudStatus … tidak dicatat”</td>
+<td>Pembayaran kartu berstatus <em>capture</em> tetapi fraud status dari Midtrans bukan <em>accept</em> (atau tidak dikirim); uang belum pasti diterima (keputusan CEO #113)</td>
+<td>Jangan dicatat manual dulu. Periksa di dasbor Midtrans; bila sudah disetujui, minta website mengirim ulang dengan status terbaru (barisnya menutup sendiri); bila ditolak/batal, <strong>Tandai selesai</strong> beserta alasan. <strong>Proses ulang</strong> tidak membantu</td>
+</tr>
+<tr>
+<td>“… (TAX_PROFILE_MISMATCH): Pengaturan perusahaan menandai lembaga sebagai PKP …”</td>
+<td>Profil pajak perusahaan tercentang PKP, sedangkan invoice website diterbitkan tanpa PPN (keputusan CEO #110)</td>
+<td>Administrator: Pajak → Ubah profil pajak; bila lembaga memang bukan PKP, hilangkan centang lalu <strong>Proses ulang</strong>. Bila sudah PKP: jangan ubah profil; tangani manual, <strong>Tandai selesai</strong>, dan minta keputusan baru</td>
 </tr>
 <tr>
 <td>“Kredensial integrasi … sudah dicabut, sehingga pembayaran ini tidak dapat diproses ulang …”</td>
