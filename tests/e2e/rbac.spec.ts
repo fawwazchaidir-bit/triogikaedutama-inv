@@ -59,6 +59,8 @@ test.describe("RBAC end-to-end", () => {
     for (const p of ["/payments", "/reports"]) expect((await page.goto(p))!.status(), p).toBe(200);
     expect((await page.goto("/dashboard"))!.status()).toBe(404);
     expect((await page.goto("/integration-exceptions"))!.status()).toBe(404); // kotak masuk pengecualian integrasi hanya Finance Manager & Administrator
+    expect((await page.goto("/integration-settlement"))!.status()).toBe(404); // pencocokan settlement Midtrans (izin integration:settlement) hanya Administrator & Finance Manager
+    expect((await page.request.get("/api/integration/settlement/matches")).status()).toBe(403);
     expect((await page.request.get(`/api/invoices/${id}/pdf?download=1`)).status()).toBe(200); // draft sendiri: pratinjau berwatermark boleh
     // mengedit invoice orang lain tetap ditolak (draft milik staff lain / invoice terbit)
     const all = await page.request.get("/api/invoices?status=ISSUED&pageSize=1");
@@ -68,7 +70,7 @@ test.describe("RBAC end-to-end", () => {
 
   test("Finance Manager: dapat menyetujui/bayar/laporan; tidak dapat mengelola pengguna, penomoran, pajak, atau audit log", async ({ page }) => {
     await login(page, "finance");
-    await expect(page.getByRole("navigation", { name: "Menu utama" }).getByRole("link")).toHaveText(["Dashboard", "Invoice", "Pembayaran", "Pelanggan", "Produk & Layanan", "Pengeluaran", "Kas & Bank", "Jurnal", "Rekonsiliasi", "Laporan", "Laporan Keuangan", "Pajak", "Tutup Buku", "Pengecualian integrasi", "Pengaturan"]);
+    await expect(page.getByRole("navigation", { name: "Menu utama" }).getByRole("link")).toHaveText(["Dashboard", "Invoice", "Pembayaran", "Pelanggan", "Produk & Layanan", "Pengeluaran", "Kas & Bank", "Jurnal", "Rekonsiliasi", "Laporan", "Laporan Keuangan", "Pajak", "Tutup Buku", "Pengecualian integrasi", "Pencocokan settlement", "Pengaturan"]);
     for (const [method, url] of [["get", "/api/users"], ["get", "/api/audit-logs"], ["get", "/api/tax"]] as const) {
       expect((await page.request[method](url)).status(), url).toBe(403);
     }

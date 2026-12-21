@@ -11,6 +11,7 @@ import { writeAudit } from "../audit";
 import { isoToDate } from "../json";
 import type { Actor } from "../actor";
 import { notCreditSettled } from "./credit-notes";
+import { countSettlementAttention } from "./integration-settlement";
 import { todayIso } from "@/lib/format";
 import { categoriesForRole, categoryById, rolesWithPermission, TEST_CATEGORY, type NotificationCategory } from "@/lib/notification-catalog";
 import { deviceLabel, isAllowedPushEndpoint } from "@/lib/push-endpoint";
@@ -209,6 +210,30 @@ export async function enqueueOverdueDigest(now = new Date()): Promise<number> {
     category: "overdue.digest", title: "Invoice jatuh tempo",
     body: `${count} invoice belum lunas melewati jatuh tempo. Buka untuk melihat daftarnya.`,
     url: "/invoices?paymentStatus=OVERDUE", tag: "overdue-digest", dedupeKey: `overdue:${iso}`,
+  });
+}
+
+/**
+ * R7-C2 (keputusan #113, #117): ringkasan HARIAN pencocokan settlement Midtrans — "N pembayaran web belum dicocokkan lebih dari 2 hari" dan "N selisih settlement belum ditinjau".
+ * Penerima = pengguna aktif manusia pemegang izin `integration:settlement` (Administrator = pelaksana Alfina Nur Atika, Finance Manager = cadangan Elva Aditya; peran/izin, BUKAN nama
+ * di kode) yang tidak mematikan kategorinya; pengguna sistem integrasi (berperan Finance Manager) tidak pernah menerima. Satu notifikasi per hari kerja setelah jam
+ * PUSH_DIGEST_HOUR (kunci unik per hari: dipanggil berulang tidak menggandakan, dan hari yang bersih tidak mengirim apa pun). Tidak ada tabel baru: angkanya dihitung dari data.
+ */
+export async function enqueueSettlementDigest(now = new Date()): Promise<number> {
+  if (!pushConfig().enabled) return 0;
+  const e = env();
+  const { hour, iso, weekday } = localParts(now, e.APP_TIMEZONE);
+  if (hour < e.PUSH_DIGEST_HOUR || weekday === 0 || weekday === 6) return 0;
+  const a = await countSettlementAttention(prisma, now);
+  if (a.staleUnmatched === 0 && a.mismatch === 0) return 0;
+  const parts = [
+    a.staleUnmatched > 0 ? `${a.staleUnmatched} pembayaran web belum dicocokkan lebih dari ${a.staleDays} hari` : null,
+    a.mismatch > 0 ? `${a.mismatch} selisih settlement belum ditinjau` : null,
+  ].filter((x): x is string => x !== null);
+  return queueNotification(prisma, {
+    category: "integration.settlement", title: "Pencocokan settlement Midtrans",
+    body: `${parts.join("; ")}. Impor laporan settlement terbaru dan tinjau daftarnya.`,
+    url: a.staleUnmatched > 0 ? "/integration-settlement?tab=BELUM_DICOCOKKAN&stale=1" : "/integration-settlement?tab=SELISIH", tag: "integration-settlement", dedupeKey: `settlement-digest:${iso}`,
   });
 }
 

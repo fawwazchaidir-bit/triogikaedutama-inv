@@ -1,0 +1,279 @@
+import { expect, test, type APIRequestContext, type APIResponse, type Page } from "@playwright/test";
+import { PrismaClient } from "@prisma/client";
+import { randomUUID } from "node:crypto";
+import { login } from "./helpers";
+import { HEADER, signedHeaders } from "../../src/lib/integration/signing";
+
+/**
+ * PENCOCOKAN SETTLEMENT MIDTRANS (R7-C2 bagian 2; keputusan #113, #107(1), #117) pada build produksi, dari sisi Administrator (pelaksana), Finance Manager (cadangan) dan Staf.
+ *
+ * Alur yang dibuktikan: tiga pembayaran peserta dari web (panggilan mesin bertanda tangan HMAC sungguhan, seperti integration-exceptions.spec) → halaman "Pencocokan settlement"
+ * → unggah CSV SINTETIS (bukan berkas nyata Midtrans) → PRATINJAU (cocok / selisih / tak dikenal / baris ditolak) → konfirmasi → hasil tercatat → daftar berfilter dengan umur →
+ * detail selisih → riwayat impor + rincian → berkas yang sama ditolak → berkas koreksi membalik SELISIH → COCOK (perlu dikonfirmasi) → lonceng → izin.
+ *
+ * Penutupan (hygiene): kredensial & turunannya dikosongkan (TRUNCATE api_clients CASCADE, seperti integration-exceptions.spec; `integration.spec.ts` berjalan sesudahnya dan
+ * mensyaratkan daftar kredensial kosong). Selisih yang dibuat spesifikasi ini DIKOREKSI di tengah skenario (SELISIH → COCOK), jadi tidak ada temuan "selisih settlement" tersisa
+ * untuk spesifikasi pemeriksaan pembayaran. Invoice/pembayaran/baris pencocokan web yang dihasilkan sengaja dibiarkan (data sah; seluruh E2E berbagi satu DB).
+ */
+test.describe.configure({ mode: "serial" });
+const ORIGIN = { Origin: "http://127.0.0.1:3100" };
+const BASE = "/api/integration/v1/participant-payments";
+const db = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
+const TAG = randomUUID().slice(0, 6).toUpperCase();
+
+test.afterAll(async () => {
+  try {
+    await db.$executeRawUnsafe("TRUNCATE TABLE api_clients CASCADE");
+  } finally {
+    await db.$disconnect();
+  }
+});
+
+// ───────────────────────────── Pembantu ─────────────────────────────
+
+const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+type Creds = { keyId: string; secret: string };
+
+async function machine(request: APIRequestContext, c: Creds, payload: unknown): Promise<APIResponse> {
+  const body = JSON.stringify(payload);
+  const headers = signedHeaders({ keyId: c.keyId, secret: c.secret, method: "POST", path: BASE, body });
+  headers["content-type"] = "application/json";
+  headers[HEADER.idempotency] = `wp:${randomUUID()}`;
+  return request.fetch(BASE, { method: "POST", headers, data: body });
+}
+
+/** Pembayaran DP Rp1.000.000 + biaya layanan Rp4.440 = bruto Rp1.004.440; `mid` = order id Midtrans yang dikirim web (sasaran pencocokan). */
+function order(label: string, paidAt: string) {
+  const orderId = randomUUID();
+  const mid = `E2E-${TAG}-${label}`;
+  const trx = `trx-${mid.toLowerCase()}`;
+  return {
+    orderId, mid, trx, name: `Peserta ${label} ${TAG}`,
+    payload: {
+      registration: {
+        orderId, registeredAt: paidAt,
+        participant: { name: `Peserta ${label} ${TAG}`, email: `e2e-set-${label.toLowerCase()}-${TAG.toLowerCase()}@peserta.example`, phone: "08123456789", institution: "PT Uji E2E" },
+        program: { id: 17, title: `Training of Trainers E2E ${TAG}`, scheduleId: 42, scheduleStart: "2027-02-15", scheduleEnd: "2027-02-19" },
+        pricing: { programPrice: 3_500_000, discountAmount: 250_000, promoCode: "ALUMNI25", totalBill: 3_250_000 },
+      },
+      payment: {
+        externalId: `midtrans:${orderId}`, kind: "dp", amount: 1_000_000, serviceFee: 4_440, grossAmount: 1_004_440, method: "bank_transfer", paidAt, source: "midtrans",
+        midtrans: { orderId: mid, transactionId: trx, transactionStatus: "settlement" },
+      },
+    },
+  };
+}
+
+const HEADER_ROW = "Order ID,Transaction ID,Payment Type,Settlement Time,Gross Amount,Status";
+const line = (mid: string, trx: string, gross: string, status = "settlement") => `${mid},${trx},bank_transfer,2027-02-02 03:00:00,${gross},${status}`;
+const upload = (page: Page, name: string, text: string) => page.getByTestId("settlement-file").setInputFiles({ name, mimeType: "text/csv", buffer: Buffer.from(text, "utf8") });
+const matchRow = (page: Page, mid: string) => page.locator(`[data-testid="match-row"][data-order="${mid}"]`);
+
+let creds: Creds = { keyId: "", secret: "" };
+let O1: ReturnType<typeof order>, O2: ReturnType<typeof order>, O3: ReturnType<typeof order>;
+let reportV1 = "";
+
+// ───────────────────────────── Skenario ─────────────────────────────
+
+test("siapkan: akun penampung Midtrans + kredensial web, tiga pembayaran peserta diterima (201) dan masing-masing mendapat baris pencocokan BELUM_DICOCOKKAN", async ({ page, browser, request }) => {
+  await login(page, "finance");
+  const periods = (await (await page.request.get("/api/finance/periods")).json()).data as { lockedThrough: string | null; periods: { key: string; start: string; end: string }[] };
+  expect(periods.lockedThrough, "buku harus terbuka sebelum spesifikasi ini").toBeNull();
+  const first = periods.periods.at(-1)!; // bulan mulai pembukuan (paling tua)
+  const goLive = addDays(first.start, 1);
+  const paidAt = `${addDays(first.start, 3)}T12:00:00+07:00`; // jauh di masa lalu: umur >> 2 hari (tampil "Terlambat")
+
+  const actx = await browser.newContext();
+  const ap = await actx.newPage();
+  await login(ap, "admin");
+  const coa = ((await (await ap.request.get("/api/finance/coa")).json()).data as { id: string; code: string }[]).find((x) => x.code === "1-1200")!;
+  const acct = await ap.request.post("/api/finance/cash-accounts", { headers: ORIGIN, data: { name: `Midtrans (dalam penyelesaian) E2E-SET ${TAG}`, kind: "BANK", coaAccountId: coa.id, openingBalance: 0, openingDate: first.start, isDefault: false } });
+  expect(acct.status(), await acct.text()).toBe(201);
+  const acctId = (await acct.json()).data.id as string;
+  const mark = await ap.request.post("/api/integration/clearing-accounts", { headers: ORIGIN, data: { cashAccountId: acctId } });
+  expect(mark.status(), await mark.text()).toBe(201);
+  const cl = await ap.request.post("/api/integration/clients", {
+    headers: ORIGIN, data: { name: `Web utama E2E-SET ${TAG}`, scopes: ["participant-payments:write", "participant-payments:read"], receivingCashAccountId: acctId, goLiveDate: goLive },
+  });
+  expect(cl.status(), await cl.text()).toBe(201);
+  const created = (await cl.json()).data as { client: { keyId: string }; secret: string };
+  creds = { keyId: created.client.keyId, secret: created.secret };
+  await actx.close();
+
+  O1 = order("1", paidAt); O2 = order("2", paidAt); O3 = order("3", paidAt);
+  for (const o of [O1, O2, O3]) {
+    const r = await machine(request, creds, o.payload);
+    expect(r.status(), await r.text()).toBe(201);
+  }
+  const rows = await db.integrationSettlementMatch.findMany({ where: { midtransOrderId: { in: [O1.mid, O2.mid, O3.mid] } }, orderBy: { midtransOrderId: "asc" } });
+  expect(rows.map((r) => [r.midtransOrderId, r.status, Number(r.expectedAmount)])).toEqual([[O1.mid, "BELUM_DICOCOKKAN", 1_004_440], [O2.mid, "BELUM_DICOCOKKAN", 1_004_440], [O3.mid, "BELUM_DICOCOKKAN", 1_004_440]]);
+});
+
+test("Administrator: menu 'Pencocokan settlement', halaman termuat, ketiga pembayaran web tampil BELUM dicocokkan dengan umur dan penanda Terlambat", async ({ page }) => {
+  await login(page, "admin");
+  const nav = page.getByRole("navigation", { name: "Menu utama" });
+  await expect(nav.getByRole("link", { name: "Pencocokan settlement" })).toBeVisible();
+  await nav.getByRole("link", { name: "Pencocokan settlement" }).click();
+  await expect(page).toHaveURL(/\/integration-settlement/);
+  await expect(page.getByRole("heading", { name: "Pencocokan settlement Midtrans", level: 1 })).toBeVisible();
+  await expect(page.getByTestId("settlement-import-open")).toBeVisible();
+  await page.goto(`/integration-settlement?tab=BELUM_DICOCOKKAN&q=${encodeURIComponent(`E2E-${TAG}`)}`);
+  await expect(page.getByTestId("match-row")).toHaveCount(3);
+  for (const o of [O1, O2, O3]) {
+    const row = matchRow(page, o.mid);
+    await expect(row).toContainText("Belum dicocokkan");
+    await expect(row).toContainText("Rp 1.004.440");
+    await expect(row).toContainText("Terlambat"); // dibayar berbulan-bulan lalu (> 2 hari)
+    expect(Number(await row.getByTestId("match-age").getAttribute("data-days"))).toBeGreaterThan(2);
+  }
+  // keadaan nyata di DB: belum ada bukti apa pun
+  expect(await db.integrationSettlementBatch.count()).toBe(0);
+});
+
+test("Administrator: unggah CSV → PRATINJAU (cocok/selisih/tak dikenal/ditolak; belum menyimpan) → konfirmasi → hasil tercatat; berkas yang sama ditolak", async ({ page }) => {
+  reportV1 = [
+    HEADER_ROW,
+    line(O1.mid, O1.trx, "1004440.00"),            // COCOK
+    line(O2.mid, O2.trx, "1000000.00"),            // SELISIH: nominal berbeda (−Rp4.440)
+    line(`E2E-${TAG}-9`, "trx-tak-dikenal", "500000.00"), // tak dikenal (informasi)
+    line(`E2E-${TAG}-X`, "trx-rusak", "bukan-angka"),     // baris ditolak
+  ].join("\n");
+  await login(page, "admin");
+  await page.goto("/integration-settlement");
+  const batchesBefore = await db.integrationSettlementBatch.count();
+  await page.getByTestId("settlement-import-open").click();
+  const dlg = page.getByRole("dialog", { name: "Impor laporan settlement Midtrans" });
+  await expect(dlg).toBeVisible();
+  await expect(dlg.getByTestId("settlement-import-btn")).toBeDisabled(); // belum ada pratinjau
+  await expect(dlg.getByTestId("settlement-preview-btn")).toBeDisabled(); // belum ada isi
+  await upload(page, "settlement-uji-v1.csv", reportV1);
+  await dlg.getByTestId("settlement-preview-btn").click();
+
+  const prev = dlg.getByTestId("settlement-preview");
+  await expect(prev).toBeVisible();
+  await expect(prev.getByTestId("count-rows")).toHaveText("3"); // 3 baris sah (1 ditolak)
+  await expect(prev.getByTestId("count-matched")).toHaveText("1");
+  await expect(prev.getByTestId("count-mismatch")).toHaveText("1");
+  await expect(prev.getByTestId("count-unknown")).toHaveText("1");
+  await expect(prev.getByTestId("count-errors")).toHaveText("1");
+  await expect(prev.getByTestId("count-changed")).toHaveText("0");
+  await expect(prev).toContainText("1 baris ditolak");
+  await expect(prev).toContainText("Nominal berbeda");
+  await expect(prev).toContainText("Tak dikenal (informasi)");
+  await expect(prev.locator(`[data-testid="settlement-row"][data-outcome="COCOK"]`)).toContainText(O1.mid);
+  await expect(prev.locator(`[data-testid="settlement-row"][data-outcome="SELISIH"]`)).toContainText(O2.mid);
+  await expect(prev.locator(`[data-testid="settlement-row"][data-outcome="TAK_DIKENAL"]`)).toContainText(`E2E-${TAG}-9`);
+  await expect(dlg.getByTestId("settlement-import-btn")).toBeEnabled();
+  // PRATINJAU tidak menyimpan apa pun
+  expect(await db.integrationSettlementBatch.count()).toBe(batchesBefore);
+  expect((await db.integrationSettlementMatch.findFirstOrThrow({ where: { midtransOrderId: O1.mid } })).status).toBe("BELUM_DICOCOKKAN");
+
+  await dlg.getByTestId("settlement-import-btn").click();
+  await expect(dlg.getByTestId("settlement-imported")).toContainText("settlement-uji-v1.csv");
+  const result = dlg.getByTestId("settlement-result");
+  await expect(result.getByTestId("count-matched")).toHaveText("1");
+  await expect(result.getByTestId("count-mismatch")).toHaveText("1");
+  await expect(dlg.getByTestId("settlement-result-link")).toBeVisible();
+  // tersimpan di DB: status, alasan, audit
+  const m1 = await db.integrationSettlementMatch.findFirstOrThrow({ where: { midtransOrderId: O1.mid } });
+  const m2 = await db.integrationSettlementMatch.findFirstOrThrow({ where: { midtransOrderId: O2.mid } });
+  const m3 = await db.integrationSettlementMatch.findFirstOrThrow({ where: { midtransOrderId: O3.mid } });
+  expect([m1.status, m2.status, m2.reasonCode, Number(m2.reportAmount), m3.status]).toEqual(["COCOK", "SELISIH", "NOMINAL_BERBEDA", 1_000_000, "BELUM_DICOCOKKAN"]);
+  expect(await db.integrationSettlementBatch.count()).toBe(batchesBefore + 1);
+  expect(await db.auditLog.count({ where: { action: "integration.settlement.import", summary: { contains: "settlement-uji-v1.csv" } } })).toBe(1);
+  await dlg.getByTestId("settlement-done").click();
+  await expect(dlg).toHaveCount(0);
+
+  // berkas yang sama persis: ditandai sejak pratinjau dan tidak dapat diimpor lagi
+  await page.getByTestId("settlement-import-open").click();
+  const again = page.getByRole("dialog", { name: "Impor laporan settlement Midtrans" });
+  await upload(page, "salinan-berkas-sama.csv", reportV1);
+  await again.getByTestId("settlement-preview-btn").click();
+  await expect(again.getByTestId("settlement-already")).toContainText("sudah pernah diimpor");
+  await expect(again.getByTestId("settlement-import-btn")).toBeDisabled();
+  await again.getByRole("button", { name: "Batal" }).click();
+  await expect(again).toHaveCount(0);
+  expect(await db.integrationSettlementBatch.count()).toBe(batchesBefore + 1);
+});
+
+test("Administrator: daftar menurut status — Cocok, Selisih (detail alasan & tindak lanjut), Belum dicocokkan (masih terlambat); ringkasan dan riwayat impor + rincian per baris", async ({ page }) => {
+  await login(page, "admin");
+  const q = encodeURIComponent(`E2E-${TAG}`);
+  await page.goto(`/integration-settlement?tab=COCOK&q=${q}`);
+  await expect(page.getByTestId("match-row")).toHaveCount(1);
+  await expect(matchRow(page, O1.mid)).toContainText("Cocok");
+  await expect(matchRow(page, O1.mid).getByTestId("match-cocok-info")).toContainText("laporan Rp 1.004.440");
+
+  await page.goto(`/integration-settlement?tab=SELISIH&q=${q}`);
+  const sel = matchRow(page, O2.mid);
+  await expect(sel).toHaveCount(1);
+  await expect(sel.getByTestId("match-selisih-detail")).toContainText("Nominal berbeda");
+  await expect(sel.getByTestId("match-reason-detail")).toContainText("Nominal di laporan Rp1.000.000, nominal yang dicharge menurut web Rp1.004.440, selisih Rp-4.440");
+  await expect(sel).toContainText("Tindak lanjut:");
+
+  await page.goto(`/integration-settlement?tab=BELUM_DICOCOKKAN&q=${q}`);
+  await expect(page.getByTestId("match-row")).toHaveCount(1);
+  await expect(matchRow(page, O3.mid)).toContainText("Terlambat");
+  await expect(page.getByTestId("sum-selisih")).not.toHaveText("0");
+
+  await page.goto("/integration-settlement?tab=RIWAYAT");
+  const batch = page.getByTestId("batch-row").filter({ hasText: "settlement-uji-v1.csv" });
+  await expect(batch).toHaveCount(1);
+  await batch.getByTestId("batch-link").click();
+  await expect(page.getByRole("heading", { name: "Impor settlement-uji-v1.csv", level: 1 })).toBeVisible();
+  await expect(page.getByTestId("settlement-row")).toHaveCount(3);
+  await page.getByTestId("outcome-SELISIH").click();
+  await expect(page.getByTestId("settlement-row")).toHaveCount(1);
+  await expect(page.getByTestId("settlement-row")).toContainText(O2.mid);
+});
+
+test("Administrator: berkas koreksi membalik SELISIH → COCOK — pratinjau menandai pembalikan dan menuntut konfirmasi; setelah impor tidak ada selisih tersisa", async ({ page }) => {
+  const reportV2 = [HEADER_ROW, line(O2.mid, O2.trx, "1004440.00")].join("\n");
+  await login(page, "admin");
+  await page.goto("/integration-settlement");
+  await page.getByTestId("settlement-import-open").click();
+  const dlg = page.getByRole("dialog", { name: "Impor laporan settlement Midtrans" });
+  await dlg.getByTestId("settlement-text").fill(reportV2); // tempel isi (tanpa berkas)
+  await dlg.getByTestId("settlement-preview-btn").click();
+  const prev = dlg.getByTestId("settlement-preview");
+  await expect(prev.getByTestId("count-changed")).toHaveText("1");
+  await expect(prev.getByTestId("settlement-change")).toHaveAttribute("data-change", "CHANGED_TO_COCOK");
+  await expect(prev).toContainText("DIBALIK: selisih → cocok");
+  await expect(dlg.getByTestId("settlement-import-btn")).toBeDisabled(); // butuh konfirmasi pembalikan
+  await dlg.getByTestId("settlement-ack").check();
+  await expect(dlg.getByTestId("settlement-import-btn")).toBeEnabled();
+  await dlg.getByTestId("settlement-import-btn").click();
+  await expect(dlg.getByTestId("settlement-imported")).toBeVisible();
+  await dlg.getByTestId("settlement-done").click();
+  const m2 = await db.integrationSettlementMatch.findFirstOrThrow({ where: { midtransOrderId: O2.mid } });
+  expect([m2.status, m2.reasonCode]).toEqual(["COCOK", null]);
+  expect(await db.auditLog.count({ where: { action: "integration.settlement.status-changed" } })).toBe(1); // pembalikan keputusan tercatat, tidak diam-diam
+  expect(await db.integrationSettlementMatch.count({ where: { status: "SELISIH" } })).toBe(0);
+});
+
+test("Finance Manager (cadangan, #117): halaman terbuka; lonceng memuat 'pembayaran web belum dicocokkan lebih dari 2 hari' dan menuju daftar terlambat", async ({ page }) => {
+  await login(page, "finance");
+  await page.goto("/dashboard");
+  await page.getByTestId("bell").click();
+  const menu = page.getByRole("menu", { name: "Notifikasi" });
+  const item = menu.getByRole("menuitem", { name: /pembayaran web belum dicocokkan lebih dari 2 hari/ });
+  await expect(item).toBeVisible();
+  await expect(item).toHaveAttribute("href", "/integration-settlement?tab=BELUM_DICOCOKKAN&stale=1");
+  await expect(menu.getByRole("menuitem", { name: /selisih settlement belum ditinjau/ })).toHaveCount(0); // tidak ada selisih tersisa
+  await item.click();
+  await expect(page).toHaveURL(/\/integration-settlement\?tab=BELUM_DICOCOKKAN&stale=1/);
+  await expect(page.getByRole("heading", { name: "Pencocokan settlement Midtrans", level: 1 })).toBeVisible();
+  await expect(page.getByTestId("settlement-import-open")).toBeVisible();
+});
+
+test("Staf Administrasi Keuangan: tidak ada menu, halaman 404, API 403, dan tidak ada butir lonceng settlement", async ({ page }) => {
+  await login(page, "staff");
+  await expect(page.getByRole("navigation", { name: "Menu utama" }).getByRole("link", { name: "Pencocokan settlement" })).toHaveCount(0);
+  expect((await page.goto("/integration-settlement"))!.status()).toBe(404);
+  expect((await page.goto("/integration-settlement/imports/00000000-0000-4000-8000-000000000000"))!.status()).toBe(404);
+  expect((await page.request.get("/api/integration/settlement/matches")).status()).toBe(403);
+  expect((await page.request.post("/api/integration/settlement/preview", { headers: ORIGIN, data: { fileName: "x.csv", text: "a" } })).status()).toBe(403);
+  await page.goto("/payments");
+  await page.getByTestId("bell").click();
+  await expect(page.getByRole("menu", { name: "Notifikasi" }).getByRole("menuitem", { name: /settlement/ })).toHaveCount(0);
+});

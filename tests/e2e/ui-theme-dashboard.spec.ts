@@ -316,8 +316,9 @@ test.describe("tampilan ponsel", () => {
     await expect(page.getByRole("navigation", { name: "Menu utama" })).toHaveCount(0); // sidebar tersembunyi di ponsel
     await page.getByRole("button", { name: "Buka menu" }).click();
     const drawer = page.getByRole("dialog", { name: "Menu" });
-    await expect(drawer.getByRole("link")).toHaveCount(15); // 14 menu lama + "Pengecualian integrasi" (izin integration:exceptions: Finance Manager & Administrator)
+    await expect(drawer.getByRole("link")).toHaveCount(16); // 14 menu lama + "Pengecualian integrasi" (izin integration:exceptions) + "Pencocokan settlement" (izin integration:settlement): Finance Manager & Administrator
     await expect(drawer.getByRole("link", { name: "Pengecualian integrasi" })).toBeVisible();
+    await expect(drawer.getByRole("link", { name: "Pencocokan settlement" })).toBeVisible();
     await drawer.getByRole("link", { name: "Pembayaran" }).click();
     await expect(page).toHaveURL(/\/payments/);
     await expect(drawer).toHaveCount(0);

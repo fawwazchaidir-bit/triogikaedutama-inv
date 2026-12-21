@@ -1383,5 +1383,126 @@
         "file": "tests/integration/integration-settlement.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-C2b-bell-threshold-ge",
+    "why": "R7-C2 bagian 2 (#113): ambang terlambat memakai >= (tepat 2 hari sudah dianggap terlambat) — lonceng/ringkasan/halaman terlalu berisik",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "const isStaleAge = (age: number | null): boolean => age !== null && age > STALE_UNMATCHED_DAYS;",
+    "replace": "const isStaleAge = (age: number | null): boolean => age !== null && age >= STALE_UNMATCHED_DAYS;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-notify.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-page.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2b-bell-age-utc",
+    "why": "R7-C2 bagian 2: umur dihitung dari tanggal UTC, bukan hari kalender WIB (dibayar lewat tengah malam WIB salah hitung)",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "(paidAt ? daysBetween(todayIso(tz, paidAt), today) : null);",
+    "replace": "(paidAt ? daysBetween(paidAt.toISOString().slice(0, 10), today) : null);",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-notify.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2b-bell-mismatch-zero",
+    "why": "R7-C2 bagian 2: hitungan selisih settlement selalu 0 (selisih tidak pernah sampai ke lonceng/ringkasan)",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": ".length, mismatch, staleDays: STALE_UNMATCHED_DAYS }",
+    "replace": ".length, mismatch: 0, staleDays: STALE_UNMATCHED_DAYS }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-notify.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2b-bell-no-permission",
+    "why": "R7-C2 bagian 2: lonceng settlement tampil untuk semua peran (izin integration:settlement diabaikan; Staf ikut melihat)",
+    "file": "src/server/services/notifications.ts",
+    "find": "if (actorCan(actor, \"integration:settlement\")) {",
+    "replace": "if (actorCan(actor, \"integration:settlement\") || true) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-notify.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2b-digest-dedupe-off",
+    "why": "R7-C2 bagian 2: ringkasan harian tidak lagi satu per hari (kunci unik per hari diganti acak) — berisik",
+    "file": "src/server/services/push.ts",
+    "find": "dedupeKey: `settlement-digest:${iso}`",
+    "replace": "dedupeKey: `settlement-digest:${randomUUID()}`",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-notify.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2b-digest-weekend",
+    "why": "R7-C2 bagian 2: ringkasan settlement dikirim juga akhir pekan dan sebelum jam ringkasan",
+    "file": "src/server/services/push.ts",
+    "find": "if (hour < e.PUSH_DIGEST_HOUR || weekday === 0 || weekday === 6) return 0;\n  const a = await countSettlementAttention",
+    "replace": "const a = await countSettlementAttention",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-notify.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2b-digest-when-clean",
+    "why": "R7-C2 bagian 2: ringkasan tetap dikirim saat bersih (tidak ada yang terlambat dan tidak ada selisih)",
+    "file": "src/server/services/push.ts",
+    "find": "if (a.staleUnmatched === 0 && a.mismatch === 0) return 0;",
+    "replace": "if (a.staleUnmatched < 0) return 0;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-notify.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2b-digest-system-user",
+    "why": "R7-C2 bagian 2: pengguna sistem integrasi (berperan Finance Manager) ikut menerima ringkasan harian (filter isSystem mati)",
+    "file": "src/server/services/push.ts",
+    "find": "isSystem: false, // pengguna sistem",
+    "replace": "// pengguna sistem",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-notify.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C2b-page-stale-filter-ignored",
+    "why": "R7-C2 bagian 2: filter umur 'lebih dari 2 hari' pada halaman diabaikan (semua yang belum dicocokkan tampil)",
+    "file": "src/app/(app)/integration-settlement/page.tsx",
+    "find": "staleOnly: stale || undefined",
+    "replace": "staleOnly: undefined",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-page.test.ts"
+      }
+    ]
   }
 ]

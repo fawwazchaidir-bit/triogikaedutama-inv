@@ -147,6 +147,7 @@ export const NAV_ITEMS = [
   { href: "/taxes", label: "Pajak", anyOf: ["finance:view"] },
   { href: "/closing", label: "Tutup Buku", anyOf: ["finance:view"] },
   { href: "/integration-exceptions", label: "Pengecualian integrasi", anyOf: ["integration:exceptions"] },
+  { href: "/integration-settlement", label: "Pencocokan settlement", anyOf: ["integration:settlement"] },
   { href: "/audit-log", label: "Audit Log", anyOf: ["audit:view"] },
   { href: "/settings", label: "Pengaturan", anyOf: ["settings:view"] },
 ] as const satisfies readonly { href: string; label: string; anyOf: readonly Permission[] }[];

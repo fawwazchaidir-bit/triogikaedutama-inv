@@ -38,7 +38,7 @@ export const SETTLEMENT_PERMISSION = "integration:settlement" as const;
 /** Sama dengan `WEB_SOURCE` di participant-payments.ts (tidak diimpor dari sana: modul itu mengimpor berkas ini). */
 const WEB_PAYMENT_SOURCE = "web-utama";
 const TX_OPTIONS = { maxWait: 10_000, timeout: 120_000 } as const;
-/** Pembayaran web yang belum dicocokkan lebih dari sekian hari dihitung "terlambat" pada ringkasan (laporan/lonceng harian menyusul di tahap berikutnya). */
+/** Pembayaran web yang belum dicocokkan lebih dari sekian hari dihitung "terlambat": ringkasan di halaman, lonceng, dan notifikasi harian memakai angka yang sama. */
 export const STALE_UNMATCHED_DAYS = 2;
 const PREVIEW_ROW_LIMIT = 300;
 const MAX_REASON_DETAIL = 500;
@@ -451,6 +451,31 @@ export interface SettlementMatchSummary {
 }
 
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+/** Umur sejak dibayar dalam hari KALENDER menurut zona waktu aplikasi (dibayar 21 Des 23:50 WIB, hari ini 23 Des 00:10 WIB → 2 hari); null bila waktu bayar tidak diketahui. */
+const ageInDays = (paidAt: Date | null, tz: string, today: string): number | null => (paidAt ? daysBetween(todayIso(tz, paidAt), today) : null);
+/** Terlambat = BELUM dicocokkan dan umurnya LEBIH dari `STALE_UNMATCHED_DAYS` (tepat 2 hari belum terlambat). */
+const isStaleAge = (age: number | null): boolean => age !== null && age > STALE_UNMATCHED_DAYS;
+
+export interface SettlementAttention {
+  /** Pembayaran web BELUM_DICOCOKKAN yang umurnya lebih dari `staleDays` hari. */
+  staleUnmatched: number;
+  /** Pembayaran web berstatus SELISIH (belum ada status "sudah ditinjau": hilang hanya bila laporan berikutnya membalikkannya menjadi COCOK). */
+  mismatch: number;
+  staleDays: number;
+}
+/**
+ * Hitungan untuk lonceng dan ringkasan harian (#113, #117): dua angka, tanpa pemeriksaan izin (pemanggil — `getNotifications`/`enqueueSettlementDigest` — memastikan
+ * penerimanya pemegang izin `integration:settlement`). Hanya membaca. `now` untuk uji (umur dihitung pada hari kalender zona waktu aplikasi).
+ */
+export async function countSettlementAttention(db: Pick<Tx, "integrationSettlementMatch"> = prisma, now: Date = new Date()): Promise<SettlementAttention> {
+  const tz = env().APP_TIMEZONE;
+  const today = todayIso(tz, now);
+  const [belum, mismatch] = await Promise.all([
+    db.integrationSettlementMatch.findMany({ where: { status: "BELUM_DICOCOKKAN" }, select: { paidAt: true } }), // indeks (status, paidAt)
+    db.integrationSettlementMatch.count({ where: { status: "SELISIH" } }),
+  ]);
+  return { staleUnmatched: belum.filter((b) => isStaleAge(ageInDays(b.paidAt, tz, today))).length, mismatch, staleDays: STALE_UNMATCHED_DAYS };
+}
 
 /** Daftar pembayaran web beserta status pencocokannya (+ ringkasan). Hanya membaca. */
 export async function listSettlementMatches(actor: Actor, raw: unknown = {}): Promise<{ items: SettlementMatchDto[]; summary: SettlementMatchSummary; page: number; pageSize: number; filtered: number }> {
@@ -459,14 +484,14 @@ export async function listSettlementMatches(actor: Actor, raw: unknown = {}): Pr
   const { page, pageSize } = pageOf(q.page, q.pageSize, 30);
   const tz = env().APP_TIMEZONE;
   const today = todayIso(tz);
-  const ageOf = (paidAt: Date | null) => (paidAt ? daysBetween(todayIso(tz, paidAt), today) : null);
+  const ageOf = (paidAt: Date | null) => ageInDays(paidAt, tz, today);
   const [counts, belum, missingRows] = await Promise.all([
     prisma.integrationSettlementMatch.groupBy({ by: ["status"], _count: { _all: true } }),
     prisma.integrationSettlementMatch.findMany({ where: { status: "BELUM_DICOCOKKAN" }, select: { id: true, paidAt: true } }),
     prisma.payment.count({ where: { externalSource: WEB_PAYMENT_SOURCE, entryType: "PAYMENT", settlementMatch: null } }),
   ]);
   const n = (s: SettlementMatchStatus) => counts.find((c) => c.status === s)?._count._all ?? 0;
-  const staleIds = belum.filter((b) => { const a = ageOf(b.paidAt); return a !== null && a > STALE_UNMATCHED_DAYS; }).map((b) => b.id);
+  const staleIds = belum.filter((b) => isStaleAge(ageOf(b.paidAt))).map((b) => b.id);
   const summary: SettlementMatchSummary = { total: n("BELUM_DICOCOKKAN") + n("COCOK") + n("SELISIH"), belumDicocokkan: n("BELUM_DICOCOKKAN"), cocok: n("COCOK"), selisih: n("SELISIH"), belumLebihDari2Hari: staleIds.length, staleDays: STALE_UNMATCHED_DAYS, missingRows };
   const where: Prisma.IntegrationSettlementMatchWhereInput = {
     ...(q.staleOnly ? { id: { in: staleIds } } : {}), ...(q.status ? { status: q.status } : {}),
@@ -492,7 +517,7 @@ export async function listSettlementMatches(actor: Actor, raw: unknown = {}): Pr
         midtransOrderId: m.midtransOrderId, midtransTransactionId: m.midtransTransactionId, expectedAmount: Number(m.expectedAmount), amount: Number(m.payment.amount),
         paidAt: m.paidAt?.toISOString() ?? null, status: m.status, matchedAt: m.matchedAt?.toISOString() ?? null, settlementDate: m.settlementDate ? dateToIso(m.settlementDate) : null,
         reportAmount: m.reportAmount === null ? null : Number(m.reportAmount), reason, reasonLabel: reason ? SETTLEMENT_REASONS[reason].label : null, reasonDetail: m.reasonDetail,
-        ageDays: age, stale: m.status === "BELUM_DICOCOKKAN" && age !== null && age > STALE_UNMATCHED_DAYS,
+        ageDays: age, stale: m.status === "BELUM_DICOCOKKAN" && isStaleAge(age),
       };
     }),
   };

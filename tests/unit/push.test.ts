@@ -58,6 +58,14 @@ describe("katalog notifikasi per peran", () => {
     expect(ids).not.toContain("security.lockout");
   });
 
+  it("pencocokan settlement Midtrans (#113, #117): ditentukan IZIN integration:settlement — Administrator (pelaksana) dan Finance Manager (cadangan), bukan Staf", () => {
+    expect(categoryById("integration.settlement")?.permission).toBe("integration:settlement");
+    expect(rolesWithPermission("integration:settlement")).toEqual(["ADMIN", "FINANCE"]);
+    expect(categoriesForRole("ADMIN").map((c) => c.id)).toContain("integration.settlement");
+    expect(categoriesForRole("FINANCE").map((c) => c.id)).toContain("integration.settlement");
+    expect(categoriesForRole("STAFF").map((c) => c.id)).not.toContain("integration.settlement");
+  });
+
   it("pengecualian integrasi: hanya Finance Manager & Administrator (izin integration:exceptions), bukan Staf", () => {
     expect(categoryById("integration.exception")?.permission).toBe("integration:exceptions");
     expect(rolesWithPermission("integration:exceptions")).toEqual(["ADMIN", "FINANCE"]);
