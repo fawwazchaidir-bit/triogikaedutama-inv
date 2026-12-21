@@ -21,7 +21,10 @@ import { allocateInvoiceNumber } from "./numbering";
 import { loadSettingsRow } from "./settings";
 import { toTaxRule } from "./tax";
 import { calculateInvoice, CalcError, type CalcResult, type TaxRule } from "@/lib/finance/calculate";
-import { isPastDue, computeDueDate } from "@/lib/finance/due-date";
+import { isPastDue, computeDueDate, diffDays } from "@/lib/finance/due-date";
+
+/** R6-B3: batas rentang saringan "program berakhir" (hari kalender, inklusif selisih). */
+const PROGRAM_END_MAX_DAYS = 92;
 import { formatRupiah } from "@/lib/finance/money";
 import { todayIso } from "@/lib/format";
 import { cancelSchema, invoiceInputSchema, issueSchema, rejectSchema, type InvoiceInput } from "@/lib/validation/invoice";
@@ -925,6 +928,8 @@ export function toListItem(r: Prisma.InvoiceGetPayload<{ include: typeof listInc
 async function programIdsFor(f: InvoiceListQuery): Promise<string[] | undefined> {
   if (!f.programEndFrom && !f.programEndTo) return undefined;
   if (!f.programEndFrom || !f.programEndTo || f.programEndFrom > f.programEndTo) throw Errors.validation("Rentang tanggal selesai program tidak valid.", { programEndFrom: "Isi tanggal awal ≤ tanggal akhir" });
+  // R6-B3 (audit PR #6 A-10): rentang dibatasi ≤ 92 hari (lonceng memakai satu bulan) — saringan rentang lebar ditolak 422, bukan beban kueri besar.
+  if (diffDays(f.programEndFrom, f.programEndTo) > PROGRAM_END_MAX_DAYS) throw Errors.validation(`Rentang tanggal selesai program maksimal ${PROGRAM_END_MAX_DAYS} hari.`, { programEndTo: `Maksimal ${PROGRAM_END_MAX_DAYS} hari dari tanggal awal` });
   return (await programsEnding(f.programEndFrom, f.programEndTo)).invoiceIds;
 }
 
