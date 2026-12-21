@@ -881,5 +881,57 @@
         "file": "tests/integration/participant-payments-trigger-translation.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-C5-status-owner",
+    "why": "R7-C5 (P7-3): GET status tidak lagi menyaring pesanan ke kredensial pembuatnya — kredensial lain membaca data pribadi peserta",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "const inv = await db.invoice.findFirst({ where: { externalSource: WEB_SOURCE, externalRef: orderId, ...ownedBy(clientId) } });",
+    "replace": "const inv = await db.invoice.findFirst({ where: { externalSource: WEB_SOURCE, externalRef: orderId } });",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/participant-payments-ownership.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C5-pdf-owner",
+    "why": "R7-C5 (P7-3): GET PDF tidak lagi menyaring pesanan ke kredensial pembuatnya — kredensial lain mengunduh invoice/kwitansi",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "const inv = await db.invoice.findFirst({ where: { externalSource: WEB_SOURCE, externalRef: orderId, ...ownedBy(clientId) }, select: { id: true } });",
+    "replace": "const inv = await db.invoice.findFirst({ where: { externalSource: WEB_SOURCE, externalRef: orderId }, select: { id: true } });",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/participant-payments-ownership.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C5-order-owner",
+    "why": "R7-C5 (P7-3): event lanjutan untuk pesanan milik kredensial lain tidak lagi ditolak (pembayaran dicatat pada invoice pihak lain)",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "if (invoiceRef && invoiceRef.createdById !== systemUser.id) throw orderIdTaken(orderId);",
+    "replace": "if (invoiceRef && false) throw orderIdTaken(orderId);",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/participant-payments-ownership.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C5-external-owner",
+    "why": "R7-C5 (P7-3): externalId milik kredensial lain dijawab 200 berisi data pesanan itu (nama, email, nomor invoice bocor)",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "if (existing.invoice.createdById !== systemUser.id) throw externalIdTaken(externalId);",
+    "replace": "if (false) throw externalIdTaken(externalId);",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/participant-payments-ownership.test.ts"
+      }
+    ]
   }
 ]

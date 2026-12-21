@@ -821,7 +821,13 @@ describe("keamanan lapisan mesin untuk endpoint ini: tidak ada yang tersimpan pa
     expect((await post(p, {}, wo)).status).toBe(201);
     expect((await getStatus(orderOf(p), wo)).status).toBe(403);
     expect((await getPdf(orderOf(p), wo)).status).toBe(403);
-    expect((await getStatus(orderOf(p), ro)).status).toBe(200);
+    // R7-C5: scope baca saja tidak cukup untuk membaca pesanan kredensial lain (wo yang membuatnya) → 404 seragam; kredensial berscope tulis+baca membaca pesanannya sendiri → 200
+    expect((await getStatus(orderOf(p), ro)).status).toBe(404);
+    expect((await getPdf(orderOf(p), ro)).status).toBe(404);
+    const own = payload();
+    expect((await post(own)).status).toBe(201);
+    expect((await getStatus(orderOf(own))).status).toBe(200);
+    expect((await getStatus(orderOf(own), ro)).status).toBe(404);
     await revokeApiClient(fx.admin, ro.id, { reason: "Dicabut untuk uji" });
     expect((await getStatus(orderOf(p), ro)).status).toBe(401);
     expect((await getPdf(orderOf(p), ro)).status).toBe(401);
@@ -1071,19 +1077,27 @@ describe("GET: parameter orderId, bentuk respons, dan batas data", () => {
     expect(text).not.toMatch(/\d+n\b/);
   });
 
-  it("TEMUAN (perilaku sebenarnya): sumber 'web-utama' berlaku untuk SEMUA kredensial — kredensial B (scope baca) dapat membaca pesanan yang dibuat kredensial A; bentuk jawabannya tetap sebatas kontrak (tanpa data pribadi tambahan)", async () => {
+  it("R7-C5 (temuan audit P7-3, sebelumnya \"TEMUAN\"): pesanan TERIKAT ke kredensial pembuatnya — kredensial B (scope baca) TIDAK dapat membaca status/PDF pesanan kredensial A (404 seragam), dan kiriman B atas pesanan/ID pembayaran A ditolak tanpa data; A tetap dapat semuanya", async () => {
     const p = payload();
-    await post(p);
+    const first = await post(p);
     const other = await makeCredential({}, "Kredensial lain");
     const st = await getStatus(orderOf(p), other);
-    expect(st.status).toBe(200);
-    expect(Object.keys(st.body.data as Json).sort()).toEqual(["invoice", "lastChangedAt", "payments"]);
-    expect((await getPdf(orderOf(p), other)).status).toBe(200);
-    // pengecualian & pemrosesan ulang tetap terpisah per kredensial: ID pembayaran yang sama dari B ditolak/tersambung sebagai duplikat dari A (kunci alami global)
+    expect(st.status).toBe(404);
+    expect(errOf(st)).toMatchObject({ code: "NOT_FOUND", reason: "INVOICE_NOT_FOUND" });
+    expect(st.body.data).toBeUndefined();
+    expect((await getPdf(orderOf(p), other)).status).toBe(404);
+    // ID pembayaran yang sama dari B: ditolak (bukan 200 yang membawa nama/email/nomor invoice milik A); kunci alami global tetap satu baris
     const dup = await post(p, {}, other);
-    expect(dup.status).toBe(200);
-    expect(dataOf(dup).payment.id).toBe(dataOf(await post(p)).payment.id);
+    expect(dup.status).toBe(422);
+    expect(errOf(dup)).toMatchObject({ reason: "EXTERNAL_ID_REUSED" });
+    expect(dup.body.data).toBeUndefined();
     expect(await prisma.payment.count()).toBe(1);
+    // A (pembuat) tidak terpengaruh
+    const mine = await getStatus(orderOf(p));
+    expect(mine.status).toBe(200);
+    expect(Object.keys(mine.body.data as Json).sort()).toEqual(["invoice", "lastChangedAt", "payments"]);
+    expect((await getPdf(orderOf(p))).status).toBe(200);
+    expect(dataOf(await post(p)).payment.id).toBe(dataOf(first).payment.id);
   });
 });
 

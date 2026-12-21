@@ -1058,8 +1058,11 @@ describe("GET pdf: INVOICE untuk DP, KWITANSI + LUNAS untuk pembayaran penuh (D1
     const p = payload();
     await post(p);
     const readOnly = await useCredential({ scopes: ["participant-payments:read"] }, "Hanya baca");
-    expect((await getPdf(orderOf(p), readOnly)).status).toBe(200);
-    expect((await getStatus(orderOf(p), readOnly)).status).toBe(200);
+    // R7-C5: scope baca cukup untuk MEMBACA pesanan sendiri, tetapi pesanan kredensial lain (pembuatnya `creds`) tidak terbaca (404 seragam)
+    expect((await getPdf(orderOf(p))).status).toBe(200);
+    expect((await getStatus(orderOf(p))).status).toBe(200);
+    expect((await getPdf(orderOf(p), readOnly)).status).toBe(404);
+    expect((await getStatus(orderOf(p), readOnly)).status).toBe(404);
     const w = await post(payload(), {}, readOnly);
     expect(w.status).toBe(403);
     expect(w.body.error?.code).toBe("FORBIDDEN");

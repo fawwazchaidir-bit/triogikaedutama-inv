@@ -64,13 +64,15 @@ Tanda kuning berarti pembayaran peserta akan ditolak (atau, untuk butir terakhir
 
 **Pengguna sistem.** Setiap kredensial otomatis punya satu **pengguna sistem** (peran Finance Manager, tanpa login) yang menjadi pelaku di invoice, pembayaran, dan audit hasil integrasi; tertulis sebagai `Integrasi: <nama kredensial>`. Ia tidak tampil di daftar Pengguna, tidak dapat masuk, namanya mengikuti nama kredensial, dan ikut nonaktif saat kredensial dicabut (riwayat yang dibuatnya tetap utuh).
 
+**Pesanan terikat ke kredensial pembuatnya.** Pengguna sistem itu juga yang mengikat pesanan website ke kredensialnya: status, PDF, dan pembayaran lanjutan sebuah pesanan **hanya** dapat dibaca dan dilanjutkan oleh kredensial yang pertama kali melaporkannya. Kredensial lain — sekalipun diberi izin baca — mendapat jawaban "invoice belum ada" yang sama persis dengan pesanan yang memang tidak ada, sehingga data pribadi peserta tidak terbaca dan keberadaan pesanan tidak bocor. Percobaan kredensial lain mengirim pembayaran untuk pesanan itu ditolak dan tampil di **Pengecualian integrasi** (alasan *Data pendaftaran berbeda* atau *ID pembayaran dipakai ulang*) atas nama kredensial pengirimnya. Keterikatan tidak berubah karena **rotasi rahasia**, ganti nama, atau ubah izin (kredensialnya sama).
+
 ## 20.3 Rotasi rahasia
 
-Lakukan rotasi berkala atau bila rahasia diduga bocor. Pilih **Rotasi rahasia** pada kredensial; opsi **Rahasia lama tetap berlaku** (untuk jangka waktu tertentu) memberi sistem pengirim waktu memasang rahasia baru tanpa henti layanan. Rahasia **tidak disimpan** di database: kebocoran database saja tidak membocorkannya.
+Lakukan rotasi berkala atau bila rahasia diduga bocor. Pilih **Rotasi rahasia** pada kredensial; opsi **Rahasia lama tetap berlaku** (untuk jangka waktu tertentu) memberi sistem pengirim waktu memasang rahasia baru tanpa henti layanan. Rahasia **tidak disimpan** di database: kebocoran database saja tidak membocorkannya. Untuk mengganti rahasia website, **selalu pakai Rotasi** (dengan *Rahasia lama tetap berlaku* bila perlu) — jangan membuat kredensial baru: pesanan yang sudah dibuat terikat ke kredensial lama, sehingga kredensial baru tidak dapat membaca atau melanjutkannya.
 
 ## 20.4 Mencabut
 
-**Cabut** kredensial yang tidak dipakai lagi atau yang bocor. Seluruh permintaan dengan kredensial itu **langsung ditolak** dan tindakannya **tidak dapat dibatalkan**; untuk memakai lagi, buat kredensial baru. Alasan wajib dan tercatat.
+**Cabut** kredensial yang tidak dipakai lagi atau yang bocor. Seluruh permintaan dengan kredensial itu **langsung ditolak** dan tindakannya **tidak dapat dibatalkan**; untuk memakai lagi, buat kredensial baru. Alasan wajib dan tercatat. **Kredensial baru tidak mewarisi pesanan kredensial yang dicabut**: pembayaran lanjutan atas pesanan lama (mis. DP yang belum lunas) tidak dapat dikirim website lewat kredensial baru dan harus ditangani Finance manual di FMS.
 
 Akibat bagi pembayaran peserta: pengecualian yang masih *Menunggu penanganan* atas nama kredensial itu **tidak dapat lagi diproses ulang** (tombol **Proses ulang** nonaktif); Finance hanya dapat **Tandai selesai** beserta alasan. Tangani dulu pengecualian yang terbuka **sebelum** mencabut bila pembayarannya masih perlu dibukukan otomatis.
 

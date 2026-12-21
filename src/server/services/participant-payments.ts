@@ -471,7 +471,7 @@ const isPeriodRejection = (e: unknown): e is AppError =>
 
 // ───────────────────────────── Dedupe kunci alami (D9 langkah 7) ─────────────────────────────
 
-type PaymentWithOrder = Payment & { invoice: { externalRef: string | null } };
+type PaymentWithOrder = Payment & { invoice: { externalRef: string | null; createdById: string } };
 
 /** externalId sama: isi harus sama (pesanan, nominal, waktu, transaksi) — selain itu ID dipakai ulang untuk pembayaran lain. */
 function assertSamePayment(row: PaymentWithOrder, input: ParticipantPaymentInput): void {
@@ -488,6 +488,33 @@ function assertSamePayment(row: PaymentWithOrder, input: ParticipantPaymentInput
     );
   }
 }
+
+// ───────────────────────────── Pesanan terikat kredensial (R7-C5, audit P7-3) ─────────────────────────────
+
+/**
+ * Pesanan web TERIKAT ke kredensial yang membuatnya. Tidak ada kolom/tabel baru: pengikatnya adalah pembuat invoice (`invoices.createdById`) = pengguna sistem
+ * kredensial itu (`api_clients.systemUserId`). Andal karena (1) setiap kredensial punya SATU pengguna sistem dan sebaliknya (`systemUserId` unik; dibuat sekali oleh
+ * `ensureSystemUserTx`, tidak pernah diganti; rotasi rahasia, ganti nama, dan pencabutan tidak mengubahnya), (2) `createdById` invoice terbit dibekukan trigger `trg_invoices_guard`
+ * (invoice web dibuat dan diterbitkan dalam satu transaksi), (3) FK ke `users` bersifat RESTRICT (pengguna sistem tidak dapat terhapus selama invoicenya ada).
+ * Konsekuensinya: kredensial BARU (bukan rotasi) tidak mewarisi pesanan kredensial lama.
+ *
+ * Penolakan seragam supaya keberadaan pesanan tidak bocor ke kredensial lain:
+ *   • GET status / PDF pesanan milik kredensial lain → `404 INVOICE_NOT_FOUND`, PERSIS sama dengan pesanan yang memang belum ada;
+ *   • POST dengan `externalId` yang tercatat pada pesanan kredensial lain → `422 EXTERNAL_ID_REUSED` (sama dengan ID yang dipakai untuk pembayaran lain);
+ *   • POST event untuk `orderId` milik kredensial lain → `422 REGISTRATION_MISMATCH` (ID pesanan sudah dipakai pendaftaran lain). Tidak ada alasan baru di katalog.
+ * Tidak ada data pesanan yang dikembalikan pada ketiga penolakan itu.
+ */
+const orderIdTaken = (orderId: string) =>
+  invalid(
+    "REGISTRATION_MISMATCH",
+    `ID pesanan ${orderId} sudah dipakai pendaftaran lain yang tidak dapat diakses kredensial ini, sehingga pembayaran ini tidak dicatat. Satu pesanan hanya dapat dilaporkan oleh kredensial yang pertama kali melaporkannya (mis. kredensial lama yang sudah diganti): tangani manual di FMS bila uangnya sudah diterima.`,
+    { "registration.orderId": "Sudah dipakai pendaftaran lain" }, { differences: ["registration.orderId"] },
+  );
+const externalIdTaken = (externalId: string) =>
+  invalid(
+    "EXTERNAL_ID_REUSED", `ID pembayaran ${externalId} sudah tercatat untuk pembayaran lain (berbeda pada: payment.externalId). ID yang sama tidak boleh dipakai untuk pembayaran berbeda.`,
+    { "payment.externalId": "Sudah dipakai untuk pembayaran lain" }, { differences: ["payment.externalId"] },
+  );
 
 // ───────────────────────────── Status kartu & fraud (#113) ─────────────────────────────
 
@@ -623,11 +650,14 @@ async function keepWebProductAfterRejection(db: PrismaClient, input: Participant
  */
 async function resolveUniqueRace(db: PrismaClient, input: ParticipantPaymentInput, ctx: ProcessContext): Promise<ParticipantPaymentResult> {
   const row = await db.payment.findUnique({
-    where: { externalSource_externalRef: { externalSource: WEB_SOURCE, externalRef: input.payment.externalId } }, include: { invoice: { select: { externalRef: true } } },
+    where: { externalSource_externalRef: { externalSource: WEB_SOURCE, externalRef: input.payment.externalId } }, include: { invoice: { select: { externalRef: true, createdById: true } } },
   });
   if (!row) {
     throw conflict("CONCURRENT_DUPLICATE", "Permintaan untuk pesanan/pembayaran ini sedang diproses bersamaan oleh permintaan lain. Kirim ulang beberapa saat lagi; pembayaran yang sama tidak akan tercatat dua kali.");
   }
+  // [R7-C5] Tidak perlu pemeriksaan pemilik di sini: `assertSamePayment` hanya meloloskan baris yang `orderId`-nya sama, sedangkan transaksi yang kalah ini sudah lolos
+  // `orderIdTaken` untuk orderId itu (kunci penasihat `wp-order:<id>` menyerialkan semua event satu pesanan) — jadi baris yang cocok pasti milik kredensial yang sama.
+  // Baris milik pesanan lain berbeda pada `registration.orderId` → EXTERNAL_ID_REUSED tanpa data.
   assertSamePayment(row, input);
   const data = await buildResult(db, row.invoiceId, row, { invoice: false, payment: false, customer: false, product: false });
   await writeMachineAudit(db, ctx.principal, auditEntry("integration.participant-payment.duplicate", input, ctx, { invoiceId: row.invoiceId, paymentId: row.id, note: "balapan kunci alami" })).catch(() => undefined);
@@ -657,9 +687,10 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
 
   // ── Dedupe kunci alami: externalId sudah tercatat ──
   const existing = await tx.payment.findUnique({
-    where: { externalSource_externalRef: { externalSource: WEB_SOURCE, externalRef: externalId } }, include: { invoice: { select: { externalRef: true } } },
+    where: { externalSource_externalRef: { externalSource: WEB_SOURCE, externalRef: externalId } }, include: { invoice: { select: { externalRef: true, createdById: true } } },
   });
   if (existing) {
+    if (existing.invoice.createdById !== systemUser.id) throw externalIdTaken(externalId); // [R7-C5] ID milik pesanan kredensial lain
     assertSamePayment(existing, input);
     await closeOpenExceptionsTx(tx, { clientId: client.id, externalId, invoiceId: existing.invoiceId, resolvedById: ctx.resolvedById });
     await writeMachineAudit(tx, ctx.principal, auditEntry("integration.participant-payment.duplicate", input, ctx, { invoiceId: existing.invoiceId, paymentId: existing.id }));
@@ -672,7 +703,8 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
   const account = await precheckAccount(tx, client, { paidDate, paidAt, now, date });
 
   // ── Invoice pesanan ini sudah ada? ──
-  const invoiceRef = await tx.invoice.findUnique({ where: { externalSource_externalRef: { externalSource: WEB_SOURCE, externalRef: orderId } }, select: { id: true } });
+  const invoiceRef = await tx.invoice.findUnique({ where: { externalSource_externalRef: { externalSource: WEB_SOURCE, externalRef: orderId } }, select: { id: true, createdById: true } });
+  if (invoiceRef && invoiceRef.createdById !== systemUser.id) throw orderIdTaken(orderId); // [R7-C5] event lanjutan hanya oleh kredensial pembuat pesanan
 
   let invoiceId: string;
   let invoiceNumber: string | null;
@@ -1040,7 +1072,11 @@ export async function receiveParticipantPayment(
 
 const orderIdParam = z.object({ orderId: z.string().trim().toLowerCase().pipe(uuid) });
 
+/** Dipakai untuk pesanan yang memang belum ada DAN pesanan milik kredensial lain (R7-C5): jawabannya harus tak terbedakan. */
 const notFoundInvoice = () => new AppError("NOT_FOUND", "Invoice untuk pesanan ini belum ada.", undefined, { reason: "INVOICE_NOT_FOUND" });
+
+/** Saring pesanan ke kredensial pemanggil: pembuat invoice = pengguna sistem kredensial itu (R7-C5; lihat blok "Pesanan terikat kredensial"). */
+const ownedBy = (clientId: string): Prisma.InvoiceWhereInput => ({ createdBy: { apiClient: { is: { id: clientId } } } });
 
 export interface ParticipantPaymentStatusData {
   invoice: ParticipantInvoiceDto;
@@ -1049,10 +1085,13 @@ export interface ParticipantPaymentStatusData {
   lastChangedAt: string;
 }
 
-/** Status ringkas satu pesanan: invoice + pembayaran (PAYMENT) beserta status dibalik. 404 INVOICE_NOT_FOUND bila belum ada invoice. */
-export async function getParticipantPaymentStatus(db: Pick<PrismaClient, "invoice" | "payment" | "creditNote">, orderIdRaw: string): Promise<ParticipantPaymentStatusData> {
+/**
+ * Status ringkas satu pesanan: invoice + pembayaran (PAYMENT) beserta status dibalik. 404 INVOICE_NOT_FOUND bila belum ada invoice ATAU pesanan itu dibuat kredensial
+ * lain (`clientId` = kredensial pemanggil; R7-C5) — kedua keadaan dijawab sama persis.
+ */
+export async function getParticipantPaymentStatus(db: Pick<PrismaClient, "invoice" | "payment" | "creditNote">, orderIdRaw: string, clientId: string): Promise<ParticipantPaymentStatusData> {
   const { orderId } = parseInput(orderIdParam, { orderId: orderIdRaw });
-  const inv = await db.invoice.findUnique({ where: { externalSource_externalRef: { externalSource: WEB_SOURCE, externalRef: orderId } } });
+  const inv = await db.invoice.findFirst({ where: { externalSource: WEB_SOURCE, externalRef: orderId, ...ownedBy(clientId) } });
   if (!inv) throw notFoundInvoice();
   const rows = await db.payment.findMany({
     where: { invoiceId: inv.id, entryType: "PAYMENT" }, include: { reversal: { select: { id: true } }, refunds: { select: { amount: true } } }, orderBy: [{ createdAt: "asc" }],
@@ -1083,10 +1122,10 @@ export interface ParticipantPaymentPdfData {
   contentBase64: string;
 }
 
-/** PDF TERKINI (INVOICE bila belum lunas, KWITANSI + LUNAS bila lunas) sebagai JSON base64 — mesin hanya menjawab JSON. */
-export async function getParticipantPaymentPdf(db: Pick<PrismaClient, "invoice">, orderIdRaw: string): Promise<ParticipantPaymentPdfData> {
+/** PDF TERKINI (INVOICE bila belum lunas, KWITANSI + LUNAS bila lunas) sebagai JSON base64 — mesin hanya menjawab JSON. Hanya untuk kredensial pembuat pesanan (R7-C5; selain itu 404 seragam). */
+export async function getParticipantPaymentPdf(db: Pick<PrismaClient, "invoice">, orderIdRaw: string, clientId: string): Promise<ParticipantPaymentPdfData> {
   const { orderId } = parseInput(orderIdParam, { orderId: orderIdRaw });
-  const inv = await db.invoice.findUnique({ where: { externalSource_externalRef: { externalSource: WEB_SOURCE, externalRef: orderId } }, select: { id: true } });
+  const inv = await db.invoice.findFirst({ where: { externalSource: WEB_SOURCE, externalRef: orderId, ...ownedBy(clientId) }, select: { id: true } });
   if (!inv) throw notFoundInvoice();
   const { renderInvoicePdfSystem } = await import("../pdf/render"); // dimuat saat dipakai: jalur POST tidak perlu memuat pustaka PDF
   const { buffer, doc } = await renderInvoicePdfSystem(inv.id);

@@ -61,8 +61,8 @@ export const EXCEPTION_REASONS = {
   ),
   REGISTRATION_MISMATCH: reason(
     "Data pendaftaran berbeda dari pembayaran pertama",
-    "Harga, diskon, program, atau email peserta pada kiriman ini berbeda dari yang tersimpan pada invoice pesanan yang sama.",
-    "Bandingkan invoice pesanan di FMS dengan data di web utama, samakan di web, lalu minta web mengirim ulang. Bila kiriman ini yang keliru dan pembayaran pertama sudah benar, klik Tandai selesai beserta alasannya.",
+    "Harga, diskon, program, atau email peserta pada kiriman ini berbeda dari yang tersimpan pada invoice pesanan yang sama; atau ID pesanan ini sudah dibuat oleh kredensial integrasi lain (satu pesanan hanya dapat dilanjutkan oleh kredensial yang pertama kali melaporkannya).",
+    "Bandingkan invoice pesanan di FMS dengan data di web utama, samakan di web, lalu minta web mengirim ulang. Bila yang berbeda kredensialnya: pastikan web memakai satu kredensial (rotasi rahasia, bukan membuat kredensial baru); pembayaran yang sudah diterima ditangani manual lalu Tandai selesai. Bila kiriman ini yang keliru dan pembayaran pertama sudah benar, klik Tandai selesai beserta alasannya.",
     false,
   ),
   OVERPAYMENT: reason(
@@ -73,8 +73,8 @@ export const EXCEPTION_REASONS = {
   ),
   EXTERNAL_ID_REUSED: reason(
     "ID pembayaran dipakai ulang dengan isi berbeda",
-    "ID pembayaran yang sama dikirim lagi dengan nominal, waktu, atau pesanan yang berbeda dari yang sudah tercatat. Ini tidak seharusnya terjadi.",
-    "Periksa kiriman web utama (kemungkinan kesalahan program). Pembayaran asli tetap tercatat apa adanya; klik Tandai selesai beserta alasan setelah diperiksa.",
+    "ID pembayaran yang sama dikirim lagi dengan nominal, waktu, atau pesanan yang berbeda dari yang sudah tercatat, atau ID itu sudah tercatat pada pesanan kredensial integrasi lain. Ini tidak seharusnya terjadi.",
+    "Periksa kiriman web utama (kemungkinan kesalahan program, atau dua kredensial yang bercampur). Pembayaran asli tetap tercatat apa adanya; klik Tandai selesai beserta alasan setelah diperiksa.",
     false,
   ),
   KIND_MISMATCH: reason(
