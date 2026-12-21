@@ -198,7 +198,7 @@ describe.each(ERAS)("inti alur identik di $name", (era) => {
     expect(tb.rows.find((x) => x.code === "4-1100")).toMatchObject({ credit: 1_000_000 });
   });
 
-  it("penuh: KWITANSI lunas, payable 0, settledByCreditNote false; DP kedua memakai invoice yang sama dan jadwal event kedua TIDAK dievaluasi", async () => {
+  it("penuh: KWITANSI lunas, payable 0, settledByCreditNote false; DP kedua memakai invoice yang sama; jadwal event kedua yang BERBEDA ditolak REGISTRATION_MISMATCH (R7-C7(c)) tanpa mengubah invoice, jadwal yang sama diterima", async () => {
     const full = payload({ payment: { kind: "penuh", amount: 3_250_000, serviceFee: 0, grossAmount: 3_250_000 } });
     const r = await post(full);
     expect(r.status).toBe(201);
@@ -206,11 +206,19 @@ describe.each(ERAS)("inti alur identik di $name", (era) => {
 
     const p = payload();
     const first = dataOf(await post(p));
-    // event berikutnya membawa jadwal LAIN (bahkan rusak): invoice yang sudah ada tidak berubah dan tidak ditolak karena periode
+    // [R7-C7(c)] event berikutnya membawa jadwal LAIN (bahkan rusak): TIDAK dievaluasi sebagai periode (bukan PROGRAM_PERIOD_*) dan tidak mengubah invoice — kini ditolak
+    // sebagai REGISTRATION_MISMATCH (dulu diabaikan diam-diam); invoice dan pembayaran tidak berubah.
     const before = await periodOf(orderOf(p));
-    const second = next(p, { registration: { program: { scheduleStart: "2027-05-30", scheduleEnd: "2027-05-01" } }, payment: { amount: 500_000, serviceFee: 0, grossAmount: 500_000 } });
+    const diff = next(p, { registration: { program: { scheduleStart: "2027-05-30", scheduleEnd: "2027-05-01" } }, payment: { amount: 500_000, serviceFee: 0, grossAmount: 500_000 } });
+    const rejected = await post(diff);
+    expect(rejected.status, JSON.stringify(rejected.body)).toBe(422);
+    expect(rejected.body.error).toMatchObject({ reason: "REGISTRATION_MISMATCH", differences: ["program.scheduleStart", "program.scheduleEnd"] });
+    expect(await periodOf(orderOf(p))).toEqual(before);
+    expect((await dataOf(await post(p, { idem: `wp:${extIdOf(p)}:r2` })).invoice).paid, "pembayaran ditolak tidak mengubah ledger").toBe(1_000_000);
+    // jadwal yang sama → diterima
+    const second = next(p, { payment: { amount: 500_000, serviceFee: 0, grossAmount: 500_000 } });
     const r2 = await post(second);
-    expect(r2.status).toBe(201);
+    expect(r2.status, JSON.stringify(r2.body)).toBe(201);
     expect(dataOf(r2).invoice).toMatchObject({ id: first.invoice.id, paid: 1_500_000, balance: 1_750_000, payable: 1_750_000 });
     expect(dataOf(r2).created).toEqual({ invoice: false, payment: true, customer: false, product: false });
     expect(await periodOf(orderOf(p))).toEqual(before);
@@ -430,12 +438,16 @@ describe("matriks periode program — era akrual (S = D(45)), baris demi baris",
     hooks.draftFailure = null;
   });
 
-  it("event kedua pada invoice AT_ISSUE: sumber periode di audit dibaca dari baris tersimpan ('AT_ISSUE'), jadwal event kedua tidak dievaluasi", async () => {
+  it("event kedua pada invoice AT_ISSUE: sumber periode di audit dibaca dari baris tersimpan ('AT_ISSUE'); jadwal yang muncul di event kedua = berbeda dari yang dilaporkan semula → REGISTRATION_MISMATCH (R7-C7(c)), bukan dievaluasi sebagai periode", async () => {
     expect((await post(sched(undefined, undefined))).status).toBe(422); // membuat produk WEB-17 (PROGRAM)
     await markAtIssue();
     const p = sched(undefined, undefined);
     expect((await post(p)).status).toBe(201);
-    const second = next(p, { registration: { program: { scheduleStart: "2027-05-30", scheduleEnd: "2027-05-01" } }, payment: { amount: 500_000, serviceFee: 0, grossAmount: 500_000 } });
+    const withSchedule = next(p, { registration: { program: { scheduleStart: "2027-05-30", scheduleEnd: "2027-05-01" } }, payment: { amount: 500_000, serviceFee: 0, grossAmount: 500_000 } });
+    const bad = await post(withSchedule);
+    expect(bad.status, JSON.stringify(bad.body)).toBe(422);
+    expect(bad.body.error?.reason).toBe("REGISTRATION_MISMATCH");
+    const second = next(p, { payment: { amount: 500_000, serviceFee: 0, grossAmount: 500_000 } });
     expect((await post(second)).status).toBe(201);
     expect((await recordedAudit()).map((a) => a.programPeriod)).toEqual(["AT_ISSUE", "AT_ISSUE"]);
     expect(await periodOf(orderOf(p))).toMatchObject({ programStart: null, recognition: "AT_ISSUE" });
@@ -779,14 +791,17 @@ describe("urutan pra-cek (kontrak §6): setiap pemeriksaan SEBELUM 'periode prog
     expect((await post(sched(undefined, undefined))).body.error).toMatchObject({ code: "VALIDATION", reason: "PROGRAM_PERIOD_REQUIRED" });
   });
 
-  it("dedupe mendahului periode: externalId yang sudah tercatat dijawab 200 walau kiriman ulangnya tanpa jadwal; invoice & rencana tidak berubah", async () => {
+  it("dedupe mendahului periode: externalId yang sudah tercatat TIDAK pernah dijawab PROGRAM_PERIOD_*; kiriman ulang identik → 200, tanpa jadwal → REGISTRATION_MISMATCH (R7-C7(c)); invoice & rencana tidak berubah", async () => {
     const p = payload();
     expect((await post(p)).status).toBe(201);
     const before = await periodOf(orderOf(p));
     const resend = merge(p, { registration: { program: { scheduleStart: null, scheduleEnd: null } } });
     const r = await post(resend, { idem: `wp:${extIdOf(p)}:r2` });
-    expect(r.status, JSON.stringify(r.body)).toBe(200);
-    expect(dataOf(r).created).toEqual({ invoice: false, payment: false, customer: false, product: false });
+    expect(r.status, JSON.stringify(r.body)).toBe(422);
+    expect(r.body.error).toMatchObject({ reason: "REGISTRATION_MISMATCH", differences: ["program.scheduleStart", "program.scheduleEnd"] });
+    const same = await post(p, { idem: `wp:${extIdOf(p)}:r3` });
+    expect(same.status, JSON.stringify(same.body)).toBe(200);
+    expect(dataOf(same).created).toEqual({ invoice: false, payment: false, customer: false, product: false });
     expect(await periodOf(orderOf(p))).toEqual(before);
   });
 });

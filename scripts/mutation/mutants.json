@@ -1027,5 +1027,107 @@
         "file": "tests/integration/web-product-reserved.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-C7c-event-schedule",
+    "why": "R7-C7(c) (P7-6): jadwal berbeda pada event berikutnya diabaikan diam-diam lagi (perbedaan jadwal tidak dihitung)",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "  diffs.push(...scheduleDiffs);\n",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/participant-payments-registration.test.ts"
+      },
+      {
+        "project": "unit",
+        "file": "tests/unit/participant-payments-registration.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C7c-dedupe",
+    "why": "R7-C7(c) (P7-6): kiriman ulang externalId yang sama dengan jadwal/isi pendaftaran berbeda dijawab 200 lagi (diabaikan diam-diam)",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "    await assertDuplicateRegistration(tx, existing.invoiceId, input);",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/participant-payments-registration.test.ts"
+      },
+      {
+        "project": "unit",
+        "file": "tests/unit/participant-payments-registration.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C7c-snapshot",
+    "why": "R7-C7(c) (P7-6): jadwal seperti dikirim web tidak lagi disimpan pada pembayaran, sehingga tidak ada pembanding dan perbedaan jadwal lolos",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "        schedule: scheduleOf(reg.program), // [R7-C7(c)] jadwal seperti dikirim web: pembanding event/kiriman ulang berikutnya\n",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/participant-payments-registration.test.ts"
+      },
+      {
+        "project": "unit",
+        "file": "tests/unit/participant-payments-registration.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C7c-start",
+    "why": "R7-C7(c) (P7-6): perbedaan tanggal mulai jadwal tidak lagi dibandingkan",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "if (sent.start !== stored.start) scheduleDiffs.push",
+    "replace": "if (false) scheduleDiffs.push",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/participant-payments-registration.test.ts"
+      },
+      {
+        "project": "unit",
+        "file": "tests/unit/participant-payments-registration.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C7c-end",
+    "why": "R7-C7(c) (P7-6): perbedaan tanggal selesai jadwal tidak lagi dibandingkan",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "if (sent.end !== stored.end) scheduleDiffs.push",
+    "replace": "if (false) scheduleDiffs.push",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/participant-payments-registration.test.ts"
+      },
+      {
+        "project": "unit",
+        "file": "tests/unit/participant-payments-registration.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-C7c-schedule-id",
+    "why": "R7-C7(c) (P7-6): perbedaan id jadwal tidak lagi dibandingkan",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "if (sent.scheduleId !== stored.scheduleId) scheduleDiffs.push",
+    "replace": "if (false) scheduleDiffs.push",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/participant-payments-registration.test.ts"
+      },
+      {
+        "project": "unit",
+        "file": "tests/unit/participant-payments-registration.test.ts"
+      }
+    ]
   }
 ]

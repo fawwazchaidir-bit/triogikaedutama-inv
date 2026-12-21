@@ -61,8 +61,8 @@ export const EXCEPTION_REASONS = {
   ),
   REGISTRATION_MISMATCH: reason(
     "Data pendaftaran berbeda dari pembayaran pertama",
-    "Harga, diskon, program, atau email peserta pada kiriman ini berbeda dari yang tersimpan pada invoice pesanan yang sama; atau ID pesanan ini sudah dibuat oleh kredensial integrasi lain (satu pesanan hanya dapat dilanjutkan oleh kredensial yang pertama kali melaporkannya).",
-    "Bandingkan invoice pesanan di FMS dengan data di web utama, samakan di web, lalu minta web mengirim ulang. Bila yang berbeda kredensialnya: pastikan web memakai satu kredensial (rotasi rahasia, bukan membuat kredensial baru); pembayaran yang sudah diterima ditangani manual lalu Tandai selesai. Bila kiriman ini yang keliru dan pembayaran pertama sudah benar, klik Tandai selesai beserta alasannya.",
+    "Harga, diskon, program, jadwal program, atau email peserta pada kiriman ini berbeda dari yang tersimpan pada invoice pesanan yang sama (kiriman ulang ID pembayaran yang sama dengan isi pendaftaran berbeda pun ditolak, bukan diabaikan); atau ID pesanan ini sudah dibuat oleh kredensial integrasi lain (satu pesanan hanya dapat dilanjutkan oleh kredensial yang pertama kali melaporkannya).",
+    "Bandingkan invoice pesanan di FMS dengan data di web utama, samakan di web, lalu minta web mengirim ulang. Bila yang berbeda jadwalnya: jadwal yang diubah setelah invoice terbit tidak disinkronkan otomatis — ubah manual lewat Ubah jadwal pada invoice (Finance Manager/Administrator), lalu tangani pembayaran ini di luar jalur otomatis dan Tandai selesai. Bila yang berbeda kredensialnya: pastikan web memakai satu kredensial (rotasi rahasia, bukan membuat kredensial baru); pembayaran yang sudah diterima ditangani manual lalu Tandai selesai. Bila kiriman ini yang keliru dan pembayaran pertama sudah benar, klik Tandai selesai beserta alasannya.",
     false,
   ),
   OVERPAYMENT: reason(

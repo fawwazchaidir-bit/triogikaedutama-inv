@@ -247,6 +247,8 @@ describe("sukses: DP pertama membuat pelanggan, produk, invoice terbit, dan pemb
     expect(pay.externalMeta).toEqual({
       paidAt: `${D(2)}T14:03:22+07:00`, serviceFee: 4_440, grossAmount: 1_004_440, kind: "dp", method: "bank_transfer", source: "midtrans", promoCode: "ALUMNI25",
       midtrans: { orderId: orderOf(p), transactionId: (p.payment as { midtrans: { transactionId: string } }).midtrans.transactionId, transactionStatus: "settlement" },
+      // R7-C7(c): jadwal seperti dikirim web = pembanding event/kiriman ulang berikutnya
+      schedule: { scheduleId: 42, start: "2027-02-15", end: "2027-02-19" },
     });
   });
 

@@ -530,6 +530,43 @@ const externalIdTaken = (externalId: string) =>
     { "payment.externalId": "Sudah dipakai untuk pembayaran lain" }, { differences: ["payment.externalId"] },
   );
 
+// ───────────────────────────── Isi pendaftaran sama dengan yang tersimpan (R7-C7(c)) ─────────────────────────────
+
+/**
+ * Jadwal program SEPERTI DIKIRIM web pada pembayaran pertama sebuah pesanan (bukan periode hasil pemetaan): disimpan di `payments.externalMeta.schedule` (JSON yang
+ * sudah ada; tanpa kolom baru). Event berikutnya untuk pesanan yang sama, dan kiriman ulang `externalId` yang sama, harus membawa jadwal yang sama; yang berbeda
+ * ditolak `REGISTRATION_MISMATCH` — dulu jadwal itu DIABAIKAN diam-diam sehingga web mengira jadwal barunya sudah dipakai padahal invoice tetap berjadwal lama (audit P7-6).
+ */
+export interface ScheduleSnapshot { scheduleId: number | null; start: string | null; end: string | null }
+
+export const scheduleOf = (p: { scheduleId?: number | null; scheduleStart?: string | null; scheduleEnd?: string | null }): ScheduleSnapshot =>
+  ({ scheduleId: p.scheduleId ?? null, start: p.scheduleStart ?? null, end: p.scheduleEnd ?? null });
+
+/**
+ * Jadwal tersimpan pesanan ini: dari pembayaran web mana pun yang memuatnya. Aman memakai "mana pun" karena setiap event yang diterima sejak R7-C7(c) sudah diperiksa
+ * sama dengan yang tersimpan, sehingga semua cuplikan pada satu invoice identik. `null` = belum ada cuplikan (pembayaran dicatat sebelum R7-C7(c), atau hanya pembayaran
+ * manual Finance) → jadwal tidak dibandingkan (tidak ada pembanding yang jujur).
+ */
+async function storedSchedule(db: Pick<PrismaClient, "payment">, invoiceId: string): Promise<ScheduleSnapshot | null> {
+  const rows = await db.payment.findMany({ where: { invoiceId, externalSource: WEB_SOURCE }, select: { externalMeta: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+  for (const r of rows) {
+    const sch = (r.externalMeta as { schedule?: Partial<ScheduleSnapshot> } | null)?.schedule;
+    if (sch && typeof sch === "object") return { scheduleId: sch.scheduleId ?? null, start: sch.start ?? null, end: sch.end ?? null };
+  }
+  return null;
+}
+
+export type InvoiceForRegistration = Invoice & { customer: Customer; items: { productCode: string | null; unitPrice: bigint; discountAmount: bigint }[] };
+
+/**
+ * Kiriman ulang `externalId` yang SUDAH tercatat dengan isi pembayaran identik (`assertSamePayment`): isi pendaftarannya juga harus sama dengan invoice pesanannya
+ * (harga, diskon, program, email, jadwal). Identik penuh → duplikat sah (200, perilaku v1.1); selain itu `REGISTRATION_MISMATCH`, bukan diam-diam dijawab 200.
+ */
+async function assertDuplicateRegistration(db: Pick<PrismaClient, "invoice" | "payment">, invoiceId: string, input: ParticipantPaymentInput): Promise<void> {
+  const inv = await db.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { customer: true, items: { orderBy: { lineNo: "asc" } } } });
+  assertRegistrationMatches(inv, input, await storedSchedule(db, invoiceId));
+}
+
 // ───────────────────────────── Status kartu & fraud (#113) ─────────────────────────────
 
 /**
@@ -673,6 +710,8 @@ async function resolveUniqueRace(db: PrismaClient, input: ParticipantPaymentInpu
   // `orderIdTaken` untuk orderId itu (kunci penasihat `wp-order:<id>` menyerialkan semua event satu pesanan) — jadi baris yang cocok pasti milik kredensial yang sama.
   // Baris milik pesanan lain berbeda pada `registration.orderId` → EXTERNAL_ID_REUSED tanpa data.
   assertSamePayment(row, input);
+  // Pembandingan isi pendaftaran/jadwal (R7-C7(c)) tidak diulang di sini: untuk pesanan yang sama kunci penasihat `wp-order:<id>` menyerialkan semua event, sehingga kiriman yang
+  // berbeda isi pendaftarannya sudah ditolak oleh transaksi kita sendiri (`assertRegistrationMatches`) sebelum sempat menyisipkan; baris pemenang untuk pesanan lain gagal di atas.
   const data = await buildResult(db, row.invoiceId, row, { invoice: false, payment: false, customer: false, product: false });
   await writeMachineAudit(db, ctx.principal, auditEntry("integration.participant-payment.duplicate", input, ctx, { invoiceId: row.invoiceId, paymentId: row.id, note: "balapan kunci alami" })).catch(() => undefined);
   return { status: 200, data };
@@ -708,6 +747,7 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
   if (existing) {
     if (existing.invoice.createdById !== systemUser.id) throw externalIdTaken(externalId); // [R7-C5] ID milik pesanan kredensial lain
     assertSamePayment(existing, input);
+    await assertDuplicateRegistration(tx, existing.invoiceId, input); // [R7-C7(c)] jadwal/isi pendaftaran berbeda ≠ duplikat identik
     await closeOpenExceptionsTx(tx, { clientId: client.id, externalId, invoiceId: existing.invoiceId, resolvedById: ctx.resolvedById });
     await writeMachineAudit(tx, ctx.principal, auditEntry("integration.participant-payment.duplicate", input, ctx, { invoiceId: existing.invoiceId, paymentId: existing.id }));
     const dup: ParticipantPaymentResult = { status: 200, data: await buildResult(tx, existing.invoiceId, existing, { invoice: false, payment: false, customer: false, product: false }) };
@@ -731,7 +771,7 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
   if (invoiceRef) {
     await lockInvoice(tx, invoiceRef.id);
     const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceRef.id }, include: { customer: true, items: { orderBy: { lineNo: "asc" } } } });
-    assertRegistrationMatches(inv, input);
+    assertRegistrationMatches(inv, input, await storedSchedule(tx, inv.id));
     if (inv.status === "CANCELLED") {
       throw conflict("INVOICE_CANCELLED", `Invoice ${inv.number ?? ""} untuk pesanan ini sudah dibatalkan; pembayaran baru tidak dapat dicatat otomatis.`.replace("  ", " "));
     }
@@ -861,8 +901,11 @@ async function precheckAccount(
   return { id: account.id, name: account.name };
 }
 
-/** Event berikutnya untuk pesanan yang sama tidak mengubah invoice: data harga/program/peserta harus sama dengan yang tersimpan. */
-function assertRegistrationMatches(inv: Invoice & { customer: Customer; items: { productCode: string | null; unitPrice: bigint; discountAmount: bigint }[] }, input: ParticipantPaymentInput): void {
+/**
+ * Event berikutnya untuk pesanan yang sama tidak mengubah invoice: data harga/program/peserta/JADWAL harus sama dengan yang tersimpan (R7-C7(c): jadwal ikut dibandingkan
+ * bila ada cuplikan jadwal tersimpan — `stored`; `null` = tidak ada pembanding, jadwal dilewati). Yang berbeda → 422 REGISTRATION_MISMATCH (+`differences`).
+ */
+export function assertRegistrationMatches(inv: InvoiceForRegistration, input: ParticipantPaymentInput, stored: ScheduleSnapshot | null): void {
   const { pricing, program, participant } = input.registration;
   const line = inv.items[0];
   const diffs: string[] = [];
@@ -871,9 +914,18 @@ function assertRegistrationMatches(inv: Invoice & { customer: Customer; items: {
   if (!line || Number(line.discountAmount) !== pricing.discountAmount) diffs.push("pricing.discountAmount");
   if (!line || line.productCode !== webProductCode(program.id)) diffs.push("program.id");
   if (inv.customer.externalRef !== participant.email) diffs.push("participant.email");
+  const scheduleDiffs: string[] = [];
+  if (stored) {
+    const sent = scheduleOf(program);
+    if (sent.scheduleId !== stored.scheduleId) scheduleDiffs.push("program.scheduleId");
+    if (sent.start !== stored.start) scheduleDiffs.push("program.scheduleStart");
+    if (sent.end !== stored.end) scheduleDiffs.push("program.scheduleEnd");
+  }
+  diffs.push(...scheduleDiffs);
   if (diffs.length > 0) {
     throw invalid(
-      "REGISTRATION_MISMATCH", `Data pendaftaran berbeda dari pembayaran pertama pesanan ini (invoice ${inv.number ?? ""}): ${diffs.join(", ")}. Invoice yang sudah terbit tidak diubah.`.replace("  ", " "),
+      "REGISTRATION_MISMATCH",
+      `Data pendaftaran berbeda dari pembayaran pertama pesanan ini (invoice ${inv.number ?? ""}): ${diffs.join(", ")}. Invoice yang sudah terbit tidak diubah.${scheduleDiffs.length > 0 ? " Jadwal program yang diubah setelah invoice terbit tidak disinkronkan otomatis: Finance mengubahnya manual (Ubah jadwal) dan menangani pembayaran ini di luar jalur otomatis." : ""}`.replace("  ", " "),
       Object.fromEntries(diffs.map((d) => [`registration.${d}`, "Berbeda dari data tersimpan"])), { differences: diffs },
     );
   }
@@ -985,6 +1037,7 @@ async function recordWebPayment(
           ...(pay.midtrans.fraudStatus ? { fraudStatus: pay.midtrans.fraudStatus } : {}),
         },
         ...(reg.pricing.promoCode ? { promoCode: reg.pricing.promoCode } : {}),
+        schedule: scheduleOf(reg.program), // [R7-C7(c)] jadwal seperti dikirim web: pembanding event/kiriman ulang berikutnya
       }),
     },
   });
