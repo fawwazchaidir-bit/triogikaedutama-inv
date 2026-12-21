@@ -2,8 +2,9 @@
  * Alasan penolakan bisnis pembayaran peserta yang MASUK kotak pengecualian integrasi (`integration_events`) untuk ditangani Finance.
  * Murni (tanpa DB/server) agar dipakai bersama layanan, notifikasi, dan UI.
  *
- * Katalog v1.1 (era buku akrual): 16 alasan — 13 dari v1.0 ditambah PROGRAM_PERIOD_REQUIRED, PROGRAM_PERIOD_INVALID, SETTLED_BY_CREDIT_NOTE. TIDAK ada
- * ACCRUAL_PERIOD_CLOSED: kunci akrual selalu bagian dari kunci kas, jadi BOOKS_CLOSED sudah mencakup.
+ * Katalog v1.2: 17 alasan — 13 dari v1.0, ditambah v1.1 (era buku akrual) PROGRAM_PERIOD_REQUIRED, PROGRAM_PERIOD_INVALID,
+ * SETTLED_BY_CREDIT_NOTE, dan v1.2 (keputusan CEO #113) FRAUD_NOT_ACCEPTED. TIDAK ada ACCRUAL_PERIOD_CLOSED: kunci akrual selalu bagian dari kunci kas,
+ * jadi BOOKS_CLOSED sudah mencakup.
  *
  * Yang TIDAK masuk kotak (cukup tercatat di audit log mesin): `BEFORE_GO_LIVE` (web seharusnya sudah menyaring), `CONCURRENT_DUPLICATE`
  * (sementara), kegagalan bentuk skema (bug klien), dan semua kegagalan autentikasi/idempotensi (ditolak sebelum sampai ke layanan).
@@ -123,6 +124,12 @@ export const EXCEPTION_REASONS = {
     "Invoice pesanan ini sudah punya nota kredit terbit sehingga sisa yang masih dapat dibayar (sisa tagihan dikurangi nota kredit) nol atau lebih kecil daripada pembayaran ini. Pembayaran web ini tidak dapat dicatat otomatis.",
     "Bila nota kredit keliru, Finance Manager membatalkannya lalu klik Proses ulang. Bila nota kredit benar, kembalikan uang peserta (refund) lalu klik Tandai selesai beserta alasannya.",
     true,
+  ),
+  FRAUD_NOT_ACCEPTED: reason(
+    "Pembayaran kartu belum berstatus accept (fraud status)",
+    "Pembayaran kartu dilaporkan berstatus capture, tetapi fraudStatus dari Midtrans bukan accept (challenge atau deny) atau tidak dikirim web. Uang belum pasti diterima, sehingga FMS tidak menerbitkan invoice dan tidak mencatat pembayarannya (keputusan #113).",
+    "Jangan dicatat manual dulu. Periksa transaksinya di dasbor Midtrans: bila sudah accept atau settlement, minta web mengirim ulang dengan status terbaru dan kunci idempotensi baru (pengecualian ini menutup sendiri). Bila ditolak (deny) atau tidak jadi dibayar, klik Tandai selesai beserta alasannya.",
+    false,
   ),
 } satisfies Record<string, ExceptionReasonInfo>;
 

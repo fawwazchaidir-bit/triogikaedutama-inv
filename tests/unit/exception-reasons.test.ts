@@ -3,13 +3,13 @@ import { EXCEPTION_REASONS, EXCEPTION_REASON_IDS, describeExceptionReason, isExc
 
 /** Daftar alasan yang MASUK kotak pengecualian integrasi dikunci di sini (spec D12): menambah/mengurangi harus disengaja. */
 describe("alasan pengecualian integrasi", () => {
-  it("persis 16 alasan (13 v1.0 + PROGRAM_PERIOD_REQUIRED, PROGRAM_PERIOD_INVALID, SETTLED_BY_CREDIT_NOTE dari v1.1); TIDAK ada ACCRUAL_PERIOD_CLOSED", () => {
+  it("persis 17 alasan (13 v1.0 + PROGRAM_PERIOD_REQUIRED, PROGRAM_PERIOD_INVALID, SETTLED_BY_CREDIT_NOTE dari v1.1 + FRAUD_NOT_ACCEPTED dari v1.2/#113); TIDAK ada ACCRUAL_PERIOD_CLOSED", () => {
     expect([...EXCEPTION_REASON_IDS].sort()).toEqual([
-      "ACCOUNT_NOT_CONFIGURED", "ACCOUNT_OPENING_DATE", "BOOKS_CLOSED", "EXTERNAL_ID_REUSED", "INVOICE_CANCELLED", "INVOICE_NUMBER_COLLISION", "KIND_MISMATCH",
+      "ACCOUNT_NOT_CONFIGURED", "ACCOUNT_OPENING_DATE", "BOOKS_CLOSED", "EXTERNAL_ID_REUSED", "FRAUD_NOT_ACCEPTED", "INVOICE_CANCELLED", "INVOICE_NUMBER_COLLISION", "KIND_MISMATCH",
       "KIND_NOT_SUPPORTED", "NUMBERING_NOT_CONFIRMED", "OVERPAYMENT", "PAID_AT_IN_FUTURE", "PRICE_MISMATCH", "PROGRAM_PERIOD_INVALID", "PROGRAM_PERIOD_REQUIRED",
       "REGISTRATION_MISMATCH", "SETTLED_BY_CREDIT_NOTE",
     ]);
-    expect(EXCEPTION_REASON_IDS).toHaveLength(16);
+    expect(EXCEPTION_REASON_IDS).toHaveLength(17);
     expect(isExceptionReason("ACCRUAL_PERIOD_CLOSED")).toBe(false);
   });
 
@@ -43,6 +43,9 @@ describe("alasan pengecualian integrasi", () => {
       "PROGRAM_PERIOD_REQUIRED", "SETTLED_BY_CREDIT_NOTE",
     ]);
     expect(EXCEPTION_REASONS.PROGRAM_PERIOD_INVALID.fixableInFms).toBe(false);
+    // [v1.2, #113] FRAUD_NOT_ACCEPTED: isi kiriman itu sendiri yang belum sah (status kartu belum accept); perbaikannya di web/Midtrans, bukan di FMS.
+    expect(EXCEPTION_REASONS.FRAUD_NOT_ACCEPTED.fixableInFms).toBe(false);
+    expect(EXCEPTION_REASONS.FRAUD_NOT_ACCEPTED.fix).toMatch(/dasbor Midtrans.*Tandai selesai/);
     expect(EXCEPTION_REASONS.PROGRAM_PERIOD_REQUIRED.fix).toMatch(/diakui saat terbit.*Proses ulang/);
     expect(EXCEPTION_REASONS.SETTLED_BY_CREDIT_NOTE.fix).toMatch(/membatalkannya.*Proses ulang/);
     expect(EXCEPTION_REASONS.INVOICE_NUMBER_COLLISION.fix).toMatch(/Penomoran.*Proses ulang/);

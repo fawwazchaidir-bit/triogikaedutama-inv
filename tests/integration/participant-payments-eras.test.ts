@@ -852,7 +852,7 @@ describe("era campuran (hitung tangan): invoice era kas dibayar sesudah S, dan p
   });
 });
 
-describe("semua alasan baru terdaftar di kotak: filter & penjelasan memakai katalog 16", () => {
+describe("semua alasan baru terdaftar di kotak: filter & penjelasan memakai katalog", () => {
   it("alasan hasil penolakan nyata muncul dengan penyebab & cara perbaikan di DTO kotak masuk", async () => {
     await setupWorld();
     await setAccrualStart(S_AKRUAL);

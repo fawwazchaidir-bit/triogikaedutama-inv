@@ -943,7 +943,7 @@ model Payment {
   /// Keduanya terisi atau keduanya NULL (CHECK `payments_external_pair`). Baris ledger tidak pernah diubah, jadi kolom ini otomatis tidak berubah (trigger append-only).
   externalSource          String?
   externalRef             String?
-  /// Data pendamping dari sumber eksternal: {paidAt, serviceFee, grossAmount, kind, method, source, midtrans{orderId, transactionId, transactionStatus}}. Hanya informasi/rekonsiliasi.
+  /// Data pendamping dari sumber eksternal: {paidAt, serviceFee, grossAmount, kind, method, source, midtrans{orderId, transactionId, transactionStatus, fraudStatus?}}. Hanya informasi/rekonsiliasi.
   externalMeta            Json?
 
   cashAccount               CashAccount?            @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)

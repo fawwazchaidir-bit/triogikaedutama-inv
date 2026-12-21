@@ -130,7 +130,7 @@ describe("pesan trigger NYATA dari basis data (SQL langsung) → translateKnownE
     expect(t).toBeInstanceOf(AppError);
     expect(t).toMatchObject({ code: "VALIDATION", status: 422, extra: { reason: "PROGRAM_PERIOD_REQUIRED" } });
     expect(exceptionReasonOf(t)).toBe("PROGRAM_PERIOD_REQUIRED");
-    expect(EXCEPTION_REASON_IDS).toContain("PROGRAM_PERIOD_REQUIRED"); // alasan yang SUDAH ada di katalog 16 — tidak ada alasan baru
+    expect(EXCEPTION_REASON_IDS).toContain("PROGRAM_PERIOD_REQUIRED"); // alasan yang SUDAH ada di katalog — tidak ada alasan baru
     expect(t!.message).toMatch(sc.message);
   });
 });

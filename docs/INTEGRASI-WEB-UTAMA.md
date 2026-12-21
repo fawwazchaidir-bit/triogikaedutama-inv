@@ -1,6 +1,8 @@
 # Integrasi Web Utama → FMS: invoice otomatis dari pembayaran Midtrans
 
-> **Versi dokumen: v1.1 — revisi 2026-12-20; sisi FMS terimplementasi dan teruji (tahap FA1).** v1.1 menyesuaikan kontrak untuk **era buku akrual**. Kontrak (spesifikasi) dinaikkan lebih
+> **Versi dokumen: v1.2 — revisi 2026-12-21 (paket R7-C1 dan R7-C3, PR #7).** v1.2 menambahkan pengaman yang diputuskan CEO pada 21 Des 2026: **status kartu `capture` hanya sah bila `fraudStatus = accept` (#113; alasan baru `FRAUD_NOT_ACCEPTED`)**. Bentuk kabel v1.1 tetap berlaku untuk selebihnya; butir yang baru atau berubah pada v1.2 ditandai **[v1.2]**. Ringkasan perubahan: tabel riwayat di bawah, §15c (deviasi v1.1 → v1.2), dan §8.10 (realisasi di FMS). Hal yang diputuskan CEO tetapi **belum** dikerjakan pada v1.2 tercantum di kolom "Implementasi di FMS" §1.1.
+>
+> **Riwayat v1.1 — revisi 2026-12-20; sisi FMS terimplementasi dan teruji (tahap FA1).** v1.1 menyesuaikan kontrak untuk **era buku akrual**. Kontrak (spesifikasi) dinaikkan lebih
 > dulu, lalu diimplementasikan di FMS pada commit berikutnya di branch yang sama; penyimpangan yang ditemukan saat implementasi dicatat sebagai **deviasi implementasi** di §15b (butir 33–38) dan §8.9.
 > Mengubah kontrak = merevisi dokumen ini (naikkan versi) **lebih dulu**, baru kode. Butir yang baru atau berubah pada v1.1 ditandai **[v1.1]**.
 >
@@ -9,8 +11,10 @@
 > | Era | Definisi | Status |
 > |---|---|---|
 > | **Era kas** | tanggal invoice < `company_settings.accrualStartDate` (disingkat `S`), atau `S` kosong | **Terimplementasi dan teruji (v1.0)**; ~~disetujui pemilik 2026-12-19, termasuk sembilan pertanyaan terbuka di §14 (semuanya sesuai usulan)~~ ~~usulan — menunggu keputusan CEO (W-1/W-2)~~ **dijawab CEO 21 Des 2026 dan dicatat resmi sebagai #104–#117** (`docs/BUSINESS-DECISIONS.md`; sembilan pertanyaan §14 = #114; pemetaan di §1.1). Tes: `tests/integration/participant-payments*.test.ts`, `integration-exceptions*.test.ts`, `integration-settings.test.ts`, `web-customers.test.ts`, `system-user.test.ts`, E2E `integration-exceptions.spec.ts`. v1.1 **tidak mengubah** perilaku era kas. |
-> | **Era akrual** | tanggal invoice ≥ `S` (produksi: 2027-01-01, keputusan #68) | **Terimplementasi dan teruji (v1.1, tahap FA1).** Pemetaan jadwal → periode baris, tiga alasan pengecualian baru, terjemahan galat trigger akrual, bidang aditif nota kredit/refund, dan butir PERINGATAN tutup periode sudah berjalan. Tes: `participant-payments-eras.test.ts` (inti alur di dua era, matriks tabel keputusan, hitung tangan buku akrual, nota kredit), `participant-payments-accrual-race.test.ts` (tutup buku kas + akrual sungguhan di sela pemrosesan, pesan trigger nyata), `period-integration-exceptions.test.ts` (WI-9), unit `participant-payments-translate.test.ts` dan `exception-reasons.test.ts`. **WI-1 = keputusan CEO #115; WI-2 digantikan #104; WI-3…WI-9 dan WI-11 = #116; WI-10 = #107 (§14b).** ~~WI-1 dan WI-2 tetap default yang menunggu persetujuan pemilik~~ ~~usulan — menunggu keputusan CEO (W-2, §14b)~~. Syarat dan pengaman baru dari keputusan CEO (#107 syarat go-live, #108 akun penampung wajib, #110 pengaman PKP, #113 fraud status dan pencocokan settlement) **belum terimplementasi pada tahap ini**; paket pengerjaannya ada di kolom "Implementasi di FMS" §1.1. |
+> | **Era akrual** | tanggal invoice ≥ `S` (produksi: 2027-01-01, keputusan #68) | **Terimplementasi dan teruji (v1.1, tahap FA1).** Pemetaan jadwal → periode baris, tiga alasan pengecualian baru, terjemahan galat trigger akrual, bidang aditif nota kredit/refund, dan butir PERINGATAN tutup periode sudah berjalan. Tes: `participant-payments-eras.test.ts` (inti alur di dua era, matriks tabel keputusan, hitung tangan buku akrual, nota kredit), `participant-payments-accrual-race.test.ts` (tutup buku kas + akrual sungguhan di sela pemrosesan, pesan trigger nyata), `period-integration-exceptions.test.ts` (WI-9), unit `participant-payments-translate.test.ts` dan `exception-reasons.test.ts`. **WI-1 = keputusan CEO #115; WI-2 digantikan #104; WI-3…WI-9 dan WI-11 = #116; WI-10 = #107 (§14b).** ~~WI-1 dan WI-2 tetap default yang menunggu persetujuan pemilik~~ ~~usulan — menunggu keputusan CEO (W-2, §14b)~~. Syarat dan pengaman baru dari keputusan CEO: **#113 fraud status (`capture` hanya bila `accept`) terimplementasi pada v1.2 (R7-C1)**; yang **belum** terimplementasi: #107 syarat go-live, #108 akun penampung wajib, #110 pengaman PKP, dan #113 pencocokan settlement harian; paket pengerjaannya ada di kolom "Implementasi di FMS" §1.1. |
 > | **Sisi web utama** (`web-trilogika-utama`) | outbox, pengirim, email, panel admin (§9) | **Terimplementasi** di repositori web (branch `claude/fms-integration-ypdl2e`; tesnya memalsukan FMS) dan **terbukti selaras dengan FMS sungguhan** lewat HTTP nyata di mesin lokal pada tahap X1 (era kas dan era akrual, kegagalan dan pemulihan; §15b butir 39–41). Nama konfigurasi dan beberapa rincian berbeda dari usulan awal §9 (§15b butir 39); sakelar email `FMS_EMAIL_ENABLED` bawaannya mati sampai pemilik menyetujui teks email. |
+>
+> **Kompatibilitas v1.2 terhadap v1.1 [v1.2]: aditif di bentuk kabel, dengan SATU keharusan baru.** Field `payment.midtrans.fraudStatus` bersifat opsional di skema, jadi web v1.1 yang belum mengirimnya tetap lolos skema dan tidak ada field yang dihapus atau berganti nama. Yang **dapat terasa**: kiriman dengan `transactionStatus = "capture"` **wajib** membawa `fraudStatus = "accept"` (#113); `capture` tanpa `fraudStatus` atau dengan `challenge`/`deny` ditolak `422 FRAUD_NOT_ACCEPTED` dan masuk Pengecualian (bukan galat bentuk). `settlement` tidak berubah. Web **wajib** meneruskan `fraud_status` Midtrans untuk setiap `capture` (§9 butir 13).
 >
 > **Kompatibilitas: v1.1 ADITIF terhadap v1.0.** Web v1.0 yang mengabaikan field tak dikenal (§3 butir 7) tetap berjalan. Yang bertambah: (a) aturan isi `program.scheduleStart/scheduleEnd` (§5.1);
 > (b) langkah "periode program" (§6 langkah 12); (c) tiga alasan pengecualian baru, katalog 13 → 16 (§7); (d) bidang aditif `credited`, `payable`, `settledByCreditNote` pada `invoice` dan
@@ -25,6 +29,7 @@
 > | v0.1 | sebelum 2026-12-19 | Draf awal (selisih terhadap v1.0 dirangkum di §15). |
 > | v1.0 | 2026-12-19 | ~~Kontrak disetujui pemilik~~ Kontrak disusun atas permintaan CEO untuk di-review lebih dulu (brief integrasi 19 Des 2026); isinya ~~usulan — menunggu keputusan CEO (W-1)~~ **dijawab CEO 21 Des 2026: #104–#114 (§1.1)**. Fase 1 sisi FMS terimplementasi untuk era kas. |
 > | v1.1 | 2026-12-20 | Aditif, era buku akrual (**terimplementasi di FMS pada tahap FA1**; deviasi implementasi di §15b): jadwal program → periode baris (§5.1, §6); katalog alasan 13 → 16 (§7); bidang aditif nota kredit/refund (§5.1, §5.2); efek pembukuan dua buku dengan contoh hitung tangan (§6, §10); rekomendasi go-live dan penandaan produk "diakui saat terbit" (§8.5, §11); tugas web (§9); deviasi dan batasan (§15b, §16); panduan uji era akrual (§17). ~~Usulan: `USULAN-KEPUTUSAN.md` W-2 (menunggu keputusan CEO).~~ Keputusan resmi: #115 (WI-1), #116 (WI-3…WI-9, WI-11), #107 (WI-10); WI-2 digantikan #104. |
+| v1.2 | 2026-12-21 | Aditif, dari keputusan CEO #113 (R7-C1): `payment.midtrans.fraudStatus` (opsional di skema, **wajib `accept` untuk `capture`**; §5.1); pemeriksaan di §6 langkah 2; alasan pengecualian baru `FRAUD_NOT_ACCEPTED`, katalog 16 → 17 (§7); tugas web (§9 butir 13); deviasi v1.1 → v1.2 (§15c); realisasi di FMS (§8.10); panduan uji (§17). Tanpa perubahan skema basis data. |
 >
 > Dasar teknis yang dipakai: lapisan integrasi mesin-ke-mesin FMS (`docs/INTEGRATION.md`, `machineRoute`, HMAC `FMS1-HMAC-SHA256`, `Idempotency-Key`, scope).
 > Keputusan bisnis resmi (jawaban CEO 21 Des 2026, dicatat sesi audit): `docs/BUSINESS-DECISIONS.md` **#104–#117**; pemetaan label kontrak → nomor keputusan di §1.1. ~~Usulan keputusan bisnis (belum keputusan resmi; menunggu CEO, #98a): `docs/USULAN-KEPUTUSAN.md` W-1 (integrasi fase 1) dan W-2 (era buku akrual; WI-1 dan WI-2 masih menunggu keputusan CEO, §14b).~~ Usulan yang masih terbuka dan menyangkut PR ini: `docs/USULAN-KEPUTUSAN.md` **W-3** (pengecualian aturan main RENCANA-AKRUAL §2) dan **W-4** (retensi data pribadi `integration_events.requestBody`), keduanya menunggu CEO (#98a). Lembar keputusan CEO: `docs/KEPUTUSAN-CEO-PR7-2026-12-21.md`. Keputusan resmi buku akrual yang menjadi dasar: `docs/BUSINESS-DECISIONS.md` #68–#102. Daftar endpoint: `docs/API.md`. Klien contoh: `docs/examples/fms-client.php`, `docs/examples/fms-client.mjs`.
@@ -61,7 +66,7 @@ Label "butir 1–6" (§1), "WI-1…WI-11" (§14b) dan "pertanyaan 3.1–3.9" (§
 | Butir 4 (§1) | Tanpa PPN; non-PKP; pengaman `isPkp` | **#110** | Tanpa PPN: terimplementasi. Pengaman `TAX_PROFILE_MISMATCH`: R7-C3 |
 | Butir 5 (§1) | Satu pelanggan per peserta (email) | **#111** | Terimplementasi |
 | Butir 6 (§1) | Hanya pesanan online berbayar setelah go-live | **#112** | Terimplementasi (`BEFORE_GO_LIVE`) |
-| (tidak ada di draf v1.1) | `capture` hanya bila `fraud_status = accept`; pembayaran web "belum dicocokkan" sampai cocok dengan laporan settlement; pencocokan harian wajib sebelum go-live; pelaksana Alfina Nur Atika, cadangan Elva Aditya | **#113**, #117 | R7-C1 (fraud status), R7-C2 (pencocokan, laporan, lonceng) |
+| (tidak ada di draf v1.1) | `capture` hanya bila `fraud_status = accept`; pembayaran web "belum dicocokkan" sampai cocok dengan laporan settlement; pencocokan harian wajib sebelum go-live; pelaksana Alfina Nur Atika, cadangan Elva Aditya | **#113**, #117 | Fraud status (`capture` hanya bila `accept`): **terimplementasi v1.2 (R7-C1)**. Pencocokan settlement, laporan, lonceng: R7-C2 (belum) |
 | Pertanyaan 3.1–3.9 (§14) | Sembilan pertanyaan terbuka, disetujui sesuai usulan | **#114** | §14 (kolom Realisasi) |
 | **WI-1** | Pesanan web tanpa jadwal sah pada invoice ≥ `S` ditolak ke Pengecualian; akuntan memutuskan per produk | **#115** | Terimplementasi (v1.1) |
 | ~~**WI-2**~~ | ~~Go-live ≥ 2027-01-01; akun Midtrans dibuat sebelum Desember 2026 ditutup (usulan PR #7)~~ | digantikan **#104** | Dokumen/checklist (§8.5, §11; R7-C8) |
@@ -104,6 +109,7 @@ Jaminan desain:
 - **Satu pembayaran terverifikasi = paling banyak satu pencatatan di FMS** (idempotensi berlapis: `Idempotency-Key` + kunci alami `externalId` + kunci penasihat database per pesanan).
 - **Invoice FMS tidak pernah ditulis ulang** setelah terbit (snapshot immutable — aturan FMS yang sudah ada).
 - **Penolakan bisnis tidak menghilangkan uang peserta:** payload lengkap tersimpan di kotak masuk pengecualian sampai Finance memprosesnya ulang atau menandainya selesai.
+- **FMS tidak memercayai website begitu saja [v1.2, #113]:** pembayaran kartu berstatus `capture` baru diterima bila `fraudStatus = accept`; selain itu ditolak `FRAUD_NOT_ACCEPTED` dan masuk kotak Pengecualian (§5.1, §6 langkah 2).
 - **Masalah periode program tidak pernah ditolak diam-diam [v1.1]:** pada era akrual, kiriman tanpa jadwal yang dapat dipakai ditolak **dengan `reason`** (`PROGRAM_PERIOD_REQUIRED` / `PROGRAM_PERIOD_INVALID`) dan masuk kotak Pengecualian. FMS **tidak pernah memilih tanggal sendiri** untuk mengisi periode (§6 "Periode program"); pada era kas, periode tidak pernah menjadi alasan penolakan.
 
 ---
@@ -116,7 +122,7 @@ Jaminan desain:
 4. **Event, bukan perintah CRUD**: web melaporkan fakta ("pembayaran X sebesar Y sudah terverifikasi"); FMS memutuskan pembukuannya.
 5. **Data pribadi minimal**: hanya nama, email, (opsional) telepon & instansi. Tidak ada tanggal lahir/KTP/alamat.
 6. **Bahasa pesan error**: Indonesia (konsisten dengan FMS); kode mesin (`reason`) berbahasa Inggris huruf besar, stabil, tidak berubah antar versi.
-7. **Versi**: path `/api/integration/v1`. Perubahan yang merusak → `v2`; penambahan field opsional tidak menaikkan versi (web wajib mengabaikan field tak dikenal di respons). Nomor versi **dokumen** ini (v1.1) adalah versi kontrak, bukan versi path: perubahan aditif seperti v1.1 menaikkan nomor dokumen tetapi path tetap `v1`.
+7. **Versi**: path `/api/integration/v1`. Perubahan yang merusak → `v2`; penambahan field opsional tidak menaikkan versi (web wajib mengabaikan field tak dikenal di respons). Nomor versi **dokumen** ini (v1.2) adalah versi kontrak, bukan versi path: perubahan aditif seperti v1.1 dan v1.2 menaikkan nomor dokumen tetapi path tetap `v1`. **[v1.2]** Satu keharusan baru (`fraudStatus = accept` untuk `capture`, #113) diwajibkan keputusan CEO **sebelum go-live**, saat belum ada pengirim produksi, sehingga tidak menaikkan path; itu satu-satunya perubahan v1.2 yang dapat menolak kiriman v1.1 (§15c butir 43).
 
 ---
 
@@ -190,7 +196,8 @@ Scope: `participant-payments:write` · Idempotency-Key: wajib.
     "midtrans": {
       "orderId": "9b1f2c1e-3a45-4c0e-9d3b-0f6a7e1b2c3d",
       "transactionId": "b6c1…",
-      "transactionStatus": "settlement"                    // "settlement" | "capture"
+      "transactionStatus": "settlement",                   // "settlement" | "capture"
+      "fraudStatus": "accept"                              // [v1.2] fraud_status Midtrans: "accept" | "challenge" | "deny". WAJIB "accept" bila transactionStatus = "capture"; opsional (informasi) untuk "settlement"
     }
   }
 }
@@ -218,6 +225,7 @@ Aturan field (pelanggaran → `422 VALIDATION` dengan `fieldErrors` berpath titi
 | `payment.paidAt` | ISO-8601 **dengan offset** |
 | `payment.source` | harus `midtrans` |
 | `midtrans.orderId`, `transactionId` | 1–100 karakter; `transactionStatus` ∈ `settlement` · `capture` |
+| `midtrans.fraudStatus` **[v1.2]** | opsional (boleh tidak ada atau `null`); bila ada ∈ `accept` · `challenge` · `deny` (huruf kecil, nilai lain = galat bentuk `422` per field, tanpa `reason`). **Wajib `accept` bila `transactionStatus = capture`** — pelanggarannya bukan galat bentuk melainkan penolakan bisnis `FRAUD_NOT_ACCEPTED` (di bawah) |
 
 **Jadwal program (`scheduleStart` / `scheduleEnd`) [v1.1].** Web menurunkan kedua tanggal dari `start_time` / `end_time` (datetime) ke **tanggal kalender di zona Asia/Jakarta** — bukan memotong string UTC; salah zona = salah satu hari pengakuan pendapatan. FMS menilai jadwal dengan istilah berikut (dipakai tabel keputusan di §6):
 
@@ -232,6 +240,18 @@ Aturan field (pelanggaran → `422 VALIDATION` dengan `fieldErrors` berpath titi
 Alasan FMS tidak memperbaiki atau memilih tanggal sendiri: pendapatan pelatihan diakui **saat program dilaksanakan** (keputusan #70). Tanpa jadwal yang dapat dipakai, satu-satunya pengakuan yang sah adalah "diakui saat terbit" — itu **keputusan akuntansi per produk**, bukan keputusan kode (WI-1, §6 "Periode program"). Jadwal **tidak dicetak** pada PDF invoice; ia hanya tampil sebagai teks pada deskripsi baris (§6 "Invoice"), dan perubahan jadwal oleh web setelah invoice terbit tidak otomatis (WI-8, §16).
 
 Label metode di FMS (`payments.method`, `invoices.paymentMethod`): `bank_transfer`/`echannel` → "Midtrans – Transfer Bank", `qris` → "Midtrans – QRIS", `gopay` → "Midtrans – GoPay", `shopeepay`, `credit_card` ("Kartu Kredit"), `cstore` ("Gerai Retail"), `akulaku`, `dana`, `kredivo`; jenis yang belum dikenal tetap diterima apa adanya (`Midtrans – <payment_type>`, maksimal 40 karakter).
+
+**Status kartu dan fraud [v1.2, keputusan CEO #113].** FMS tidak memercayai website begitu saja: sebuah pembayaran kartu baru dianggap **diterima** bila Midtrans menyatakannya selesai (`settlement`) **atau** `capture` yang lolos pemeriksaan fraud (`fraud_status = accept`). Web mengisi `fraudStatus` dari field `fraud_status` pada notifikasi/status transaksi Midtrans, apa adanya.
+
+| `transactionStatus` | `fraudStatus` | Hasil di FMS |
+|---|---|---|
+| `settlement` | tidak ada / `null` / `accept` / `challenge` / `deny` | Diterima seperti v1.1; nilai `fraudStatus` bila dikirim hanya disimpan (`payments.externalMeta`), tidak mengubah hasil |
+| `capture` | `accept` | Diterima |
+| `capture` | `challenge` atau `deny` | **`422 FRAUD_NOT_ACCEPTED`** (masuk Pengecualian) |
+| `capture` | tidak ada / `null` | **`422 FRAUD_NOT_ACCEPTED`** (masuk Pengecualian) — FMS tidak menganggap "tanpa kabar" sebagai `accept` |
+| apa pun | nilai selain `accept`/`challenge`/`deny` | `422 VALIDATION` per field `payment.midtrans.fraudStatus`, tanpa `reason` (bug klien; tidak masuk Pengecualian) |
+
+Pemeriksaan ini dilakukan **di awal pemrosesan** (§6 langkah 2), sebelum apa pun dibuat: pelanggan, produk, invoice, nomor, dan pembayaran tidak tersimpan. Perbaikannya **bukan** di FMS: tombol **Proses ulang** atas kiriman yang sama akan ditolak lagi. Jalan yang benar: web **tidak mengirim** `capture` yang belum `accept` (tunggu keputusan Midtrans); setelah Midtrans menyetujui, web mengirim **ulang** dengan status terbaru (`capture` + `accept`, atau `settlement`) memakai **`externalId` yang sama dan `Idempotency-Key` baru** (`wp:<externalId>:r<n>`) — kiriman itu berhasil dan baris Pengecualiannya menutup sendiri. Bila Midtrans menolak (`deny`) atau transaksi batal, Finance memakai **Tandai selesai** beserta alasannya.
 
 **Respons sukses**
 
@@ -292,6 +312,12 @@ Catatan: `paid`/`balance` di respons POST adalah keadaan sesaat setelah pencatat
 
 `PROGRAM_PERIOD_INVALID` memakai bentuk yang sama dengan `fieldErrors` pada `registration.program.scheduleEnd` ("Tanggal selesai sebelum tanggal mulai").
 
+**Contoh respons error [v1.2]** (`422`, kartu `capture` yang fraud status-nya belum `accept`; `message` hanyalah contoh):
+
+```json
+{ "error": { "code": "VALIDATION", "message": "Status transaksi capture dengan fraudStatus challenge: pembayaran kartu baru dianggap diterima bila fraudStatus = accept (atau statusnya settlement). Pembayaran ini tidak dicatat.", "fieldErrors": { "payment.midtrans.fraudStatus": "Harus accept untuk status capture" }, "reason": "FRAUD_NOT_ACCEPTED" } }
+```
+
 ### 5.2 `GET /participant-payments/{orderId}` — status ringkas
 
 Scope `participant-payments:read`. `orderId` harus UUID (`422` bila bukan). `404 NOT_FOUND` (`reason: INVOICE_NOT_FOUND`) bila belum ada invoice untuk `orderId`. Tidak menulis audit.
@@ -350,8 +376,8 @@ Scope `participant-payments:read`. **Format: JSON dengan PDF base64** (lapisan m
 
 0. **Lapisan mesin:** tanda tangan, jam, nonce, IP, scope, batas laju, `Idempotency-Key`.
 1. **Skema:** bentuk, bilangan bulat, `grossAmount == amount + serviceFee`, `totalBill > 0`, `amount > 0` → `422` + `fieldErrors` (tanpa `reason`).
-2. **Pemeriksaan tanpa database:** `totalBill ≠ programPrice − discountAmount` → `422 PRICE_MISMATCH`; `kind = pelunasan` → `422 KIND_NOT_SUPPORTED`.
-3. **Serialisasi & dedupe kunci alami:** mengambil kunci penasihat per pesanan (`wp-order:<orderId>`) sehingga dua event satu pesanan (DP + pelunasan) atau dua pengiriman ganda diproses berurutan. Bila `externalId` sudah tercatat: isi sama (pesanan, nominal, `paidAt`, id transaksi) → **`200`** dengan data yang tersimpan (dan menutup pengecualian `OPEN` untuk `externalId` itu); isi beda → `422 EXTERNAL_ID_REUSED`. Pemeriksaan ini sengaja **di depan** langkah 4–9 agar kiriman ulang pembayaran yang sudah tercatat tetap `200` walau buku sudah ditutup atau akun dinonaktifkan sesudahnya.
+2. **Pemeriksaan tanpa database:** **[v1.2]** `transactionStatus = capture` dengan `fraudStatus` selain `accept` (atau tidak dikirim) → `422 FRAUD_NOT_ACCEPTED` — didahulukan atas pemeriksaan lain di langkah ini karena pembayaran yang belum pasti diterima tidak boleh dikoreksi atau dicatat manual sebelum statusnya jelas; lalu `totalBill ≠ programPrice − discountAmount` → `422 PRICE_MISMATCH`; `kind = pelunasan` → `422 KIND_NOT_SUPPORTED`.
+3. **Serialisasi & dedupe kunci alami:** mengambil kunci penasihat per pesanan (`wp-order:<orderId>`) sehingga dua event satu pesanan (DP + pelunasan) atau dua pengiriman ganda diproses berurutan. Bila `externalId` sudah tercatat: isi sama (pesanan, nominal, `paidAt`, id transaksi) → **`200`** dengan data yang tersimpan (dan menutup pengecualian `OPEN` untuk `externalId` itu); isi beda → `422 EXTERNAL_ID_REUSED`. Pemeriksaan ini sengaja **di depan** langkah 4–9 agar kiriman ulang pembayaran yang sudah tercatat tetap `200` walau buku sudah ditutup atau akun dinonaktifkan sesudahnya. **[v1.2]** Karena pemeriksaan fraud (langkah 2) menilai isi kiriman itu sendiri, ia mendahului dedupe: kiriman ulang berisi `capture` + `accept` yang sama tetap `200`, sedangkan kiriman yang isinya bertentangan (mis. `challenge`) untuk `externalId` yang sudah tercatat ditolak `FRAUD_NOT_ACCEPTED` tanpa mengubah pembayaran yang sudah tercatat.
 4. Kredensial punya **akun penerima** aktif **dan** **tanggal go-live** → bila tidak: `409 ACCOUNT_NOT_CONFIGURED`.
 5. Tanggal `paidAt` (WIB) ≥ tanggal go-live (00:00 WIB) → bila tidak: `422 BEFORE_GO_LIVE`.
 6. `paidAt` tidak lebih dari 5 menit di depan jam server FMS → bila tidak: `422 PAID_AT_IN_FUTURE`. Selisih jam ≤ 5 menit yang melewati tengah malam dijepit ke hari ini (pembukuan tidak pernah bertanggal masa depan).
@@ -463,13 +489,16 @@ Bentuk: `{ "error": { "code": "<KODE-FMS>", "message": "…", "reason": "<SUBKOD
 | 422 | `VALIDATION` | `KIND_NOT_SUPPORTED` | `kind = pelunasan` (fase 2) | ya | Permanen → Pengecualian (catat manual di FMS) |
 | 422 | `VALIDATION` | `PROGRAM_PERIOD_REQUIRED` | **[v1.1]** Invoice bertanggal ≥ `accrualStartDate` wajib berperiode pelaksanaan program, tetapi kiriman tidak membawa jadwal yang dapat dipakai (kosong, satu sisi, atau lebih dari 366 hari) dan produk `WEB-<id>` belum "diakui saat terbit". `fieldErrors`: `registration.program.scheduleStart` | ya | Permanen sampai jadwal diperbaiki atau produk ditandai → Pengecualian (dapat diperbaiki di FMS). Web: kirim ulang dengan jadwal lengkap (kunci baru `…:r<n>`). Atau Administrator/Finance Manager menandai produk "diakui saat terbit" lalu **Proses ulang** (§6 WI-1) |
 | 422 | `VALIDATION` | `PROGRAM_PERIOD_INVALID` | **[v1.1]** `scheduleEnd` sebelum `scheduleStart` pada invoice bertanggal ≥ `accrualStartDate` (produk bukan "diakui saat terbit"). `fieldErrors`: `registration.program.scheduleEnd` | ya | Permanen → Pengecualian (bukan perbaikan di FMS: data jadwal di web keliru). Perbaiki di web lalu kirim ulang dengan kunci baru |
+| 422 | `VALIDATION` | `FRAUD_NOT_ACCEPTED` | **[v1.2, #113]** `transactionStatus = capture` tetapi `fraudStatus` bukan `accept` (`challenge`, `deny`, atau tidak dikirim). `fieldErrors`: `payment.midtrans.fraudStatus` | ya | Permanen sampai Midtrans memutuskan → Pengecualian (**bukan** perbaikan di FMS: **Proses ulang** atas isi yang sama ditolak lagi). Web: jangan kirim `capture` yang belum `accept`; setelah Midtrans menyetujui, kirim ulang dengan status terbaru, `externalId` sama, kunci baru (`…:r<n>`) → baris menutup sendiri. Bila ditolak/batal: Finance **Tandai selesai** beserta alasan |
 | 422 | `VALIDATION` | `PAID_AT_IN_FUTURE` | `paidAt` > 5 menit di depan jam FMS | ya | Sampai waktunya lewat → Pengecualian (periksa jam server web) |
 | 422 | `VALIDATION` | `BEFORE_GO_LIVE` | `paidAt` sebelum go-live | tidak | Permanen → abaikan (web seharusnya sudah menyaring) |
 | 422 | `IDEMPOTENCY_KEY_REUSED` | — | Kunci sama, badan beda | tidak | Permanen → bug klien |
 | 429 | `RATE_LIMITED` | — | Terlalu cepat | tidak | **Sementara** → backoff (`Retry-After`) |
 | 5xx / jaringan / timeout | — | — | Gangguan | tidak | **Sementara** → retry backoff, kunci SAMA |
 
-Daftar kode `reason` yang masuk kotak masuk (**16** pada v1.1; 13 pada v1.0): `ACCOUNT_NOT_CONFIGURED`, `NUMBERING_NOT_CONFIRMED`, `BOOKS_CLOSED`, `ACCOUNT_OPENING_DATE`, `PRICE_MISMATCH`, `REGISTRATION_MISMATCH`, `OVERPAYMENT`, `EXTERNAL_ID_REUSED`, `KIND_MISMATCH`, `KIND_NOT_SUPPORTED`, `PAID_AT_IN_FUTURE`, `INVOICE_CANCELLED`, `INVOICE_NUMBER_COLLISION`, **[v1.1]** `PROGRAM_PERIOD_REQUIRED`, `PROGRAM_PERIOD_INVALID`, `SETTLED_BY_CREDIT_NOTE` — hanya untuk `409`/`422` yang punya `reason` dari daftar itu. `BEFORE_GO_LIVE`, `CONCURRENT_DUPLICATE`, kegagalan bentuk skema, dan semua kegagalan autentikasi/idempotensi cukup tercatat di audit log mesin.
+Daftar kode `reason` yang masuk kotak masuk (**17** pada v1.2; 16 pada v1.1; 13 pada v1.0): `ACCOUNT_NOT_CONFIGURED`, `NUMBERING_NOT_CONFIRMED`, `BOOKS_CLOSED`, `ACCOUNT_OPENING_DATE`, `PRICE_MISMATCH`, `REGISTRATION_MISMATCH`, `OVERPAYMENT`, `EXTERNAL_ID_REUSED`, `KIND_MISMATCH`, `KIND_NOT_SUPPORTED`, `PAID_AT_IN_FUTURE`, `INVOICE_CANCELLED`, `INVOICE_NUMBER_COLLISION`, **[v1.1]** `PROGRAM_PERIOD_REQUIRED`, `PROGRAM_PERIOD_INVALID`, `SETTLED_BY_CREDIT_NOTE`, **[v1.2]** `FRAUD_NOT_ACCEPTED` — hanya untuk `409`/`422` yang punya `reason` dari daftar itu. `BEFORE_GO_LIVE`, `CONCURRENT_DUPLICATE`, kegagalan bentuk skema, dan semua kegagalan autentikasi/idempotensi cukup tercatat di audit log mesin.
+
+**Jaminan baru v1.2:** `capture` yang fraud status-nya belum `accept` tidak pernah menjadi pembayaran tercatat dan tidak pernah ditolak diam-diam: selalu `422 FRAUD_NOT_ACCEPTED` ber-`reason` yang tampil di kotak Pengecualian. `FRAUD_NOT_ACCEPTED` termasuk **permanen** bagi web (`GAGAL`, berhenti retry otomatis) sampai web mengirim ulang dengan kunci baru.
 
 **Jaminan baru v1.1:**
 - **Masalah periode program tidak lagi dijawab `422` tanpa `reason`.** Setiap penolakan karena periode (era akrual) ber-`reason` (`PROGRAM_PERIOD_REQUIRED` / `PROGRAM_PERIOD_INVALID`) dan masuk kotak Pengecualian; pada era kas periode tidak pernah menjadi alasan penolakan. Galat isian periode juga tidak pernah diberi label `PRICE_MISMATCH`.
@@ -477,15 +506,15 @@ Daftar kode `reason` yang masuk kotak masuk (**16** pada v1.1; 13 pada v1.0): `A
 - **Tidak ada `ACCRUAL_PERIOD_CLOSED`.** Kunci akrual selalu bagian dari kunci kas, jadi `BOOKS_CLOSED` sudah mencakup.
 - **`reason` yang tidak dikenal oleh web** (kontrak dapat bertambah secara aditif) diperlakukan sama seperti `4xx` permanen lainnya: tandai `GAGAL`, berhenti retry otomatis.
 
-**Aturan retry web**: ulangi hanya **sementara** (5xx, 429, 409 `IDEMPOTENCY_IN_PROGRESS`, timeout/jaringan) dengan _backoff_ eksponensial (mis. 1 mn, 5 mn, 15 mn, 1 jam, lalu tiap 6 jam hingga 7 hari) dan **kunci idempotensi yang sama**. `CONCURRENT_DUPLICATE` dicoba ulang **sekali** dengan kunci baru. Error **permanen** → tandai event `GAGAL` di outbox, tampilkan ke admin web, **berhenti retry otomatis**. Setelah penyebabnya dibereskan di FMS, tombol **"Kirim ulang"** mengirim badan yang sama (**[v1.1]** untuk `PROGRAM_PERIOD_*`: badan dengan jadwal yang sudah diperbaiki di web) dengan **`Idempotency-Key` baru** (`wp:<externalId>:r<n>`), karena kunci lama memutar ulang error lama (§4). `PROGRAM_PERIOD_REQUIRED`, `PROGRAM_PERIOD_INVALID`, dan `SETTLED_BY_CREDIT_NOTE` termasuk **permanen**. Bila Finance sudah menekan **Proses ulang** (§8.4) dan berhasil, "Kirim ulang" mendapat `200` dengan data yang sudah tercatat — web lalu melanjutkan ke PDF dan email.
+**Aturan retry web**: ulangi hanya **sementara** (5xx, 429, 409 `IDEMPOTENCY_IN_PROGRESS`, timeout/jaringan) dengan _backoff_ eksponensial (mis. 1 mn, 5 mn, 15 mn, 1 jam, lalu tiap 6 jam hingga 7 hari) dan **kunci idempotensi yang sama**. `CONCURRENT_DUPLICATE` dicoba ulang **sekali** dengan kunci baru. Error **permanen** → tandai event `GAGAL` di outbox, tampilkan ke admin web, **berhenti retry otomatis**. Setelah penyebabnya dibereskan di FMS, tombol **"Kirim ulang"** mengirim badan yang sama (**[v1.1]** untuk `PROGRAM_PERIOD_*`: badan dengan jadwal yang sudah diperbaiki di web) dengan **`Idempotency-Key` baru** (`wp:<externalId>:r<n>`), karena kunci lama memutar ulang error lama (§4). `PROGRAM_PERIOD_REQUIRED`, `PROGRAM_PERIOD_INVALID`, `SETTLED_BY_CREDIT_NOTE`, dan **[v1.2]** `FRAUD_NOT_ACCEPTED` termasuk **permanen**. Bila Finance sudah menekan **Proses ulang** (§8.4) dan berhasil, "Kirim ulang" mendapat `200` dengan data yang sudah tercatat — web lalu melanjutkan ke PDF dan email.
 
 ---
 
-## 8. Perubahan di FMS (§8.1–§8.8 terimplementasi untuk era kas; §8.9 = realisasi implementasi v1.1)
+## 8. Perubahan di FMS (§8.1–§8.8 terimplementasi untuk era kas; §8.9 = realisasi implementasi v1.1; §8.10 = realisasi v1.2)
 
 ### 8.1 Skema (migrasi `20261223000000_integration_participant_payments`)
 - `invoices`, `payments`, `customers`: `externalSource String?` + `externalRef String?` — keduanya NULL (data biasa) atau keduanya terisi (CHECK), **unik** berpasangan: invoice `("web-utama", orderId)`, pembayaran `("web-utama", externalId)`, pelanggan `("web-utama", email huruf kecil)`. Trigger kecil terpisah melarang mengubah/mengosongkan asal eksternal `invoices` dan `customers` setelah terisi (`payments` sudah append-only).
-- `payments.externalMeta Json?`: `paidAt`, `serviceFee`, `grossAmount`, `kind`, `method`, `source`, `midtrans{orderId, transactionId, transactionStatus}`, `promoCode` bila ada.
+- `payments.externalMeta Json?`: `paidAt`, `serviceFee`, `grossAmount`, `kind`, `method`, `source`, `midtrans{orderId, transactionId, transactionStatus, fraudStatus?}` (**[v1.2]** `fraudStatus` hanya bila dikirim), `promoCode` bila ada.
 - `products`: tidak ada kolom baru; kode `WEB-<id>` memakai kolom `code` yang sudah ada (unik).
 - `users.isSystem`; `api_clients.systemUserId` (unik), `receivingCashAccountId` (FK ke akun kas, Restrict), `goLiveDate`.
 - `integration_events` (kotak masuk pengecualian, §8.4).
@@ -509,7 +538,7 @@ Daftar kode `reason` yang masuk kotak masuk (**16** pada v1.1; 13 pada v1.0): `A
 - **Privasi tampilan:** UI dan API hanya menampilkan nama & email peserta, program, nominal, jenis, waktu bayar, dan id pesanan/pembayaran — **tanpa telepon, instansi, dan kode promo**, meski payload lengkap tersimpan di server.
 - **Notifikasi:** kategori push `integration.exception` ("Pengecualian integrasi baru") untuk pemegang izin `integration:exceptions` (Finance Manager & Administrator) yang mengaktifkan notifikasi desktop; isi tanpa nama/nominal. Kunci dedupe per baris dan percobaan. Aktif bila server berkunci VAPID.
 - API: `GET /api/integration/exceptions`, `POST …/:id/reprocess`, `POST …/:id/resolve` (`docs/API.md`).
-- **[v1.1]** Katalog alasan yang dapat disaring dan dijelaskan di UI bertambah dari 13 menjadi **16** (§7); filter alasan dan teks "Penyebab & cara memperbaiki" mengikuti katalog itu. **Proses ulang** selalu membaca ulang keadaan FMS **saat ini** — termasuk bendera pengakuan produk `WEB-<id>` — sehingga pengecualian `PROGRAM_PERIOD_REQUIRED` dapat berhasil setelah produk ditandai "diakui saat terbit" tanpa menyentuh web.
+- **[v1.1]** Katalog alasan yang dapat disaring dan dijelaskan di UI bertambah dari 13 menjadi **16** (§7), dan **[v1.2]** menjadi **17** (+ `FRAUD_NOT_ACCEPTED`, tidak dapat diperbaiki di FMS: Proses ulang akan ditolak lagi); filter alasan dan teks "Penyebab & cara memperbaiki" mengikuti katalog itu. **Proses ulang** selalu membaca ulang keadaan FMS **saat ini** — termasuk bendera pengakuan produk `WEB-<id>` — sehingga pengecualian `PROGRAM_PERIOD_REQUIRED` dapat berhasil setelah produk ditandai "diakui saat terbit" tanpa menyentuh web.
 
 ### 8.5 Pengaturan kredensial
 - Di **Pengaturan → Integrasi** (Administrator): **Akun penerima pembayaran** dan **Tanggal go-live**. Validasi: akun ada dan aktif; **tanggal saldo awal akun harus sebelum tanggal go-live** (ketat). Pembaruan parsial: field yang tidak dikirim tidak berubah, `null` menghapus (dua nilai bawaan lama — daftar IP dan batas laju — ikut diperbaiki agar PATCH parsial tidak mereset keduanya). Setiap perubahan tercatat di audit dengan nilai lama dan baru.
@@ -551,6 +580,12 @@ Peta butir kontrak → kode dan tes. Penyimpangan dari teks v1.1 sebelumnya dica
 
 Tidak ada perubahan skema basis data (tabel, kolom, atau trigger baru); implementasi memakai kolom dan mekanisme yang sudah ada (periode baris invoice, rencana pengakuan, bendera produk, nota kredit, kotak pengecualian).
 
+### 8.10 Realisasi implementasi FMS untuk v1.2 (paket R7-C1 dan R7-C3, PR #7)
+
+Peta butir kontrak → kode dan tes. Tidak ada perubahan skema basis data (tidak ada tabel, kolom, atau trigger baru; `fraudStatus` hidup di `payments.externalMeta` JSON yang sudah ada).
+
+1. **Fraud status (R7-C1, #113):** skema `payment.midtrans.fraudStatus` (`participantPaymentSchema`, `services/participant-payments.ts`); fungsi murni `assertFraudAccepted`, dipanggil di awal `processParticipantPayment` — sebelum pemeriksaan harga/jenis, sebelum dedupe, tanpa membaca database. Alasan baru `FRAUD_NOT_ACCEPTED` di `lib/integration/exception-reasons.ts` (`fixableInFms = false`); filter alasan dan teks "Penyebab & cara memperbaiki" di halaman Pengecualian mengikuti katalog. `fraudStatus` yang dikirim disimpan di `payments.externalMeta.midtrans.fraudStatus`. Tes: `tests/integration/participant-payments-fraud.test.ts` (capture × challenge/deny/tanpa/`null`/accept, settlement tanpa/dengan `fraudStatus`, nilai asing, replay dan idempotensi, penutupan otomatis, Proses ulang, Tandai selesai, urutan pemeriksaan, bukti SQL langsung) dan unit `exception-reasons.test.ts`.
+
 ---
 
 ## 9. Tanggung jawab web utama (`web-trilogika-utama`)
@@ -569,6 +604,7 @@ Tidak ada perubahan skema basis data (tabel, kolom, atau trigger baru); implemen
 10. **Penanganan alasan baru [v1.1]**: `PROGRAM_PERIOD_REQUIRED`, `PROGRAM_PERIOD_INVALID`, dan `SETTLED_BY_CREDIT_NOTE` = **permanen** → tandai event `GAGAL`, **berhenti retry otomatis**, tampilkan `reason` ke admin web. Setelah penyebabnya diperbaiki (jadwal dibetulkan di web; atau Finance menandai produk "diakui saat terbit" lalu **Proses ulang**; atau Finance menangani nota kredit), **"Kirim ulang"** memakai **`Idempotency-Key` baru** (`wp:<externalId>:r<n>`) dengan badan yang sudah diperbaiki. `reason` apa pun yang tidak dikenal web diperlakukan sama (`4xx` permanen).
 11. **Status dan sisa tagihan [v1.1]**: tampilkan sisa tagihan dari `invoice.payable` dan status "selesai (nota kredit)" dari `invoice.settledByCreditNote` — **jangan** menyimpulkan "belum dibayar" dari `balance` atau `paymentStatus` saja (nota kredit tidak mengubah keduanya). `payments[].refunded` menunjukkan uang yang sudah dikembalikan.
 12. **Perubahan jadwal setelah invoice terbit [v1.1] (WI-8)**: mengubah jadwal di web setelah invoice terbit **tidak** disinkronkan otomatis pada fase 1 — event berikutnya untuk `orderId` yang sama tidak mengubah invoice (§6 langkah 10). Admin web memberi tahu Finance, dan Finance mengubahnya manual di FMS lewat **Ubah jadwal** pada invoice (§16).
+13. **Status kartu dan fraud [v1.2, #113] — WAJIB diubah di web sebelum go-live.** Web **wajib** mengirim `payment.midtrans.fraudStatus` = nilai `fraud_status` Midtrans (apa adanya: `accept`, `challenge`, atau `deny`) untuk **setiap** kiriman, dan **wajib** `accept` bila `transactionStatus = "capture"`. Praktisnya: (a) isi `fraudStatus` dari `fraud_status` pada data transaksi yang sudah web verifikasi ke Midtrans — **jangan** mengisinya dengan nilai bawaan `accept` bila Midtrans tidak mengirimnya (FMS sengaja menolak `capture` tanpa `fraudStatus`; kode web yang sekarang membaca `fraud_status` kosong sebagai `accept` harus disesuaikan untuk kiriman ke FMS); (b) `capture` dengan `challenge` **tidak dikirim** ke FMS — tahan sampai Midtrans memutuskan, lalu kirim `capture` + `accept` atau `settlement`; `deny` bukan pembayaran dan tidak dikirim; (c) `FRAUD_NOT_ACCEPTED` = **permanen** (`GAGAL`, berhenti retry otomatis, tampilkan `reason` ke admin web); setelah Midtrans menyetujui, **Kirim ulang** dengan **`externalId` yang sama** dan **`Idempotency-Key` baru** (`wp:<externalId>:r<n>`) — kiriman itu berhasil dan menutup baris Pengecualiannya. Tidak ada perubahan lain pada kabel; `settlement` tanpa `fraudStatus` tetap sah.
 
 ---
 
@@ -754,6 +790,16 @@ Hal-hal yang berbeda antara v1.0 dan v1.1; **yang tertulis di dokumen ini (v1.1)
 | 41 | — | **Hasil uji lintas sistem X1** (kontrak v1.1, HTTP nyata di mesin lokal; FMS `next start` terhadap PostgreSQL scratch, web `artisan fms:*` terhadap SQLite scratch, email ditangkap lewat `MAIL_MAILER=log`): era kas dan era akrual dijalankan bergantian; DP, penuh, mandiri tanpa jadwal, email tidak sah, jadwal terbalik/satu sisi/366 vs 367 hari, kode promo, nama berhuruf non-Latin, pembayaran 00:20 WIB; `PROGRAM_PERIOD_REQUIRED` lalu produk ditandai `AT_ISSUE` dan "Kirim ulang" `…:r2` (201 atau 200), "Proses ulang" di FMS lalu `fms:periksa-status`, rahasia salah (sirkuit terbuka, satu permintaan gagal), FMS dimatikan lalu dihidupkan (kunci sama, tanpa ganda), batas laju `429`, idempotensi (kunci sama `Idempotent-Replay`, kunci baru `200`, dua kiriman bersamaan satu invoice). Buku kas dan buku akrual seimbang, `checkRunningAccrualBook` bersih, lampiran email `%PDF` valid dengan templat INVOICE (DP) dan KWITANSI (penuh). **Tidak ada ketidakselarasan perilaku** pada kabel; hanya butir 39 (dokumen) | Bukti bahwa kedua sisi, yang diuji terpisah dengan tiruan, benar-benar selaras |
 | 42 | Penerjemahan pesan trigger hanya mengenal pesan akrual PR #5 (tutup buku akrual, saldo awal terkunci, nota kredit, periode wajib) | **R7-B2:** ditambah pagar rencana pengakuan PR #6 yang dapat tersentuh penerbitan invoice web — C-04 "Rencana pengakuan pertama harus berlaku sejak tanggal invoice", "Urutan rencana pengakuan harus …, bukan …", "Rencana pengakuan pendapatan hanya untuk invoice terbit", dan pagar COMMIT "Rencana pengakuan pendapatan (seq 1) tidak dibuat/tidak sama dengan periode baris …" → `422 PROGRAM_PERIOD_REQUIRED` (alasan katalog 16 terdekat; katalog TIDAK bertambah). Pagar B-16 (bagan akun), tagihan pemasok K-14, nota kredit manual C-03/C-04 dan perubahan jadwal seq > 1 **tidak** diterjemahkan karena jalur `POST` tidak menulis tabelnya (dibuktikan test sidik jari tabel). Test `participant-payments-invariants` menegaskan invarian I-1 … I-8 dan `db:reconcile` bersih atas alur web lengkap (era kas, akrual, campuran). `APP_TIMEZONE` wajib `Asia/Jakarta` (§11, §17.1) | Audit P7-7 (belum teruji pada gabungan PR #6 + PR #7); web menerima `5xx` dan mengulang tanpa akhir bila pesan tidak dikenal |
 
+### 15c. Perubahan v1.1 → v1.2 (deviasi baru)
+
+Hal-hal yang berbeda antara v1.1 dan v1.2; **yang tertulis di dokumen ini (v1.2) yang berlaku.** Seluruhnya bersumber dari keputusan CEO 21 Des 2026 (`docs/BUSINESS-DECISIONS.md` #104–#117); bentuk kabel v1.1 tidak berubah selain butir 43.
+
+| # | v1.1 | v1.2 | Alasan |
+|---|------|------|--------|
+| 43 | `midtrans` hanya memuat `orderId`, `transactionId`, `transactionStatus` (`settlement` \| `capture`); `capture` diterima apa adanya | + `midtrans.fraudStatus` (opsional di skema: `accept` \| `challenge` \| `deny`). **`capture` hanya diterima bila `fraudStatus = accept`**; `settlement` tidak berubah (§5.1, §6 langkah 2). `fraudStatus` disimpan di `payments.externalMeta.midtrans` | #113: kartu berstatus *challenge* tidak boleh tercatat lunas (audit P7-1). Satu-satunya perubahan v1.2 yang dapat memutus kiriman lama: `capture` tanpa `fraudStatus` |
+| 44 | Katalog `reason` yang masuk kotak: 16 | **17** (+ `FRAUD_NOT_ACCEPTED`, 422, tidak dapat diperbaiki di FMS) (§7) | Penolakan karena status kartu harus terlihat Finance, bukan senyap atau galat bentuk |
+| 45 | Pemeriksaan tanpa database (langkah 2): harga, jenis | Fraud didahulukan atas harga dan jenis; dan **mendahului dedupe** (langkah 3): isi kiriman yang tidak lolos tidak pernah dianggap pembayaran, termasuk bila `externalId`-nya sudah tercatat | Pembayaran yang belum pasti diterima tidak boleh dikoreksi atau dicatat manual lebih dulu; pembayaran yang sudah tercatat tidak diubah |
+
 ---
 
 ## 16. Yang BELUM dibangun (fase 2/3) dan batasan v1.1
@@ -881,6 +927,14 @@ fms POST /api/integration/v1/participant-payments penuh.json "wp:midtrans:$ORDER
 
 Hasil: `201`, `documentType = KWITANSI`, `paymentStatus = PAID`, `paid 3250000`, `balance 0`; pelanggan dan produk `WEB-17` dipakai ulang bila sudah ada (`created.product = false`).
 
+**Kartu (`capture`) [v1.2].** Untuk pembayaran kartu yang dilaporkan sebagai `capture`, sertakan `fraudStatus` (nilai `fraud_status` Midtrans). Ubah blok `midtrans` pada payload di atas menjadi:
+
+```json
+"midtrans": { "orderId": "…", "transactionId": "…", "transactionStatus": "capture", "fraudStatus": "accept" }
+```
+
+`"fraudStatus": "accept"` → `201` seperti biasa; `challenge`/`deny`/tidak dikirim → `422 FRAUD_NOT_ACCEPTED` (§5.1, skenario 18a–18d di §17.6).
+
 ### 17.4 Status dan PDF
 
 ```bash
@@ -952,6 +1006,10 @@ Ingat: ke FMS, kirim **string JSON yang sama** yang ditandatangani — klien con
 | 16 | Akun belum diatur | Administrator mengosongkan **Akun penerima pembayaran** lalu kirim DP baru | `409 ACCOUNT_NOT_CONFIGURED`; setelah diatur, Finance menekan **Proses ulang** → invoice terbit; web kirim ulang dengan kunci `…:r2` → `200` |
 | 17 | Buku ditutup | Finance menutup periode yang memuat tanggal pembayaran, lalu kirim | `409 BOOKS_CLOSED`; buka periode, **Proses ulang** |
 | 18 | Autentikasi | tanda tangan salah / jam melenceng / scope kurang | `401` / `401` / `403` |
+| 18a | **[v1.2]** Kartu `capture` + `challenge` | `dp.json` dengan `"transactionStatus": "capture"`, `"fraudStatus": "challenge"` | `422 FRAUD_NOT_ACCEPTED`; muncul di **Pengecualian integrasi** (tidak dapat di-Proses ulang); tidak ada invoice/pelanggan/pembayaran baru |
+| 18b | **[v1.2]** `capture` tanpa `fraudStatus` | sama, field `fraudStatus` dihapus | `422 FRAUD_NOT_ACCEPTED` (bukan `400`, bukan diterima) |
+| 18c | **[v1.2]** `capture` + `accept` | sama, `"fraudStatus": "accept"` | `201`; invoice terbit, pembayaran tercatat |
+| 18d | **[v1.2]** Challenge lalu disetujui | kirim 18a, lalu kirim `settlement` (atau `capture` + `accept`) dengan `externalId` sama dan kunci `wp:<externalId>:r2` | yang kedua `201`; baris Pengecualian dari 18a menutup sendiri (*Sudah diproses*) |
 
 `NUMBERING_NOT_CONFIRMED` hanya dapat diuji sebelum Administrator mengonfirmasi penomoran; `ACCOUNT_OPENING_DATE` baru terjadi bila saldo awal akun penerima diubah sesudah kredensial diatur; `CONCURRENT_DUPLICATE` timbul dari dua pengiriman identik yang benar-benar bersamaan (jawab: kirim ulang dengan kunci baru).
 
@@ -982,6 +1040,7 @@ Rincian lengkap di §7. Ringkasnya, yang dilakukan web ketika `POST` ditolak:
 | `CONCURRENT_DUPLICATE` | 409 | Tunggu beberapa detik, kirim ulang **sekali** dengan kunci **baru** (`…:r<n>`) |
 | `ACCOUNT_NOT_CONFIGURED`, `NUMBERING_NOT_CONFIRMED`, `BOOKS_CLOSED`, `ACCOUNT_OPENING_DATE`, `PAID_AT_IN_FUTURE`, `INVOICE_NUMBER_COLLISION` | 409 / 422 | Event `GAGAL`; Finance/Administrator memperbaiki di FMS lalu **Proses ulang**; web **Kirim ulang** (kunci baru → `200`) |
 | `PRICE_MISMATCH`, `REGISTRATION_MISMATCH`, `KIND_MISMATCH`, `OVERPAYMENT`, `EXTERNAL_ID_REUSED`, `INVOICE_CANCELLED` | 422 / 409 | Event `GAGAL`; periksa data/ledger di web (kemungkinan bug); koreksi lalu **Kirim ulang** dengan kunci baru, atau Finance menangani manual |
+| `FRAUD_NOT_ACCEPTED` **[v1.2]** | 422 | Event `GAGAL` (permanen, **tanpa** retry otomatis); jangan mengirim `capture` yang belum `accept`. Setelah Midtrans menyetujui: **Kirim ulang** dengan `externalId` sama, **kunci baru** (`…:r<n>`), status terbaru (`capture` + `accept` atau `settlement`). Bila ditolak/batal: Finance **Tandai selesai** (Proses ulang tidak membantu) |
 | `KIND_NOT_SUPPORTED` | 422 | Pelunasan belum otomatis: Finance mencatat manual di FMS; web tidak mengirim `pelunasan` sampai fase 2 |
 | `PROGRAM_PERIOD_REQUIRED` **[v1.1]** | 422 | Event `GAGAL` (permanen, **tanpa** retry otomatis). Program berjadwal: perbaiki jadwal di web lalu **Kirim ulang** dengan kunci baru. Program tanpa jadwal/belajar mandiri: Finance memutuskan pengakuan per produk → tandai produk "diakui saat terbit" lalu **Proses ulang**; web **Kirim ulang** (kunci baru → `200`) |
 | `PROGRAM_PERIOD_INVALID` **[v1.1]** | 422 | Event `GAGAL`; data jadwal di web terbalik — perbaiki lalu **Kirim ulang** dengan kunci baru (Proses ulang tidak membantu) |
@@ -1005,6 +1064,7 @@ Rincian lengkap di §7. Ringkasnya, yang dilakukan web ketika `POST` ditolak:
 | Selalu `409` lama setelah diperbaiki | Memakai kunci idempotensi yang sama — pakai `…:r<n>` |
 | **[v1.1]** Pesanan era akrual selalu `PROGRAM_PERIOD_REQUIRED` | Jadwal tidak terkirim, satu sisi, terbalik, atau lebih dari 366 hari inklusif (mis. jadwal belajar mandiri); `start_time`/`end_time` dipotong dengan zona UTC, bukan WIB; produk belum ditandai "diakui saat terbit" |
 | **[v1.1]** `PROGRAM_PERIOD_REQUIRED` berulang setelah produk ditandai | Mengirim ulang dengan kunci yang sama (memutar galat lama) — pakai `…:r<n>`, atau Finance menekan **Proses ulang** |
+| **[v1.2]** Semua pembayaran kartu `capture` ditolak `FRAUD_NOT_ACCEPTED` | Web tidak mengisi `payment.midtrans.fraudStatus` (kode web masih memperlakukan `fraud_status` kosong sebagai `accept`) atau mengirim `challenge`; kirim nilai `fraud_status` Midtrans apa adanya dan jangan mengirim `capture` yang belum `accept` (§9 butir 13) |
 | **[v1.1]** Saldo di web "belum lunas" padahal Finance sudah menerbitkan nota kredit | Web membaca `balance`/`paymentStatus`; pakai `payable` dan `settledByCreditNote` (§5.1) |
 
 ### 17.9 Menguji era akrual di staging [v1.1]

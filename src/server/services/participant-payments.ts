@@ -40,7 +40,7 @@ import { isoDate, normalizeName, rupiah, uuid } from "@/lib/validation/common";
  *   • buku AKRUAL (laporan resmi, invoice bertanggal ≥ accrualStartDate): terbit Dr 1-1300 / Cr 2-1300 (porsi hari program ≤ tanggal invoice langsung Cr 4-1100),
  *     pembayaran Dr akun penerima / Cr 1-1300, pendapatan diakui per hari program (Dr 2-1300 / Cr 4-1100). Pembayaran asal-web otomatis masuk keduanya karena
  *     memakai baris `payments` biasa lewat fungsi sisip yang sama dengan pembayaran manual (`insertPaymentRowTx`).
- * Kontrak: docs/INTEGRASI-WEB-UTAMA.md (v1.1). Semua penolakan bisnis berupa AppError ber-`reason` stabil (katalog di spec); kondisi apa pun yang akan menjadi
+ * Kontrak: docs/INTEGRASI-WEB-UTAMA.md (v1.2). Semua penolakan bisnis berupa AppError ber-`reason` stabil (katalog di spec); kondisi apa pun yang akan menjadi
  * galat Prisma/trigger DIPERIKSA DI MUKA di sini, karena lapisan mesin tidak menerjemahkannya (jadi 500 dan web mengulang tanpa akhir) — dan galat trigger yang
  * tetap kalah balapan diterjemahkan (`translateKnownError`).
  */
@@ -123,6 +123,12 @@ const paymentSchema = z.object({
     orderId: text(1, 100, "ID order Midtrans"),
     transactionId: text(1, 100, "ID transaksi Midtrans"),
     transactionStatus: z.enum(["settlement", "capture"], { error: "Status transaksi harus settlement atau capture" }),
+    /**
+     * [v1.2, #113] `fraud_status` Midtrans, diteruskan apa adanya. Opsional di bentuk (web v1.1 tanpa field ini tetap lolos skema), tetapi WAJIB `accept` untuk
+     * `transactionStatus = capture` — pemeriksaannya penolakan BISNIS (`FRAUD_NOT_ACCEPTED`, masuk kotak Pengecualian), bukan galat bentuk. Untuk `settlement` nilainya
+     * hanya disimpan sebagai informasi. Nilai di luar tiga status resmi Midtrans = galat bentuk (bug klien). `null` dianggap tidak dikirim.
+     */
+    fraudStatus: z.enum(["accept", "challenge", "deny"], { error: "fraudStatus harus accept, challenge, atau deny" }).nullish(),
   }),
 }).refine((p) => p.grossAmount === p.amount + p.serviceFee, { message: "grossAmount harus sama dengan amount + serviceFee", path: ["grossAmount"] });
 
@@ -482,6 +488,26 @@ function assertSamePayment(row: PaymentWithOrder, input: ParticipantPaymentInput
   }
 }
 
+// ───────────────────────────── Status kartu & fraud (#113) ─────────────────────────────
+
+/**
+ * FMS tidak memercayai website begitu saja (#113): status kartu `capture` baru berarti uang diterima bila Midtrans juga menyatakan `fraud_status = accept`
+ * (`challenge` = menunggu tinjauan fraud, `deny` = ditolak). `capture` tanpa `fraudStatus`, atau dengan nilai selain `accept`, ditolak `422 FRAUD_NOT_ACCEPTED`
+ * dan masuk kotak Pengecualian. `settlement` tidak diperiksa (status akhir Midtrans; `fraudStatus` bila ada hanya disimpan). Pemeriksaan ini pada isi kiriman itu
+ * sendiri, jadi sengaja di depan dedupe: kiriman `capture`+`accept` yang sama dikirim ulang tetap `200` (isinya lolos), sedangkan kiriman yang isinya tidak lolos tidak
+ * pernah dianggap pembayaran. Perbaikannya di web/Midtrans (kirim ulang dengan status terbaru), bukan di FMS.
+ */
+export function assertFraudAccepted(m: { transactionStatus: "settlement" | "capture"; fraudStatus?: "accept" | "challenge" | "deny" | null }): void {
+  if (m.transactionStatus !== "capture" || m.fraudStatus === "accept") return;
+  throw invalid(
+    "FRAUD_NOT_ACCEPTED",
+    m.fraudStatus
+      ? `Status transaksi capture dengan fraudStatus ${m.fraudStatus}: pembayaran kartu baru dianggap diterima bila fraudStatus = accept (atau statusnya settlement). Pembayaran ini tidak dicatat.`
+      : "Status transaksi capture dikirim tanpa fraudStatus: pembayaran kartu baru dianggap diterima bila fraudStatus = accept (atau statusnya settlement). Pembayaran ini tidak dicatat.",
+    { "payment.midtrans.fraudStatus": "Harus accept untuk status capture" },
+  );
+}
+
 // ───────────────────────────── Pemrosesan ─────────────────────────────
 
 export interface ProcessContext {
@@ -508,7 +534,7 @@ const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 } as const;
  * tersimpan (pelanggan, produk, invoice, nomor, pembayaran, audit). Tidak mencatat pengecualian (itu tugas pemanggil — lihat `receiveParticipantPayment`).
  *
  * Urutan pra-cek (spec D9; galat berhenti di yang pertama):
- *   skema (di luar fungsi) → harga (PRICE_MISMATCH) → jenis (KIND_NOT_SUPPORTED) → [dedupe ID pembayaran] → akun penerima & go-live (ACCOUNT_NOT_CONFIGURED)
+ *   skema (di luar fungsi) → [v1.2] status kartu capture ≠ fraud accept (FRAUD_NOT_ACCEPTED) → harga (PRICE_MISMATCH) → jenis (KIND_NOT_SUPPORTED) → [dedupe ID pembayaran] → akun penerima & go-live (ACCOUNT_NOT_CONFIGURED)
  *   → paidAt ≥ go-live (BEFORE_GO_LIVE) → paidAt tidak di masa depan (PAID_AT_IN_FUTURE) → penomoran terkonfirmasi → buku terbuka → tanggal > saldo awal akun
  *   → kecocokan registrasi (bila invoice sudah ada) → jenis/nominal vs sisa SETELAH nota kredit (SETTLED_BY_CREDIT_NOTE, OVERPAYMENT, KIND_MISMATCH)
  *   → [invoice baru] periode program (PROGRAM_PERIOD_REQUIRED/INVALID; pra-cek murni, SEBELUM nomor invoice dialokasikan/dicek) → nomor bentrok → buat+terbit → bayar.
@@ -516,7 +542,10 @@ const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 } as const;
  */
 export async function processParticipantPayment(db: PrismaClient, input: ParticipantPaymentInput, ctx: ProcessContext): Promise<ParticipantPaymentResult> {
   const { pricing } = input.registration;
-  // Pemeriksaan tanpa DB lebih dulu. Selisih total ≠ harga − diskon adalah penolakan bisnis (masuk kotak pengecualian), bukan galat bentuk.
+  // Pemeriksaan tanpa DB lebih dulu. [v1.2, #113] Status kartu `capture` hanya sah bila Midtrans menyatakan fraud_status = accept: didahulukan atas pemeriksaan harga/jenis
+  // karena pembayaran yang belum pasti diterima tidak boleh dikoreksi/dicatat manual oleh siapa pun sebelum statusnya jelas. Murni (tanpa DB, tanpa efek samping).
+  assertFraudAccepted(input.payment.midtrans);
+  // Selisih total ≠ harga − diskon adalah penolakan bisnis (masuk kotak pengecualian), bukan galat bentuk.
   if (pricing.totalBill !== pricing.programPrice - pricing.discountAmount) {
     throw invalid(
       "PRICE_MISMATCH", `Total tagihan ${rp(pricing.totalBill)} tidak sama dengan harga program ${rp(pricing.programPrice)} dikurangi diskon ${rp(pricing.discountAmount)}.`,
@@ -859,7 +888,10 @@ async function recordWebPayment(
       externalSource: WEB_SOURCE, externalRef: pay.externalId,
       externalMeta: toJson({
         paidAt: pay.paidAt, serviceFee: pay.serviceFee, grossAmount: pay.grossAmount, kind: pay.kind, method: pay.method, source: pay.source,
-        midtrans: { orderId: pay.midtrans.orderId, transactionId: pay.midtrans.transactionId, transactionStatus: pay.midtrans.transactionStatus },
+        midtrans: {
+          orderId: pay.midtrans.orderId, transactionId: pay.midtrans.transactionId, transactionStatus: pay.midtrans.transactionStatus,
+          ...(pay.midtrans.fraudStatus ? { fraudStatus: pay.midtrans.fraudStatus } : {}),
+        },
         ...(reg.pricing.promoCode ? { promoCode: reg.pricing.promoCode } : {}),
       }),
     },
