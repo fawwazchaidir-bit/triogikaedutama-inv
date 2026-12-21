@@ -12,7 +12,7 @@
 
 ## Daftar isi
 
-1. Keputusan pimpinan (final) · 1b. Keputusan pimpinan hasil audit · 1c. Keputusan CEO atas audit P0 · 1d. Keputusan CEO atas audit PR #6
+1. Keputusan pimpinan (final) · 1b. Keputusan pimpinan hasil audit · 1c. Keputusan CEO atas audit P0 · 1d. Keputusan CEO atas audit PR #6 · 1e. Keputusan CEO 21 Des
 2. Aturan main yang tidak boleh dilanggar
 3. Arsitektur: dua buku, satu sumber data
 4. Bagan akun tambahan
@@ -73,6 +73,15 @@ Dikonfirmasi langsung oleh CEO di sesi audit atas [`KEPUTUSAN-CEO-2026-12-20.md`
 | **K-19** | Pengesah: akuntan **Alfina Nur Atika**, konsultan pajak **Nur Sahbir Khan**; pengesahan tertulis ≤ 15 Jan 2027 (#96). | Kolom pengesahan di catatan rilis & UAT Januari diisi nama ini. |
 | **K-20** | Rilis direvisi (#97, menggantikan tanggal deploy K-10/#77): PR #5 deploy **6 Jan 2027** setelah gerbangnya tercatat; PR #6 merge & deploy **6–20 Jan 2027**, wajib sebelum foto akrual Januari pertama dibekukan; pembekuan 23 Des – 5 Jan tetap. | Cek PPN inklusif produksi wajib sebelum 6 Jan. |
 | **K-21** | Aturan kerja (#98): hanya CEO/sesi audit mencatat keputusan; reviewer manusia wajib (FM **Elva Aditya**, Admin **Alfina Nur Atika**); tidak menambah fitur ke PR yang sedang diaudit. | Berlaku untuk PR #6 dan seterusnya. |
+
+### 1e. Keputusan CEO 21 Desember 2026 (usulan U-1…U-3, merge PR #6)
+
+| Kode | Keputusan | Konsekuensi teknis |
+|---|---|---|
+| **K-22** | `APP_TIMEZONE` tidak dapat diubah (#99, merevisi #17). | Tetap Asia/Jakarta; B-17 menolak start dengan zona lain. |
+| **K-23** | Urutan hash foto = code unit disahkan (#100, C-18). | Skrip pra-deploy C-18 kosong + `db:reconcile` cocok setelah deploy. |
+| **K-24** | Residu PPN > Rp1 setelah nota kredit selalu galat (#101). | Tanpa pelonggaran untuk invoice berpembayaran lama. |
+| **K-25** | PR #6 di-merge 21 Des 2026, pengecualian #97 (jadwal merge) dan #98(b) (review sebelum merge) khusus PR ini (#102). | Deploy produksi tetap menurut #97 dan gerbangnya. |
 
 ---
 
