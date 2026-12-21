@@ -39,3 +39,15 @@ export function accrualDashboardFigures(lines: GlLine[], coa: GlAccount[], start
   });
   return { from: fromEff, to: asOf, clamped: from < startDate, recognized, contra, deferred, trend };
 }
+
+/**
+ * R6-B6 (audit PR #6 A-13): keterangan tile "Pendapatan Diakui" atas mutasi 4-1900 (pengurang pendapatan) dalam rentang. Mutasi debit (> 0) =
+ * pendapatan sudah dikurangi nota kredit/pembatalan; mutasi kredit (< 0) = pemulihan (nota kredit/pembatalan yang dibatalkan) ikut menambah
+ * pendapatan. `fmt` = pemformat rupiah tampilan.
+ */
+export function contraNote(contra: number, fmt: (n: number) => string): string {
+  if (contra > 0) return `sudah dikurangi nota kredit/pembatalan ${fmt(contra)}`;
+  if (contra < 0) return `termasuk pemulihan nota kredit/pembatalan ${fmt(-contra)}`;
+  return "";
+}
+

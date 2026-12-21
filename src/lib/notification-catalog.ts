@@ -11,7 +11,7 @@ import { ROLE_PERMISSIONS, type Permission, type Role } from "./permissions";
  */
 export const NOTIFICATION_CATEGORIES = [
   { id: "invoice.submitted", label: "Invoice menunggu verifikasi", description: "Staf mengajukan invoice yang perlu Anda periksa dan terbitkan.", permission: "invoice:approve" },
-  { id: "creditnote.submitted", label: "Nota kredit menunggu persetujuan", description: "Nota kredit diajukan dan perlu Anda setujui/terbitkan; ajuan yang tertunda memblokir tutup buku.", permission: "creditnote:approve" },
+  { id: "creditnote.submitted", label: "Nota kredit menunggu persetujuan", description: "Nota kredit diajukan dan perlu Anda setujui/terbitkan; ajuan yang tertunda memblokir tutup buku. Push tidak dikirim ke pengajunya sendiri, tetapi lonceng tetap menghitung ajuan Anda sendiri (keputusan #87).", permission: "creditnote:approve" },
   { id: "bill.pending", label: "Tagihan pemasok menunggu persetujuan", description: "Staf mencatat tagihan pemasok yang perlu Anda setujui atau tolak; tagihan yang Anda catat sendiri tidak dikirim.", permission: "bill:approve" },
   { id: "entry.pending", label: "Pengeluaran / penerimaan menunggu persetujuan", description: "Staf mengajukan pengeluaran, penerimaan lain, atau entri dari mutasi bank.", permission: "expense:approve" },
   { id: "invoice.returned", label: "Invoice Anda dikembalikan", description: "Finance Manager mengembalikan invoice yang Anda ajukan beserta catatannya.", permission: "invoice:submit" },

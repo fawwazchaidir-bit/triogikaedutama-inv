@@ -23,14 +23,15 @@ export type DashboardAccrual =
   | ({ status: "ok"; startDate: string; alert: string | null } & AccrualDashboardFigures);
 
 export async function getDashboardAccrual(actor: Actor, raw: unknown, months: readonly string[]): Promise<DashboardAccrual> {
-  assertCan(actor, "dashboard:view");
-  assertCan(actor, "finance:view");
-  const f = parseInput(dashboardQuerySchema, raw);
-  const today = todayIso(env().APP_TIMEZONE);
-  const from = f.from ?? `${today.slice(0, 4)}-01-01`;
-  const to = f.to ?? today;
-  const asOf = to < today ? to : today;
+  // R6-B6 (audit PR #6 A-13): izin & isian juga di dalam try — galatnya menjadi status "error" pada section ini, tidak menjatuhkan dashboard.
   try {
+    assertCan(actor, "dashboard:view");
+    assertCan(actor, "finance:view");
+    const f = parseInput(dashboardQuerySchema, raw);
+    const today = todayIso(env().APP_TIMEZONE);
+    const from = f.from ?? `${today.slice(0, 4)}-01-01`;
+    const to = f.to ?? today;
+    const asOf = to < today ? to : today;
     const S = await getAccrualStartDate();
     if (!S) return { status: "inactive" };
     if (from > today) return { status: "future" };
