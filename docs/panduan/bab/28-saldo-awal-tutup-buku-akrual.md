@@ -44,9 +44,17 @@ Di bagian atas halaman ada kotak status:
 
 | Kotak status | Artinya |
 |---|---|
-| **Pratinjau** — angka dihitung ulang setiap kali halaman dibuka | Saldo awal belum dikunci. Kotak menyebut berapa syarat di bagian 9 yang belum terpenuhi ("Tombol kunci aktif setelah … syarat di bagian 9 terpenuhi."), atau "Semua syarat terpenuhi; saldo awal dapat dikunci." |
+| **Pratinjau** — angka dihitung ulang setiap kali halaman dibuka | Saldo awal belum dikunci. Kotak menyebut berapa syarat di bagian 9 yang belum terpenuhi, atau bahwa semua syarat sudah terpenuhi (bunyi persisnya di bawah tabel). |
 | Saldo awal akrual **terkunci** sejak … oleh … Hash foto … **cocok dengan hitung ulang hari ini.** (hijau) | Sudah dikunci dan angkanya tidak berubah. |
 | … **TIDAK cocok dengan hitung ulang hari ini** — periksa audit log dan hubungi Administrator. (merah) | Angka penentu saldo awal berubah setelah dikunci. Periksa audit log dan hubungi Administrator. |
+
+<!--role:FINANCE,ADMIN-->
+Bunyi kotak **Pratinjau** untuk Anda: *"Tombol kunci aktif setelah … syarat di bagian 9 terpenuhi."*, atau *"Semua syarat terpenuhi; saldo awal dapat dikunci."*
+<!--/role-->
+
+<!--role:STAFF-->
+Bunyi kotak **Pratinjau** untuk Anda: *"… syarat di bagian 9 belum terpenuhi."*, atau *"Semua syarat di bagian 9 terpenuhi."* Penguncian dilakukan Finance Manager/Administrator.
+<!--/role-->
 
 <!--role:STAFF-->
 Anda melihat kotak tambahan *"Anda melihat wizard ini hanya-baca. Persiapan dan penguncian dilakukan Finance Manager/Administrator."* Tidak ada tombol impor, isi periode, atau kunci untuk Anda.
