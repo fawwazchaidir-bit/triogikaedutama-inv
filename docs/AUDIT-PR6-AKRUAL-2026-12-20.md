@@ -217,6 +217,8 @@ Semua angka klaim PR **terbukti sama persis** pada replika audit. Yang tidak ter
 
 ## 7. Rencana tindak lanjut
 
+> Instruksi untuk developer: [`INSTRUKSI-PERBAIKAN-PR6.md`](INSTRUKSI-PERBAIKAN-PR6.md) (bagian A sebelum merge, tenggat 4 Jan 2027; bagian B ≤ 15 Jan 2027). Jadwal mengikuti #97.
+
 | Kapan | Langkah | Penanggung jawab |
 |---|---|---|
 | Segera (≤ 21 Des) | Perbaiki billing GitHub Actions; cek PPN inklusif produksi; nyatakan status deploy PR #5; keputusan §6 | CEO, Administrator, Finance Manager |
