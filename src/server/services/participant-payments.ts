@@ -210,6 +210,15 @@ const numberCollision = (number?: string) =>
  *   • "Saldo awal akrual sudah dikunci …"      — saldo awal akrual terkunci (20261213000000_accrual_opening, accrual_opening_frozen)
  *   • "Nota kredit: pembayaran melebihi sisa tagihan setelah nota kredit" — trigger payments_credit_notes (20261209000000_credit_note_fixes)
  *   • "Periode pelaksanaan program wajib diisi untuk invoice bertanggal mulai …" — trigger invoices_recognition_plans (20261207000000_revenue_recognition_plans)
+ *   • R7-B2 — pagar rencana pengakuan pendapatan (satu keluarga dengan butir di atas; hanya yang dapat tersentuh jalur POST, yakni rencana seq 1 pada penerbitan):
+ *       "Rencana pengakuan pendapatan (seq 1) tidak dibuat/tidak sama dengan periode baris …"  — invoices_recognition_plans, saat COMMIT (20261207000000)
+ *       "Rencana pengakuan pendapatan hanya untuk invoice terbit (status …)"                   — revenue_recognition_plans_check (20261207000000, 20261217000000)
+ *       "Rencana pengakuan pertama harus berlaku sejak tanggal invoice (…)"                     — C-04, revenue_recognition_plans_check (20261217000000_p2_db_guards)
+ *       "Urutan rencana pengakuan harus …, bukan …"                                              — revenue_recognition_plans_check (20261207000000, 20261217000000)
+ *     Keempatnya → 422 PROGRAM_PERIOD_REQUIRED (alasan katalog terdekat: periode program tersimpan tidak konsisten dengan rencana pengakuannya). Pesan seq > 1
+ *     ("Perubahan jadwal tidak boleh berlaku sebelum …", "Buku akrual belum diaktifkan: jadwal program …") TIDAK diterjemahkan: jalur POST tidak pernah
+ *     membuat rencana selain seq 1. Pagar tabel yang tidak ditulis jalur POST (bagan akun B-16, tagihan pemasok K-14, nota kredit C-03/C-04) juga tidak
+ *     diterjemahkan — tes `participant-payments-trigger-translation` menegaskan jalur POST tidak menulis tabel itu.
  * Tidak ada `ACCRUAL_PERIOD_CLOSED`: kunci akrual selalu bagian dari kunci kas, jadi `BOOKS_CLOSED` sudah mencakup keduanya.
  */
 const BOOKS_CLOSED_ISO = /Buku sudah ditutup sampai (\d{4}-\d{2}-\d{2})/;
@@ -217,6 +226,11 @@ const ACCRUAL_CLOSED = /Buku akrual sudah ditutup sampai (\d{4}-\d{2}-\d{2})/;
 const OPENING_LOCKED = /Saldo awal akrual sudah dikunci/;
 const CREDIT_OVER = /Nota kredit: pembayaran melebihi sisa tagihan setelah nota kredit/;
 const PERIOD_REQUIRED = /Periode pelaksanaan program wajib diisi untuk invoice bertanggal mulai/;
+/** R7-B2: pagar rencana pengakuan pendapatan (teks persis dari migrasi; lihat komentar di atas). Tanpa jangkar awal: pesan Prisma membungkus teks trigger. */
+const PLAN_ROWS_MISMATCH = /Rencana pengakuan pendapatan \(seq 1\) tidak dibuat\/tidak sama dengan periode baris [\d, ]+ saat invoice diterbitkan/;
+const PLAN_NOT_ISSUED = /Rencana pengakuan pendapatan hanya untuk invoice terbit \(status [^)\n]*\)/;
+const PLAN_FIRST_DATE = /Rencana pengakuan pertama harus berlaku sejak tanggal invoice \([^)\n]*\)/;
+const PLAN_SEQUENCE = /Urutan rencana pengakuan harus \d+, bukan \d+/;
 
 const periodRequiredError = (message: string) =>
   invalid("PROGRAM_PERIOD_REQUIRED", message, { "registration.program.scheduleStart": "Jadwal pelaksanaan program wajib dan harus lengkap" });
@@ -250,6 +264,11 @@ function translateTriggerMessage(msg: string): AppError | null {
   }
   if (PERIOD_REQUIRED.test(msg)) {
     return periodRequiredError("Invoice bertanggal pada era buku akrual wajib berperiode pelaksanaan program, tetapi periode yang tersimpan tidak lengkap (mis. produk berubah di sela pemrosesan). Kirim ulang dengan jadwal lengkap, atau tandai produk \"diakui saat terbit\" lalu Proses ulang.");
+  }
+  const plan = (PLAN_ROWS_MISMATCH.exec(msg) ?? PLAN_NOT_ISSUED.exec(msg) ?? PLAN_FIRST_DATE.exec(msg) ?? PLAN_SEQUENCE.exec(msg))?.[0];
+  if (plan) {
+    // Pesan trigger dibawa utuh agar Finance/pengembang melihat sebabnya; jalur ini hanya jaring pengaman (rencana seq 1 dibuat dari baris yang sama dalam transaksi yang sama).
+    return periodRequiredError(`Rencana pengakuan pendapatan untuk invoice pesanan ini ditolak aturan basis data (${plan}): periode program yang tersimpan tidak konsisten dengan rencana pengakuannya (mis. produk berubah di sela pemrosesan). Kirim ulang dengan jadwal lengkap, atau tandai produk "diakui saat terbit" lalu Proses ulang; bila berulang, laporkan ke pengembang.`);
   }
   return null;
 }

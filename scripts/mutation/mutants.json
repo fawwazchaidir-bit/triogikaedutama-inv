@@ -813,5 +813,73 @@
         "file": "tests/unit/r6-b8-legvat-b1.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-B2-plan-rows",
+    "why": "R7-B2: pagar COMMIT 'rencana seq 1 tidak sama dengan periode baris' tidak lagi diterjemahkan (web akan menerima 5xx dan mengulang tanpa akhir)",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "PLAN_ROWS_MISMATCH.exec(msg) ?? ",
+    "replace": "",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/participant-payments-translate.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/participant-payments-trigger-translation.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-B2-plan-not-issued",
+    "why": "R7-B2: pagar 'rencana hanya untuk invoice terbit' tidak lagi diterjemahkan",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "PLAN_NOT_ISSUED.exec(msg) ?? ",
+    "replace": "",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/participant-payments-translate.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/participant-payments-trigger-translation.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-B2-plan-c04",
+    "why": "R7-B2: pagar C-04 'rencana pertama harus berlaku sejak tanggal invoice' tidak lagi diterjemahkan",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "PLAN_FIRST_DATE.exec(msg) ?? ",
+    "replace": "",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/participant-payments-translate.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/participant-payments-trigger-translation.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-B2-plan-sequence",
+    "why": "R7-B2: pagar 'urutan rencana pengakuan' tidak lagi diterjemahkan",
+    "file": "src/server/services/participant-payments.ts",
+    "find": " ?? PLAN_SEQUENCE.exec(msg))",
+    "replace": ")",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/participant-payments-translate.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/participant-payments-trigger-translation.test.ts"
+      }
+    ]
   }
 ]

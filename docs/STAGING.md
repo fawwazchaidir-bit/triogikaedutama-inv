@@ -46,6 +46,7 @@ nano .env                        # isi APP_URL (https://…), ADMIN_EMAIL, MFA_R
 
 Aturan emas: **`DATA_ENCRYPTION_KEY` yang hilang = seluruh rahasia 2FA tak terbaca.** Simpan salinannya **terpisah** dari backup database.
 `INTEGRATION_MASTER_KEY` biarkan **kosong** (integrasi website/Portal belum dimulai).
+`APP_TIMEZONE` harus `Asia/Jakarta` (atau dikosongkan): **tidak dapat diubah** (keputusan #99, B-17) — aplikasi menolak menyala dengan zona lain karena trigger buku akrual di database memakai `Asia/Jakarta`. Bila `.env` staging berisi zona lain, perbaiki **sebelum** `docker compose up`; bila integrasi web utama dipakai, tanggal invoice/pembayaran FMS = tanggal `paidAt` di zona itu.
 
 ## 4. Build & jalankan
 
@@ -130,6 +131,7 @@ UPDATE company_settings SET "accrualStartDate" = DATE '2027-01-01' WHERE id = 1;
 Syarat dan peringatan:
 
 - **Jangan di produksi.** Produksi memakai 2027-01-01 dan tidak diubah lewat SQL. Trigger basis data menolak mengubah `accrualStartDate` bila saldo awal akrual sudah dikunci atau sudah ada foto penutupan akrual — staging yang dipakai UAT buku akrual (§8) sebaiknya memakai basis data uji terpisah.
+- `APP_TIMEZONE` staging **harus `Asia/Jakarta`** (keputusan #99): `paidAt` uji dari web dihitung ke tanggal kalender WIB, dan trigger buku akrual memakai zona yang sama. Zona lain = aplikasi menolak menyala (`src/server/env.ts`, `src/instrumentation.ts`); jangan mencoba "menggeser" tanggal uji dengan zona waktu.
 - Bagan akun harus memuat akun sistem buku akrual (1-1300, 2-1300, 2-1310, 4-1100, dst.); bila tidak, laporan akrual menjawab "Bagan akun belum siap" — terapkan bagan akun usulan (Pengaturan → Keuangan).
 - Jangan mengunci saldo awal akrual atau menutup periode akrual di staging ini: itu mengunci `accrualStartDate` dan menutup jendela uji.
 - Skenario uji era akrual dan hasil yang diharapkan: `docs/INTEGRASI-WEB-UTAMA.md` §17.6b dan §17.9. Hasil buku besar dapat dicocokkan dengan hitung tangan di §10.1 (saldo 1-1300, 2-1300, 4-1100, dan akun Midtrans pada **Laporan → Keuangan basis akrual**).

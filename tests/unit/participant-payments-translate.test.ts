@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Prisma } from "@prisma/client";
 import { AppError } from "@/server/errors";
 import { decideProgramPeriod, translateKnownError } from "@/server/services/participant-payments";
+import { exceptionReasonOf } from "@/server/services/integration-events";
 
 /**
  * `translateKnownError`: pesan trigger/guard database yang kalah balapan dengan pra-cek diterjemahkan menjadi galat bisnis ber-reason (bukan 500 yang diulang
@@ -22,6 +23,13 @@ const OPENING_LOCKED = "Saldo awal akrual sudah dikunci: periode program invoice
 const CREDIT_OVER = "Nota kredit: pembayaran melebihi sisa tagihan setelah nota kredit (dibayar 1000100 + nota kredit 2250000 > total 3250000)";
 // prisma/migrations/20261207000000_revenue_recognition_plans (invoices_recognition_plans)
 const PERIOD_REQUIRED = "Periode pelaksanaan program wajib diisi untuk invoice bertanggal mulai 2026-11-05 (baris 1)";
+// R7-B2 — pagar rencana pengakuan (revenue_recognition_plans_check / invoices_recognition_plans); teks persis dari RAISE EXCEPTION:
+// 20261207000000_revenue_recognition_plans (baris 68, 72, 113) dan 20261217000000_p2_db_guards (baris 21, 26, 30; C-04 = baris 26).
+const PLAN_ROWS = "Rencana pengakuan pendapatan (seq 1) tidak dibuat/tidak sama dengan periode baris 1, 2 saat invoice diterbitkan";
+const PLAN_NOT_ISSUED = "Rencana pengakuan pendapatan hanya untuk invoice terbit (status CANCELLED)";
+const PLAN_FIRST_DATE = "Rencana pengakuan pertama harus berlaku sejak tanggal invoice (2026-12-21)";
+const PLAN_SEQUENCE = "Urutan rencana pengakuan harus 2, bukan 5";
+const PLAN_MESSAGES = { PLAN_ROWS, PLAN_NOT_ISSUED, PLAN_FIRST_DATE, PLAN_SEQUENCE };
 
 describe("translateKnownError — galat Prisma mentah (teks trigger)", () => {
   it("buku KAS ditutup (pesan books_lock / invoice_issue_lock) → 409 BOOKS_CLOSED dengan tanggal dari pesan", () => {
@@ -71,6 +79,40 @@ describe("translateKnownError — AppError lapisan layanan (tanpa reason)", () =
     expect(translateKnownError(new AppError("VALIDATION", CASH_CLOSED, undefined, { reason: "PRICE_MISMATCH" }))).toBeNull();
     expect(translateKnownError(new AppError("VALIDATION", "Total berubah"))).toBeNull();
     expect(translateKnownError(new AppError("CONFLICT", "Invoice sudah dibatalkan."))).toBeNull();
+  });
+});
+
+describe("translateKnownError — R7-B2: pagar rencana pengakuan pendapatan (C-04, urutan, B-16 'kalah balapan urutan rencana')", () => {
+  it.each(Object.entries(PLAN_MESSAGES))("%s → 422 PROGRAM_PERIOD_REQUIRED (masuk kotak Pengecualian), pesan trigger dibawa utuh", (_name, m) => {
+    for (const e of [raw(m), new Error(`Invalid \`prisma.revenueRecognitionPlan.create()\` invocation:\n\nERROR: ${m}`), new AppError("CONFLICT", m)]) {
+      const t = translateKnownError(e)!;
+      expect(t, m).toBeInstanceOf(AppError);
+      expect(t).toMatchObject({ code: "VALIDATION", status: 422, extra: { reason: "PROGRAM_PERIOD_REQUIRED" }, fieldErrors: { "registration.program.scheduleStart": expect.any(String) } });
+      expect(t.message).toContain(m);
+      expect(exceptionReasonOf(t), "harus tercatat sebagai pengecualian (4xx ber-reason katalog), bukan 5xx").toBe("PROGRAM_PERIOD_REQUIRED");
+    }
+  });
+
+  it("AppError yang SUDAH ber-reason tidak diterjemahkan ulang (reason aslinya menang)", () => {
+    expect(translateKnownError(new AppError("VALIDATION", PLAN_FIRST_DATE, undefined, { reason: "PRICE_MISMATCH" }))).toBeNull();
+  });
+
+  it("pesan seq > 1 (ubah jadwal) dan pagar tabel yang tidak ditulis jalur POST sengaja TIDAK diterjemahkan: tetap galat tak terduga (bukan alasan palsu)", () => {
+    for (const m of [
+      // revenue_recognition_plans_check, hanya seq > 1 (Finance mengubah jadwal; jalur POST tidak pernah membuatnya)
+      "Perubahan jadwal tidak boleh berlaku sebelum buku akrual dimulai (2026-10-01)",
+      "Buku akrual belum diaktifkan: jadwal program tidak dapat diubah",
+      // B-16: bagan akun (coa_*), pemetaan akun kas — ditulis administrator, bukan jalur POST
+      "Akun 5-1910 sudah dipakai tagihan pemasok: kode/jenis tidak boleh diubah",
+      "Akun 6-1910 sudah dipakai jurnal/templat penyesuaian akrual: kode/jenis tidak boleh diubah",
+      "Akun sistem 1-1300 tidak boleh diubah kode/jenisnya",
+      // K-14 (20261216000000_vendor_bill_vendor_snapshot), C-03 (20261217000100_p2_c03_creditnote_tombstone), C-04 CHECK alasan nota kredit
+      "Tagihan pemasok: salinan nama/NPWP pemasok tidak dapat diubah",
+      "ID permintaan ini sudah dipakai untuk pengajuan yang dibatalkan dan tidak dapat dipakai lagi",
+      'new row for relation "credit_notes" violates check constraint "credit_notes_reason_min5"',
+    ]) {
+      expect(translateKnownError(raw(m)), m).toBeNull();
+    }
   });
 });
 
