@@ -29,9 +29,10 @@ export async function exportInvoiceList(actor: Actor, filters: InvoiceListQuery,
       { key: "number", label: "Nomor", type: "text", width: 14 }, { key: "date", label: "Tanggal", type: "date" },
       { key: "customer", label: "Pelanggan", type: "text", width: 34 }, { key: "total", label: "Total Invoice", type: "money" },
       { key: "paid", label: "Total Dibayar", type: "money" }, { key: "balance", label: "Sisa Tagihan", type: "money" },
-      { key: "credited", label: "Nota Kredit", type: "money" }, { key: "afterCredit", label: "Sisa setelah Nota Kredit", type: "money" },
       { key: "due", label: "Jatuh Tempo", type: "date" }, { key: "status", label: "Status Invoice", type: "text", width: 14 },
       { key: "pay", label: "Status Pembayaran", type: "text", width: 18 }, { key: "creator", label: "Pembuat", type: "text", width: 20 },
+      // R6-A3 (A-03): kolom baru P1-B13 di AKHIR baris — pembaca CSV berbasis posisi (urutan sebelum PR #5) tidak bergeser.
+      { key: "credited", label: "Nota Kredit", type: "money" }, { key: "afterCredit", label: "Sisa setelah Nota Kredit", type: "money" },
     ],
     rows: items.map((i) => ({
       number: i.number ?? "(draft)", date: i.invoiceDate, customer: i.customerName, total: i.totalAmount, paid: i.paidAmount, balance: i.balanceAmount, credited: i.creditNoteAmount, afterCredit: i.balanceAfterCreditNote,

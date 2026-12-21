@@ -75,7 +75,9 @@ describe("B-13 sisa setelah nota kredit", () => {
 
     const csv = (await exportInvoiceList(fx.finance, {}, "csv")).body.toString("utf8");
     const header = csv.split(/\r?\n/).find((l) => l.includes("Sisa Tagihan"))!;
-    expect(header).toMatch(/Sisa Tagihan,Nota Kredit,Sisa setelah Nota Kredit,Jatuh Tempo/);
-    expect(csv).toMatch(/,5000000,1200000,3800000,/);
+    // R6-A3 (A-03): urutan kolom lama identik dengan sebelum PR #5; dua kolom nota kredit ditambahkan di akhir.
+    const LEGACY = ["Nomor", "Tanggal", "Pelanggan", "Total Invoice", "Total Dibayar", "Sisa Tagihan", "Jatuh Tempo", "Status Invoice", "Status Pembayaran", "Pembuat"];
+    expect(header.split(",")).toEqual([...LEGACY, "Nota Kredit", "Sisa setelah Nota Kredit"]);
+    expect(csv).toMatch(/,1200000,3800000\r?\n/);
   });
 });
