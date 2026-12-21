@@ -45,7 +45,7 @@ nano .env                        # isi APP_URL (https://…), ADMIN_EMAIL, MFA_R
 ```
 
 Aturan emas: **`DATA_ENCRYPTION_KEY` yang hilang = seluruh rahasia 2FA tak terbaca.** Simpan salinannya **terpisah** dari backup database.
-`INTEGRATION_MASTER_KEY` biarkan **kosong** (integrasi website/Portal belum dimulai).
+`INTEGRATION_MASTER_KEY` biarkan **kosong** selama integrasi website/Portal belum diuji di staging; isi (≥ 32 karakter, `openssl rand -hex 32`) hanya bila menguji integrasi web utama (§7.y dan [INTEGRASI-WEB-UTAMA.md](INTEGRASI-WEB-UTAMA.md) §11).
 `APP_TIMEZONE` harus `Asia/Jakarta` (atau dikosongkan): **tidak dapat diubah** (keputusan #99, B-17) — aplikasi menolak menyala dengan zona lain karena trigger buku akrual di database memakai `Asia/Jakarta`. Bila `.env` staging berisi zona lain, perbaiki **sebelum** `docker compose up`; bila integrasi web utama dipakai, tanggal invoice/pembayaran FMS = tanggal `paidAt` di zona itu.
 
 ## 4. Build & jalankan

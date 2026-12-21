@@ -2,7 +2,7 @@
 
 REST JSON di bawah `/api`. Dipakai oleh UI aplikasi; dapat dipakai pihak lain **dari browser pada origin yang sama**
 (autentikasi = cookie sesi). Sistem lain (server-ke-server) memakai jalur terpisah `/api/integration/v1/*` dengan kredensial mesin bertanda tangan HMAC —
-bukan cookie, bukan token umum: lihat [INTEGRATION.md](INTEGRATION.md) dan [BUSINESS-DECISIONS.md](BUSINESS-DECISIONS.md) #54, dan keputusan CEO #104–#117 di [BUSINESS-DECISIONS.md](BUSINESS-DECISIONS.md) (integrasi web utama; pemetaan label kontrak → nomor di [INTEGRASI-WEB-UTAMA.md](INTEGRASI-WEB-UTAMA.md) §1.1). ~~Usulan W-1 / W-2 (menunggu keputusan CEO)~~ sudah dijawab dan dihapus dari [USULAN-KEPUTUSAN.md](USULAN-KEPUTUSAN.md).
+bukan cookie, bukan token umum: lihat [INTEGRATION.md](INTEGRATION.md) dan [BUSINESS-DECISIONS.md](BUSINESS-DECISIONS.md) #54, dan keputusan CEO #104–#117 di [BUSINESS-DECISIONS.md](BUSINESS-DECISIONS.md) (integrasi web utama; pemetaan label kontrak → nomor di [INTEGRASI-WEB-UTAMA.md](INTEGRASI-WEB-UTAMA.md) §1.1). Usulan yang masih terbuka dan menyangkut integrasi (W-3, W-4) ada di [USULAN-KEPUTUSAN.md](USULAN-KEPUTUSAN.md).
 
 ## Konvensi
 
