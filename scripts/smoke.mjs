@@ -177,7 +177,7 @@ export async function runSmoke({ baseUrl, email, password, totpSecret, timeoutMs
           }
 
           // Neraca: baris "Selisih (aset − liabilitas − ekuitas); harus 0" = 0, dan seluruh baris pemeriksaan silang "(harus 0) ✓ cocok"
-          // (kas & bank, piutang usaha, utang usaha, beban dibayar di muka; baris "Jurnal buku akrual seimbang — TIDAK COCOK" hanya muncul bila gagal).
+          // (kas & bank, piutang usaha, utang usaha, beban dibayar di muka, PPN keluaran I-8; baris "Jurnal buku akrual seimbang — TIDAK COCOK" hanya muncul bila gagal).
           const bs = got["balance-sheet"]?.data;
           if (bs) {
             const rows = Array.isArray(bs.rows) ? bs.rows : [];
@@ -187,8 +187,8 @@ export async function runSmoke({ baseUrl, email, password, totpSecret, timeoutMs
             const cross = rows.filter((r) => /\(harus 0\)/.test(item(r)) || /TIDAK COCOK/.test(item(r)));
             const bad = cross.filter((r) => /TIDAK COCOK/.test(item(r)) || !/✓ cocok/.test(item(r)));
             check(
-              "Neraca akrual: pemeriksaan silang ✓ cocok (kas, piutang, utang usaha, beban dibayar di muka, jurnal seimbang)",
-              cross.length >= 4 && bad.length === 0,
+              "Neraca akrual: pemeriksaan silang ✓ cocok (kas, piutang, utang usaha, beban dibayar di muka, PPN keluaran, jurnal seimbang)",
+              cross.length >= 5 && bad.length === 0, // kas, piutang, utang usaha, prabayar, PPN keluaran (I-8, R6-A1)
               bad.length ? bad.map((r) => `${item(r).trim()} [${r.amount ?? "-"}]`).join("; ") : `${cross.length} baris cocok`,
             );
           }
