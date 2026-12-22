@@ -264,3 +264,22 @@ Penyebab semua perubahan assertion lama sama: **satu izin baru** (`integration:e
 
 **Jawaban CEO:** belum ada.
 
+---
+
+## W-8 · Batas waktu tes dan job CI agar CI GitHub hijau di PR #7: timeout tes fuzz unit lama dan batas 45 menit job `test-prod-config` (CI merah di `cda17f4`/`eca5e9a`; berkas milik `main` dan `ci.yml`; #119)
+
+> Status: **Menunggu CEO**. Dikerjakan atas instruksi pemilik pada 22 Des 2026 agar CI GitHub hijau di head PR #7 (perintah sesi audit: "pastikan CI GitHub hijau"); usulan ini mencatatnya karena #119 mewajibkan perubahan pada tes lama dicatat. **Belum ada nomor keputusan resmi**; jangan dibaca sebagai "disetujui". Tidak ada perubahan perilaku produk, skema, atau assertion.
+
+**Butir (a) — tes fuzz unit lama kena batas 5 detik.** Project `unit` memakai batas bawaan vitest 5 detik (project integrasi sudah 30 detik). `tests/unit/accrual-prepaid.test.ts` ("fuzz R9 + saldo awal 1-1500 … model bayangan = mesin") gagal "Test timed out in 5000ms" di CI GitHub pada run `50968371093` (PR #10; 7.062 ms) dan run `51177173556` (push, PR #11, `eca5e9a`). Pada run normal tes itu 3,8–4,0 detik (sekitar 80% batas); runner yang lambat terukur 1,8–2,2× lebih lambat, sehingga CI flaky. **Perubahan:** argumen ketiga `it()` = `30_000` ms pada empat tes fuzz unit yang belum punya timeout eksplisit dan puncak durasinya di GitHub ≥ 3.000 ms (`accrual-prepaid`, `b09-equivalence` "checkCrossInvariants", `accrual-journal-engine` "fuzz R6", `r6-a1-i8-fuzz` "buku bersih"). **Isinya identik dengan commit `e0c0740` pada branch PR #10** (CI hijau di sana); setelah PR #10 digabung ke `main`, bagian ini menjadi no-op di PR #7. Berkas-berkasnya milik `main`; logika dan assertion tidak diubah.
+
+**Butir (b) — job `test-prod-config` melampaui `timeout-minutes: 45` di `.github/workflows/ci.yml`.** Dengan rangkaian tes PR #7 (default 2.580 tes; konfigurasi produksi 1.813 tes), GitHub **membatalkan** job itu (bukan gagal di tes) pada run `51177236101` dan `51177173556`: suite mode active 19 m 44 d dan mode prestart 19 m 56 d (keduanya lulus), lalu E2E konfigurasi produksi dibatalkan pada menit ke-3,7 dari sekitar 5 menit; pada run yang lebih lambat, suite mode active saja 29 m 20 d. Pada `main` (PR #10, suite lebih kecil) job yang sama 26 m 49 d–34 m 42 d. Job `test` 28 menit pada run yang lulus penuh (termasuk E2E). **Perubahan:** `timeout-minutes` job `test` dan `test-prod-config` menjadi 90; langkah workflow tidak diubah (hanya dua angka). Batas ini batas atas, bukan jatah menit. `ci.yml` tidak diubah PR #7 sebelum ini.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (diterapkan)** | Timeout tes fuzz 30 detik; batas job 90 menit | Perubahan minimal; waktu tunggu CI `test-prod-config` tetap sekitar 50–75 menit |
+| B | Memecah `test-prod-config` menjadi job paralel (suite active, suite prestart, E2E konfigurasi produksi) dan/atau membagi vitest per shard | Waktu tunggu CI turun ke sekitar 20–25 menit dan tiap job di bawah 45 menit; struktur workflow berubah lebih besar dan perlu diuji ulang |
+| C | Tanpa perubahan | CI PR #7 tidak dapat hijau secara andal (tes fuzz flaky; job dibatalkan karena batas waktu) |
+
+**Rekomendasi reviewer:** A (sudah diterapkan di PR ini); B sebagai paket terpisah bila lamanya CI mengganggu.
+
+**Jawaban CEO:** belum ada.
