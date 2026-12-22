@@ -88,6 +88,8 @@ Pantau juga **lonceng** dan menu **Pengecualian integrasi** (Bab {{ref:29}}): se
 
 Urutan kerja Administrator sebelum website mulai mengirim pembayaran sungguhan. Uji dulu di **lingkungan staging** — invoice yang sudah terbit tidak dapat dihapus dan nomornya tidak dipakai ulang.
 
+> **Langkah 0 — pra-deploy: tidak boleh ada produk `WEB-<angka>` buatan manusia (audit ulang P7R-5).** Website membuat produk `WEB-<id program>` sendiri. Bila di produksi sudah ada produk buatan manusia berkode `WEB-17`, pesanan web pertama untuk program 17 **menimpa nama dan harganya**. **Sebelum PR #7 dipasang** dan lagi sebelum go-live, jalankan skrip hanya-baca `scripts/sql/pra-deploy-produk-web.sql` pada produksi (bersama tim teknis: `psql "<DATABASE_URL tanpa ?schema=…>" -f scripts/sql/pra-deploy-produk-web.sql`). **Daftar bagian 1 harus kosong.** Bila ada produk yang tercantum, ubah kodenya di **Produk → Ubah** (mis. `WEB-17` menjadi `PRG-17`; invoice lama tidak berubah) **sebelum** deploy — setelahnya aplikasi mengunci kode `WEB-<angka>` — lalu jalankan skrip lagi sampai kosong.
+
 | # | Langkah | Di mana |
 |---|---|---|
 | 1 | Pastikan kunci induk integrasi sudah terpasang di server | Bagian 20.1 |
@@ -132,6 +134,7 @@ Setelah diperbaiki, Finance Manager atau Anda menekan **Proses ulang** pada bari
 - Beri tahu pengembang bahwa tanda tangan harus dihitung atas **badan permintaan yang persis sama** dengan yang dikirim; contoh klien PHP tersedia di `docs/examples/`.
 - Rahasia hilang? Tidak dapat ditampilkan lagi — lakukan rotasi.
 - Pastikan jam server pengirim akurat (selisih waktu maksimal 5 menit).
+- Jangan membiarkan produk lama berkode `WEB-<angka>` (buatan manusia) saat go-live: pesanan web pertama untuk program itu menimpa nama dan harganya. Periksa dengan skrip `scripts/sql/pra-deploy-produk-web.sql` (Langkah 0); hasilnya harus kosong.
 - Jangan menonaktifkan **akun penerima pembayaran** atau mengosongkan pengaturannya selagi website masih mengirim: setiap pembayaran baru akan ditolak dan menumpuk di Pengecualian integrasi.
 - Jangan mencoba menetapkan rekening bank operasional (mis. BCA) sebagai akun penampung hanya agar bisa dipilih: sistem **menolak** akun yang sudah punya transaksi, saldo awal bukan nol, atau impor rekening koran (keputusan CEO #108), karena uang Midtrans yang belum dicairkan akan tercatat seolah sudah masuk bank dan rekonsiliasi bank BCA bercampur. Buat akun baru khusus Midtrans.
 - Jangan mencatat transaksi ke akun Midtrans yang baru dibuat **sebelum** Anda menandainya sebagai akun penampung: begitu ada transaksi, akun itu tidak bisa lagi ditandai (dan, bila sudah dicabut penandanya, tidak bisa ditandai ulang).

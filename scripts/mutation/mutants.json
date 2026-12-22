@@ -1903,5 +1903,44 @@
         "file": "tests/integration/integration-clearing-fresh-account.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-E6-sql-lists-integration-products",
+    "why": "R7-E6 (P7R-5): daftar pra-deploy membalik pembeda (mendaftar produk BUATAN integrasi, bukan yang bukan buatan integrasi)",
+    "file": "scripts/sql/pra-deploy-produk-web.sql",
+    "find": "   AND NOT EXISTS (\n     SELECT 1 FROM \"audit_logs\" a\n      WHERE a.\"action\" = 'product.create' AND a.\"entityType\" = 'Product' AND a.\"entityId\" = p.\"id\"::text AND a.\"actorEmail\" LIKE 'api:%')\n ORDER BY",
+    "replace": "   AND EXISTS (\n     SELECT 1 FROM \"audit_logs\" a\n      WHERE a.\"action\" = 'product.create' AND a.\"entityType\" = 'Product' AND a.\"entityId\" = p.\"id\"::text AND a.\"actorEmail\" LIKE 'api:%')\n ORDER BY",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pra-deploy-produk-web-sql.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E6-sql-pattern-too-loose",
+    "why": "R7-E6 (P7R-5): pola kode terlalu longgar (semua kode berawalan WEB- ikut terdaftar, bukan hanya WEB-<angka>)",
+    "file": "scripts/sql/pra-deploy-produk-web.sql",
+    "find": "FROM \"products\" p\n WHERE p.\"code\" ~ '^WEB-[0-9]+$'\n   AND NOT EXISTS (",
+    "replace": "FROM \"products\" p\n WHERE p.\"code\" ~ '^WEB-'\n   AND NOT EXISTS (",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pra-deploy-produk-web-sql.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E6-sql-not-read-only",
+    "why": "R7-E6 (P7R-5): pembungkus transaksi READ ONLY diganti transaksi biasa (skrip tidak lagi dijamin hanya-baca oleh basis data)",
+    "file": "scripts/sql/pra-deploy-produk-web.sql",
+    "find": "BEGIN TRANSACTION READ ONLY;",
+    "replace": "BEGIN;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pra-deploy-produk-web-sql.test.ts"
+      }
+    ]
   }
 ]
