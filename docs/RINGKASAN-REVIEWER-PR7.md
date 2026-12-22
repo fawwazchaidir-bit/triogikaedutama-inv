@@ -37,4 +37,4 @@ Laba **kas** 10 Jan = 1.000.000; laba **akrual** 10 Jan = **0** (diakui saat pro
 | Alfina | Migrasi pada salinan data produksi; `db:reconcile` bersih; akun penampung menolak rekening bank | | | |
 | Alfina | Impor berkas nyata: kolom terbaca benar, Cocok/Selisih, berkas ganda ditolak | | | |
 | Alfina | Bukti webhook server disaksikan; `capture` + `challenge` berhenti di Pengecualian | | | |
-| Keduanya | Usulan **W-3** (pengecualian aturan main), **W-4** (retensi data pribadi), dan **W-5** (lonceng settlement tidak dapat dibersihkan sesudah pembayaran dibalik/direfund) sudah dijawab CEO | | | |
+| Keduanya | Usulan **W-3** (pengecualian aturan main), **W-4** (retensi data pribadi), dan **W-5** (lonceng settlement tidak dapat dibersihkan sesudah pembayaran dibalik/direfund) sudah dijawab CEO 22 Des 2026: **#119**, **#120**, **#121** (tanggal go-live tetap #104 = #122; kotak Pengecualian wajib bersih = #123) | | | |
