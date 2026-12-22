@@ -191,7 +191,7 @@ Sebelum selesai: jalankan seluruh suite, laporkan angka apa adanya, commit & pus
 
 ## 9. Tahap 3: perbaikan hasil audit tahap 2 (23 Des 2026)
 
-> **Dasar:** [`AUDIT-ULANG-PR7-2026-12-22.md`](AUDIT-ULANG-PR7-2026-12-22.md) bagian "Audit tahap 2" (T2-1…T2-10) dan jawaban CEO atas W-7/W-8 (bila sudah ada). **Branch:** `claude/invoice-management-system-ypdl2e`. Satu commit per paket, awalan `R7-F<n>:`. Tidak merge. Estimasi ±1–2 hari.
+> **Dasar:** [`AUDIT-ULANG-PR7-2026-12-22.md`](AUDIT-ULANG-PR7-2026-12-22.md) bagian "Audit tahap 2" (T2-1…T2-10) dan jawaban CEO atas W-7/W-8: **#134** (W-7 opsi A + R7-F5) dan **#135** (W-8 opsi A). Perbarui status W-7/W-8 di `USULAN-KEPUTUSAN.md` merujuk nomor itu. **Branch:** `claude/invoice-management-system-ypdl2e`. Satu commit per paket, awalan `R7-F<n>:`. Tidak merge. Estimasi ±1–2 hari.
 
 | Paket | Temuan | Wajib sebelum merge? | Kriteria selesai |
 |---|---|---|---|

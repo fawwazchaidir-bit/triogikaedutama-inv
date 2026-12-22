@@ -230,6 +230,8 @@ E5 (sel status kosong/NBSP/BOM/ZWSP/"-" bukan bukti) · E1 dasar (hasil tidak be
 
 ## T2.7 Yang perlu CEO putuskan
 
+> **✅ DIJAWAB CEO 23 Des 2026:** W-7 → **#134** (opsi A + R7-F5) · W-8 → **#135** (opsi A). Instruksi tahap 3 dikirim ke developer PR #7.
+
 | No | Usulan | Rekomendasi auditor |
 |---|---|---|
 | W-7(a) | Alasan selisih non-lengket tetap "berkas terakhir menentukan" | **Opsi A** (biarkan) **dengan** perbaikan T2-5 sekarang; tinjau ulang opsi B setelah UAT berkas settlement asli |
