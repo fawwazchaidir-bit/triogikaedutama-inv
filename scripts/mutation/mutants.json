@@ -1418,8 +1418,8 @@
     "id": "R7-C2b-bell-mismatch-zero",
     "why": "R7-C2 bagian 2: hitungan selisih settlement selalu 0 (selisih tidak pernah sampai ke lonceng/ringkasan)",
     "file": "src/server/services/integration-settlement.ts",
-    "find": ".length, mismatch, staleDays: STALE_UNMATCHED_DAYS }",
-    "replace": ".length, mismatch: 0, staleDays: STALE_UNMATCHED_DAYS }",
+    "find": "mismatch: rows.filter((r) => r.status === \"SELISIH\").length, staleDays: STALE_UNMATCHED_DAYS }",
+    "replace": "mismatch: 0, staleDays: STALE_UNMATCHED_DAYS }",
     "targets": [
       {
         "project": "integration",
