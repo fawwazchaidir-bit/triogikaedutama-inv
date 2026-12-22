@@ -24,6 +24,7 @@ import { createDraftTx, issueInvoiceTx } from "./invoices";
 import { peekNextInvoiceNumber } from "./numbering";
 import { closeOpenExceptionsTx, recordIntegrationException } from "./integration-events";
 import { createSettlementMatchTx } from "./integration-settlement";
+import { isPkpForIntegration } from "./pkp-status";
 import { derivePaymentStatus } from "@/lib/finance/calculate";
 import { isValidIsoDate } from "@/lib/finance/due-date";
 import { formatRupiah } from "@/lib/finance/money";
@@ -599,14 +600,23 @@ export function assertFraudAccepted(m: { transactionStatus: "settlement" | "capt
  * Event berikutnya untuk pesanan yang invoicenya SUDAH terbit tidak diperiksa (tidak ada invoice baru; uang yang diterima tetap harus dicatat), dan jalur
  * invoice manual tidak disentuh.
  */
-async function assertNonPkp(tx: Tx): Promise<void> {
-  const s = await tx.companySettings.findUnique({ where: { id: 1 }, select: { isPkp: true } });
-  if (!s?.isPkp) return;
+async function assertNonPkp(tx: Tx, invoiceDate: string): Promise<void> {
+  // [LMS-F7, #129(c)] Selain profil pajak, saklar status PKP manual (tanggal berlaku ≤ tanggal invoice) juga menahan pesanan: gagal-aman, salah satu cukup.
+  const { pkp, source } = await isPkpForIntegration(tx, invoiceDate);
+  if (!pkp) return;
+  if (source === "switch") throw pkpSwitchMismatch(invoiceDate);
   throw invalid(
     "TAX_PROFILE_MISMATCH",
     "Pengaturan perusahaan menandai lembaga sebagai PKP (Pengusaha Kena Pajak), padahal invoice dari web diterbitkan tanpa PPN (keputusan #110: lembaga non-PKP). Pesanan ini tidak diterbitkan agar tidak ada invoice tanpa PPN pada perusahaan PKP; tidak ada yang dibuat di FMS. Administrator memeriksa Pajak → Ubah profil pajak: bila lembaga memang bukan PKP, koreksi lalu Finance klik Proses ulang; bila sudah PKP, integrasi belum mendukung PPN dan perlu keputusan baru.",
   );
 }
+
+/** [LMS-F7, #129(c)] Penolakan karena saklar status PKP (bukan profil pajak) aktif pada tanggal invoice. Alasan yang sama (`TAX_PROFILE_MISMATCH`), pesan menyebut saklarnya. */
+export const pkpSwitchMismatch = (invoiceDate: string): AppError =>
+  invalid(
+    "TAX_PROFILE_MISMATCH",
+    `Saklar status PKP (Pajak → Penjualan & PKP) menandai lembaga sebagai PKP sejak tanggal berlaku ≤ ${invoiceDate}, padahal invoice integrasi diterbitkan tanpa PPN (keputusan #110, #129). Pesanan ini tidak diterbitkan; tidak ada yang dibuat di FMS. Bila status PKP dicatat keliru, Administrator mencatat koreksinya lalu Finance klik Proses ulang; bila lembaga memang sudah PKP, integrasi belum mendukung PPN — tangani manual lalu Tandai selesai.`,
+  );
 
 // ───────────────────────────── Pemrosesan ─────────────────────────────
 
@@ -785,7 +795,7 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
     programPeriod = periodSourceOf(inv.items[0]);
   } else {
     // [v1.2, #110] Event pertama pesanan ini akan MENERBITKAN invoice tanpa PPN: tolak lebih dulu bila profil pajak perusahaan PKP (pra-cek murni, sebelum ada yang dibuat).
-    await assertNonPkp(tx);
+    await assertNonPkp(tx, date);
     // Event pertama pesanan ini: nominal diperiksa terhadap totalBill SEBELUM ada yang dibuat.
     assertKindFits(kind, pay.amount, { total: reg.pricing.totalBill, paid: 0, balance: reg.pricing.totalBill });
     // Periode program (v1.1): pra-cek MURNI (hanya membaca accrualStartDate dan bendera produk), setelah jenis/nominal dan SEBELUM nomor invoice dicek/dialokasikan.
