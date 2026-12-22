@@ -91,11 +91,12 @@ nomor_invoice;no_baris;tanggal_mulai;tanggal_selesai;catatan
 | `no_tagihan` | ✔ | Nomor invoice/nota dari pemasok. Bila tidak bernomor: `TANPA-NO-<tanggal>-<urut>`, contoh `TANPA-NO-20261220-1` |
 | `tanggal_tagihan` | ✔ | Tanggal **tagihan diterima/diterbitkan pemasok** (bukan tanggal bayar) |
 | `jatuh_tempo` | ✔ | Tanggal jatuh tempo. Bila tidak ada, sama dengan `tanggal_tagihan` |
-| `kode_akun` | ✔ | Akun beban/aset dari `REFERENSI_kode-akun.csv` |
+| `kode_akun` | ✔ | **Akun beban** dari `REFERENSI_kode-akun.csv` (FMS menolak akun lain pada tagihan pemasok) |
 | `nominal` | ✔ | Nilai **sebelum PPN** (DPP). Lihat perbedaan G0-3/G0-6 di bawah |
 | `ppn_masukan` | ✔ | PPN pada tagihan. Isi `0` bila pemasok bukan PKP / tanpa PPN |
 | `keterangan` | — | Mis. "Honor asesor ToT batch 2, 3 hari" |
 
+- **Pembelian aset secara kredit** (peralatan, kendaraan) yang belum dibayar **tidak** dimasukkan ke G0-3/G0-6, karena tagihan pemasok di FMS hanya untuk akun beban. Laporkan terpisah ke Finance Manager untuk dicatat lewat jurnal.
 - **Satu tagihan berisi beberapa jenis beban** (mis. sewa ruang + konsumsi): tulis **satu baris per jenis beban** dengan `pemasok` dan `no_tagihan` yang sama. PPN ditulis pada baris yang bersangkutan.
 - **G0-3 (pembuka, per 31 Des 2026):** `nominal` dan `ppn_masukan` = **bagian yang BELUM dibayar per 31 Des 2026**. Tagihan yang sudah lunas tidak dicantumkan. Tagihan yang dibayar sebagian dicantumkan sisanya saja, dan sebut "dibayar sebagian" di `keterangan`.
 - **G0-6 (2027):** register sementara untuk tagihan yang diterima **1 Jan 2027 s.d. FMS versi baru live**. G0-6 **tidak diimpor**: setelah live, setiap baris diketik di menu *Tagihan Pemasok* FMS, lalu tagihan berikutnya dicatat langsung di FMS. `nominal` dan `ppn_masukan` = **nilai penuh tagihan**, walaupun langsung dibayar di bulan yang sama. Pembayarannya tetap dicatat seperti biasa di FMS (Pengeluaran). Tulis no. tagihan di kolom referensi pengeluaran FMS supaya nanti bisa ditautkan.
