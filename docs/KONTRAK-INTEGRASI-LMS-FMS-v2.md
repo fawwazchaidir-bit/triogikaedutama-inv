@@ -1,6 +1,6 @@
 # Kontrak Integrasi LMS → FMS v2 dan Pembagian Tugas
 
-> **Status:** v2, disusun sesi audit 22 Des 2026 atas keputusan CEO **#125–#131**. Menggantikan draf v1 (`docs/KONTRAK-INTEGRASI-LMS-FMS-v1.md` di branch `claude/jolly-brown-k2zgu0`, 20 Des 2026).
+> **Status:** v2, disusun sesi audit 22 Des 2026 atas keputusan CEO **#125–#133**. Menggantikan draf v1 (`docs/KONTRAK-INTEGRASI-LMS-FMS-v1.md` di branch `claude/jolly-brown-k2zgu0`, 20 Des 2026).
 > **Dasar:** keputusan #104–#129 (`BUSINESS-DECISIONS.md`); kontrak integrasi web utama `docs/INTEGRASI-WEB-UTAMA.md` v1.2 (PR #7); `docs/INTEGRATION.md`.
 > **Prasyarat FMS:** PR #7 sudah masuk `main`. Pengembangan FMS untuk LMS dimulai di branch terpisah **setelah** itu.
 
@@ -10,7 +10,7 @@
 
 | Butir v1 | v2 | Keputusan |
 |---|---|---|
-| Endpoint baru `POST /lms-sales`, scope `lms-sales:write` | **Tidak dibuat.** LMS memakai mesin integrasi PR #7 sebagai **kredensial mesin kedua**; bentuk pesanan LMS (bundle) ditambahkan **aditif** | #126 |
+| Endpoint baru `POST /lms-sales`, scope `lms-sales:write` | **Dibuat dengan format kontrak final LMS** (pengirim LMS tidak diubah), sebagai lapisan penerjemah tipis di atas **mesin integrasi PR #7** (kredensial mesin kedua) | #126 direvisi #133 |
 | "Kwitansi lunas" seri LMS | **Invoice terbit + pembayaran penuh** otomatis, seri nomor terpisah `LMS-YYYY-NNNNNN` | #128 |
 | Go-live dan backfill Januari **sebelum** tutup buku Januari | Go-live **setelah** tutup buku akrual Januari 2027; backfill hanya untuk bulan yang belum ditutup | #125 |
 | Akun kliring "Saldo Midtrans" sendiri | **Satu** akun penampung #108 bersama web utama (akun merchant Midtrans sama) | #127, #130 |
@@ -31,9 +31,9 @@ Yang **tetap** dari v1 (keputusan finance 20 Des, menjadi isi kontrak ini): pemi
 
 ---
 
-## 3. Bentuk pesanan LMS (aditif pada kontrak v1.2)
+## 3. Bentuk pesanan LMS
 
-Tim FMS menetapkan nama endpoint/field final di kontrak v1.3 (`INTEGRASI-WEB-UTAMA.md`) dan memberitahu tim LMS. Isi minimal yang wajib dibawa:
+**#133:** bentuk kiriman, kode respons, dan `reason` mengikuti **kontrak final LMS** yang sudah dibangun pengirim LMS (repo LMS); FMS menyesuaikan diri. Tabel di bawah adalah **isi minimal** yang wajib ada di kontrak LMS itu; kekurangan atau pertentangan dengan keputusan FMS dicatat sebagai usulan, dan yang berlaku keputusan FMS:
 
 | Isi | Aturan |
 |---|---|
@@ -70,8 +70,8 @@ Tugas terpisah, bukan prasyarat: aturan akses web utama (2 tahun, E17 `Enrollmen
 
 | # | Tugas |
 |---|---|
-| F-1 | Kredensial mesin kedua untuk LMS (pengguna sistem sendiri, scope yang sama), seri nomor invoice `LMS-` per kredensial/sumber |
-| F-2 | Bentuk pesanan multi-item (§3) secara **aditif**; kiriman web utama v1.2 tidak berubah; kontrak naik ke v1.3 |
+| F-1 | Endpoint `POST /api/integration/v1/lms-sales` (`machineRoute`, HMAC, Idempotency-Key) dengan **format kontrak final LMS**; kredensial mesin LMS (pengguna sistem sendiri, scope khusus LMS); seri nomor invoice `LMS-` |
+| F-2 | Lapisan penerjemah `lms-sales` → mesin PR #7 (multi-item, masa akses per item); endpoint web utama v1.2 **tidak berubah**; selisih kontrak LMS vs keputusan FMS dicatat di `USULAN-KEPUTUSAN.md` sebelum dikodekan |
 | F-3 | Kode produk `EL-` dicadangkan seperti `WEB-` (staf tidak bisa membuat/mengubah); produk `EL-` dibuat Finance, bukan otomatis; tidak dikenal → `PRODUCT_CODE_UNKNOWN` |
 | F-4 | Periode program per baris = masa akses item; pengakuan harian lewat mesin akrual yang ada |
 | F-5 | Penolakan tambahan §3 masuk katalog alasan dan kotak Pengecualian; batas Rp5.000.000 |
