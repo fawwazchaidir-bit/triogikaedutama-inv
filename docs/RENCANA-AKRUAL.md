@@ -84,6 +84,15 @@ Dikonfirmasi langsung oleh CEO di sesi audit atas [`KEPUTUSAN-CEO-2026-12-20.md`
 | **K-25** | PR #6 di-merge 21 Des 2026, pengecualian #97 (jadwal merge) dan #98(b) (review sebelum merge) khusus PR ini (#102). | Deploy produksi tetap menurut #97 dan gerbangnya. |
 | **K-26** | Test integrasi lama boleh disesuaikan berbatas mode akrual aktif: 7 berkas + `integration-env.ts`, 2 skip beralasan (#103, perluasan #90(b)). | Mode biasa: masukan & assertion identik. |
 
+### 1f. Keputusan CEO 22 Desember 2026 (U-5, audit ulang PR #7)
+
+| Kode | Keputusan | Konsekuensi teknis |
+|---|---|---|
+| **K-27** | Paket PR #5 tetap `7a7d490`; kolom nota kredit laporan Piutang di akhir sejak P6-8; pengguna ekspor diberi tahu (#118). | Deploy terpisah: kolom CSV bergeser dua kali (diumumkan). |
+| **K-28** | Pengecualian §2 untuk integrasi website (PR #7) disahkan (#119): kolom baru di 5 tabel lama, 2 trigger "hanya menolak" atas data eksternal, indeks unik pelanggan parsial, 14 test lama (diperluas). | Daftar di §2; test bukti kesetaraan W-3 + test emas kas wajib lulus. |
+| **K-29** | Integrasi tidak mengubah buku akrual; go-live tetap setelah tutup buku Januari 2027 (#122, #104). | Akun Midtrans bersaldo awal ≥ `S`. |
+| **K-30** | Pengecualian integrasi OPEN ≤ akhir bulan memblokir tutup buku (#123). | Butir daftar periksa WAJIB, bukan SOFT. |
+
 ---
 
 ## 2. Aturan main yang tidak boleh dilanggar
@@ -108,6 +117,11 @@ Ini **syarat penerimaan setiap WP**. Pull request yang melanggar salah satunya d
      tabel tetap append-only. Layanan entri kas, bayar tagihan pemasok, dan nota kredit menyaring jejak menurut `scope` (jejak cakupan lain =
      `REQUEST_KEY_MISMATCH`, bukan `REQUEST_CANCELLED`; `tests/integration/r6-a4-tombstone-scope.test.ts`).
      Trigger baru berikutnya pada tabel lama: wajib catatan keputusan + test, dan ditambahkan ke daftar ini.
+   - **Pengecualian integrasi website, PR #7 (keputusan #119, usulan W-3):** migrasi `20261223000000_integration_participant_payments` —
+     kolom baru nullable/berbawaan netral di `invoices`, `payments`, `customers`, `users`, `api_clients` (+ `20261224000100` `api_clients.invoiceTermDays`);
+     trigger `invoices_external_immutable` dan `customers_external_immutable` (hanya menolak, hanya atas baris bertanda asal eksternal);
+     indeks unik `customers_normalizedName_cityKey_key` diganti indeks parsial `customers_identity_manual_key` (`WHERE "externalSource" IS NULL`).
+     Pengecualian §2.4: 14 test lama (daftar di `USULAN-KEPUTUSAN.md` W-3 butir 4) — daftar menu/izin/kategori notifikasi diperluas, tidak ada assertion dilonggarkan.
    - Pengecualian §2.4 yang disahkan (keputusan #90, audit C-17): dua assertion test lama diubah — daftar izin di `tests/unit/finance-misc.test.ts` (izin baru §7) dan kode akun uji 1-1500 → 1-1600 di `tests/integration/ledger-round2-adversarial.test.ts` (1-1500 dicadangkan buku akrual).
    - Pengecualian §2.4 P0-2 (audit B-04, INSTRUKSI-P0 §3 P0-2 "mesin tidak `throw` atas data bisnis"): dua assertion test lama yang menegaskan buku akrual **gagal disusun** pada data rusak lewat SQL diubah menjadi "buku tersusun + diagnostik": `tests/integration/report-accrual-round1.test.ts` (pembayaran merujuk invoice tidak terbit: dulu 409 & kartu pajak galat → kini spanduk "Data perlu ditinjau") dan `tests/integration/accrual-period-round1.test.ts` (jadwal prabayar di bawah amortisasi: dulu `verifyAccrualSnapshots` melempar → kini diagnostik `PREPAID_BELOW_AMORTIZED` dilaporkan `db:reconcile`). Assertion `toThrow` mesin di test unit lama TIDAK diubah: mode bawaan mesin (ketat) tetap melempar dengan pesan yang sama; produksi memakai mode `diagnose`.
    - Pengecualian §2.4 B-11 cabang B (keputusan #89): model bayangan `tests/unit/accrual-engine-fuzz.test.ts` (R5 dan kaki PPN R3c) — model lama mengenkode residu 2-1210 yang dihapus #89.
@@ -116,8 +130,7 @@ Ini **syarat penerimaan setiap WP**. Pull request yang melanggar salah satunya d
    - Pengecualian §2.4 matriks peran (keputusan #90, catatan auditor; audit PR #6 A-05(b), dicatat R6-A4): `tests/integration/role-matrix.test.ts` diubah di PR #5
      (WP-06 … WP-10) — impor layanan buku akrual dan baris/kasus baru untuk izin & halaman akrual; dua baris impor lama diperluas
      (`getJournalBook`, `getAccountLedger` ditambahkan di samping `getTrialBalance`, `runStatement`). Kasus lama tetap dengan assertion yang sama.
-   - Perubahan urutan hash foto C-18 (`src/server/services/period-hash.ts`, dipakai juga foto buku kas): **belum bernomor keputusan** — diajukan sebagai
-     usulan U-2 di [`USULAN-KEPUTUSAN.md`](USULAN-KEPUTUSAN.md), menunggu CEO (#98a).
+   - Perubahan urutan hash foto C-18 (`src/server/services/period-hash.ts`, dipakai juga foto buku kas): disahkan keputusan **#100** (usulan U-2, K-23).
 3. **Data akrual-saja disimpan di tabel baru**: rencana pengakuan, nota kredit, tagihan pemasok, tautan pembayaran tagihan, jadwal prabayar, jurnal penyesuaian akrual, dan foto periode akrual. Tabel `invoices`, `payments`, `cash_entries`, `journal_entries`, dan `accounting_periods` beserta kolomnya **tidak diubah**. Satu-satunya pengecualian adalah kolom input baru pada `invoice_items` (WP-03).
 4. **Semua pagar regresi berikut wajib lulus di CI:**
    - Seluruh test yang ada lulus **tanpa diubah**.

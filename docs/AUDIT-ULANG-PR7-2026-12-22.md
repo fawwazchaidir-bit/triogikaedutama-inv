@@ -112,6 +112,9 @@ Keputusan #108 berbunyi "sistem **mewajibkan** akun penerima = akun penampung (b
 
 ## 4. Yang perlu Bapak putuskan
 
+> **✅ DIJAWAB CEO 22 Des 2026:** 4a setuju → **#119** · 4b opsi A → **#120** · 4c opsi C → **#121** · 4d tetap #104 → **#122** · 4e wajib bersih → **#123**.
+> Instruksi perbaikan tahap 2: [`INSTRUKSI-PERBAIKAN-PR7.md`](INSTRUKSI-PERBAIKAN-PR7.md) §8.
+
 | No | Pertanyaan | Rekomendasi auditor |
 |---|---|---|
 | **4a (W-3)** | Sahkan pengecualian aturan main: kolom baru di 5 tabel lama, 2 trigger "hanya menolak", indeks unik pelanggan parsial, dan 14 test lama yang diubah (daftar diperluas, tidak dilonggarkan) | ✅ **Setuju (opsi A).** Bukti kesetaraan data lama lengkap (checksum 50 tabel lama identik setelah migrasi, test emas kas tidak berubah) |
