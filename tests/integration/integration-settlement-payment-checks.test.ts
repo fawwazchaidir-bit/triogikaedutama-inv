@@ -131,12 +131,19 @@ describe("pemeriksaan pembayaran: pembayaran web terbukti hanya setelah COCOK", 
 });
 
 describe("tutup buku: jalur penutupan TIDAK memakai mesin pemeriksaan pembayaran/pencocokan settlement (peringatan tidak dapat menggagalkannya)", () => {
-  it("tidak ada layanan tutup buku/kunci buku yang mengimpor payment-checks atau integration-settlement", () => {
+  it("tidak ada layanan tutup buku/kunci buku yang mengimpor payment-checks atau integration-settlement — kecuali periods.ts yang HANYA mengambil hitungan bersama untuk butir PERINGATAN (R7-E3)", () => {
     const dir = path.resolve(__dirname, "../../src/server/services");
-    for (const f of ["periods.ts", "accrual-periods.ts", "accrual-period-lock.ts", "accrual-opening.ts", "books-lock.ts", "period-hash.ts", "accrual-integrity.ts"]) {
+    for (const f of ["accrual-periods.ts", "accrual-period-lock.ts", "accrual-opening.ts", "books-lock.ts", "period-hash.ts", "accrual-integrity.ts"]) {
       const src = readFileSync(path.join(dir, f), "utf8");
       expect(src, f).not.toMatch(/payment-checks|integration-settlement/);
     }
+    // R7-E3 (#123 + #121): periods.ts menambah butir SOFT `settlement-review` dari SATU hitungan bersama (`countSettlementAttention`) — tidak pernah mesin pemeriksaan pembayaran, dan tidak ada
+    // impor lain dari modul pencocokan (peringatan tidak boleh menjadi penghalang: butirnya SOFT, diuji di period-settlement-review.test.ts).
+    const periods = readFileSync(path.join(dir, "periods.ts"), "utf8");
+    expect(periods).not.toMatch(/payment-checks/);
+    const settlementImports = periods.split("\n").filter((l) => /^import .*from ".*integration-settlement.*";?\s*$/.test(l));
+    expect(settlementImports).toEqual(['import { STALE_UNMATCHED_DAYS, countSettlementAttention } from "./integration-settlement";']);
+    expect(periods).toMatch(/add\("settlement-review", .*"SOFT"/);
   });
 });
 
