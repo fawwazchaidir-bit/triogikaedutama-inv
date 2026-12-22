@@ -617,7 +617,7 @@ describe("daftar pembayaran web & ringkasan; izin; route", () => {
     const edge = await web("SIM-EDGE", { payment: { paidAt: `${D(2)}T10:00:00+07:00` } }, "trx-edge"); // tepat 2 hari: BELUM terlambat (batasnya "lebih dari 2")
     await imp(csv(line("SIM-NEW", "trx-new", "1004440"), line("SIM-EDGE", "trx-edge", "5")));
     const all = await listSettlementMatches(fx.finance, {});
-    expect(all.summary).toEqual({ total: 3, belumDicocokkan: 1, cocok: 1, selisih: 1, belumLebihDari2Hari: 1, staleDays: 2, missingRows: 0 });
+    expect(all.summary).toEqual({ total: 3, belumDicocokkan: 1, cocok: 1, selisih: 1, belumLebihDari2Hari: 1, staleDays: 2, selisihBelumDitinjau: 1, belumLebihDari2HariBelumDitinjau: 1, missingRows: 0 }); // R7-E8: tanpa catatan tinjauan, yang belum ditinjau = semuanya
     expect(all.items.map((i) => [i.midtransOrderId, i.status, i.stale, i.ageDays])).toEqual([["SIM-OLD", "BELUM_DICOCOKKAN", true, 5], ["SIM-EDGE", "SELISIH", false, 2], ["SIM-NEW", "COCOK", false, 1]]);
     expect((await listSettlementMatches(fx.finance, { staleOnly: "1" })).items.map((i) => i.paymentId)).toEqual([old.paymentId]);
     expect((await listSettlementMatches(fx.finance, { status: "SELISIH" })).items[0]).toMatchObject({

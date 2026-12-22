@@ -19,6 +19,7 @@ import { getDashboard } from "@/server/services/dashboard";
 import { getIntegrationException, listIntegrationExceptions, reprocessIntegrationException, resolveIntegrationException } from "@/server/services/integration-exceptions";
 import { listApiClients } from "@/server/services/integration-clients";
 import { getSettlementBatch, importSettlementCsv, listSettlementBatches, listSettlementMatches, previewSettlementImport } from "@/server/services/integration-settlement";
+import { reviewSettlementMatch } from "@/server/services/integration-settlement-review";
 import { designateClearingAccount, listClearingAccounts, revokeClearingAccount } from "@/server/services/integration-clearing-accounts";
 import { rescheduleInvoice } from "@/server/services/revenue-plans";
 import { createProduct } from "@/server/services/products";
@@ -165,6 +166,7 @@ const CASES: Case[] = [
   { name: "lihat rincian impor laporan settlement Midtrans (#113)", run: (a) => getSettlementBatch(a, RANDOM, {}), allow: FIN },
   { name: "pratinjau impor laporan settlement Midtrans (#113)", run: (a) => previewSettlementImport(a, {}), allow: FIN },
   { name: "impor laporan settlement Midtrans (#113)", run: (a) => importSettlementCsv(a, {}), allow: FIN },
+  { name: "catatan tinjauan settlement: selisih / belum dicocokkan (#121)", run: (a) => reviewSettlementMatch(a, RANDOM, { reason: "Uji matriks peran", reasonAtReview: "NOMINAL_BERBEDA" }), allow: FIN },
 ];
 
 describe("matriks peran × aksi", () => {

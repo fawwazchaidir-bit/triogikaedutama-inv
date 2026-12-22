@@ -17,6 +17,10 @@ import {
 import {
   SETTLEMENT_REASONS, decidePaymentWithHistory, duplicateKey, isSettlementReason, type EvidenceRow, type PaymentDecision, type SettlementReasonCode,
 } from "@/lib/integration/settlement-match";
+import {
+  isSettlementReviewed, isStaleUnmatched, settlementNeedsAttention, settlementReviewKey, type SettlementReviewDto, type SettlementReviewKey,
+} from "@/lib/integration/settlement-review";
+import { loadLatestReviewMarks, loadReviewHistories } from "./integration-settlement-review";
 import { uuid } from "@/lib/validation/common";
 
 /**
@@ -33,6 +37,9 @@ import { uuid } from "@/lib/validation/common";
  *     (`loadSettlementHistory`); refund/chargeback dan fraud selain accept tidak hilang karena laporan lama diimpor ulang (aturan lengkapnya di lib/integration/settlement-match.ts).
  *   • Perubahan status yang membalik keputusan sebelumnya (COCOK → SELISIH atau SELISIH → COCOK) TIDAK diam-diam: masuk audit log (`integration.settlement.status-changed`),
  *     dihitung di berkas impor (`changedCount`), dan ditandai di hasil impor.
+ *   • CATATAN TINJAUAN (R7-E8, #121): pembayaran SELISIH / BELUM_DICOCOKKAN dapat diberi catatan tinjauan (`integration-settlement-review.ts`; tabel `integration_settlement_reviews`,
+ *     append-only). Lonceng, ringkasan harian, dan butir peringatan tutup buku hanya menghitung yang BELUM ditinjau menurut SATU aturan efektif (`lib/integration/settlement-review.ts`;
+ *     dibuka kembali otomatis bila impor mengubah alasan atau membalik keputusan — dihitung, tanpa UPDATE); tab status dan daftar tetap menampilkan semuanya.
  *   • TIDAK mengubah buku: pencocokan hanya bukti. Tidak ada jurnal, tidak ada pembayaran/invoice yang diubah; selisih pencairan (4-2100 / 6-1800, #109) TIDAK diautomasi di sini.
  */
 
@@ -99,6 +106,8 @@ export interface SettlementState {
   reasonDetail: string | null;
   matchedAt: string | null;
   settlementDate: string | null;
+  /** Berkas impor yang menetapkan keadaan sekarang (null selama BELUM_DICOCOKKAN) — bagian dari aturan "sudah ditinjau" (R7-E8). */
+  batchId: string | null;
 }
 /** Status pencocokan untuk sekumpulan pembayaran (kunci = paymentId). Pembayaran web tanpa baris dianggap BELUM_DICOCOKKAN oleh pemanggil. Tanpa pemeriksaan izin (dipakai mesin pemeriksaan pembayaran). */
 export async function loadSettlementStates(db: Pick<Tx, "integrationSettlementMatch">, paymentIds: string[]): Promise<Map<string, SettlementState>> {
@@ -106,7 +115,7 @@ export async function loadSettlementStates(db: Pick<Tx, "integrationSettlementMa
   const rows = await db.integrationSettlementMatch.findMany({ where: { paymentId: { in: paymentIds } } });
   return new Map(rows.map((r) => [r.paymentId, {
     status: r.status, reasonCode: isSettlementReason(r.reasonCode) ? r.reasonCode : null, reasonDetail: r.reasonDetail,
-    matchedAt: r.matchedAt?.toISOString() ?? null, settlementDate: r.settlementDate ? dateToIso(r.settlementDate) : null,
+    matchedAt: r.matchedAt?.toISOString() ?? null, settlementDate: r.settlementDate ? dateToIso(r.settlementDate) : null, batchId: r.batchId,
   }]));
 }
 
@@ -122,6 +131,8 @@ export const settlementMatchListSchema = z.object({
   status: optional(z.enum(["BELUM_DICOCOKKAN", "COCOK", "SELISIH"], { error: "Status harus BELUM_DICOCOKKAN, COCOK, atau SELISIH" })),
   /** Hanya yang BELUM_DICOCOKKAN dan umurnya lebih dari sekian hari (sejak tanggal bayar WIB). */
   staleOnly: optional(z.union([z.boolean(), z.enum(["1", "true"]).transform(() => true)])),
+  /** Tinjauan (R7-E8): `belum` = SELISIH/BELUM_DICOCOKKAN yang belum ditinjau (atau tinjauannya sudah tidak berlaku); `sudah` = yang catatan terbarunya masih menutup keadaan sekarang. */
+  review: optional(z.enum(["belum", "sudah"], { error: "Tinjauan harus belum atau sudah" })),
   q: optional(z.string().trim().max(100, "Kata kunci maksimal 100 karakter")),
   page: optional(z.coerce.number({ error: "Halaman harus berupa angka" }).int().min(1)),
   pageSize: optional(z.coerce.number({ error: "Ukuran halaman harus berupa angka" }).int().min(1).max(100)),
@@ -470,9 +481,16 @@ export interface SettlementMatchDto {
   reason: SettlementReasonCode | null; reasonLabel: string | null; reasonDetail: string | null;
   /** Umur sejak tanggal bayar (hari kalender WIB); null bila waktu bayar tidak diketahui. */
   ageDays: number | null; stale: boolean;
+  /**
+   * CATATAN TINJAUAN (R7-E8, #121). `reviewKey` = keadaan yang dapat ditinjau (BELUM_DICOCOKKAN atau kode alasan selisih; dikirim kembali saat meninjau), null untuk COCOK.
+   * `reviewed` = catatan terbaru masih menutup keadaan sekarang (`review` = catatan itu); `reviews` = SEMUA catatan (terbaru di atas, append-only), termasuk yang sudah tidak berlaku.
+   */
+  reviewKey: SettlementReviewKey | null; reviewable: boolean; reviewed: boolean; review: SettlementReviewDto | null; reviews: SettlementReviewDto[];
 }
 export interface SettlementMatchSummary {
   total: number; belumDicocokkan: number; cocok: number; selisih: number; belumLebihDari2Hari: number; staleDays: number;
+  /** Yang BELUM ditinjau (angka lonceng): selisih, dan belum dicocokkan lebih dari `staleDays` hari. */
+  selisihBelumDitinjau: number; belumLebihDari2HariBelumDitinjau: number;
   /** Pembayaran web yang barisnya belum ada (dicatat sebelum fitur ini): dibuatkan oleh impor berikutnya atau `npm run db:settlement-backfill`. Tidak ada pada data baru. */
   missingRows: number;
 }
@@ -484,27 +502,64 @@ const ageInDays = (paidAt: Date | null, tz: string, today: string): number | nul
 const isStaleAge = (age: number | null): boolean => age !== null && age > STALE_UNMATCHED_DAYS;
 
 export interface SettlementAttention {
-  /** Pembayaran web BELUM_DICOCOKKAN yang umurnya lebih dari `staleDays` hari. */
+  /** Pembayaran web BELUM_DICOCOKKAN yang umurnya lebih dari `staleDays` hari dan BELUM ditinjau (R7-E8). */
   staleUnmatched: number;
-  /** Pembayaran web berstatus SELISIH (belum ada status "sudah ditinjau": hilang hanya bila laporan berikutnya membalikkannya menjadi COCOK). */
+  /** Pembayaran web berstatus SELISIH yang BELUM ditinjau (R7-E8, #121): yang sudah diberi catatan tinjauan tidak dihitung selama keadaannya tidak berubah. */
   mismatch: number;
   staleDays: number;
 }
+/** Satu pembayaran yang LAYAK diperhatikan: SELISIH (berapa pun umurnya) atau BELUM_DICOCOKKAN lebih dari `STALE_UNMATCHED_DAYS` hari — sudah/belum ditinjau ditandai. */
+export interface SettlementAttentionRow {
+  matchId: string; paymentId: string; status: "BELUM_DICOCOKKAN" | "SELISIH"; reasonCode: string | null; paidAt: Date | null; ageDays: number | null;
+  /** BELUM_DICOCOKKAN dan umurnya lebih dari `STALE_UNMATCHED_DAYS`. */
+  stale: boolean;
+  /** Catatan tinjauan terbaru masih menutup keadaan sekarang (aturan efektif, lib/integration/settlement-review.ts). */
+  reviewed: boolean;
+  /** `settlementNeedsAttention`: belum ditinjau DAN (SELISIH atau terlambat). Hanya baris inilah yang dihitung lonceng, ringkasan harian, dan butir tutup buku. */
+  needsAttention: boolean;
+}
 /**
- * Hitungan untuk lonceng dan ringkasan harian (#113, #117): dua angka, tanpa pemeriksaan izin (pemanggil — `getNotifications`/`enqueueSettlementDigest` — memastikan
- * penerimanya pemegang izin `integration:settlement`). Hanya membaca. `now` untuk uji (umur dihitung pada hari kalender zona waktu aplikasi).
+ * SATU sumber "pembayaran web yang perlu diperhatikan" untuk lonceng, ringkasan harian, kartu halaman, dan butir peringatan tutup buku (R7-E3 memakai `paidThrough`). Hanya membaca;
+ * tanpa pemeriksaan izin (pemanggil memastikan penerimanya pemegang izin `integration:settlement`). `now` untuk uji (umur dihitung pada hari kalender zona waktu aplikasi).
+ * `paidThrough` (YYYY-MM-DD, opsional) = hanya yang tanggal bayarnya (WIB) ≤ tanggal itu — mis. akhir bulan yang ditutup; waktu bayar tak diketahui (SELISIH) tetap dihitung (gagal-aman).
  */
-export async function countSettlementAttention(db: Pick<Tx, "integrationSettlementMatch"> = prisma, now: Date = new Date()): Promise<SettlementAttention> {
+export async function loadSettlementAttention(
+  db: Pick<Tx, "integrationSettlementMatch" | "integrationSettlementReview"> = prisma, now: Date = new Date(), opts: { paidThrough?: string } = {},
+): Promise<SettlementAttentionRow[]> {
   const tz = env().APP_TIMEZONE;
   const today = todayIso(tz, now);
-  const [belum, mismatch] = await Promise.all([
-    db.integrationSettlementMatch.findMany({ where: { status: "BELUM_DICOCOKKAN" }, select: { paidAt: true } }), // indeks (status, paidAt)
-    db.integrationSettlementMatch.count({ where: { status: "SELISIH" } }),
-  ]);
-  return { staleUnmatched: belum.filter((b) => isStaleAge(ageInDays(b.paidAt, tz, today))).length, mismatch, staleDays: STALE_UNMATCHED_DAYS };
+  const matches = await db.integrationSettlementMatch.findMany({
+    where: { status: { in: ["BELUM_DICOCOKKAN", "SELISIH"] } }, select: { id: true, paymentId: true, status: true, reasonCode: true, batchId: true, paidAt: true }, // indeks (status, paidAt)
+  });
+  const candidates = matches.flatMap((m) => {
+    const ageDays = ageInDays(m.paidAt, tz, today);
+    const stale = isStaleUnmatched({ status: m.status, ageDays }, STALE_UNMATCHED_DAYS);
+    if (m.status !== "SELISIH" && !stale) return []; // belum dicocokkan yang masih baru: tidak perlu perhatian (dan tidak perlu mencari catatannya)
+    if (opts.paidThrough && m.paidAt && todayIso(tz, m.paidAt) > opts.paidThrough) return [];
+    return [{ m, ageDays, stale }];
+  });
+  const marks = await loadLatestReviewMarks(db, candidates.map((c) => c.m.paymentId));
+  return candidates.map(({ m, ageDays, stale }): SettlementAttentionRow => {
+    const mark = marks.get(m.paymentId) ?? null;
+    return {
+      matchId: m.id, paymentId: m.paymentId, status: m.status as "BELUM_DICOCOKKAN" | "SELISIH", reasonCode: m.reasonCode, paidAt: m.paidAt, ageDays, stale,
+      reviewed: isSettlementReviewed(m, mark), needsAttention: settlementNeedsAttention(m, mark, { status: m.status, ageDays }, STALE_UNMATCHED_DAYS),
+    };
+  });
 }
 
-/** Daftar pembayaran web beserta status pencocokannya (+ ringkasan). Hanya membaca. */
+/**
+ * Hitungan untuk lonceng dan ringkasan harian (#113, #117, #121): dua angka, hanya yang BELUM ditinjau, tanpa pemeriksaan izin (pemanggil — `getNotifications`/`enqueueSettlementDigest` —
+ * memastikan penerimanya pemegang izin `integration:settlement`). Hanya membaca. Definisi "perlu perhatian" ada di `loadSettlementAttention` (satu untuk semua pemakai).
+ */
+export async function countSettlementAttention(
+  db: Pick<Tx, "integrationSettlementMatch" | "integrationSettlementReview"> = prisma, now: Date = new Date(), opts: { paidThrough?: string } = {},
+): Promise<SettlementAttention> {
+  const rows = (await loadSettlementAttention(db, now, opts)).filter((r) => r.needsAttention);
+  return { staleUnmatched: rows.filter((r) => r.status === "BELUM_DICOCOKKAN").length, mismatch: rows.filter((r) => r.status === "SELISIH").length, staleDays: STALE_UNMATCHED_DAYS };
+}
+
+/** Daftar pembayaran web beserta status pencocokannya (+ ringkasan). Hanya membaca. Tab status menampilkan SEMUANYA — catatan tinjauan hanya diberi tanda (dan dapat disaring). */
 export async function listSettlementMatches(actor: Actor, raw: unknown = {}): Promise<{ items: SettlementMatchDto[]; summary: SettlementMatchSummary; page: number; pageSize: number; filtered: number }> {
   assertCan(actor, SETTLEMENT_PERMISSION);
   const q = parseInput(settlementMatchListSchema, raw ?? {});
@@ -512,16 +567,27 @@ export async function listSettlementMatches(actor: Actor, raw: unknown = {}): Pr
   const tz = env().APP_TIMEZONE;
   const today = todayIso(tz);
   const ageOf = (paidAt: Date | null) => ageInDays(paidAt, tz, today);
-  const [counts, belum, missingRows] = await Promise.all([
+  const [counts, attention, missingRows] = await Promise.all([
     prisma.integrationSettlementMatch.groupBy({ by: ["status"], _count: { _all: true } }),
-    prisma.integrationSettlementMatch.findMany({ where: { status: "BELUM_DICOCOKKAN" }, select: { id: true, paidAt: true } }),
+    loadSettlementAttention(prisma, new Date()),
     prisma.payment.count({ where: { externalSource: WEB_PAYMENT_SOURCE, entryType: "PAYMENT", settlementMatch: null } }),
   ]);
   const n = (s: SettlementMatchStatus) => counts.find((c) => c.status === s)?._count._all ?? 0;
-  const staleIds = belum.filter((b) => isStaleAge(ageOf(b.paidAt))).map((b) => b.id);
-  const summary: SettlementMatchSummary = { total: n("BELUM_DICOCOKKAN") + n("COCOK") + n("SELISIH"), belumDicocokkan: n("BELUM_DICOCOKKAN"), cocok: n("COCOK"), selisih: n("SELISIH"), belumLebihDari2Hari: staleIds.length, staleDays: STALE_UNMATCHED_DAYS, missingRows };
+  const staleRows = attention.filter((a) => a.stale);
+  const staleIds = staleRows.map((a) => a.matchId);
+  const summary: SettlementMatchSummary = {
+    total: n("BELUM_DICOCOKKAN") + n("COCOK") + n("SELISIH"), belumDicocokkan: n("BELUM_DICOCOKKAN"), cocok: n("COCOK"), selisih: n("SELISIH"), belumLebihDari2Hari: staleIds.length, staleDays: STALE_UNMATCHED_DAYS,
+    selisihBelumDitinjau: attention.filter((a) => a.status === "SELISIH" && a.needsAttention).length, belumLebihDari2HariBelumDitinjau: staleRows.filter((a) => a.needsAttention).length, missingRows,
+  };
+  // Saringan tinjauan: yang BELUM ditinjau / SUDAH ditinjau menurut aturan efektif, di antara pembayaran yang dapat ditinjau (SELISIH + BELUM_DICOCOKKAN, berapa pun umurnya).
+  let reviewIds: string[] | null = null;
+  if (q.review) {
+    const reviewable = await prisma.integrationSettlementMatch.findMany({ where: { status: { in: ["BELUM_DICOCOKKAN", "SELISIH"] } }, select: { id: true, paymentId: true, status: true, reasonCode: true, batchId: true } });
+    const marks = await loadLatestReviewMarks(prisma, reviewable.map((m) => m.paymentId));
+    reviewIds = reviewable.filter((m) => isSettlementReviewed(m, marks.get(m.paymentId) ?? null) === (q.review === "sudah")).map((m) => m.id);
+  }
   const where: Prisma.IntegrationSettlementMatchWhereInput = {
-    ...(q.staleOnly ? { id: { in: staleIds } } : {}), ...(q.status ? { status: q.status } : {}),
+    ...(q.staleOnly ? { id: { in: staleIds } } : {}), ...(reviewIds ? { AND: [{ id: { in: reviewIds } }] } : {}), ...(q.status ? { status: q.status } : {}),
     ...(q.q ? { OR: [
       { midtransOrderId: { contains: q.q, mode: "insensitive" } }, { midtransTransactionId: { contains: q.q, mode: "insensitive" } }, { externalId: { contains: q.q, mode: "insensitive" } },
       { payment: { invoice: { OR: [{ number: { contains: q.q } }, { customerNameSnapshot: { contains: q.q, mode: "insensitive" } }] } } },
@@ -534,17 +600,22 @@ export async function listSettlementMatches(actor: Actor, raw: unknown = {}): Pr
       include: { payment: { select: { amount: true, invoiceId: true, invoice: { select: { number: true, customerNameSnapshot: true } } } } },
     }),
   ]);
+  const histories = await loadReviewHistories(prisma, new Map(rows.map((m) => [m.paymentId, m])));
   return {
     summary, page, pageSize, filtered,
     items: rows.map((m): SettlementMatchDto => {
       const age = ageOf(m.paidAt);
       const reason = isSettlementReason(m.reasonCode) ? m.reasonCode : null;
+      const reviews = histories.get(m.paymentId) ?? [];
+      const review = reviews.find((r) => r.current) ?? null;
+      const key = settlementReviewKey(m);
       return {
         id: m.id, paymentId: m.paymentId, invoiceId: m.payment.invoiceId, invoiceNumber: m.payment.invoice.number, customerName: m.payment.invoice.customerNameSnapshot, externalId: m.externalId,
         midtransOrderId: m.midtransOrderId, midtransTransactionId: m.midtransTransactionId, expectedAmount: Number(m.expectedAmount), amount: Number(m.payment.amount),
         paidAt: m.paidAt?.toISOString() ?? null, status: m.status, matchedAt: m.matchedAt?.toISOString() ?? null, settlementDate: m.settlementDate ? dateToIso(m.settlementDate) : null,
         reportAmount: m.reportAmount === null ? null : Number(m.reportAmount), reason, reasonLabel: reason ? SETTLEMENT_REASONS[reason].label : null, reasonDetail: m.reasonDetail,
         ageDays: age, stale: m.status === "BELUM_DICOCOKKAN" && isStaleAge(age),
+        reviewKey: key, reviewable: key !== null, reviewed: review !== null, review, reviews,
       };
     }),
   };

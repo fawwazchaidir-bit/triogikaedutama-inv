@@ -1942,5 +1942,360 @@
         "file": "tests/integration/pra-deploy-produk-web-sql.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-E8-effective-ignores-reason-at-review",
+    "why": "R7-E8 (#121): hitungan 'sudah ditinjau' tidak memeriksa reasonAtReview (alasan selisih berubah tetapi tinjauan lama masih menutup)",
+    "file": "src/lib/integration/settlement-review.ts",
+    "find": "return key !== null && latest.reasonAtReview === key && latest.batchIdAtReview === m.batchId;",
+    "replace": "return key !== null && latest.batchIdAtReview === m.batchId;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-review.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-effective-ignores-batch",
+    "why": "R7-E8 (#121): hitungan 'sudah ditinjau' tidak memeriksa berkas penetap (COCOK lalu SELISIH lagi dengan alasan sama tetap dianggap ditinjau)",
+    "file": "src/lib/integration/settlement-review.ts",
+    "find": "return key !== null && latest.reasonAtReview === key && latest.batchIdAtReview === m.batchId;",
+    "replace": "return key !== null && latest.reasonAtReview === key;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-review.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "dibuka kembali otomatis"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-effective-no-review-counts-as-reviewed",
+    "why": "R7-E8 (#121): pembayaran TANPA catatan dianggap sudah ditinjau",
+    "file": "src/lib/integration/settlement-review.ts",
+    "find": "if (!latest) return false;\n  const key = settlementReviewKey(m);\n  return key !== null",
+    "replace": "if (!latest) return true;\n  const key = settlementReviewKey(m);\n  return key !== null",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-review.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "lonceng hanya menghitung"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-reason-min-1",
+    "why": "R7-E8 (#121): alasan tinjauan minimal 5 karakter dilonggarkan menjadi 1 (validasi layanan dan layar)",
+    "file": "src/lib/integration/settlement-review.ts",
+    "find": "export const REVIEW_REASON_MIN = 5;",
+    "replace": "export const REVIEW_REASON_MIN = 1;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-review.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "alasan: minimal 5 karakter"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-marks-take-oldest-review",
+    "why": "R7-E8 (#121): hitungan memakai catatan TERLAMA, bukan yang terbaru (seq terbesar)",
+    "file": "src/server/services/integration-settlement-review.ts",
+    "find": "orderBy: [{ paymentId: \"asc\" }, { seq: \"desc\" }],\n  });\n  for (const r of rows) if (!out.has(r.paymentId))",
+    "replace": "orderBy: [{ paymentId: \"asc\" }, { seq: \"asc\" }],\n  });\n  for (const r of rows) if (!out.has(r.paymentId))",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "dibuka kembali otomatis"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-history-oldest-first",
+    "why": "R7-E8 (#121): riwayat tinjauan terlama di atas (seharusnya terbaru di atas) dan penanda 'berlaku' jatuh pada catatan lama",
+    "file": "src/server/services/integration-settlement-review.ts",
+    "find": "where: { paymentId: { in: [...matches.keys()] } }, orderBy: [{ paymentId: \"asc\" }, { seq: \"desc\" }]",
+    "replace": "where: { paymentId: { in: [...matches.keys()] } }, orderBy: [{ paymentId: \"asc\" }, { seq: \"asc\" }]",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "dibuka kembali otomatis"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-permission-removed",
+    "why": "R7-E8 (#121): izin integration:settlement dihapus dari layanan tinjauan (Staf dapat meninjau)",
+    "file": "src/server/services/integration-settlement-review.ts",
+    "find": "  assertCan(actor, PERMISSION);\n  const { id: paymentId }",
+    "replace": "  const { id: paymentId }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "izin: Finance Manager"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/role-matrix.test.ts",
+        "t": "catatan tinjauan settlement"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-system-user-allowed",
+    "why": "R7-E8 (#121): layanan tidak lagi menolak pengguna sistem integrasi sebagai peninjau",
+    "file": "src/server/services/integration-settlement-review.ts",
+    "find": "if (!me || me.isSystem) throw Errors.forbidden(",
+    "replace": "if (!me) throw Errors.forbidden(",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "izin: Finance Manager"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-idempotency-off",
+    "why": "R7-E8 (#121): klik ganda dengan alasan sama menggandakan catatan (idempotensi dimatikan)",
+    "file": "src/server/services/integration-settlement-review.ts",
+    "find": "if (latest && alreadyClosed && latest.reason === input.reason) return",
+    "replace": "if (latest && false && alreadyClosed && latest.reason === input.reason) return",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "IDEMPOTEN"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-state-changed-unchecked",
+    "why": "R7-E8 (#121): keadaan yang dilihat peninjau tidak dibandingkan dengan keadaan sekarang (impor sudah mengubahnya, catatan tetap tertulis)",
+    "file": "src/server/services/integration-settlement-review.ts",
+    "find": "if (input.reasonAtReview !== key) {",
+    "replace": "if (false) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "alasan: minimal 5 karakter"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-cocok-reviewable",
+    "why": "R7-E8 (#121): pembayaran COCOK tidak lagi ditolak untuk ditinjau",
+    "file": "src/server/services/integration-settlement-review.ts",
+    "find": "if (m.status === \"COCOK\") {",
+    "replace": "if (false) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "kelayakan"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "route manusia"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-bell-ignores-review",
+    "why": "R7-E8 (#121): lonceng/ringkasan harian menghitung semua tanpa memeriksa status ditinjau",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "const rows = (await loadSettlementAttention(db, now, opts)).filter((r) => r.needsAttention);",
+    "replace": "const rows = (await loadSettlementAttention(db, now, opts));",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "lonceng hanya menghitung"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "ringkasan harian"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-paid-through-ignored",
+    "why": "R7-E8 (#121; dipakai R7-E3): batas tanggal bayar (akhir bulan) diabaikan oleh hitungan bersama",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "if (opts.paidThrough && m.paidAt && todayIso(tz, m.paidAt) > opts.paidThrough) return [];",
+    "replace": "if (false) return [];",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "hitungan bersama untuk butir tutup buku"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-paid-through-utc",
+    "why": "R7-E8 (#121; dipakai R7-E3): batas tanggal bayar memakai tanggal UTC, bukan WIB",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "todayIso(tz, m.paidAt) > opts.paidThrough",
+    "replace": "m.paidAt.toISOString().slice(0, 10) > opts.paidThrough",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "hitungan bersama untuk butir tutup buku"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-review-filter-inverted",
+    "why": "R7-E8 (#121): saringan Tinjauan terbalik (belum ↔ sudah)",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "=== (q.review === \"sudah\")).map((m) => m.id);",
+    "replace": "!== (q.review === \"sudah\")).map((m) => m.id);",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "lonceng hanya menghitung"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-needs-attention-ignores-review",
+    "why": "R7-E8 (#121): definisi 'perlu perhatian' tidak memeriksa status ditinjau (hitungan bersama untuk lonceng/tutup buku)",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "needsAttention: settlementNeedsAttention(m, mark, { status: m.status, ageDays }, STALE_UNMATCHED_DAYS),",
+    "replace": "needsAttention: m.status === \"SELISIH\" || stale,",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "lonceng hanya menghitung"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-SQL-reason-min-off",
+    "why": "R7-E8 (#121): CHECK alasan >= 5 karakter dilonggarkan di basis data",
+    "kind": "sql",
+    "sql": {
+      "constraint": {
+        "table": "integration_settlement_reviews",
+        "name": "integration_settlement_reviews_reason_min5"
+      }
+    },
+    "find": ">= 5",
+    "replace": ">= 1",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "CHECK alasan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-SQL-append-only-off",
+    "why": "R7-E8 (#121): catatan tinjauan dapat diubah/dihapus (trigger append-only mati)",
+    "kind": "sql",
+    "sql": {
+      "function": "trg_integration_settlement_reviews_append_only()"
+    },
+    "find": "RAISE EXCEPTION",
+    "replace": "RETURN NEW; RAISE EXCEPTION",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "append-only"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-SQL-cocok-allowed",
+    "why": "R7-E8 (#121): basis data menerima catatan tinjauan atas pembayaran COCOK",
+    "kind": "sql",
+    "sql": {
+      "function": "trg_integration_settlement_reviews_check()"
+    },
+    "find": "IF m.\"status\" = 'COCOK' THEN",
+    "replace": "IF false THEN",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "pagar saat dimasukkan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-SQL-state-unchecked",
+    "why": "R7-E8 (#121): basis data tidak membandingkan keadaan yang ditinjau dengan keadaan pencocokan sekarang",
+    "kind": "sql",
+    "sql": {
+      "function": "trg_integration_settlement_reviews_check()"
+    },
+    "find": "IF NEW.\"reasonAtReview\" IS DISTINCT FROM cur OR NEW.\"batchIdAtReview\" IS DISTINCT FROM m.\"batchId\" THEN",
+    "replace": "IF false THEN",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "pagar saat dimasukkan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-SQL-system-user-allowed",
+    "why": "R7-E8 (#121): basis data menerima peninjau pengguna sistem integrasi",
+    "kind": "sql",
+    "sql": {
+      "function": "trg_integration_settlement_reviews_check()"
+    },
+    "find": "IF sys IS TRUE THEN",
+    "replace": "IF false THEN",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "pagar saat dimasukkan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-SQL-seq-unchecked",
+    "why": "R7-E8 (#121): basis data tidak menjaga urutan seq per pembayaran (lompat/ganda lolos)",
+    "kind": "sql",
+    "sql": {
+      "function": "trg_integration_settlement_reviews_check()"
+    },
+    "find": "IF NEW.\"seq\" <> next_seq THEN",
+    "replace": "IF false THEN",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts",
+        "t": "pagar saat dimasukkan"
+      }
+    ]
   }
 ]

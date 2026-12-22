@@ -98,6 +98,7 @@ export async function getNotifications(actor: Actor): Promise<NotificationItem[]
   }
   // R7-C2 (keputusan #113, #117): pencocokan harian settlement Midtrans. Penerimanya ditentukan IZIN (Administrator = pelaksana, Finance Manager = cadangan), bukan nama orang;
   // pengguna sistem integrasi tidak pernah masuk (tidak dapat masuk ke aplikasi). Dua butir dari SATU hitungan; butir bernilai 0 tidak tampil (hilang saat bersih).
+  // R7-E8 (#121): hanya yang BELUM ditinjau (catatan tinjauan Finance yang masih berlaku menutup butirnya; dibuka kembali otomatis bila impor mengubah alasan) — hitungan yang sama dengan ringkasan harian.
   if (actorCan(actor, "integration:settlement")) {
     const attention = countSettlementAttention();
     add(async () => {

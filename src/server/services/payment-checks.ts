@@ -14,10 +14,11 @@ import { getBooksLock, shareLockFreeze } from "./books-lock";
 import { shareLockCashAccount } from "./cash-accounts";
 import { loadStmtData } from "./finance-data";
 import { loadSettlementStates } from "./integration-settlement";
+import { loadReviewHistories } from "./integration-settlement-review";
 import { SETTLEMENT_REASONS } from "@/lib/integration/settlement-match";
 import { accountBalance } from "@/lib/accounting/statements";
 import { formatRupiah } from "@/lib/finance/money";
-import { formatDateLong, todayIso } from "@/lib/format";
+import { formatDateLong, formatDateTime, todayIso } from "@/lib/format";
 import { env } from "../env";
 import { requiredText, uuid } from "@/lib/validation/common";
 import { TEST_DATA_RESOLVES, deriveTestDataState, evaluateTestDataEligibility } from "@/lib/accounting/test-data-review";
@@ -92,6 +93,8 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
   const matchBy = new Map(matches.map((m) => [m.sourceId, m.statement]));
   // [R7-C2, #113] Pencocokan settlement Midtrans untuk pembayaran asal web. Baris yang belum ada = belum dicocokkan.
   const settleStates = await loadSettlementStates(db, pays.filter((p) => p.externalSource).map((p) => p.id));
+  // [R7-E8, #121] Catatan tinjauan Finance atas selisih/belum dicocokkan: hanya DITAMPILKAN di sini (tidak mengubah bendera, bukti rekening, maupun hitungan "perlu perhatian").
+  const settleReviews = await loadReviewHistories(db, new Map([...settleStates].map(([id, st]) => [id, { status: st.status, reasonCode: st.reasonCode, batchId: st.batchId }])));
 
   const out: PaymentCheckItemDto[] = [];
   for (const p of pays) {
@@ -172,6 +175,7 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
       settlement = {
         status, reasonCode: st?.reasonCode ?? null, reasonLabel: st?.reasonCode ? SETTLEMENT_REASONS[st.reasonCode].label : null, reasonDetail: st?.reasonDetail ?? null,
         matchedAt: st?.matchedAt ?? null, settlementDate: st?.settlementDate ?? null,
+        review: settleReviews.get(p.id)?.find((r) => r.current) ?? null, reviews: settleReviews.get(p.id) ?? [],
       };
       if (status === "BELUM_DICOCOKKAN") {
         flags.push("SETTLEMENT_PENDING");
@@ -180,6 +184,7 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
         flags.push("SETTLEMENT_MISMATCH");
         notes.push(`SELISIH dengan laporan settlement Midtrans${st?.reasonCode ? ` — ${SETTLEMENT_REASONS[st.reasonCode].label}` : ""}: ${st?.reasonDetail ?? "periksa berkas impor"}. ${st?.reasonCode ? SETTLEMENT_REASONS[st.reasonCode].hint : ""}`.trim());
       }
+      if (settlement.review) notes.push(`Catatan tinjauan settlement (${settlement.review.reviewedByName}, ${formatDateTime(settlement.review.reviewedAt)}): “${settlement.review.reason}”. Selisih/belum dicocokkan ini tetap tercatat dan dilihat; catatan hanya menutup lonceng dan ringkasan harian.`);
     }
     // 2. akun mungkin salah
     let proof: PaymentCheckItemDto["accountProof"] = "N/A";

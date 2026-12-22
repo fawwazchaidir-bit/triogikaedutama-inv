@@ -230,6 +230,7 @@ model User {
   eventsResolved                   IntegrationEvent[]                @relation("IntegrationEventResolvedBy")
   clearingAccountsDesignated       IntegrationClearingAccount[]      @relation("ClearingAccountDesignatedBy")
   settlementBatchesImported        IntegrationSettlementBatch[]      @relation("SettlementBatchImportedBy")
+  settlementReviewsMade            IntegrationSettlementReview[]     @relation("SettlementReviewedBy")
 
   @@map("users")
 }
@@ -969,6 +970,8 @@ model Payment {
   creditNoteCancelled       CreditNote?             @relation("CreditNoteCancelPayment")
   /// Status pencocokan settlement Midtrans bila pembayaran ini asal web (R7-C2, keputusan #113); null untuk pembayaran biasa. Tidak ada kolom di tabel `payments`.
   settlementMatch           IntegrationSettlementMatch?
+  /// Catatan tinjauan settlement atas pembayaran web ini (R7-E8, #121); tabel integrasi baru, tidak ada kolom di tabel `payments`.
+  settlementReviews         IntegrationSettlementReview[]
 
   @@unique([externalSource, externalRef])
   @@index([invoiceId])
@@ -1635,6 +1638,7 @@ model IntegrationSettlementBatch {
   importedBy User                         @relation("SettlementBatchImportedBy", fields: [importedById], references: [id], onDelete: Restrict)
   rows       IntegrationSettlementRow[]
   matches    IntegrationSettlementMatch[] @relation("SettlementMatchBatch")
+  reviews    IntegrationSettlementReview[] @relation("SettlementReviewBatch")
 
   @@index([importedAt])
   @@map("integration_settlement_batches")
@@ -1667,6 +1671,38 @@ model IntegrationSettlementRow {
   @@index([midtransOrderId])
   @@index([matchId])
   @@map("integration_settlement_rows")
+}
+
+/// Status satu-satunya catatan tinjauan. "Dibuka kembali" TIDAK ditulis: dihitung dari keadaan pencocokan sekarang (lihat `settlement-review.ts`).
+enum SettlementReviewStatus {
+  REVIEWED
+}
+
+/// CATATAN TINJAUAN settlement (R7-E8; keputusan CEO #121): Finance Manager / Administrator (izin `integration:settlement`) menyatakan pembayaran web yang SELISIH atau
+/// BELUM_DICOCOKKAN sudah ditinjau (alasan >= 5 karakter, pelaku manusia, waktu). APPEND-ONLY (trigger menolak UPDATE/DELETE); keadaan sekarang = `seq` terbesar per pembayaran
+/// (seq 1, 2, 3 … per pembayaran, gapless, dijaga trigger). Catatan TIDAK mengubah status pencocokan, pembayaran, invoice, atau buku — hanya menutup lonceng/ringkasan/butir tutup buku.
+/// Berlaku selama keadaan pencocokan masih SAMA dengan yang ditinjau (`reasonAtReview` = kode alasan selisih atau BELUM_DICOCOKKAN, dan `batchIdAtReview` = berkas impor yang
+/// menetapkan keadaan itu); impor berikutnya yang mengubah alasan atau membalik keputusan membuatnya otomatis "belum ditinjau" lagi — tanpa UPDATE (dihitung).
+model IntegrationSettlementReview {
+  id              String                 @id @default(uuid()) @db.Uuid
+  paymentId       String                 @db.Uuid
+  seq             Int
+  status          SettlementReviewStatus @default(REVIEWED)
+  /// Catatan peninjau (>= 5 karakter, dijaga CHECK).
+  reason          String
+  /// Keadaan pencocokan yang ditinjau: `BELUM_DICOCOKKAN` atau kode alasan selisih (REFUND_CHARGEBACK, NOMINAL_BERBEDA, …).
+  reasonAtReview  String
+  /// Berkas impor yang menetapkan keadaan SELISIH itu (null untuk BELUM_DICOCOKKAN): membedakan "selisih yang sama muncul lagi sesudah sempat cocok".
+  batchIdAtReview String?                @db.Uuid
+  reviewedById    String                 @db.Uuid
+  createdAt       DateTime               @default(now())
+
+  payment    Payment                     @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  batch      IntegrationSettlementBatch? @relation("SettlementReviewBatch", fields: [batchIdAtReview], references: [id], onDelete: Restrict)
+  reviewedBy User                        @relation("SettlementReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+
+  @@unique([paymentId, seq])
+  @@map("integration_settlement_reviews")
 }
 
 // ───────────────────────────── Autentikasi dua langkah ─────────────────────────────

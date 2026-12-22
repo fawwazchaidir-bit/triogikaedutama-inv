@@ -218,6 +218,7 @@ export async function enqueueOverdueDigest(now = new Date()): Promise<number> {
  * Penerima = pengguna aktif manusia pemegang izin `integration:settlement` (Administrator = pelaksana Alfina Nur Atika, Finance Manager = cadangan Elva Aditya; peran/izin, BUKAN nama
  * di kode) yang tidak mematikan kategorinya; pengguna sistem integrasi (berperan Finance Manager) tidak pernah menerima. Satu notifikasi per hari kerja setelah jam
  * PUSH_DIGEST_HOUR (kunci unik per hari: dipanggil berulang tidak menggandakan, dan hari yang bersih tidak mengirim apa pun). Tidak ada tabel baru: angkanya dihitung dari data.
+ * R7-E8 (#121): angkanya = yang BELUM ditinjau (hitungan yang sama dengan lonceng: `countSettlementAttention`); pembayaran yang sudah diberi catatan tinjauan tidak dihitung selama keadaannya sama.
  */
 export async function enqueueSettlementDigest(now = new Date()): Promise<number> {
   if (!pushConfig().enabled) return 0;

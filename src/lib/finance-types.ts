@@ -1,5 +1,6 @@
 /** DTO modul keuangan (basis kas). Nominal = bilangan bulat Rupiah. */
 import type { CashFlowSectionValue, CoaTypeValue } from "./accounting/coa-seed";
+import type { SettlementReviewDto } from "./integration/settlement-review";
 
 export interface CoaAccountDto {
   id: string; code: string; name: string; type: CoaTypeValue; section: CashFlowSectionValue;
@@ -123,6 +124,8 @@ export interface PaymentCheckSettlementDto {
   status: "BELUM_DICOCOKKAN" | "COCOK" | "SELISIH";
   reasonCode: string | null; reasonLabel: string | null; reasonDetail: string | null;
   matchedAt: string | null; settlementDate: string | null;
+  /** Catatan tinjauan (R7-E8, #121): `review` = catatan terbaru yang masih menutup keadaan sekarang; `reviews` = semua catatan (terbaru di atas). Hanya tampilan: tidak mengubah angka pemeriksaan. */
+  review: SettlementReviewDto | null; reviews: SettlementReviewDto[];
 }
 
 export type TestDataStateValue = "NONE" | "REVIEWED" | "STALE" | "REOPENED";
