@@ -2467,5 +2467,465 @@
         "t": "hitung tangan"
       }
     ]
+  },
+  {
+    "id": "R7-E7-events-boundary-inclusive",
+    "why": "R7-E7 (#120): tepat 90 hari ikut dikaburkan (batas '<=' bukan '<': 'lebih dari 90 hari' dilanggar)",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "\"resolvedAt\" < ${cutoffIso}::timestamp",
+    "replace": "\"resolvedAt\" <= ${cutoffIso}::timestamp",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "tepat 3 dikaburkan"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "batas: 90 hari"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-idempotency-boundary-inclusive",
+    "why": "R7-E7 (#120): jawaban idempotensi tepat 7 hari ikut dikosongkan ('<=' bukan '<')",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "\"createdAt\" < ${cutoffIso}::timestamp",
+    "replace": "\"createdAt\" <= ${cutoffIso}::timestamp",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "3 baris .8 hari"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-events-days-91",
+    "why": "R7-E7 (#120): batas pengecualian 91 hari bukan 90",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "export const RETENTION_EVENTS_DAYS = 90;",
+    "replace": "export const RETENTION_EVENTS_DAYS = 91;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "konstanta keputusan"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "tepat 3 dikaburkan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-events-days-89",
+    "why": "R7-E7 (#120): batas pengecualian 89 hari bukan 90",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "export const RETENTION_EVENTS_DAYS = 90;",
+    "replace": "export const RETENTION_EVENTS_DAYS = 89;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "konstanta keputusan"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "tepat 3 dikaburkan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-idempotency-days-8",
+    "why": "R7-E7 (#120): batas jawaban idempotensi 8 hari bukan 7",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "export const RETENTION_IDEMPOTENCY_DAYS = 7;",
+    "replace": "export const RETENTION_IDEMPOTENCY_DAYS = 8;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "konstanta keputusan"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "3 baris .8 hari"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-idempotency-days-6",
+    "why": "R7-E7 (#120): batas jawaban idempotensi 6 hari bukan 7",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "export const RETENTION_IDEMPOTENCY_DAYS = 7;",
+    "replace": "export const RETENTION_IDEMPOTENCY_DAYS = 6;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "konstanta keputusan"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "3 baris .8 hari"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-touches-open",
+    "why": "R7-E7 (#120): baris OPEN ikut dikaburkan menurut lastSeenAt (pengecualian yang masih menunggu penanganan disentuh)",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "\"status\" IN ('RESOLVED', 'DISMISSED')\n  AND \"resolvedAt\" < ${cutoffIso}::timestamp",
+    "replace": "\"status\" IN ('RESOLVED', 'DISMISSED', 'OPEN')\n  AND COALESCE(\"resolvedAt\", \"lastSeenAt\") < ${cutoffIso}::timestamp",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "tepat 3 dikaburkan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-only-resolved",
+    "why": "R7-E7 (#120): baris DISMISSED tidak pernah dikaburkan",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "\"status\" IN ('RESOLVED', 'DISMISSED')",
+    "replace": "\"status\" IN ('RESOLVED')",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "tepat 3 dikaburkan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-only-dismissed",
+    "why": "R7-E7 (#120): baris RESOLVED tidak pernah dikaburkan",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "\"status\" IN ('RESOLVED', 'DISMISSED')",
+    "replace": "\"status\" IN ('DISMISSED')",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "tepat 3 dikaburkan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-partial-drop-institution",
+    "why": "R7-E7 (#120): instansi tidak dikaburkan (hanya sebagian kunci)",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "'phone', ${RETENTION_PLACEHOLDER}::text, 'institution', ${RETENTION_PLACEHOLDER}::text))",
+    "replace": "'phone', ${RETENTION_PLACEHOLDER}::text))",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "tepat 3 dikaburkan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-partial-drop-phone",
+    "why": "R7-E7 (#120): telepon tidak dikaburkan (hanya sebagian kunci)",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "'phone', ${RETENTION_PLACEHOLDER}::text, 'institution', ${RETENTION_PLACEHOLDER}::text))",
+    "replace": "'institution', ${RETENTION_PLACEHOLDER}::text))",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "tepat 3 dikaburkan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-partial-drop-email",
+    "why": "R7-E7 (#120): email tidak dikaburkan (hanya sebagian kunci)",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "jsonb_build_object('name', ${RETENTION_PLACEHOLDER}::text, 'email', ${RETENTION_PLACEHOLDER}::text,",
+    "replace": "jsonb_build_object('name', ${RETENTION_PLACEHOLDER}::text,",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "tepat 3 dikaburkan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-partial-drop-name",
+    "why": "R7-E7 (#120): nama tidak dikaburkan (hanya sebagian kunci)",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "jsonb_build_object('name', ${RETENTION_PLACEHOLDER}::text, 'email', ${RETENTION_PLACEHOLDER}::text,",
+    "replace": "jsonb_build_object('email', ${RETENTION_PLACEHOLDER}::text,",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "tepat 3 dikaburkan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-not-idempotent-no-marker-check",
+    "why": "R7-E7 (#120): baris yang sudah bertanda dikaburkan lagi (tidak idempoten)",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "\n  AND (\"requestBody\" -> '_retensi') IS NULL",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "tepat 3 dikaburkan"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "satu baris audit ringkasan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-marker-not-written",
+    "why": "R7-E7 (#120): penanda tidak ditulis (run kedua mengaburkan ulang)",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "'{_retensi}',",
+    "replace": "'{_x}',",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "satu baris audit ringkasan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-wipes-request-hash",
+    "why": "R7-E7 (#120): pembersihan jawaban ikut mengubah requestHash",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "SET \"responseBody\" = NULL",
+    "replace": "SET \"responseBody\" = NULL, \"requestHash\" = 'x'",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "3 baris .8 hari"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-idempotency-ignores-state",
+    "why": "R7-E7 (#120): jawaban baris IN_PROGRESS ikut dikosongkan",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "\"state\" = 'DONE' AND \"responseBody\" IS NOT NULL AND",
+    "replace": "\"responseBody\" IS NOT NULL AND",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "3 baris .8 hari"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-dry-run-writes",
+    "why": "R7-E7 (#120): dry-run tetap menulis",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "if (dryRun) {",
+    "replace": "if (dryRun && false) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "DRY-RUN hanya melaporkan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-no-audit-row",
+    "why": "R7-E7 (#120): run tidak mencatat audit",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "batches, auditId: await audit() };",
+    "replace": "batches, auditId: null };",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "satu baris audit ringkasan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-audit-counts-swapped",
+    "why": "R7-E7 (#120): jumlah di audit tertukar",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "batchSize, eventsObscured, idempotencyCleared, batches,",
+    "replace": "batchSize, eventsObscured: idempotencyCleared, idempotencyCleared: eventsObscured, batches,",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "satu baris audit ringkasan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-events-single-batch",
+    "why": "R7-E7 (#120): pengaburan berhenti sesudah batch pertama",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "eventsObscured += n; batches += n > 0 ? 1 : 0;\n      if (n < batchSize) break;",
+    "replace": "eventsObscured += n; batches += n > 0 ? 1 : 0;\n      break;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "batch: 5 baris layak"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-idempotency-single-batch",
+    "why": "R7-E7 (#120): pengosongan jawaban berhenti sesudah batch pertama",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "idempotencyCleared += n; batches += n > 0 ? 1 : 0;\n      if (n < batchSize) break;",
+    "replace": "idempotencyCleared += n; batches += n > 0 ? 1 : 0;\n      break;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "batch: 5 baris layak"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-failure-not-audited",
+    "why": "R7-E7 (#120): kegagalan di tengah jalan tidak diaudit",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "await audit(e instanceof Error ? e.message : String(e)).catch(() => undefined);",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "galat saat menulis"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-stale-48h",
+    "why": "R7-E7 (#120): ambang terlambat 48 jam bukan 36",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "export const RETENTION_STALE_HOURS = 36;",
+    "replace": "export const RETENTION_STALE_HOURS = 48;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "konstanta keputusan"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "getLastRetentionRun"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-stale-at-least",
+    "why": "R7-E7 (#120): tepat 36 jam sudah dianggap terlambat",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "stale: ageHours > RETENTION_STALE_HOURS",
+    "replace": "stale: ageHours >= RETENTION_STALE_HOURS",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "getLastRetentionRun"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-replay-null-body",
+    "why": "R7-E7 (#120): kunci yang jawabannya sudah dibersihkan memutar ulang null (tidak dijalankan ulang)",
+    "file": "src/server/integration/machine-route.ts",
+    "find": "if (prev.state === \"DONE\" && prev.responseBody !== null) return jsonResponse(",
+    "replace": "if (prev.state === \"DONE\") return jsonResponse(",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "kunci sama \\+ isi sama sesudah dibersihkan"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "penolakan bisnis"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-takeover-keeps-old-createdat",
+    "why": "R7-E7 (#120): pengambilalihan kunci kedaluwarsa tidak mengulang jam 7 hari (jawaban baru langsung basi)",
+    "file": "src/server/integration/machine-route.ts",
+    "find": "data: { state: \"IN_PROGRESS\", responseStatus: null, completedAt: null, createdAt: new Date() },",
+    "replace": "data: { state: \"IN_PROGRESS\", responseStatus: null, completedAt: null },",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "kunci sama \\+ isi sama sesudah dibersihkan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-script-dry-run-ignored",
+    "why": "R7-E7 (#120): skrip mengabaikan --dry-run",
+    "file": "scripts/integration-retention.ts",
+    "find": "const dryRun = argv.includes(\"--dry-run\");",
+    "replace": "const dryRun = false;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "skrip db:integration-retention"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-script-status-always-ok",
+    "why": "R7-E7 (#120): --status selalu kode 0 (terlambat/gagal tidak terdeteksi)",
+    "file": "scripts/integration-retention.ts",
+    "find": "return last.stale || last.failed ? 3 : 0;",
+    "replace": "return 0;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "skrip db:integration-retention"
+      }
+    ]
+  },
+  {
+    "id": "R7-E7-script-failure-exit-zero",
+    "why": "R7-E7 (#120): kegagalan skrip tetap keluar kode 0",
+    "file": "scripts/integration-retention.ts",
+    "find": "process.exitCode = 1; })",
+    "replace": "process.exitCode = 0; })",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-retention.test.ts",
+        "t": "skrip db:integration-retention"
+      }
+    ]
   }
 ]
