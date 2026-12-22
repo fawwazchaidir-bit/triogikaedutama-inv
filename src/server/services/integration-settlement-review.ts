@@ -30,8 +30,17 @@ const PERMISSION = "integration:settlement" as const;
 /** Sama dengan `WEB_SOURCE` di participant-payments.ts (tidak diimpor dari sana: modul itu mengimpor modul settlement). */
 const WEB_PAYMENT_SOURCE = "web-utama";
 
+/**
+ * Teks alasan tidak boleh memuat NUL atau separuh pasangan surrogate (Postgres/driver menolaknya saat menulis → galat tak terduga 500, bukan 422), dan harus memuat paling sedikit
+ * `REVIEW_REASON_MIN` karakter YANG TERLIHAT: karakter format/kontrol (zero-width space, penanda arah, BOM, dst.) tidak dihitung, sehingga lima karakter tak terlihat bukan "alasan".
+ * (R7-E8, tinjauan adversarial tahap 2.)
+ */
+const BAD_REASON_CHARS = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const INVISIBLE_CHARS = /[\p{Cf}\p{Cc}]/gu;
 export const settlementReviewSchema = z.object({
-  reason: requiredText(REVIEW_REASON_MIN, REVIEW_REASON_MAX, "Alasan tinjauan"),
+  reason: requiredText(REVIEW_REASON_MIN, REVIEW_REASON_MAX, "Alasan tinjauan")
+    .refine((v) => !BAD_REASON_CHARS.test(v), "Alasan tinjauan memuat karakter tidak valid")
+    .refine((v) => [...v.replace(INVISIBLE_CHARS, "")].length >= REVIEW_REASON_MIN, `Alasan tinjauan wajib diisi (minimal ${REVIEW_REASON_MIN} karakter yang terlihat)`),
   /** Keadaan pencocokan yang dilihat peninjau: BELUM_DICOCOKKAN atau kode alasan selisih (DTO daftar: `reviewKey`). */
   reasonAtReview: z.string({ error: "Keadaan pencocokan yang ditinjau wajib disebutkan" }).refine(isSettlementReviewKey, "Keadaan pencocokan yang ditinjau tidak dikenal"),
 });

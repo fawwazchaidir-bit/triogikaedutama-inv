@@ -2941,5 +2941,33 @@
         "t": "berkas tunggal = tiga berkas = SELISIH"
       }
     ]
+  },
+  {
+    "id": "R7-E8-reason-bad-chars-allowed",
+    "why": "R7-E8 (tinjauan tahap 2): NUL / separuh pasangan surrogate pada alasan tinjauan lolos validasi (meledak di basis data sebagai 500)",
+    "file": "src/server/services/integration-settlement-review.ts",
+    "find": ".refine((v) => !BAD_REASON_CHARS.test(v), \"Alasan tinjauan memuat karakter tidak valid\")",
+    "replace": ".refine(() => true, \"Alasan tinjauan memuat karakter tidak valid\")",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-review-text.test.ts",
+        "t": "ditolak sebagai galat validasi"
+      }
+    ]
+  },
+  {
+    "id": "R7-E8-reason-invisible-counted",
+    "why": "R7-E8 (tinjauan tahap 2): karakter tak terlihat (zero-width) dihitung sebagai karakter alasan — lima karakter tak terlihat menjadi 'alasan' sah",
+    "file": "src/server/services/integration-settlement-review.ts",
+    "find": ".refine((v) => [...v.replace(INVISIBLE_CHARS, \"\")].length >= REVIEW_REASON_MIN,",
+    "replace": ".refine((v) => [...v].length >= REVIEW_REASON_MIN,",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-review-text.test.ts",
+        "t": "kurang dari 5 karakter yang terlihat"
+      }
+    ]
   }
 ]
