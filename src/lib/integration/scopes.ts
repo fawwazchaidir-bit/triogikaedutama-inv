@@ -6,6 +6,7 @@
 export const INTEGRATION_SCOPES = {
   "participant-payments:write": "Website: mengirim pembayaran peserta (Midtrans) yang sudah terverifikasi",
   "participant-payments:read": "Website: membaca status & PDF invoice/kwitansi pembayaran peserta",
+  "lms-sales:write": "LMS: mengirim penjualan checkout e-learning yang sudah lunas",
   "reimbursements:write": "Portal: mengajukan klaim reimbursement yang sudah disetujui atasan",
   "reimbursements:read": "Portal: membaca status klaim reimbursement",
 } as const;

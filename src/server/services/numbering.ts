@@ -29,11 +29,15 @@ export interface NumberingConfig {
   invoiceNumberPrefix: string;
   invoiceNumberReset: NumberReset;
   invoiceNumberStart: number;
+  /** Awalan `scopeKey` untuk seri kedua (mis. kwitansi LMS `LMS:2027`). Kosong/tidak ada = seri invoice perusahaan (perilaku lama). */
+  scopePrefix?: string;
 }
+
+const scopeOf = (cfg: NumberingConfig, date: string) => `${cfg.scopePrefix ?? ""}${scopeKeyFor(cfg.invoiceNumberReset, date)}`;
 
 /** Alokasikan nomor berikutnya. HARUS dipanggil di dalam transaksi penerbitan. */
 export async function allocateInvoiceNumber(tx: Tx, cfg: NumberingConfig, invoiceDate: string) {
-  const scopeKey = scopeKeyFor(cfg.invoiceNumberReset, invoiceDate);
+  const scopeKey = scopeOf(cfg, invoiceDate);
   // Buat baris scope bila belum ada (aman bila dua transaksi berlomba: salah satunya no-op).
   await tx.$executeRaw`
     INSERT INTO invoice_number_sequences ("scopeKey", "nextValue", "updatedAt")
@@ -63,7 +67,7 @@ export async function allocateInvoiceNumber(tx: Tx, cfg: NumberingConfig, invoic
  * dijawab "belum dipakai" dan alokasi sesungguhnya yang memutuskan.
  */
 export async function peekNextInvoiceNumber(tx: Tx, cfg: NumberingConfig, invoiceDate: string): Promise<{ scopeKey: string; seq: number; number: string; taken: boolean }> {
-  const scopeKey = scopeKeyFor(cfg.invoiceNumberReset, invoiceDate);
+  const scopeKey = scopeOf(cfg, invoiceDate);
   const readCounter = async () => (await tx.invoiceNumberSequence.findUnique({ where: { scopeKey }, select: { nextValue: true } }))?.nextValue ?? null;
   const at = (seq: number) => formatInvoiceNumber({ format: cfg.invoiceNumberFormat, prefix: cfg.invoiceNumberPrefix, seq, date: invoiceDate });
   for (let attempt = 0; attempt < 5; attempt++) {
