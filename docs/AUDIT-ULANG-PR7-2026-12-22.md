@@ -129,7 +129,17 @@ Keputusan #108 berbunyi "sistem **mewajibkan** akun penerima = akun penampung (b
 
 Urutan sama dengan `ci.yml`, Postgres 16 lokal, database kosong.
 
-_Replika CI sedang berjalan; hasil ditambahkan setelah selesai._
+| Langkah | Hasil |
+|---|---|
+| npm ci, migrate, lint, typecheck | lulus |
+| `test:coverage` (unit + integrasi) | 193 file / **2.396** test lulus; cakupan akrual stmt 99,93 / cabang 99,49 / fungsi 100 / baris 100 |
+| build | lulus |
+| E2E | **157** lulus |
+| `test:prod-config` | 124 file / 1.711 lulus, 2 skip |
+| `test:prod-config:prestart` | 125 file / 1.714 lulus |
+| E2E prod-config | **136** lulus |
+
+Semua langkah lulus di head `7b0ed45`. Pesan `Unique constraint failed` di log = skenario uji balapan idempotensi yang memang diharapkan, bukan kegagalan. Hasil ini **tidak** menggantikan replika ulang pada head yang akan di-merge setelah tahap 2 (§6).
 
 ---
 
@@ -152,3 +162,17 @@ _Replika CI sedang berjalan; hasil ditambahkan setelah selesai._
 4. W-4 dan W-5 sudah dikerjakan.
 5. Pengaturan perusahaan produksi `isPkp = false` (#110) dan akun penampung Midtrans baru dengan saldo awal ≥ 1 Jan 2027.
 6. Pencocokan harian berjalan, dengan Alfina sebagai pelaksana dan Elva sebagai cadangan (#113, #117).
+
+---
+
+## Lampiran: replika CI PR #10 (P6-7/P6-8, U-5) — head `8765cea`
+
+| Langkah | Hasil |
+|---|---|
+| lint, typecheck, build | lulus |
+| `test:coverage` | 158 file / 1.621 lulus; cakupan akrual 99,93 / 99,49 / 100 / 100 |
+| E2E | 140 lulus |
+| `test:prod-config` / prestart | 1.059 lulus + 2 skip / 1.062 lulus |
+| E2E prod-config | 119 lulus |
+
+Catatan: run pertama gagal karena **pengaturan replika auditor** (dua replika paralel: satu test fuzz akrual melewati batas 5 detik; port E2E tidak cocok dengan `APP_URL`). Diulang berurutan: semua lulus. Head PR #10 kini `d2b9e1b`; selisih dari `8765cea` hanya dokumen keputusan (#118–#123). Test `accrual-prepaid.test.ts` (fuzz 600 skenario) berjalan ±3 detik dari batas 5 detik dan bisa gagal di mesin CI yang lambat. Disarankan diberi `timeout` eksplisit (di luar PR #10).
