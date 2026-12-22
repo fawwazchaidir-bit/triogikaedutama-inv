@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { FILE_INPUT } from "@/components/ui/styles";
 import { useToast } from "@/components/ui/toast";
 import { ApiClientError, api, errorMessage } from "@/lib/api-client";
+import { REVIEW_REASON_MIN, type SettlementReviewKey } from "@/lib/integration/settlement-review";
 import { formatRupiah } from "@/lib/finance/money";
 import { formatDateTime } from "@/lib/format";
 import { ROLE_LABELS as COLUMN_LABELS, SETTLEMENT_MAX_CHARS, type SettlementColumnRole } from "@/lib/integration/settlement-csv";
@@ -251,5 +252,63 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
         )}
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * CATATAN TINJAUAN (R7-E8, #121): tombol pada baris SELISIH / BELUM_DICOCOKKAN yang membuka dialog alasan (≥ 5 karakter). Catatan hanya menutup lonceng dan ringkasan harian selama
+ * keadaannya sama; status pencocokan, invoice, pembayaran, dan pembukuan TIDAK berubah, dan selisih tetap tercatat serta terlihat. `reviewKey` = keadaan yang sedang dilihat peninjau
+ * (dikirim kembali: bila impor sudah mengubahnya, server menolak 409 dan daftar disegarkan). Pada baris yang sudah ditinjau tombolnya "Tambah catatan" (riwayat append-only).
+ */
+export function SettlementReviewButton({ paymentId, reviewKey, summary, stateLabel, reviewed, orderId }: { paymentId: string; reviewKey: SettlementReviewKey; summary: string; stateLabel: string; reviewed: boolean; orderId: string }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [fe, setFe] = useState<Record<string, string>>({});
+  const inflight = useRef(false);
+  const title = reviewed ? "Tambah catatan tinjauan" : "Tinjau pembayaran web";
+
+  async function submit() {
+    if (inflight.current) return;
+    inflight.current = true;
+    setBusy(true); setError(null); setFe({});
+    try {
+      const r = await api<{ created: boolean }>(`/api/integration/settlement/matches/${paymentId}/review`, { body: { reason, reasonAtReview: reviewKey } });
+      toast.success(r.created ? "Catatan tinjauan tersimpan. Tercatat di audit log." : "Catatan identik sudah tercatat; tidak ada yang berubah.");
+      setOpen(false); setReason(""); router.refresh();
+    } catch (e) {
+      setError(errorMessage(e));
+      if (e instanceof ApiClientError) {
+        setFe(e.fieldErrors);
+        if (e.details.reason === "SETTLEMENT_STATE_CHANGED" || e.details.reason === "SETTLEMENT_ALREADY_MATCHED") router.refresh(); // keadaan berubah: daftar disegarkan
+      }
+    } finally { inflight.current = false; setBusy(false); }
+  }
+  return (
+    <>
+      <Button size="sm" variant={reviewed ? "secondary" : "primary"} onClick={() => { setError(null); setFe({}); setOpen(true); }} data-testid="review-open"
+        aria-label={`${reviewed ? "Tambah catatan tinjauan" : "Tinjau"} pembayaran web ${orderId}`}>{reviewed ? "Tambah catatan" : "Tinjau"}</Button>
+      <Dialog open={open} onClose={() => !busy && setOpen(false)} size="md" title={title} description={summary}
+        footer={<><Button onClick={() => setOpen(false)} disabled={busy}>Batal</Button>
+          <Button variant="primary" onClick={() => void submit()} loading={busy} disabled={reason.trim().length < REVIEW_REASON_MIN} data-testid="review-submit">Simpan catatan</Button></>}>
+        <div className="space-y-3 text-sm" data-testid="review-dialog">
+          <Notice tone="info">
+            Catatan tinjauan <strong>tidak mengubah</strong> status pencocokan, invoice, pembayaran, maupun pembukuan: selisih tetap tercatat dan tetap terlihat di daftar. Catatan hanya
+            menghentikan pengingat (lonceng dan ringkasan harian) <strong>selama keadaannya sama</strong>. Bila laporan berikutnya mengubah alasan selisih atau membalik keputusan, pembayaran ini
+            otomatis kembali &ldquo;belum ditinjau&rdquo;. Mengimpor ulang laporan lama <strong>bukan</strong> cara membersihkan lonceng.
+          </Notice>
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-muted">Keadaan yang ditinjau</p>
+            <p className="mt-0.5" data-testid="review-state"><strong>{stateLabel}</strong></p>
+          </div>
+          <TextAreaField label="Alasan / hasil tinjauan" required rows={3} value={reason} onChange={(e) => setReason(e.target.value)} error={fe.reason}
+            hint={`Minimal ${REVIEW_REASON_MIN} karakter. Tulis apa yang diperiksa dan hasilnya.`} placeholder="mis. Dicek di dashboard Midtrans: refund Rp1.004.440 tgl 15 Jan sudah dicatat manual pada invoice 00450" data-testid="review-reason" />
+          {error && <Notice tone="danger"><span data-testid="review-error">{error}</span></Notice>}
+        </div>
+      </Dialog>
+    </>
   );
 }

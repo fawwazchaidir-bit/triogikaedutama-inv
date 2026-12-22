@@ -1,7 +1,8 @@
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { login } from "./helpers";
+import { login, USERS } from "./helpers";
+import { worstContrast } from "./contrast";
 import { HEADER, signedHeaders } from "../../src/lib/integration/signing";
 
 /**
@@ -10,6 +11,10 @@ import { HEADER, signedHeaders } from "../../src/lib/integration/signing";
  * Alur yang dibuktikan: tiga pembayaran peserta dari web (panggilan mesin bertanda tangan HMAC sungguhan, seperti integration-exceptions.spec) → halaman "Pencocokan settlement"
  * → unggah CSV SINTETIS (bukan berkas nyata Midtrans) → PRATINJAU (cocok / selisih / tak dikenal / baris ditolak) → konfirmasi → hasil tercatat → daftar berfilter dengan umur →
  * detail selisih → riwayat impor + rincian → berkas yang sama ditolak → berkas koreksi membalik SELISIH → COCOK (perlu dikonfirmasi) → lonceng → izin.
+ *
+ * CATATAN TINJAUAN (R7-E8; keputusan #121): pembayaran keempat (O4) ditinjau lewat dialog (alasan ≥ 5 karakter) → badge "Ditinjau", tab tetap menampilkan semuanya, lonceng turun tepat 1;
+ * laporan yang mengubah keadaannya membuka kembali (lonceng "selisih belum ditinjau" menyala lagi), ditinjau lagi oleh Administrator, lalu dikoreksi menjadi COCOK (tidak ada selisih tersisa).
+ * Kontras teks halaman dan dialog diperiksa pada tema terang dan gelap.
  *
  * Penutupan (hygiene): kredensial & turunannya dikosongkan (TRUNCATE api_clients CASCADE, seperti integration-exceptions.spec; `integration.spec.ts` berjalan sesudahnya dan
  * mensyaratkan daftar kredensial kosong). Selisih yang dibuat spesifikasi ini DIKOREKSI di tengah skenario (SELISIH → COCOK), jadi tidak ada temuan "selisih settlement" tersisa
@@ -79,7 +84,8 @@ const upload = (page: Page, name: string, text: string) => page.getByTestId("set
 const matchRow = (page: Page, mid: string) => page.locator(`[data-testid="match-row"][data-order="${mid}"]`);
 
 let creds: Creds = { keyId: "", secret: "" };
-let O1: ReturnType<typeof order>, O2: ReturnType<typeof order>, O3: ReturnType<typeof order>;
+let O1: ReturnType<typeof order>, O2: ReturnType<typeof order>, O3: ReturnType<typeof order>, O4: ReturnType<typeof order>;
+let stalePaidAt = "";
 let reportV1 = "";
 
 // ───────────────────────────── Skenario ─────────────────────────────
@@ -109,6 +115,7 @@ test("siapkan: akun penampung Midtrans + kredensial web, tiga pembayaran peserta
   creds = { keyId: created.client.keyId, secret: created.secret };
   await actx.close();
 
+  stalePaidAt = paidAt;
   O1 = order("1", paidAt); O2 = order("2", paidAt); O3 = order("3", paidAt);
   for (const o of [O1, O2, O3]) {
     const r = await machine(request, creds, o.payload);
@@ -275,6 +282,158 @@ test("Finance Manager (cadangan, #117): halaman terbuka; lonceng memuat 'pembaya
   await expect(page.getByTestId("settlement-import-open")).toBeVisible();
 });
 
+/** Jumlah pada butir lonceng settlement (0 bila butirnya tidak tampil). */
+async function settlementBell(page: Page, pattern: RegExp): Promise<number> {
+  await page.goto("/dashboard");
+  await page.getByTestId("bell").click();
+  const item = page.getByRole("menu", { name: "Notifikasi" }).getByRole("menuitem", { name: pattern });
+  if ((await item.count()) === 0) return 0;
+  return Number(/^\s*(\d+)/.exec(await item.first().innerText())![1]);
+}
+const UNMATCHED_BELL = /pembayaran web belum dicocokkan lebih dari 2 hari/;
+const MISMATCH_BELL = /selisih settlement belum ditinjau/;
+const REVIEW_DIALOG = { name: "Tinjau pembayaran web" };
+
+test("Finance Manager meninjau pembayaran belum dicocokkan lewat dialog (alasan ≥ 5 karakter): badge Ditinjau, tab tetap menampilkan semuanya, lonceng turun tepat 1, audit tercatat", async ({ page, request }) => {
+  O4 = order("4", stalePaidAt);
+  const posted = await machine(request, creds, O4.payload);
+  expect(posted.status(), await posted.text()).toBe(201);
+  const me = await db.user.findFirstOrThrow({ where: { email: USERS.finance } });
+  await login(page, "finance");
+  const before = await settlementBell(page, UNMATCHED_BELL);
+  expect(before).toBeGreaterThanOrEqual(2); // O3 dan O4 (belum dicocokkan berbulan-bulan, belum ditinjau)
+
+  await page.goto(`/integration-settlement?tab=BELUM_DICOCOKKAN&q=${encodeURIComponent(`E2E-${TAG}`)}`);
+  await expect(page.getByTestId("match-row")).toHaveCount(2); // O3 dan O4
+  const row = matchRow(page, O4.mid);
+  await expect(row).toHaveAttribute("data-status", "BELUM_DICOCOKKAN");
+  await expect(row.getByTestId("match-review")).toHaveAttribute("data-reviewed", "0");
+  await expect(row).toContainText("Belum ditinjau");
+  await expect(page.getByTestId("sum-stale-unreviewed")).toContainText(/\d+ belum ditinjau \(angka lonceng\)/);
+
+  await row.getByTestId("review-open").click();
+  const dlg = page.getByRole("dialog", REVIEW_DIALOG);
+  await expect(dlg).toBeVisible();
+  await expect(dlg.getByTestId("review-state")).toHaveText("Belum dicocokkan");
+  await expect(dlg).toContainText("tidak mengubah"); // penjelasan: status, invoice, pembayaran, dan buku tidak berubah
+  await expect(dlg.getByTestId("review-submit")).toBeDisabled(); // belum ada alasan
+  await dlg.getByTestId("review-reason").fill("abcd");
+  await expect(dlg.getByTestId("review-submit")).toBeDisabled(); // 4 karakter belum cukup
+  await dlg.getByTestId("review-reason").fill("Dicek di dashboard Midtrans: transaksi belum cair, menunggu H+2");
+  await expect(dlg.getByTestId("review-submit")).toBeEnabled();
+  await dlg.getByTestId("review-submit").click();
+  await expect(dlg).toHaveCount(0);
+
+  // badge, pelaku, alasan; baris tetap di tab (tab menampilkan semuanya) dengan statusnya yang sama
+  await expect(page.getByTestId("match-row")).toHaveCount(2);
+  const after = matchRow(page, O4.mid);
+  await expect(after.getByTestId("match-review")).toHaveAttribute("data-reviewed", "1");
+  await expect(after.getByTestId("match-review-badge")).toContainText(`Ditinjau oleh ${me.name}`);
+  await expect(after.getByTestId("match-review-reason")).toContainText("transaksi belum cair, menunggu H+2");
+  await expect(after).toContainText("Belum dicocokkan");
+  await expect(after).toContainText("Terlambat"); // ditinjau tidak berarti tidak terlambat
+  await expect(after.getByTestId("review-open")).toHaveText("Tambah catatan");
+  await expect(after.getByTestId("match-review-history")).toContainText("Riwayat tinjauan (1)");
+  await expect(matchRow(page, O3.mid).getByTestId("match-review")).toHaveAttribute("data-reviewed", "0"); // O3 tidak ikut tertutup
+  // saringan Tinjauan
+  await page.goto(`/integration-settlement?tab=BELUM_DICOCOKKAN&review=belum&q=${encodeURIComponent(`E2E-${TAG}`)}`);
+  await expect(page.getByTestId("match-row")).toHaveCount(1);
+  await expect(matchRow(page, O3.mid)).toHaveCount(1);
+  await page.goto(`/integration-settlement?tab=BELUM_DICOCOKKAN&review=sudah&q=${encodeURIComponent(`E2E-${TAG}`)}`);
+  await expect(page.getByTestId("match-row")).toHaveCount(1);
+  await expect(matchRow(page, O4.mid)).toHaveCount(1);
+
+  // keadaan di basis data: satu catatan, status pencocokan TIDAK berubah, audit atas nama Finance Manager
+  const m4 = await db.integrationSettlementMatch.findFirstOrThrow({ where: { midtransOrderId: O4.mid } });
+  expect(m4.status).toBe("BELUM_DICOCOKKAN");
+  const rv = await db.integrationSettlementReview.findMany({ where: { paymentId: m4.paymentId } });
+  expect(rv.map((r) => [r.seq, r.status, r.reasonAtReview, r.batchIdAtReview, r.reviewedById, r.reason.startsWith("Dicek di dashboard")])).toEqual([[1, "REVIEWED", "BELUM_DICOCOKKAN", null, me.id, true]]);
+  expect(await db.auditLog.count({ where: { action: "integration.settlement.review", entityId: m4.paymentId, actorId: me.id } })).toBe(1);
+  // lonceng turun tepat 1 (hanya O3 yang tersisa dari keduanya)
+  expect(await settlementBell(page, UNMATCHED_BELL)).toBe(before - 1);
+});
+
+for (const t of ["light", "dark"] as const) {
+  test(`tema ${t}: halaman Pencocokan settlement (baris ditinjau dan belum, badge, tombol) dan dialog catatan tinjauan terbaca (kontras ≥ 3:1)`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: t });
+    await login(page, "finance");
+    const setTheme = async () => { await page.evaluate((v) => document.documentElement.setAttribute("data-theme", v), t); await page.waitForTimeout(250); };
+    await page.goto(`/integration-settlement?tab=BELUM_DICOCOKKAN&q=${encodeURIComponent(`E2E-${TAG}`)}`);
+    await setTheme();
+    await expect(page.getByTestId("match-review")).toHaveCount(2); // satu ditinjau (O4), satu belum (O3): kedua keadaan tampil
+    await matchRow(page, O4.mid).getByTestId("match-review-history").locator("summary").click(); // riwayat terbuka agar ikut diukur
+    const worstPage = await worstContrast(page, "main");
+    expect(worstPage?.ratio ?? 99, `halaman (${t}): teks "${worstPage?.text}" kontras terendah`).toBeGreaterThan(3);
+    await matchRow(page, O3.mid).getByTestId("review-open").click();
+    const dlg = page.getByRole("dialog", REVIEW_DIALOG);
+    await expect(dlg).toBeVisible();
+    await dlg.getByTestId("review-reason").fill("Teks uji kontras");
+    await page.waitForTimeout(250);
+    const worstDialog = await worstContrast(page, "dialog[open]");
+    expect(worstDialog?.ratio ?? 99, `dialog (${t}): teks "${worstDialog?.text}" kontras terendah`).toBeGreaterThan(3);
+    await dlg.getByRole("button", { name: "Batal" }).click();
+    await expect(dlg).toHaveCount(0);
+  });
+}
+
+test("Administrator: laporan yang mengubah keadaan membuka kembali (lonceng 'selisih belum ditinjau' menyala), ditinjau lagi; koreksi menjadikannya COCOK dan tidak ada selisih tersisa", async ({ page }) => {
+  await login(page, "admin");
+  const me = await db.user.findFirstOrThrow({ where: { email: USERS.admin } });
+  const importText = async (text: string, ack = false) => {
+    await page.goto("/integration-settlement");
+    await page.getByTestId("settlement-import-open").click();
+    const dlg = page.getByRole("dialog", { name: "Impor laporan settlement Midtrans" });
+    await dlg.getByTestId("settlement-text").fill(text);
+    await dlg.getByTestId("settlement-preview-btn").click();
+    await expect(dlg.getByTestId("settlement-preview")).toBeVisible();
+    if (ack) await dlg.getByTestId("settlement-ack").check();
+    await dlg.getByTestId("settlement-import-btn").click();
+    await expect(dlg.getByTestId("settlement-imported")).toBeVisible();
+    await dlg.getByTestId("settlement-done").click();
+  };
+  expect(await settlementBell(page, MISMATCH_BELL)).toBe(0);
+  // O4 (belum dicocokkan, SUDAH ditinjau) muncul di laporan dengan nominal salah → keadaannya berubah: SELISIH, belum ditinjau
+  await importText([HEADER_ROW, line(O4.mid, O4.trx, "1000000.00")].join("\n"));
+  const m4 = await db.integrationSettlementMatch.findFirstOrThrow({ where: { midtransOrderId: O4.mid } });
+  expect([m4.status, m4.reasonCode]).toEqual(["SELISIH", "NOMINAL_BERBEDA"]);
+  expect(await settlementBell(page, MISMATCH_BELL)).toBe(1);
+  await page.goto(`/integration-settlement?tab=SELISIH&q=${encodeURIComponent(`E2E-${TAG}`)}`);
+  const row = matchRow(page, O4.mid);
+  await expect(row.getByTestId("match-review")).toHaveAttribute("data-reviewed", "0");
+  await expect(row).toContainText("Nominal berbeda"); // alasan selisih tetap tampil
+  await expect(row.getByTestId("match-review-none")).toContainText("catatan sebelumnya tidak berlaku lagi");
+  await row.getByTestId("match-review-history").locator("summary").click();
+  await expect(row.getByTestId("match-review-entry")).toHaveCount(1);
+  await expect(row.getByTestId("match-review-entry")).toHaveAttribute("data-current", "0");
+  await expect(row.getByTestId("match-review-entry")).toContainText("tidak berlaku lagi: keadaan berubah");
+
+  // Administrator meninjau selisihnya; selisih tetap tercatat dan tampil
+  await row.getByTestId("review-open").click();
+  const dlg = page.getByRole("dialog", REVIEW_DIALOG);
+  await expect(dlg.getByTestId("review-state")).toHaveText("Nominal berbeda");
+  await dlg.getByTestId("review-reason").fill("Selisih Rp4.440 = biaya layanan; dibereskan Finance saat pencairan");
+  await dlg.getByTestId("review-submit").click();
+  await expect(dlg).toHaveCount(0);
+  const done = matchRow(page, O4.mid);
+  await expect(done.getByTestId("match-review-badge")).toContainText(`Ditinjau oleh ${me.name}`);
+  await expect(done).toContainText("Nominal berbeda");
+  await expect(done.getByTestId("match-review-history")).toContainText("Riwayat tinjauan (2)");
+  expect(await settlementBell(page, MISMATCH_BELL)).toBe(0); // ditinjau → hilang dari lonceng; status SELISIH tidak berubah
+  expect((await db.integrationSettlementMatch.findFirstOrThrow({ where: { midtransOrderId: O4.mid } })).status).toBe("SELISIH");
+  const rv = await db.integrationSettlementReview.findMany({ where: { paymentId: m4.paymentId }, orderBy: { seq: "asc" } });
+  expect(rv.map((r) => [r.seq, r.reasonAtReview, r.reviewedById === me.id])).toEqual([[1, "BELUM_DICOCOKKAN", false], [2, "NOMINAL_BERBEDA", true]]);
+  expect(await db.auditLog.count({ where: { action: "integration.settlement.review", entityId: m4.paymentId } })).toBe(2);
+
+  // berkas koreksi (pembalikan: perlu konfirmasi) → COCOK: tidak ada selisih tersisa; baris COCOK tidak dapat ditinjau
+  await importText([HEADER_ROW, line(O4.mid, O4.trx, "1004440.00")].join("\n"), true);
+  expect((await db.integrationSettlementMatch.findFirstOrThrow({ where: { midtransOrderId: O4.mid } })).status).toBe("COCOK");
+  expect(await db.integrationSettlementMatch.count({ where: { status: "SELISIH" } })).toBe(0);
+  await page.goto(`/integration-settlement?tab=COCOK&q=${encodeURIComponent(O4.mid)}`);
+  await expect(matchRow(page, O4.mid)).toHaveCount(1);
+  await expect(matchRow(page, O4.mid).getByTestId("review-open")).toHaveCount(0);
+  expect(await settlementBell(page, MISMATCH_BELL)).toBe(0);
+});
+
 test("Staf Administrasi Keuangan: tidak ada menu, halaman 404, API 403, dan tidak ada butir lonceng settlement", async ({ page }) => {
   await login(page, "staff");
   await expect(page.getByRole("navigation", { name: "Menu utama" }).getByRole("link", { name: "Pencocokan settlement" })).toHaveCount(0);
@@ -282,6 +441,10 @@ test("Staf Administrasi Keuangan: tidak ada menu, halaman 404, API 403, dan tida
   expect((await page.goto("/integration-settlement/imports/00000000-0000-4000-8000-000000000000"))!.status()).toBe(404);
   expect((await page.request.get("/api/integration/settlement/matches")).status()).toBe(403);
   expect((await page.request.post("/api/integration/settlement/preview", { headers: ORIGIN, data: { fileName: "x.csv", text: "a" } })).status()).toBe(403);
+  const o3 = await db.integrationSettlementMatch.findFirstOrThrow({ where: { midtransOrderId: O3.mid } }); // R7-E8: catatan tinjauan hanya Administrator / Finance Manager
+  const before = await db.integrationSettlementReview.count();
+  expect((await page.request.post(`/api/integration/settlement/matches/${o3.paymentId}/review`, { headers: ORIGIN, data: { reason: "Staf tidak berizin", reasonAtReview: "BELUM_DICOCOKKAN" } })).status()).toBe(403);
+  expect(await db.integrationSettlementReview.count()).toBe(before);
   await page.goto("/payments");
   await page.getByTestId("bell").click();
   await expect(page.getByRole("menu", { name: "Notifikasi" }).getByRole("menuitem", { name: /settlement/ })).toHaveCount(0);

@@ -8,8 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
 import { Table, TableWrap, Td, Th } from "@/components/ui/table";
 import { FilterBar, FilterField, filterInput } from "@/components/filter-bar";
-import { SettlementImportButton } from "@/components/integration-settlement";
+import { SettlementImportButton, SettlementReviewButton } from "@/components/integration-settlement";
 import { SETTLEMENT_REASONS } from "@/lib/integration/settlement-match";
+import { reviewKeyLabel } from "@/lib/integration/settlement-review";
 import { STATUS_HELP, STATUS_LABEL, STATUS_TONE, ageLabel } from "@/lib/integration/settlement-labels";
 import { buildQuery } from "@/lib/invoice-can";
 import { formatRupiah } from "@/lib/finance/money";
@@ -31,24 +32,27 @@ export default async function IntegrationSettlementPage({ searchParams }: { sear
   const tab: Tab = z.enum(TABS).catch("BELUM_DICOCOKKAN").parse(one(sp.tab) ?? "BELUM_DICOCOKKAN");
   const stale = tab === "BELUM_DICOCOKKAN" && one(sp.stale) === "1";
   const q = tab === "RIWAYAT" ? undefined : one(sp.q)?.slice(0, 100);
+  // Saringan tinjauan (R7-E8, #121) hanya pada tab yang dapat ditinjau; tab status tetap menampilkan SEMUANYA bila tidak disaring.
+  const review = tab === "BELUM_DICOCOKKAN" || tab === "SELISIH" ? z.enum(["belum", "sudah"]).optional().catch(undefined).parse(one(sp.review)) : undefined;
   const page = Math.max(1, Math.floor(Number(one(sp.page))) || 1);
   const [list, latest, history] = await Promise.all([
-    listSettlementMatches(user, tab === "RIWAYAT" ? { pageSize: 1 } : { status: tab, staleOnly: stale || undefined, q, page, pageSize: PAGE_SIZE }),
+    listSettlementMatches(user, tab === "RIWAYAT" ? { pageSize: 1 } : { status: tab, staleOnly: stale || undefined, review, q, page, pageSize: PAGE_SIZE }),
     listSettlementBatches(user, { pageSize: 1 }), // impor terakhir + jumlah seluruh impor (hitungan tab)
     tab === "RIWAYAT" ? listSettlementBatches(user, { page, pageSize: 20 }) : Promise.resolve(null),
   ]);
   const s = list.summary;
   const st = tab === "RIWAYAT" ? null : tab; // tab status (null = riwayat impor)
-  const href = (over: Record<string, string | number | undefined>) => `/integration-settlement${buildQuery({ tab, stale: stale ? "1" : undefined, q, ...over })}`;
+  const href = (over: Record<string, string | number | undefined>) => `/integration-settlement${buildQuery({ tab, stale: stale ? "1" : undefined, review, q, ...over })}`;
   const tabHref = (t: Tab) => `/integration-settlement${buildQuery({ tab: t })}`;
   const counts: Record<Tab, number> = { BELUM_DICOCOKKAN: s.belumDicocokkan, SELISIH: s.selisih, COCOK: s.cocok, RIWAYAT: latest.total };
   const TAB_LABEL: Record<Tab, string> = { BELUM_DICOCOKKAN: "Belum dicocokkan", SELISIH: "Selisih", COCOK: "Cocok", RIWAYAT: "Riwayat impor" };
   const matchPageCount = Math.max(1, Math.ceil(list.filtered / PAGE_SIZE));
   const batchPageCount = Math.max(1, Math.ceil((history?.total ?? 0) / 20));
-  const card = (label: string, value: number, to: string, testId: string, tone: "plain" | "warn" | "bad") => (
+  const card = (label: string, value: number, to: string, testId: string, tone: "plain" | "warn" | "bad", sub?: { text: string; testId: string }) => (
     <Link href={to} className={cn("rounded-lg border bg-surface p-4 shadow-sm hover:bg-canvas/60", tone === "bad" && value > 0 ? "border-brand-300" : tone === "warn" && value > 0 ? "border-amber-400" : "border-line")}>
       <span className="block text-xs font-medium text-muted">{label}</span>
       <span className={cn("tabular mt-1 block text-2xl font-semibold", tone === "bad" && value > 0 && "text-brand-700", tone === "warn" && value > 0 && "text-amber-800")} data-testid={testId}>{value}</span>
+      {sub && <span className="mt-0.5 block text-xs text-muted" data-testid={sub.testId}>{sub.text}</span>}
     </Link>
   );
   return (
@@ -58,8 +62,9 @@ export default async function IntegrationSettlementPage({ searchParams }: { sear
         actions={<SettlementImportButton />} />
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {card("Belum dicocokkan", s.belumDicocokkan, tabHref("BELUM_DICOCOKKAN"), "sum-belum", "plain")}
-        {card(`Belum dicocokkan lebih dari ${s.staleDays} hari`, s.belumLebihDari2Hari, `/integration-settlement${buildQuery({ tab: "BELUM_DICOCOKKAN", stale: "1" })}`, "sum-stale", "warn")}
-        {card("Selisih (perlu ditinjau)", s.selisih, tabHref("SELISIH"), "sum-selisih", "bad")}
+        {card(`Belum dicocokkan lebih dari ${s.staleDays} hari`, s.belumLebihDari2Hari, `/integration-settlement${buildQuery({ tab: "BELUM_DICOCOKKAN", stale: "1" })}`, "sum-stale", "warn",
+          { text: `${s.belumLebihDari2HariBelumDitinjau} belum ditinjau (angka lonceng)`, testId: "sum-stale-unreviewed" })}
+        {card("Selisih", s.selisih, tabHref("SELISIH"), "sum-selisih", "bad", { text: `${s.selisihBelumDitinjau} belum ditinjau (angka lonceng)`, testId: "sum-selisih-unreviewed" })}
         {card("Cocok (terbukti)", s.cocok, tabHref("COCOK"), "sum-cocok", "plain")}
       </div>
       <div className="mb-3 space-y-2">
@@ -108,7 +113,7 @@ export default async function IntegrationSettlementPage({ searchParams }: { sear
         </Card>
       ) : st ? (
         <>
-          <div className="mb-3"><Notice tone="info"><strong>{STATUS_LABEL[st]}:</strong> {STATUS_HELP[st]}{tab === "BELUM_DICOCOKKAN" ? <> Umur dihitung sejak tanggal dibayar; lebih dari {s.staleDays} hari ditandai terlambat dan ikut lonceng harian.</> : null}{tab === "SELISIH" ? <> Status selisih berubah hanya oleh laporan berikutnya yang memuat bukti yang sah; selisih pencairan akibat biaya dibereskan Finance saat pencairan, bukan di sini.</> : null}</Notice></div>
+          <div className="mb-3"><Notice tone="info"><strong>{STATUS_LABEL[st]}:</strong> {STATUS_HELP[st]}{tab === "BELUM_DICOCOKKAN" ? <> Umur dihitung sejak tanggal dibayar; lebih dari {s.staleDays} hari ditandai terlambat dan ikut lonceng harian.</> : null}{tab === "SELISIH" ? <> Status selisih berubah hanya oleh laporan berikutnya yang memuat bukti yang sah; selisih pencairan akibat biaya dibereskan Finance saat pencairan, bukan di sini.</> : null}{tab === "BELUM_DICOCOKKAN" || tab === "SELISIH" ? <> <strong>Tinjau</strong> memberi catatan tinjauan (alasan ≥ 5 karakter): pembayaran yang sudah ditinjau tetap tampil di sini dan tetap berstatus sama, tetapi tidak lagi dihitung di lonceng dan ringkasan harian — sampai laporan berikutnya mengubah alasan atau membalik keputusan.</> : null}</Notice></div>
           <FilterBar action="/integration-settlement" resetHref={`/integration-settlement?tab=${tab}`}>
             <input type="hidden" name="tab" value={tab} />
             {tab === "BELUM_DICOCOKKAN" && (
@@ -116,6 +121,15 @@ export default async function IntegrationSettlementPage({ searchParams }: { sear
                 <select name="stale" defaultValue={stale ? "1" : ""} className={filterInput}>
                   <option value="">Semua yang belum dicocokkan</option>
                   <option value="1">Hanya yang lebih dari {s.staleDays} hari</option>
+                </select>
+              </FilterField>
+            )}
+            {(tab === "BELUM_DICOCOKKAN" || tab === "SELISIH") && (
+              <FilterField label="Tinjauan">
+                <select name="review" defaultValue={review ?? ""} className={filterInput} data-testid="filter-review">
+                  <option value="">Semua</option>
+                  <option value="belum">Belum ditinjau</option>
+                  <option value="sudah">Sudah ditinjau</option>
                 </select>
               </FilterField>
             )}
@@ -171,6 +185,32 @@ export default async function IntegrationSettlementPage({ searchParams }: { sear
                             </details>
                           )}
                           {m.status === "BELUM_DICOCOKKAN" && <p className="mt-1 text-xs text-muted">{m.stale ? `Sudah lebih dari ${s.staleDays} hari belum muncul di laporan: periksa dashboard Midtrans.` : "Menunggu muncul di laporan settlement."}</p>}
+                          {m.reviewable && m.reviewKey && (
+                            <div className="mt-2 border-t border-line/70 pt-2 text-xs" data-testid="match-review" data-reviewed={m.reviewed ? "1" : "0"}>
+                              {m.review ? (
+                                <p data-testid="match-review-badge"><Badge tone="blue">Ditinjau</Badge>{" "}oleh {m.review.reviewedByName} pada {formatDateTime(m.review.reviewedAt)} &mdash; <span data-testid="match-review-reason">&ldquo;{m.review.reason}&rdquo;</span></p>
+                              ) : (
+                                <p data-testid="match-review-none"><Badge tone="amber">Belum ditinjau</Badge>{m.reviews.length > 0 && <span className="ml-1 text-muted">(catatan sebelumnya tidak berlaku lagi: keadaan pencocokan berubah)</span>}</p>
+                              )}
+                              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                <SettlementReviewButton paymentId={m.paymentId} reviewKey={m.reviewKey} reviewed={m.reviewed} stateLabel={reviewKeyLabel(m.reviewKey)} orderId={m.midtransOrderId}
+                                  summary={`Invoice ${m.invoiceNumber ?? "—"} · ${m.customerName} · ${m.midtransOrderId} · ${R(m.expectedAmount)}`} />
+                              </div>
+                              {m.reviews.length > 0 && (
+                                <details className="mt-1.5" data-testid="match-review-history">
+                                  <summary className="cursor-pointer font-medium">Riwayat tinjauan ({m.reviews.length})</summary>
+                                  <ol className="mt-1 space-y-1">
+                                    {m.reviews.map((r) => (
+                                      <li key={r.id} data-testid="match-review-entry" data-current={r.current ? "1" : "0"}>
+                                        <span className="tabular text-muted">#{r.seq}</span> {formatDateTime(r.reviewedAt)} &middot; {r.reviewedByName} &middot; {r.reasonAtReviewLabel}: &ldquo;{r.reason}&rdquo;
+                                        {r.current ? <span className="ml-1 font-medium">(berlaku)</span> : <span className="ml-1 text-muted">(tidak berlaku lagi{r.seq === m.reviews[0]!.seq ? ": keadaan berubah" : ": diganti catatan lebih baru"})</span>}
+                                      </li>
+                                    ))}
+                                  </ol>
+                                </details>
+                              )}
+                            </div>
+                          )}
                         </Td>
                       </tr>
                     ))}
