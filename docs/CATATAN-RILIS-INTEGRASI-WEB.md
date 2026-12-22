@@ -141,31 +141,59 @@ Urutan ini **wajib**; **Tanggal go-live diisi paling akhir** karena go-live koso
 | R7-C7 | Selesai (a)(b)(c); (d) = usulan W-4 | (a) Proses ulang memeriksa ulang scope; (b) awalan `WEB-` dicadangkan; (c) jadwal/pendaftaran berbeda → `REGISTRATION_MISMATCH`; (d) retensi **diusulkan**, pengerjaan menunggu CEO | `6ea57f6`, `056700b`, `21afda8`, `b7897e1`, `6681c4d` |
 | R7-C8 | Selesai | Checklist go-live (#104, #105, #106, #107, #110, #113, #117), SOP, `STAGING.md`, panduan Bab 20 dan 29 | `2a97516` |
 | R7-D1 | Selesai | Catatan rilis ini | `10eb84d`, `6368bf1` |
-| R7-D2 | **Diisi tahap verifikasi** | Hasil test lengkap (§9). Belum terisi di dokumen ini | — |
+| R7-D2 | Selesai | Hasil test lengkap (§9): replika semua job CI + uji mutasi + migrasi pada database kosong dan salinan berisi data `main`. Replika menemukan **tiga ketidakselarasan test** (bukan kode produksi), diperbaiki dan diulang sampai hijau (§9, D-3) | `df255af`, `35a604d`, `993e93c`, dan commit terakhir cabang ("R7-D2: hasil test lengkap") |
 | R7-D3 | Selesai | [`RINGKASAN-REVIEWER-PR7.md`](RINGKASAN-REVIEWER-PR7.md) | `1c99d92` |
 | R7-D4 | Selesai | Kontrak ditandai v1.2, "disetujui" mengacu ke nomor resmi, konsistensi dokumen diperiksa programatik | `6cd8b2a` |
 | R7-review | Selesai | Tinjauan adversarial independen (tahap R) atas R7-B2…R7-D: (1) parser CSV settlement — waktu linear untuk sel berisi deret tanda kutip (sebelumnya kuadratik: berkas sebesar batas 1 juta karakter menahan seluruh server berpuluh menit) dan pemotongan teks tidak membelah emoji (sebelumnya impor gagal 500); (2) tes regresi: kunci idempotensi lintas kredensial, dan buku akrual + `db:reconcile` bersih sesudah impor serta pembalikannya; (3) usulan **W-5** (lonceng/ringkasan settlement tidak dapat dibersihkan sesudah pembayaran dibalik atau direfund di FMS; **menunggu CEO**); (4) rujukan "katalog 16" yang tertinggal diselaraskan ke 18 | `7fee581`, `56ff079` |
 
-## 9. Hasil test (R7-D2) — **belum diisi; diganti angka nyata oleh tahap verifikasi**
+## 9. Hasil test (R7-D2)
 
-> Baris bertanda `⟦DIISI-D2⟧` **belum dijalankan/terisi**. Jangan menganggapnya lulus. Tahap verifikasi mengganti penanda itu dengan perintah yang benar-benar dijalankan,
-> jumlah lulus/gagal/skip apa adanya, dan hash commit yang diuji; penyimpangan lingkungan (mis. hak database uji) dicatat di sini.
+> Dijalankan tahap verifikasi pada 21–22 Des 2026 di sandbox (Node 22.23.5, PostgreSQL 16, Chromium bawaan sandbox), terhadap database uji kosong (`trilogika_test`, dibuat ulang lalu
+> `prisma migrate deploy`) dan database scratch yang di-DROP sesudahnya. Angka disalin dari keluaran perintah; tidak ada yang disentuh di produksi. Kode yang diuji = cabang ini pada `993e93c`
+> (dokumen ini commit sesudahnya). Tiga perbaikan **test** (bukan kode produksi) ditemukan lewat replika dan dijelaskan di bawah tabel (D-3); run yang gagal sebelum perbaikan dicatat apa adanya.
 
 | Langkah | Perintah | Hasil |
 |---|---|---|
-| Lint | `npm run lint` | `⟦DIISI-D2⟧` |
-| Typecheck | `npm run typecheck` | `⟦DIISI-D2⟧` |
-| Unit + integrasi + cakupan | `npm run test:coverage` | `⟦DIISI-D2⟧` file / test lulus / gagal / skip; cakupan `⟦DIISI-D2⟧` |
-| Build | `npm run build` | `⟦DIISI-D2⟧` |
-| E2E | `npm run test:e2e` | `⟦DIISI-D2⟧` |
-| Konfigurasi produksi — S aktif | `npm run test:prod-config` | `⟦DIISI-D2⟧` |
-| Konfigurasi produksi — prestart | `npm run test:prod-config:prestart` | `⟦DIISI-D2⟧` |
-| E2E konfigurasi produksi | `npm run test:e2e:prod-config` | `⟦DIISI-D2⟧` |
-| Test emas kas (baseline **tidak** diperbarui) | termasuk di `test:coverage` (`cash-golden`) | `⟦DIISI-D2⟧` |
-| Uji mutasi | `npm run test:mutation` | `⟦DIISI-D2⟧` (mutan PR #7: 47 di `scripts/mutation/mutants.json` — R7-B2 ×4, R7-C5 ×4, R7-C7a ×3, R7-C7b ×4, R7-C7c ×6, R7-C2 ×17, R7-C2b ×9) |
-| `prisma migrate deploy` pada database kosong dan pada salinan berisi data `main`; `prisma migrate diff` | — | `⟦DIISI-D2⟧` |
-| `db:reconcile` (database uji/scratch, bukan produksi) | `npm run db:reconcile` | `⟦DIISI-D2⟧` |
-| CI GitHub (wajib hijau setelah billing pulih; #86 **tidak** berlaku untuk PR #7) | run pada commit akhir | `⟦DIISI-D2⟧` |
+| Migrasi pada database kosong | `npx prisma generate`; `npx prisma migrate deploy` | 59 migrasi diterapkan pada database uji kosong (2,2 detik); `prisma migrate status`: "Database schema is up to date" |
+| Drift skema | `npx prisma migrate diff --from-url <db uji> --to-schema-datamodel prisma/schema.prisma --exit-code` | exit 0, "No difference detected" |
+| Database scratch dari nol | `migrate deploy` + `migrate diff` (scratch baru, di-DROP sesudahnya) | exit 0; `pg_dump -s` (termasuk fungsi dan trigger) identik dengan skema hasil jalur "migrasi `main` lalu migrasi cabang" (hanya nonce `\restrict` pg_dump yang berbeda) |
+| Simulasi produksi (salinan berisi data `main`) | scratch berisi 55 migrasi `origin/main` (`05961e0`) + data representatif dari `db:seed:dev` kode `main` (50 tabel lama, 139 baris di 16 tabel berisi), lalu `migrate deploy` untuk **4 migrasi cabang** | jumlah baris dan hash md5 isi kolom lama **identik di 50 dari 50 tabel lama**; 5 tabel baru (`integration_clearing_accounts`, `integration_events`, `integration_settlement_batches/_matches/_rows`); `migrate diff` exit 0; keempat migrasi tidak memuat INSERT/UPDATE/DELETE |
+| Lint | `npm run lint` | 0 galat, 4 peringatan (variabel tak terpakai di `scripts/docs/*.mjs`, berkas milik `main` yang tidak diubah PR ini); 27 detik |
+| Typecheck | `npm run typecheck` | 0 galat (juga `tsc --noEmit --incremental false`: 0 galat, 28 detik) |
+| Unit + integrasi + cakupan | `npm run test:coverage` | **193 file / 2.396 test: 2.396 lulus, 0 gagal, 0 dilewati**; 1.874 detik (31 menit). Cakupan mesin akrual: pernyataan 99,93% (1628/1629), cabang 99,49% (1174/1180), fungsi 100% (378/378), baris 100% (1061/1061); ambang 99/98/99/99 terpenuhi, angka sama dengan PR #6. Lihat **D-1** (hak database uji) |
+| Test emas kas (baseline **tidak** diperbarui) | termasuk di `test:coverage` (`cash-golden`) dan di mode prestart | lulus; tidak ada berkas golden/baseline yang berubah di diff terhadap `main`; `deriveLines`/`loadGl` tidak disentuh |
+| Build | `npm run build` | sukses: Next.js 16.5.1 (Turbopack), 87/87 halaman, 48 detik, tanpa pesan peringatan atau penasihat |
+| E2E | `npm run test:e2e` (`CI=true`) | **157 lulus, 0 gagal, 0 dilewati** (5,7 menit). Dua run sebelumnya gagal karena test (D-3b, D-3c) |
+| Konfigurasi produksi — S aktif | `npm run test:prod-config` | **124 file / 1.713 test: 1.711 lulus, 0 gagal, 2 dilewati**; 1.787 detik. Run pertama: 1.710 lulus, 1 gagal (D-3a) |
+| Konfigurasi produksi — prestart | `npm run test:prod-config:prestart` | **125 file / 1.714 test: 1.714 lulus, 0 gagal, 0 dilewati**; 1.854 detik |
+| E2E konfigurasi produksi | `npm run test:e2e:prod-config` | **136 lulus, 0 gagal** (5,0 menit) |
+| Uji mutasi | `npm run test:mutation` | **104/104 mutan mati karena assertion** (hidup 0, crash 0, timeout 0, invalid 0); 26 menit; head `df255af`. Mutan PR #7 = 47 dari 104 (R7-B2 ×4, R7-C5 ×4, R7-C7a ×3, R7-C7b ×4, R7-C7c ×6, R7-C2 ×17, R7-C2b ×9) |
+| `db:reconcile` (database uji sesudah seluruh E2E, bukan produksi) | `npm run db:reconcile` | exit 0, "Rekonsiliasi bersih": 0 diagnostik galat, 0 galat invarian; 58 invoice, 68 baris pembayaran; dua PERINGATAN yang memang dibuat skenario E2E (6 pembayaran tanpa akun kas — payment-checks; 3 pembayaran bertanggal sebelum saldo awal akunnya — pre-opening-reversal), bukan temuan |
+| Audit dependensi (informasi; job CI tidak digagalkan olehnya) | `npm audit --omit=dev` | 6 kerentanan "high" pada rantai transitif (prisma/effect/deepmerge-ts dan exceljs/unzipper); `package-lock.json` tidak berbeda dari `main`; tidak ditangani PR ini |
+| Sisi web (repositori terpisah, dijalankan tahap lain; **tidak diulang** di sini) | `php artisan test` (suite penuh, kode final) | 4.419 lulus, 0 gagal, 2 peringatan (22.544 asersi, 644,15 detik); dua peringatan sama dengan baseline (`BatchSertifikatKompetensiTest` S6, tidak ada berkas `.env`); baseline 4.359 lulus, selisih 60 test baru (`FmsFraudStatusTest` 43, `FmsAlasanTest` +11, `FmsKlasifikasiTest` +6). `vendor/bin/pint --test` pada 14 berkas PHP baru/diubah: lulus. Payload hasil pembangun web divalidasi terhadap skema zod FMS asli (8 payload lolos, 4 kontrol negatif ditolak; `capture`+`challenge`/`deny` ditolak `FRAUD_NOT_ACCEPTED`). Uji mutasi sementara sisi web (dikembalikan; kontrol asli 297 test lulus): 5 mutan semuanya terdeteksi (16, 9, 9, 3, dan 1 test gagal) |
+| Lintas sistem FMS ↔ web (tahap X2, server sungguhan pada database scratch, bukan produksi) | skenario regresi era kas dan era akrual + skenario baru v1.2 (kontrak §15c butir 52) | DP berjadwal, penuh, mandiri, promo, email tidak valid, rahasia salah (sirkuit terbuka), FMS mati lalu kunci idempotensi sama, lima variasi idempotensi, email dan PDF: sesuai harapan di kedua era; `fraudStatus`: `capture`+`accept` terbit, `challenge`/`deny`/tanpa `fraudStatus` tidak terbit dan tidak ada baris buku; PKP: `isPkp=true` → `422 TAX_PROFILE_MISMATCH` tanpa perubahan data lalu terbit setelah dikoreksi dan Proses ulang. Rincian di kontrak §15c |
+| CI GitHub (wajib hijau sebelum merge, #98; #86 **tidak** berlaku untuk PR #7) | run pada commit akhir | **Belum ada**: cabang belum di-push dari commit ini; diisi pengesah sesudah push |
+
+### Penyimpangan lingkungan dan temuan replika
+
+- **D-1 — hak database uji (kegagalan lingkungan, bukan regresi).** Role `trilogika` pada database uji sandbox bukan superuser, sedangkan tiga file test (`accrual-diagnostics`, `p09-creditnote-cancel-gate`, `report-accrual-round1`)
+  memakai `SET LOCAL session_replication_role` untuk merusak data secara sengaja. Run pertama `test:coverage` tanpa hak itu: 193 file, **7 test gagal** (5 + 1 + 1), 2.389 lulus; semua galat `42501 permission denied to set parameter "session_replication_role"`.
+  Tiga file yang sama dijalankan pada `origin/main` murni (`05961e0`, worktree dan database scratch bermigrasi `main`): **7 gagal dan 11 lulus dengan galat 42501 yang sama** — jadi bukan akibat PR ini.
+  Run hijau di atas dijalankan dengan `GRANT SET ON PARAMETER session_replication_role TO trilogika` **sementara** (oleh pemilik cluster), dicabut dengan `REVOKE` setelah seluruh run vitest dan uji mutasi selesai;
+  `pg_parameter_acl` diverifikasi kosong dan `SET` oleh `trilogika` kembali ditolak (42501). Tidak ada role superuser dibuat. Pada CI GitHub, `POSTGRES_USER` image postgres adalah superuser sehingga hal ini tidak muncul.
+- **D-2 — `node_modules` sandbox tidak sesuai `package-lock.json`.** Pohon lama memuat Next.js 16.4.3 (lockfile: 16.5.1) dan tidak memuat `@vitest/coverage-v8` serta lima paket pendukungnya, sehingga `test:coverage` berhenti
+  dengan "Cannot find dependency '@vitest/coverage-v8'". Dipasang ulang persis sesuai lockfile (`npm ci --ignore-scripts` di direktori samping, mesin Prisma disalin dari pohon lama, `prisma generate`, lalu pohon baru menggantikan yang lama dan yang lama dihapus).
+  Semua hasil di atas memakai pohon sesuai lockfile, sama dengan `npm ci` di CI. Build pada pohon ini tidak menampilkan pesan penasihat "next upgrade".
+- **D-3 — tiga ketidakselarasan TEST yang ditemukan replika (kode produksi tidak berubah).**
+  (a) `participant-payments-registration.test.ts`, test "pesanan yang dicatat TANPA jadwal…" menguji era kas, tetapi pada `test:prod-config` (S aktif) pesanan tanpa jadwal ditolak `PROGRAM_PERIOD_REQUIRED` (#115, perilaku benar) →
+  1 gagal (1.710 lulus). Perbaikan: S dikosongkan eksplisit di test itu (pola R7-B2); 13 test berkas itu lulus di kedua mode; run ulang penuh 1.711 lulus. Commit `df255af`.
+  (b) `finance.spec.ts` membandingkan daftar menu Finance Manager yang belum memuat butir "Pencocokan settlement" (R7-C2; Finance Manager = cadangan, #117; `rbac.spec` sudah memuatnya) → 1 gagal, 6 tidak berjalan (150 lulus). Commit `35a604d`.
+  (c) Sesudah (b), `finance.spec` "Pajak: Admin mengatur profil" menandai perusahaan PKP di database E2E bersama dan tidak memulihkannya, sehingga pembayaran peserta yang sah di `integration-exceptions` dan `integration-settlement` ditolak
+  pengaman PKP (`422 TAX_PROFILE_MISMATCH`, #110 — perilaku benar) → 2 gagal, 10 tidak berjalan (145 lulus). Kedua spesifikasi kini menyetel `isPkp = false` di `beforeAll` dan memulihkan nilai semula di `afterAll`. Commit `993e93c`; run akhir 157 lulus.
+- **Urutan dan cakupan run.** `test:coverage` dijalankan sebelum perbaikan (a), jadi memakai berkas test registrasi versi lama (lulus di mode biasa); versi baru diulang 13/13 lulus di mode biasa dan mode konfigurasi produksi.
+  `test:prod-config` (run ulang), `test:prod-config:prestart`, uji mutasi, dan build dijalankan pada `df255af`; kedua run E2E pada `993e93c`. Selisih antara kode yang diuji tiap langkah dan HEAD akhir hanya berkas test (3 commit di atas);
+  kode produksi, skema, dan migrasi sama.
+- **Pembersihan.** Worktree `origin/main`, database scratch, dan salinan `node_modules` lama dihapus; tidak ada proses atau server tersisa; port 3100/3101 bebas; hak database dikembalikan.
 
 Hal yang **belum dan tidak dapat dibuktikan oleh test otomatis**: kecocokan parser dengan berkas settlement **nyata** Midtrans (berkas uji di repo **sintetis**), bukti webhook server Midtrans, dan perilaku web
 setelah diubah (repositori web tidak diubah oleh PR ini).
