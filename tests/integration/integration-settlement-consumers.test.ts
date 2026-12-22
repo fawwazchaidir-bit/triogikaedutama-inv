@@ -59,7 +59,7 @@ describe("lonceng = ringkasan harian = ringkasan halaman = butir tutup buku = or
     const mids = Array.from({ length: N }, (_, i) => `XC${seed}-${String(i + 1).padStart(2, "0")}`);
     // umur bayar (hari): 0..1 baru, 2 tepat batas, 3+ terlambat; satu pembayaran tanpa waktu bayar diketahui
     const age = mids.map((_, i) => (i === 0 ? null : pick(r, [0, 1, 2, 2, 3, 4, 9, 20])));
-    const pays = [];
+    const pays: Awaited<ReturnType<SettlementWorld["web"]>>[] = [];
     for (const [i, m] of mids.entries()) {
       pays.push(await w.web(m));
       await setPaidAt(m, age[i] === null ? null : `${addDays(TODAY, -age[i]!)}T09:00:00+07:00`);
@@ -146,7 +146,10 @@ describe("lonceng = ringkasan harian = ringkasan halaman = butir tutup buku = or
     const item = (await getPeriodChecklist(w.fx.finance, ym)).checks.find((c) => c.id === "settlement-review")!;
     const total = want.stale + want.mismatch;
     expect(item.ok, item.detail).toBe(total === 0);
-    if (total > 0) expect(item.detail).toContain(`${total} pembayaran web`), expect(item.detail).toContain(`(${want.mismatch} selisih, ${want.stale} belum dicocokkan`);
+    if (total > 0) {
+      expect(item.detail).toContain(`${total} pembayaran web`);
+      expect(item.detail).toContain(`(${want.mismatch} selisih, ${want.stale} belum dicocokkan`);
+    }
     // 5) ringkasan harian pada hari kerja berikutnya (oracle dihitung pada instan itu)
     const next = nextWeekday10();
     const wantNext = expected(next);
