@@ -159,20 +159,21 @@ const matchInclude = { payment: { select: { amount: true, invoice: { select: { n
 /**
  * Baris yang SUDAH TERSIMPAN untuk pembayaran-pembayaran ini (semua batch, urutan impor), dikembalikan ke bentuk baris laporan agar dinilai ulang bersama baris berkas baru (R7-E1).
  * Hanya baris yang dikaitkan ke pembayaran (`matchId`; hasil COCOK/SELISIH/SUDAH_COCOK) — baris TAK_DIKENAL/AMBIGU/DUPLIKAT bukan bukti untuk pembayaran mana pun. Teks yang disimpan
- * dalam bentuk aman-rumus dikembalikan ke aslinya (`restoreFormula`).
+ * dalam bentuk aman-rumus dikembalikan ke aslinya (`restoreFormula`); "berkas punya kolom status" dibaca dari `mapping` berkas impornya (R7-E5).
  */
 async function loadSettlementHistory(db: Pick<Tx, "integrationSettlementRow">, matchIds: string[]): Promise<Map<string, EvidenceRow[]>> {
   const out = new Map<string, EvidenceRow[]>();
   if (matchIds.length === 0) return out;
   const stored = await db.integrationSettlementRow.findMany({
     where: { matchId: { in: matchIds } },
-    include: { batch: { select: { fileName: true } } },
+    include: { batch: { select: { fileName: true, mapping: true } } },
     orderBy: [{ batch: { importedAt: "asc" } }, { batchId: "asc" }, { rowNo: "asc" }],
   });
   for (const r of stored) {
+    const mapping = (r.batch.mapping ?? {}) as Record<string, unknown>;
     const row: SettlementCsvRow = {
       rowNo: r.rowNo, orderId: restoreFormula(r.midtransOrderId), transactionId: r.midtransTransactionId === null ? null : restoreFormula(r.midtransTransactionId), grossAmount: Number(r.grossAmount),
-      statusText: r.statusText, paymentType: r.paymentType, fraudStatusText: r.fraudStatusText, settlementDate: r.settlementDate ? dateToIso(r.settlementDate) : null,
+      statusText: r.statusText, paymentType: r.paymentType, fraudStatusText: r.fraudStatusText, settlementDate: r.settlementDate ? dateToIso(r.settlementDate) : null, statusColumn: mapping.status !== undefined,
     };
     out.set(r.matchId!, [...(out.get(r.matchId!) ?? []), { row, fileName: r.batch.fileName }]);
   }

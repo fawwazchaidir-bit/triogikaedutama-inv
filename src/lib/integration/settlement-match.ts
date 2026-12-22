@@ -10,6 +10,12 @@ import { classifyStatus, isFraudAccept, normalizeHeader, type SettlementCsvRow }
  *   • BELUM_DICOCOKKAN = tidak ada baris untuk pembayaran ini (bukan keputusan impor; keadaan awal).
  * Tidak ada toleransi nominal: selisih Rp1 pun SELISIH — selisih pencairan akibat biaya Midtrans dibereskan Finance saat pencairan (#109), bukan disembunyikan di sini.
  *
+ * ── SEL STATUS KOSONG (R7-E5, temuan P7R-3) ──
+ * Pada berkas yang PUNYA kolom status, baris dengan sel status kosong (atau hanya spasi) BUKAN bukti: SELISIH `STATUS_TIDAK_DIKENAL` (baris yang tidak menyatakan statusnya tidak
+ * boleh dianggap "selesai"; alasan yang sama dengan teks status asing — satu baris yang tidak dapat dipercaya cukup untuk SELISIH, baris lain yang sah tidak menutupinya). Berkas TANPA
+ * kolom status diperlakukan seperti sebelumnya (semua baris dianggap settlement; berkasnya diberi peringatan oleh parser). Pembedanya `SettlementCsvRow.statusColumn`; untuk baris
+ * tersimpan (riwayat aturan lengket, di bawah) dibaca dari `mapping` berkas impornya. Alasan ini bukan lengket.
+ *
  * ── ATURAN LENGKET (R7-E1, temuan P7R-1) — `decidePaymentWithHistory` ──
  * Keputusan satu pembayaran dinilai dari SEMUA baris yang diketahui untuk pembayaran itu: baris berkas yang sedang diimpor DITAMBAH baris yang sudah tersimpan dari impor-impor
  * sebelumnya (semua batch; `integration_settlement_rows` dengan `matchId` pembayaran ini). Bukan hanya berkas baru: laporan lama yang diunduh ulang (rentang tumpang tindih, sidik
@@ -45,7 +51,7 @@ export const SETTLEMENT_REASONS: Record<SettlementReasonCode, { label: string; h
   TRANSAKSI_BERBEDA: { label: "ID transaksi berbeda", hint: "Order ID sama tetapi ID transaksi di laporan berbeda dari yang dikirim web. Periksa di dashboard Midtrans transaksi mana yang sebenarnya dibayar." },
   NOMINAL_BERBEDA: { label: "Nominal berbeda", hint: "Nominal bruto di laporan Midtrans berbeda dari nominal yang dicharge menurut web. Periksa pembayaran di dashboard Midtrans; selisih pencairan akibat biaya diurus Finance saat pencairan (#109), bukan di sini." },
   STATUS_BUKAN_SETTLEMENT: { label: "Status belum/bukan settlement", hint: "Laporan memuat transaksi ini tetapi statusnya belum/bukan settlement (mis. pending, expire, cancel, deny). Pembayaran ini belum terbukti: periksa di dashboard Midtrans." },
-  STATUS_TIDAK_DIKENAL: { label: "Status tidak dikenal", hint: "Teks status di laporan tidak dikenali FMS, sehingga tidak dianggap bukti. Periksa statusnya di dashboard Midtrans; bila memang sah, minta pengembang menambahkan istilah itu." },
+  STATUS_TIDAK_DIKENAL: { label: "Status tidak dikenal", hint: "Teks status di laporan tidak dikenali FMS, atau sel statusnya kosong pada berkas yang memiliki kolom status, sehingga baris itu tidak dianggap bukti. Periksa statusnya di dashboard Midtrans; bila teksnya memang sah, minta pengembang menambahkan istilah itu." },
 };
 export const isSettlementReason = (v: unknown): v is SettlementReasonCode => typeof v === "string" && v in SETTLEMENT_REASONS;
 
@@ -73,6 +79,8 @@ export function judgeRow(expected: ExpectedPayment, row: SettlementCsvRow): RowV
   if (kind === "REFUND") return no("REFUND_CHARGEBACK", `Status di laporan "${row.statusText}" (nominal ${rp(row.grossAmount)})`);
   if (kind === "NOT_SETTLED") return no("STATUS_BUKAN_SETTLEMENT", `Status di laporan "${row.statusText}", bukan settlement`);
   if (kind === "UNKNOWN") return no("STATUS_TIDAK_DIKENAL", `Status di laporan "${row.statusText}" tidak dikenali`);
+  // R7-E5 (P7R-3): berkas PUNYA kolom status tetapi sel baris ini kosong → baris tidak menyatakan statusnya, bukan bukti. Berkas tanpa kolom status: seperti sebelumnya.
+  if (kind === "MISSING" && row.statusColumn) return no("STATUS_TIDAK_DIKENAL", "Sel status kosong pada berkas yang memiliki kolom status (baris ini tidak menyatakan statusnya, bukan bukti)");
   // Kartu: capture hanya sah bila fraud accept (#113). Kolom fraud yang kosong/tidak ada = tidak ada informasi (FMS sudah menolak capture tanpa accept saat menerima kiriman web).
   if (kind === "SETTLED" && row.statusText !== null && /^capture/.test(normalizeHeader(row.statusText)) && row.fraudStatusText !== null && !isFraudAccept(row.fraudStatusText)) {
     return no("FRAUD_BUKAN_ACCEPT", `Status capture dengan fraud status "${row.fraudStatusText}" di laporan`);

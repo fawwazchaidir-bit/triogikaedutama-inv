@@ -146,7 +146,9 @@ export function parseRupiah(raw: string): MoneyParse {
  *  REFUND      = uang dikembalikan/ditarik (refund, chargeback) → SELISIH;
  *  NOT_SETTLED = belum/tidak pernah selesai (pending, expire, cancel, deny, failure, ...) → SELISIH;
  *  UNKNOWN     = teks status yang tidak dikenali → SELISIH (gagal-aman: tidak pernah dianggap bukti);
- *  MISSING     = tidak ada kolom status atau selnya kosong → tidak membatalkan bukti (laporan settlement hanya memuat yang diselesaikan), tetapi berkas tanpa kolom status diberi PERINGATAN.
+ *  MISSING     = tidak ada kolom status ATAU selnya kosong. Pembeda ada di baris (`SettlementCsvRow.statusColumn`), bukan di sini: pada berkas TANPA kolom status baris tetap dapat
+ *                membuktikan (laporan settlement hanya memuat yang diselesaikan; berkasnya diberi PERINGATAN), tetapi pada berkas yang PUNYA kolom status, sel yang kosong (atau hanya spasi)
+ *                BUKAN bukti → SELISIH `STATUS_TIDAK_DIKENAL` (R7-E5, temuan P7R-3; lihat `judgeRow`).
  */
 export type SettlementStatusKind = "SETTLED" | "REFUND" | "NOT_SETTLED" | "UNKNOWN" | "MISSING";
 const SETTLED_STATUS = new Set(["settlement", "settled", "capture", "captured", "success", "sukses", "berhasil", "paid", "lunas", "selesai"]);
@@ -182,6 +184,11 @@ export interface SettlementCsvRow {
    * tanggal transaksi (peran `date` memakai alias terdekat; lihat `HEADER_ALIASES`). Zona waktu pada teks tanggal dibuang (tanggal kalender di berkas, tanpa konversi).
    */
   settlementDate: string | null;
+  /**
+   * Berkas asal baris ini MEMILIKI kolom status (terdeteksi di judul). Pembeda "sel status kosong" (berkas punya kolom → bukan bukti, R7-E5) dari "berkas tanpa kolom status"
+   * (baris diperlakukan seperti sebelumnya). Untuk baris tersimpan, dibaca dari `mapping` berkas impornya.
+   */
+  statusColumn: boolean;
 }
 export interface SettlementCsvIssue { row: number; severity: "ERROR" | "WARNING"; message: string }
 export interface ColumnMapping { column: number; header: string }
@@ -313,7 +320,7 @@ export function parseSettlementCsv(textRaw: string): SettlementCsvResult {
       if (settlementDate === null) issue(rowNo, "WARNING", `Tanggal tidak terbaca: "${echo(rawDate)}" (baris tetap diproses tanpa tanggal)`);
     }
     const label = (role: SettlementColumnRole): string | null => { const v = clipText(cell(r, role), MAX_LABEL_CHARS); return v === "" ? null : v; };
-    rows.push({ rowNo, orderId, transactionId: trx === "" ? null : trx, grossAmount: money.value, statusText: label("status"), paymentType: label("paymentType"), fraudStatusText: label("fraudStatus"), settlementDate });
+    rows.push({ rowNo, orderId, transactionId: trx === "" ? null : trx, grossAmount: money.value, statusText: label("status"), paymentType: label("paymentType"), fraudStatusText: label("fraudStatus"), settlementDate, statusColumn: mapping.status !== undefined });
   }
   return { ok: true, delimiter, headerRowNo: headerLine + 1, headers: headers.map((h) => echo(h)), mapping, dateFormat, rows, issues, errorCount, warningCount };
 }

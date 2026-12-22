@@ -1683,5 +1683,69 @@
         "file": "tests/integration/integration-settlement-sticky.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-E5-empty-status-is-evidence",
+    "why": "R7-E5 (P7R-3): sel status kosong pada berkas ber-kolom status tetap dianggap bukti (COCOK bila nominal sama)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "if (kind === \"MISSING\" && row.statusColumn) return no(",
+    "replace": "if (false) return no(",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-status-empty.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E5-status-column-never-flagged",
+    "why": "R7-E5 (P7R-3): parser tidak pernah menandai berkas ber-kolom status (sel kosong lolos sebagai bukti)",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": ", settlementDate, statusColumn: mapping.status !== undefined });",
+    "replace": ", settlementDate, statusColumn: false });",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-status-empty.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E5-status-column-always-flagged",
+    "why": "R7-E5 (P7R-3): parser menandai SEMUA berkas ber-kolom status (berkas tanpa kolom status ikut menjadi SELISIH — perilaku lama rusak)",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": ", settlementDate, statusColumn: mapping.status !== undefined });",
+    "replace": ", settlementDate, statusColumn: true });",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-status-empty.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E5-history-status-column-ignored",
+    "why": "R7-E5 (P7R-3) + R7-E1: baris tersimpan dinilai ulang tanpa penanda kolom status (sel kosong di riwayat dianggap bukti dan menggantikan refund)",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "statusColumn: mapping.status !== undefined,",
+    "replace": "statusColumn: false,",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-status-empty.test.ts"
+      }
+    ]
   }
 ]

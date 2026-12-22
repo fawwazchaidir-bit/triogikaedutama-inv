@@ -8,7 +8,7 @@ import {
 const EXP: ExpectedPayment = { midtransOrderId: "ORD-1", midtransTransactionId: "trx-1", expectedAmount: 1_004_440, programAmount: 1_000_000 };
 let n = 1;
 const row = (over: Partial<SettlementCsvRow> = {}): SettlementCsvRow => ({
-  rowNo: n++, orderId: "ORD-1", transactionId: "trx-1", grossAmount: 1_004_440, statusText: "settlement", paymentType: "bank_transfer", fraudStatusText: null, settlementDate: "2027-02-02", ...over,
+  rowNo: n++, orderId: "ORD-1", transactionId: "trx-1", grossAmount: 1_004_440, statusText: "settlement", paymentType: "bank_transfer", fraudStatusText: null, settlementDate: "2027-02-02", statusColumn: false, ...over,
 });
 
 describe("judgeRow", () => {
@@ -41,8 +41,20 @@ describe("judgeRow", () => {
     expect(judgeRow(EXP, row({ statusText: "lorem ipsum" }))).toMatchObject({ ok: false, reason: "STATUS_TIDAK_DIKENAL" });
   });
 
-  it("status kosong/tidak ada tidak membatalkan bukti (laporan settlement hanya memuat yang diselesaikan)", () => {
+  it("berkas TANPA kolom status: status tidak ada tidak membatalkan bukti (laporan settlement hanya memuat yang diselesaikan)", () => {
     expect(judgeRow(EXP, row({ statusText: null })).ok).toBe(true);
+    expect(judgeRow(EXP, row({ statusText: null, statusColumn: false })).ok).toBe(true);
+  });
+
+  it("R7-E5 (P7R-3): berkas PUNYA kolom status tetapi selnya kosong → SELISIH STATUS_TIDAK_DIKENAL (bukan bukti); sel terisi tidak terpengaruh", () => {
+    const v = judgeRow(EXP, row({ statusText: null, statusColumn: true }));
+    expect(v).toMatchObject({ ok: false, reason: "STATUS_TIDAK_DIKENAL" });
+    expect(v.detail).toContain("Sel status kosong");
+    expect(judgeRow(EXP, row({ statusText: "settlement", statusColumn: true })).ok).toBe(true);
+    expect(judgeRow(EXP, row({ statusText: "capture", fraudStatusText: "accept", statusColumn: true })).ok).toBe(true);
+    // urutan prioritas dalam satu baris tidak berubah: id transaksi berbeda didahulukan; nominal/fraud tidak menutupi sel kosong (status diperiksa sebelum nominal)
+    expect(judgeRow(EXP, row({ statusText: null, statusColumn: true, transactionId: "x" })).reason).toBe("TRANSAKSI_BERBEDA");
+    expect(judgeRow(EXP, row({ statusText: null, statusColumn: true, grossAmount: 1 })).reason).toBe("STATUS_TIDAK_DIKENAL");
   });
 
   it("capture hanya sah bila fraud accept (kolom fraud ada); capture tanpa kolom fraud sah; settlement dengan fraud lain tidak memengaruhi", () => {
@@ -85,6 +97,14 @@ describe("decidePayment", () => {
 
   it("tanpa baris → galat pemrograman (keputusan tidak pernah dibuat dari ketiadaan bukti)", () => {
     expect(() => decidePayment(EXP, [])).toThrow();
+  });
+
+  it("R7-E5: satu baris bersel status kosong (berkas ber-kolom status) cukup untuk SELISIH STATUS_TIDAK_DIKENAL; baris sah di sampingnya tidak menutupinya; tanpa kolom status → COCOK", () => {
+    const d = decidePayment(EXP, [row({ rowNo: 2, statusColumn: true }), row({ rowNo: 3, statusText: null, statusColumn: true })]);
+    expect(d).toMatchObject({ status: "SELISIH", reason: "STATUS_TIDAK_DIKENAL" });
+    expect(d.basis.rowNo).toBe(3);
+    expect(d.detail).toContain("Baris 3");
+    expect(decidePayment(EXP, [row({ statusText: null, statusColumn: false })]).status).toBe("COCOK");
   });
 });
 
@@ -216,5 +236,14 @@ describe("decidePaymentWithHistory — alasan lengket (REFUND_CHARGEBACK, FRAUD_
 
   it("tanpa baris berkas baru → galat pemrograman (seperti decidePayment)", () => {
     expect(() => decidePaymentWithHistory(EXP, [], [old("a.csv", REFUND)])).toThrow();
+  });
+
+  it("R7-E5 + lengket: baris lebih baru bersel status kosong (berkas ber-kolom status) BUKAN bukti sehingga tidak menggantikan refund; tanpa kolom status ia menggantikan", () => {
+    const hist = [old("15jan.csv", { ...REFUND, settlementDate: "2027-01-15" })];
+    expect(decidePaymentWithHistory(EXP, [row({ statusText: null, statusColumn: true, settlementDate: "2027-01-20" })], hist)).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+    expect(decidePaymentWithHistory(EXP, [row({ statusText: null, statusColumn: false, settlementDate: "2027-01-20" })], hist)).toMatchObject({ status: "COCOK" });
+    // riwayat tersimpan dengan sel kosong (berkas ber-kolom status) juga bukan bukti: baris lama 12 Jan yang diimpor sesudahnya tidak membuat 20 Jan yang kosong menjadi pengganti
+    const histEmpty = [...hist, old("20jan.csv", { statusText: null, statusColumn: true, settlementDate: "2027-01-20" })];
+    expect(decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-01-12" })], histEmpty)).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
   });
 });

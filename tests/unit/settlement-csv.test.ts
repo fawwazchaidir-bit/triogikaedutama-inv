@@ -106,6 +106,16 @@ describe("parseSettlementCsv — berkas", () => {
     expect(r.issues).toEqual([expect.objectContaining({ severity: "WARNING", message: expect.stringContaining("tidak memiliki kolom status") })]);
     expect(r.errorCount).toBe(0);
     expect(r.warningCount).toBe(1);
+    expect(r.rows.every((x) => x.statusColumn === false)).toBe(true); // R7-E5: tanpa kolom status → penanda mati (baris diperlakukan seperti sebelumnya)
+  });
+
+  it("R7-E5 (P7R-3): penanda statusColumn = berkas PUNYA kolom status; sel kosong, spasi, atau tab pada berkas ber-kolom status tetap statusText null tetapi bertanda ber-kolom (bukan bukti); tidak ada peringatan 'tanpa kolom status'", () => {
+    const r = ok("Order ID,Gross Amount,Status\nA,1000,settlement\nB,1000,\nC,1000,   \nD,1000,\t\nE,1000");
+    expect(r.rows.map((x) => [x.orderId, x.statusText, x.statusColumn])).toEqual([["A", "settlement", true], ["B", null, true], ["C", null, true], ["D", null, true], ["E", null, true]]);
+    expect(r.issues.some((i) => i.message.includes("tidak memiliki kolom status"))).toBe(false);
+    // kolom status dikenali lewat alias lain; kolom lain yang bukan status tidak membuatnya bertanda
+    expect(ok("order_id;amount;payment_status\nA;1000;").rows[0]).toMatchObject({ statusText: null, statusColumn: true });
+    expect(ok("order_id,amount,payment_type\nA,1000,qris").rows[0]).toMatchObject({ statusText: null, statusColumn: false });
   });
 
   it("baris rusak dilaporkan per baris tanpa menghentikan impor: order id kosong, nominal rusak/sen/ilmiah, terlalu panjang; baris sah tetap lolos", () => {
