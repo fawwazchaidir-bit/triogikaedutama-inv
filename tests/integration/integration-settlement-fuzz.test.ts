@@ -1,0 +1,172 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { prisma } from "@/server/db";
+import { resetDb } from "../helpers/db";
+import { settlementWorld, type SettlementWorld } from "../helpers/settlement";
+import { backfillSettlementMatches, importSettlementCsv } from "@/server/services/integration-settlement";
+
+/**
+ * R7-E1 (tinjauan adversarial tahap 2): UJI PROPERTI pencocokan settlement terhadap URUTAN impor, dengan ORACLE yang ditulis TERPISAH dari mesin (`settlement-match.ts`),
+ * langsung dari aturan yang dinyatakan dokumen (kontrak §8.11 butir 3a), bukan dengan menyalin kodenya:
+ *   • Bukti = semua baris yang pernah diimpor untuk pembayaran itu (baris kembar = isi sama + tanggal sama dihitung sekali).
+ *   • Ada baris LENGKET (refund/chargeback atau capture dengan fraud selain accept) ⇒ SELISIH, kecuali SEMUA baris yang bertanggal STRICT lebih akhir daripada baris lengket TERAKHIR
+ *     sah (settlement/capture-accept, nominal dan id transaksi sama) dan ada minimal satu; baris lengket tanpa tanggal tidak pernah tergantikan; baris tanpa tanggal tidak pernah "lebih baru".
+ *   • Tanpa baris lengket: berkas TERAKHIR yang memuat pembayaran itu menentukan (ada satu baris tidak sah ⇒ SELISIH, selain itu COCOK).
+ *   • Pembayaran yang tidak ada di sebuah berkas tidak berubah oleh berkas itu.
+ * Properti yang diperiksa pada banyak permutasi urutan impor atas berkas-berkas yang SAMA: (1) status akhir = oracle; (2) untuk pembayaran yang punya baris lengket di berkas mana pun,
+ * status akhir IDENTIK pada semua permutasi (tidak bergantung urutan); (3) matches append-only (tidak ada baris tersimpan yang berubah) dan jumlah baris tersimpan = jumlah baris berkas.
+ */
+
+type Kind = "S" | "C" | "CH" | "CD" | "R" | "CB" | "PR" | "NOM" | "PEND" | "EXP" | "UNK" | "EMP" | "TRX";
+interface Spec { kind: Kind; date: string | null }
+const STICKY: readonly Kind[] = ["CH", "CD", "R", "CB", "PR"];
+const OK: readonly Kind[] = ["S", "C"];
+const GROSS = 1_004_440;
+
+/** Baris CSV untuk satu spesifikasi: kolom Order ID, Transaction ID, Settlement Time, Gross Amount, Status, Fraud Status. */
+function csvRow(mid: string, s: Spec): string {
+  const trx = s.kind === "TRX" ? `${mid.toLowerCase()}-LAIN` : `${mid.toLowerCase()}-trx`;
+  const amount = s.kind === "NOM" ? GROSS - 1000 : GROSS;
+  const status = ({ S: "settlement", C: "capture", CH: "capture", CD: "capture", R: "refund", CB: "chargeback", PR: "partial_refund", NOM: "settlement", PEND: "pending", EXP: "expire", UNK: "sedang-diperiksa", EMP: "", TRX: "settlement" } as const)[s.kind];
+  const fraud = ({ C: "accept", CH: "challenge", CD: "deny" } as Partial<Record<Kind, string>>)[s.kind] ?? "";
+  return `${mid},${trx},${s.date ? `${s.date} 03:00:00` : ""},${amount},${status},${fraud}`;
+}
+const HDR = "Order ID,Transaction ID,Settlement Time,Gross Amount,Status,Fraud Status";
+
+// ───────────────────────────── oracle (terpisah dari mesin) ─────────────────────────────
+type Verdict = "OK" | "STICKY" | "BAD";
+const verdictOf = (k: Kind): Verdict => (OK.includes(k) ? "OK" : STICKY.includes(k) ? "STICKY" : "BAD");
+type State = "BELUM_DICOCOKKAN" | "COCOK" | "SELISIH";
+
+/** Keadaan akhir satu pembayaran setelah berkas-berkas diimpor dalam `order` (indeks berkas). `files[f]` = baris pembayaran itu di berkas f (dalam urutan berkas). */
+function oracle(files: Spec[][], order: number[]): State {
+  let state: State = "BELUM_DICOCOKKAN";
+  const seen: Spec[] = [];
+  for (const f of order) {
+    const rows = files[f]!;
+    if (rows.length === 0) continue;
+    // baris kembar (isi sama + tanggal sama) dihitung sekali — di seluruh berkas dan di dalam berkas
+    for (const r of rows) if (!seen.some((x) => x.kind === r.kind && x.date === r.date)) seen.push(r);
+    const sticky = seen.filter((r) => verdictOf(r.kind) === "STICKY");
+    if (sticky.length === 0) {
+      state = rows.some((r) => verdictOf(r.kind) !== "OK") ? "SELISIH" : "COCOK";
+      continue;
+    }
+    if (sticky.some((r) => r.date === null)) { state = "SELISIH"; continue; }
+    const latest = sticky.map((r) => r.date!).sort().at(-1)!;
+    const newer = seen.filter((r) => r.date !== null && r.date > latest);
+    state = newer.length > 0 && newer.every((r) => verdictOf(r.kind) === "OK") ? "COCOK" : "SELISIH";
+  }
+  return state;
+}
+
+// ───────────────────────────── pembangkit acak bersemi tetap ─────────────────────────────
+function rng(seed: number) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const DATES = ["2027-01-10", "2027-01-12", "2027-01-15", "2027-01-15", "2027-01-20", null];
+const KINDS: Kind[] = ["S", "S", "S", "C", "C", "CH", "CD", "R", "R", "CB", "PR", "NOM", "NOM", "PEND", "EXP", "UNK", "EMP", "TRX"];
+const pick = <T,>(r: () => number, a: readonly T[]): T => a[Math.floor(r() * a.length)]!;
+function shuffle<T>(r: () => number, a: readonly T[]): T[] { const o = [...a]; for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [o[i], o[j]] = [o[j]!, o[i]!]; } return o; }
+
+const N_PAY = 24;
+const mids = Array.from({ length: N_PAY }, (_, i) => `FZ-${String(i + 1).padStart(2, "0")}`);
+let w: SettlementWorld;
+
+beforeAll(async () => {
+  await resetDb();
+  w = await settlementWorld();
+  for (const m of mids) await w.web(m);
+}, 120_000);
+afterAll(async () => { await prisma.$disconnect(); });
+
+/** Kosongkan seluruh jejak pencocokan lalu buat ulang baris pencocokan dari pembayaran yang ada (setara dengan DB baru, tanpa membuat pembayaran lagi). */
+async function resetSettlement(): Promise<void> {
+  await prisma.$executeRawUnsafe(`TRUNCATE TABLE "integration_settlement_reviews", "integration_settlement_rows", "integration_settlement_matches", "integration_settlement_batches" RESTART IDENTITY CASCADE`);
+  const r = await backfillSettlementMatches(prisma);
+  expect(r).toEqual({ created: N_PAY, skipped: [] });
+}
+const finalStates = async (): Promise<State[]> => {
+  const rows = await prisma.integrationSettlementMatch.findMany({ where: { midtransOrderId: { in: mids } } });
+  const by = new Map(rows.map((x) => [x.midtransOrderId, x.status]));
+  return mids.map((m) => by.get(m)!);
+};
+
+describe("properti urutan impor (oracle independen)", () => {
+  it("70 skenario acak × 3 urutan impor (210 permutasi) atas 4–5 berkas bertumpuk: status akhir = oracle; pembayaran dengan baris lengket tidak bergantung urutan", async () => {
+    const rand = rng(20261222);
+    let permutations = 0, stickyChecked = 0, flips = 0;
+    for (let iter = 0; iter < 70; iter++) {
+      const K = 4 + (iter % 2);
+      // per pembayaran: baris per berkas (0–2 baris; tanpa dua baris berisi sama dengan tanggal berbeda di berkas yang sama — itu diuji terpisah di bawah)
+      const files: Spec[][][] = mids.map(() => Array.from({ length: K }, () => {
+        const n = rand() < 0.4 ? 0 : rand() < 0.75 ? 1 : 2;
+        const rows: Spec[] = [];
+        for (let i = 0; i < n; i++) { const s: Spec = { kind: pick(rand, KINDS), date: pick(rand, DATES) }; if (!rows.some((x) => x.kind === s.kind)) rows.push(s); }
+        return rows;
+      }));
+      const text = (f: number): string => [HDR, ...mids.flatMap((m, i) => files[i]![f]!.map((s) => csvRow(m, s))), `ASING-${iter}-${f},asing-trx,2027-01-05 03:00:00,1000,settlement,`].join("\n");
+      const texts = Array.from({ length: K }, (_, f) => text(f));
+      const orders = [Array.from({ length: K }, (_, i) => i), shuffle(rand, Array.from({ length: K }, (_, i) => i)), shuffle(rand, Array.from({ length: K }, (_, i) => i))];
+      const results: State[][] = [];
+      for (const order of orders) {
+        await resetSettlement();
+        let storedRows = 0;
+        for (const f of order) {
+          const before = await prisma.integrationSettlementRow.count();
+          await importSettlementCsv(w.fx.admin, { fileName: `iter${iter}-f${f}.csv`, text: texts[f]! });
+          storedRows += texts[f]!.split("\n").length - 1;
+          expect(await prisma.integrationSettlementRow.count()).toBe(before + texts[f]!.split("\n").length - 1);
+        }
+        expect(await prisma.integrationSettlementRow.count()).toBe(storedRows);
+        const got = await finalStates();
+        const want = mids.map((_, i) => oracle(files[i]!, order));
+        const bad = got.map((g, i) => (g === want[i] ? null : { mid: mids[i], order, got: g, want: want[i], files: files[i] })).filter(Boolean);
+        expect(bad, `iter ${iter} order ${order.join(",")}`).toEqual([]);
+        results.push(got);
+        permutations++;
+      }
+      // pembayaran dengan baris lengket di mana pun: hasil identik pada semua urutan
+      mids.forEach((_, i) => {
+        const hasSticky = files[i]!.flat().some((s) => verdictOf(s.kind) === "STICKY");
+        if (hasSticky && files[i]!.some((rows) => rows.length > 0)) {
+          stickyChecked++;
+          expect(new Set(results.map((r) => r[i])).size, `iter ${iter} ${mids[i]} bergantung urutan: ${JSON.stringify(files[i])} → ${results.map((r) => r[i]).join("/")}`).toBe(1);
+        }
+        if (new Set(results.map((r) => r[i])).size > 1) flips++;
+      });
+    }
+    expect(permutations).toBe(210);
+    expect(stickyChecked).toBeGreaterThan(300);
+    console.log(`[fuzz E1] permutasi=${permutations} pembayaran-lengket-diperiksa=${stickyChecked} pembayaran-yang-hasilnya-berbeda-menurut-urutan(non-lengket,sesuai-desain)=${flips}`);
+  }, 900_000);
+
+  it("PARTISI: baris-baris yang SAMA (dengan isi kembar bertanggal berbeda) diimpor dalam SATU berkas atau terpecah di beberapa berkas ⇒ status akhir identik untuk pembayaran berbaris lengket (dan = oracle)", async () => {
+    const rand = rng(77031);
+    const KINDS2: Kind[] = ["S", "S", "C", "R", "R", "CH", "CB", "NOM"];
+    const DATES2 = ["2027-01-10", "2027-01-12", "2027-01-15", "2027-01-20"];
+    let compared = 0;
+    for (let iter = 0; iter < 30; iter++) {
+      // per pembayaran: 1–4 baris berurutan; isi yang sama boleh berulang dengan tanggal berbeda (yang diuji)
+      const rows: Spec[][] = mids.map(() => Array.from({ length: 1 + Math.floor(rand() * 4) }, () => ({ kind: pick(rand, KINDS2), date: pick(rand, DATES2) })));
+      const maxRows = Math.max(...rows.map((r) => r.length));
+      // A: satu berkas memuat semuanya
+      const single = [HDR, ...mids.flatMap((m, i) => rows[i]!.map((s) => csvRow(m, s))), `ASING-A-${iter},asing-trx,2027-01-05 03:00:00,1000,settlement,`].join("\n");
+      // B: baris ke-j dari tiap pembayaran masuk berkas ke-j (berkas diimpor berurutan)
+      const split = Array.from({ length: maxRows }, (_, j) => [HDR, ...mids.flatMap((m, i) => (rows[i]![j] ? [csvRow(m, rows[i]![j]!)] : [])), `ASING-B${j}-${iter},asing-trx,2027-01-05 03:00:00,1000,settlement,`].join("\n"));
+      await resetSettlement();
+      await importSettlementCsv(w.fx.admin, { fileName: `a-${iter}.csv`, text: single });
+      const a = await finalStates();
+      await resetSettlement();
+      for (const [j, t] of split.entries()) await importSettlementCsv(w.fx.admin, { fileName: `b-${iter}-${j}.csv`, text: t });
+      const b = await finalStates();
+      mids.forEach((m, i) => {
+        const hasSticky = rows[i]!.some((s) => verdictOf(s.kind) === "STICKY");
+        if (!hasSticky) return;
+        compared++;
+        const wantA = oracle([rows[i]!], [0]);
+        const wantB = oracle(rows[i]!.map((s) => [s]), rows[i]!.map((_, j) => j));
+        expect({ iter, m, rows: rows[i], single: a[i], split: b[i] }).toEqual({ iter, m, rows: rows[i], single: wantA, split: wantB });
+        expect(a[i], `iter ${iter} ${m}: berkas tunggal ≠ terpecah untuk ${JSON.stringify(rows[i])}`).toBe(b[i]);
+      });
+    }
+    expect(compared).toBeGreaterThan(300);
+  }, 600_000);
+});

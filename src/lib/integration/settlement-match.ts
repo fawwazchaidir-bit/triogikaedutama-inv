@@ -29,7 +29,7 @@ import { classifyStatus, isFraudAccept, normalizeHeader, type SettlementCsvRow }
  *     (peran `date`: tanggal settlement bila ada, kalau tidak tanggal transaksi; zona waktu dibuang tanpa konversi) — jadi berkas yang tanggal baris refund-nya lebih awal daripada tanggal
  *     baris settlement-nya dapat membuat refund "tergantikan": tanggal baris refund wajib diperiksa saat UAT berkas Midtrans nyata (kontrak §14c).
  *   • Baris KEMBAR (isi sama persis menurut `duplicateKey` DAN tanggal sama) di berbagai berkas dihitung sekali; isi sama dengan tanggal berbeda tetap dua bukti (yang kedua lebih baru).
- *     Di dalam SATU berkas, baris kembar tetap dibuang oleh perencana impor (DUPLIKAT) seperti sebelumnya.
+ *     Di dalam SATU berkas aturannya sama (isi DAN tanggal sama = DUPLIKAT, dibuang oleh perencana impor; isi sama bertanggal berbeda = dua bukti), supaya hasil tidak bergantung pada apakah baris-baris yang sama datang dalam satu berkas atau beberapa.
  *   • Baris bernominal BEDA / alasan biasa (NOMINAL_BERBEDA, STATUS_BUKAN_SETTLEMENT, TRANSAKSI_BERBEDA, STATUS_TIDAK_DIKENAL): TIDAK lengket — berkas yang terakhir diimpor menentukan seperti
  *     sebelumnya (berkas koreksi dapat membalik SELISIH menjadi COCOK). Baris biasa yang lebih baru juga tidak menggantikan baris lengket (bukan "menyatakan lain").
  *   • Tanpa baris lengket sama sekali, keputusan = `decidePayment` atas baris berkas baru (perilaku lama, tidak berubah).

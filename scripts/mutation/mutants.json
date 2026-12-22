@@ -2927,5 +2927,19 @@
         "t": "skrip db:integration-retention"
       }
     ]
+  },
+  {
+    "id": "R7-E1-infile-dup-ignores-date",
+    "why": "R7-E1 (tinjauan tahap 2): kembar di dalam satu berkas kembali memakai isi saja (tanggal tidak ikut) — refund 15 Jan yang kembar dengan refund 10 Jan dibuang dan settlement 12 Jan membalikkan refund (hasil berbeda menurut partisi berkas)",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "const key = `${duplicateKey(row)}\\u0002${row.settlementDate ?? \"\"}`;",
+    "replace": "const key = duplicateKey(row);",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-partition.test.ts",
+        "t": "berkas tunggal = tiga berkas = SELISIH"
+      }
+    ]
   }
 ]

@@ -389,13 +389,13 @@ describe("perubahan status tidak diam-diam: dibalik → tercatat di audit dan te
 // ───────────────────────────── Baris kembar, tak dikenal, ambigu ─────────────────────────────
 
 describe("baris kembar, order id yang sama di dua pembayaran, dan baris tak dikenal", () => {
-  it("baris kembar di berkas yang sama: hanya yang pertama dihitung (DUPLIKAT), satu pembayaran dicocokkan sekali, satu audit", async () => {
+  it("baris kembar di berkas yang sama (isi DAN tanggal sama): hanya yang pertama dihitung (DUPLIKAT); isi sama bertanggal BERBEDA = bukti lain (R7-E1, tinjauan tahap 2); satu pembayaran dicocokkan sekali, satu audit", async () => {
     await web("SIM-0001", {}, "sim-trx-0001");
     const res = await imp(csv(line("SIM-0001", "sim-trx-0001", "1004440"), line("SIM-0001", "sim-trx-0001", "1004440", "settlement", { date: "2027-02-03 03:00:00" }), line("SIM-0001", "sim-trx-0001", "1004440")));
-    expect(res.rows.map((r) => r.outcome)).toEqual(["COCOK", "DUPLIKAT", "DUPLIKAT"]);
-    expect(res.counts).toMatchObject({ rows: 3, matched: 1, duplicate: 2, mismatch: 0 });
+    expect(res.rows.map((r) => r.outcome)).toEqual(["COCOK", "COCOK", "DUPLIKAT"]);
+    expect(res.counts).toMatchObject({ rows: 3, matched: 1, duplicate: 1, mismatch: 0 });
     expect(await audits("integration.settlement.matched")).toHaveLength(1);
-    expect(res.rows[1]!.detail).toContain("kembar dari baris 2");
+    expect(res.rows[2]!.detail).toContain("kembar dari baris 2");
   });
 
   it("order id sama pada dua pembayaran web: tanpa id transaksi → AMBIGU (tidak dicocokkan); dengan id transaksi → dicocokkan ke yang tepat", async () => {

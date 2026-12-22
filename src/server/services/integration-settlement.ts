@@ -202,7 +202,10 @@ export async function planSettlementImport(db: Pick<Tx, "integrationSettlementMa
   const perPayment = new Map<string, { match: MatchRecord; rows: SettlementCsvRow[] }>();
   const firstSeen = new Map<string, number>();
   for (const row of rows) {
-    const key = duplicateKey(row);
+    // Kembar di dalam satu berkas = isi sama DAN tanggal sama — kunci yang sama dengan bukti antar-berkas (`decidePaymentWithHistory`). Isi sama dengan tanggal berbeda adalah dua bukti
+    // (yang kedua lebih baru), jadi tidak dibuang: kalau dibuang, baris refund 15 Jan yang kembar dengan refund 10 Jan lenyap dan satu baris settlement 12 Jan dapat membalik refund —
+    // hasil bergantung pada apakah baris-baris itu datang dalam SATU berkas atau beberapa (R7-E1, tinjauan adversarial tahap 2).
+    const key = `${duplicateKey(row)}\u0002${row.settlementDate ?? ""}`;
     const first = firstSeen.get(key);
     if (first !== undefined) { plans.set(row.rowNo, { row, outcome: "DUPLIKAT", matchId: null, detail: `Baris kembar dari baris ${first}; tidak dihitung dua kali` }); continue; }
     firstSeen.set(key, row.rowNo);
