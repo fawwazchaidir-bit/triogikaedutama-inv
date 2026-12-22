@@ -23,8 +23,17 @@ const BASE = "/api/integration/v1/participant-payments";
 const db = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
 const TAG = randomUUID().slice(0, 6);
 
+// Pengaman PKP (#110, R7-C3): pesanan web TIDAK diterbitkan bila company_settings.isPkp = true (TAX_PROFILE_MISMATCH). `finance.spec` ("Pajak: Admin mengatur profil", berjalan sebelum
+// spesifikasi ini di DB E2E bersama) menandai perusahaan PKP dan tidak memulihkannya, jadi spesifikasi ini menyatakan prasyaratnya sendiri (non-PKP) lalu mengembalikan nilai semula.
+let pkpBefore = false;
+test.beforeAll(async () => {
+  pkpBefore = (await db.companySettings.findUniqueOrThrow({ where: { id: 1 }, select: { isPkp: true } })).isPkp;
+  if (pkpBefore) await db.companySettings.update({ where: { id: 1 }, data: { isPkp: false } });
+});
+
 test.afterAll(async () => {
   try {
+    if (pkpBefore) await db.companySettings.update({ where: { id: 1 }, data: { isPkp: true } });
     // jaring pengaman bila ada tes yang gagal di antara "tutup" dan "buka kembali": jangan wariskan buku terkunci ke spesifikasi lain (trigger memelihara tanggal kunci)
     const admin = await db.user.findUniqueOrThrow({ where: { email: "admin@trilogika.test" } });
     await db.accountingPeriod.updateMany({ where: { status: "CLOSED" }, data: { status: "OPEN", reopenedAt: new Date(), reopenedById: admin.id, reopenReason: "Pembersihan akhir uji E2E pengecualian integrasi" } });

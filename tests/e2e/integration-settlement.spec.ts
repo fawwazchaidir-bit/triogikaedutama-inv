@@ -21,8 +21,17 @@ const BASE = "/api/integration/v1/participant-payments";
 const db = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
 const TAG = randomUUID().slice(0, 6).toUpperCase();
 
+// Pengaman PKP (#110, R7-C3): pesanan web TIDAK diterbitkan bila company_settings.isPkp = true (TAX_PROFILE_MISMATCH). `finance.spec` ("Pajak: Admin mengatur profil", berjalan sebelum
+// spesifikasi ini di DB E2E bersama) menandai perusahaan PKP dan tidak memulihkannya, jadi spesifikasi ini menyatakan prasyaratnya sendiri (non-PKP) lalu mengembalikan nilai semula.
+let pkpBefore = false;
+test.beforeAll(async () => {
+  pkpBefore = (await db.companySettings.findUniqueOrThrow({ where: { id: 1 }, select: { isPkp: true } })).isPkp;
+  if (pkpBefore) await db.companySettings.update({ where: { id: 1 }, data: { isPkp: false } });
+});
+
 test.afterAll(async () => {
   try {
+    if (pkpBefore) await db.companySettings.update({ where: { id: 1 }, data: { isPkp: true } });
     await db.$executeRawUnsafe("TRUNCATE TABLE api_clients CASCADE");
   } finally {
     await db.$disconnect();
