@@ -2969,5 +2969,229 @@
         "t": "kurang dari 5 karakter yang terlihat"
       }
     ]
+  },
+  {
+    "id": "LMS-01-sidik",
+    "why": "isi berbeda untuk id yang sama dijawab 200",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "if (meta.fingerprint !== fingerprint) throw transactionConflict();",
+    "replace": "if (meta.fingerprint === \"\") throw transactionConflict();",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-adversarial.test.ts",
+        "t": "isi bertentangan"
+      }
+    ]
+  },
+  {
+    "id": "LMS-02-kunci",
+    "why": "awalan Idempotency-Key tidak diperiksa",
+    "file": "src/lib/integration/lms-sales.ts",
+    "find": "return m !== null && m[1] === String(lmsTransactionId);",
+    "replace": "return true;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-fixtures.test.ts",
+        "t": "C10"
+      }
+    ]
+  },
+  {
+    "id": "LMS-03-emeterai",
+    "why": "tepat Rp5 juta ikut ditandai",
+    "file": "src/lib/integration/lms-sales.ts",
+    "find": "input.gross_amount > EMETERAI_THRESHOLD",
+    "replace": "input.gross_amount >= EMETERAI_THRESHOLD",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-adversarial.test.ts",
+        "t": "e-meterai hanya"
+      }
+    ]
+  },
+  {
+    "id": "LMS-04-tgl-mulai",
+    "why": "penjualan sebelum 2027 diterima",
+    "file": "src/lib/integration/lms-sales.ts",
+    "find": "if (paidDate < LMS_START_DATE)",
+    "replace": "if (paidDate < \"2000-01-01\")",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-fixtures.test.ts",
+        "t": "C15"
+      }
+    ]
+  },
+  {
+    "id": "LMS-05-item",
+    "why": "list_price - discount tidak diperiksa per item",
+    "file": "src/lib/integration/lms-sales.ts",
+    "find": "(i) => i.list_price - i.discount !== i.net_amount",
+    "replace": "() => false",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-adversarial.test.ts",
+        "t": "saling menutup"
+      }
+    ]
+  },
+  {
+    "id": "LMS-06-periode",
+    "why": "programEnd tidak dikurangi satu hari",
+    "file": "src/lib/integration/lms-sales.ts",
+    "find": "addCalendarDays(todayIso(timeZone, end), -1)",
+    "replace": "addCalendarDays(todayIso(timeZone, end), 0)",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-fixtures.test.ts",
+        "t": "C01"
+      }
+    ]
+  },
+  {
+    "id": "LMS-07-produk-program",
+    "why": "produk diakui saat terbit diterima",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "if (p.revenueRecognition !== \"PROGRAM\") {",
+    "replace": "if (p.revenueRecognition === \"X\" as string) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts",
+        "t": "diakui saat terbit"
+      }
+    ]
+  },
+  {
+    "id": "LMS-08-awalan-el",
+    "why": "kode di luar EL- diterima",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "if (!code.startsWith(LMS_PRODUCT_PREFIX) || !p || !p.isActive) {",
+    "replace": "if (!p || !p.isActive) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts",
+        "t": "di luar awalan"
+      }
+    ]
+  },
+  {
+    "id": "LMS-09-penampung",
+    "why": "akun bukan penampung diterima",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "if (!(await isClearingAccount(tx, account.id))) throw",
+    "replace": "if (false) throw",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-adversarial.test.ts",
+        "t": "bukan akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "LMS-10-pkp",
+    "why": "profil PKP diabaikan",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "if (s?.isPkp) {",
+    "replace": "if (s?.isPkp && false) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts",
+        "t": "profil PKP"
+      }
+    ]
+  },
+  {
+    "id": "LMS-11-saldo-awal",
+    "why": "penjualan di hari saldo awal lolos pra-cek",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "if (date <= opening) throw",
+    "replace": "if (date < opening) throw",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-adversarial.test.ts",
+        "t": "hari saldo awal"
+      }
+    ]
+  },
+  {
+    "id": "LMS-12-seri",
+    "why": "seri LMS berbagi penghitung dengan seri invoice",
+    "file": "src/server/services/numbering.ts",
+    "find": "`${cfg.scopePrefix ?? \"\"}${scopeKeyFor(",
+    "replace": "`${scopeKeyFor(",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts",
+        "t": "10 penjualan bersamaan"
+      }
+    ]
+  },
+  {
+    "id": "LMS-13-seri-terbit",
+    "why": "kwitansi memakai seri invoice B2B",
+    "file": "src/server/services/invoices.ts",
+    "find": "opts.series ?? settings",
+    "replace": "settings",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-fixtures.test.ts",
+        "t": "C01"
+      }
+    ]
+  },
+  {
+    "id": "LMS-14-npwp",
+    "why": "pelanggan manual tidak dicocokkan lewat NPWP",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "if (!found && digits) {",
+    "replace": "if (!found && !digits) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts",
+        "t": "NPWP mencocokkan"
+      }
+    ]
+  },
+  {
+    "id": "LMS-15-web",
+    "why": "pelanggan web utama beremail sama digandakan",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "?? (await byRef(tx, \"web-utama\", email))",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts",
+        "t": "termasuk pelanggan web utama"
+      }
+    ]
+  },
+  {
+    "id": "LMS-16-manual",
+    "why": "pelunasan manual tidak ditandai",
+    "file": "src/lib/integration/lms-sales.ts",
+    "find": "if (m === \"manual\") flags.push",
+    "replace": "if (m === \"x\") flags.push",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts",
+        "t": "pelunasan manual"
+      }
+    ]
   }
 ]
