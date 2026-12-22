@@ -9,6 +9,24 @@ import { classifyStatus, isFraudAccept, normalizeHeader, type SettlementCsvRow }
  *   • SELISIH = ada baris untuk pembayaran ini yang berbeda — alasan terstruktur di bawah (satu baris yang berbeda cukup; baris yang cocok tidak menutupinya).
  *   • BELUM_DICOCOKKAN = tidak ada baris untuk pembayaran ini (bukan keputusan impor; keadaan awal).
  * Tidak ada toleransi nominal: selisih Rp1 pun SELISIH — selisih pencairan akibat biaya Midtrans dibereskan Finance saat pencairan (#109), bukan disembunyikan di sini.
+ *
+ * ── ATURAN LENGKET (R7-E1, temuan P7R-1) — `decidePaymentWithHistory` ──
+ * Keputusan satu pembayaran dinilai dari SEMUA baris yang diketahui untuk pembayaran itu: baris berkas yang sedang diimpor DITAMBAH baris yang sudah tersimpan dari impor-impor
+ * sebelumnya (semua batch; `integration_settlement_rows` dengan `matchId` pembayaran ini). Bukan hanya berkas baru: laporan lama yang diunduh ulang (rentang tumpang tindih, sidik
+ * berkas berbeda) tidak boleh menghapus kabar buruk yang sudah tercatat. Dua alasan LENGKET: REFUND_CHARGEBACK dan FRAUD_BUKAN_ACCEPT (uang dikembalikan/ditarik; kartu tidak lolos fraud).
+ *   • Selama ada baris lengket yang belum digantikan, hasilnya SELISIH. KETIADAAN baris (berkas lama yang tidak memuatnya) TIDAK mengubahnya.
+ *   • Hanya baris yang LEBIH BARU yang dapat menggantikannya: tanggal baris (`settlementDate`) STRICT lebih akhir daripada tanggal baris lengket TERAKHIR, dan SEMUA baris yang lebih baru
+ *     dari tanggal itu sah (settlement/capture-accept, nominal sama). Contoh: challenge 10 Jan → accept 12 Jan = COCOK; settlement 10 Jan → refund 15 Jan → impor ulang rentang 1–10 Jan =
+ *     tetap SELISIH (baris 10 Jan bukan lebih baru dari refund 15 Jan); urutan impor terbalik pun sama (aturan memakai tanggal baris, bukan urutan impor).
+ *   • Tanggal SAMA dengan baris lengket = bukan lebih baru (tidak menggantikan): gagal-aman. Tanggal KOSONG: baris lengket tanpa tanggal tidak dapat digantikan oleh apa pun (tidak ada yang
+ *     dapat dibuktikan lebih baru); baris tanpa tanggal tidak pernah dihitung "lebih baru" (juga tidak pernah menggantikan baris lengket bertanggal). Tanggal diambil apa adanya dari berkas
+ *     (peran `date`: tanggal settlement bila ada, kalau tidak tanggal transaksi; zona waktu dibuang tanpa konversi) — jadi berkas yang tanggal baris refund-nya lebih awal daripada tanggal
+ *     baris settlement-nya dapat membuat refund "tergantikan": tanggal baris refund wajib diperiksa saat UAT berkas Midtrans nyata (kontrak §14c).
+ *   • Baris KEMBAR (isi sama persis menurut `duplicateKey` DAN tanggal sama) di berbagai berkas dihitung sekali; isi sama dengan tanggal berbeda tetap dua bukti (yang kedua lebih baru).
+ *     Di dalam SATU berkas, baris kembar tetap dibuang oleh perencana impor (DUPLIKAT) seperti sebelumnya.
+ *   • Baris bernominal BEDA / alasan biasa (NOMINAL_BERBEDA, STATUS_BUKAN_SETTLEMENT, TRANSAKSI_BERBEDA, STATUS_TIDAK_DIKENAL): TIDAK lengket — berkas yang terakhir diimpor menentukan seperti
+ *     sebelumnya (berkas koreksi dapat membalik SELISIH menjadi COCOK). Baris biasa yang lebih baru juga tidak menggantikan baris lengket (bukan "menyatakan lain").
+ *   • Tanpa baris lengket sama sekali, keputusan = `decidePayment` atas baris berkas baru (perilaku lama, tidak berubah).
  */
 
 export type SettlementReasonCode =
@@ -18,9 +36,12 @@ export type SettlementReasonCode =
 export const SETTLEMENT_REASON_ORDER: readonly SettlementReasonCode[] = [
   "REFUND_CHARGEBACK", "FRAUD_BUKAN_ACCEPT", "TRANSAKSI_BERBEDA", "NOMINAL_BERBEDA", "STATUS_BUKAN_SETTLEMENT", "STATUS_TIDAK_DIKENAL",
 ];
+/** Alasan LENGKET (R7-E1): sekali tercatat, hanya baris yang lebih baru (tanggal lebih akhir) yang dapat menggantikannya; ketiadaan baris tidak. */
+export const STICKY_REASONS: readonly SettlementReasonCode[] = ["REFUND_CHARGEBACK", "FRAUD_BUKAN_ACCEPT"];
+export const isStickyReason = (r: SettlementReasonCode | null): boolean => r !== null && STICKY_REASONS.includes(r);
 export const SETTLEMENT_REASONS: Record<SettlementReasonCode, { label: string; hint: string }> = {
-  REFUND_CHARGEBACK: { label: "Refund / chargeback di laporan Midtrans", hint: "Laporan Midtrans mencatat uang pembayaran ini dikembalikan atau ditarik (refund/chargeback). FMS belum mendukung refund web (fase 2): periksa di dashboard Midtrans, lalu tangani manual di FMS." },
-  FRAUD_BUKAN_ACCEPT: { label: "Status fraud bukan accept", hint: "Laporan menyatakan transaksi kartu ini berstatus fraud selain accept (challenge/deny). Pembayaran ini tidak boleh dianggap diterima: periksa di dashboard Midtrans." },
+  REFUND_CHARGEBACK: { label: "Refund / chargeback di laporan Midtrans", hint: "Laporan Midtrans mencatat uang pembayaran ini dikembalikan atau ditarik (refund/chargeback). FMS belum mendukung refund web (fase 2): periksa di dashboard Midtrans, lalu tangani manual di FMS. Selisih ini LENGKET: laporan lama yang diimpor ulang tidak membalikkannya; hanya baris bertanggal lebih akhir yang sah." },
+  FRAUD_BUKAN_ACCEPT: { label: "Status fraud bukan accept", hint: "Laporan menyatakan transaksi kartu ini berstatus fraud selain accept (challenge/deny). Pembayaran ini tidak boleh dianggap diterima: periksa di dashboard Midtrans. Selisih ini LENGKET: hanya baris bertanggal lebih akhir yang sah (mis. accept sesudah challenge) yang membalikkannya." },
   TRANSAKSI_BERBEDA: { label: "ID transaksi berbeda", hint: "Order ID sama tetapi ID transaksi di laporan berbeda dari yang dikirim web. Periksa di dashboard Midtrans transaksi mana yang sebenarnya dibayar." },
   NOMINAL_BERBEDA: { label: "Nominal berbeda", hint: "Nominal bruto di laporan Midtrans berbeda dari nominal yang dicharge menurut web. Periksa pembayaran di dashboard Midtrans; selisih pencairan akibat biaya diurus Finance saat pencairan (#109), bukan di sini." },
   STATUS_BUKAN_SETTLEMENT: { label: "Status belum/bukan settlement", hint: "Laporan memuat transaksi ini tetapi statusnya belum/bukan settlement (mis. pending, expire, cancel, deny). Pembayaran ini belum terbukti: periksa di dashboard Midtrans." },
@@ -69,6 +90,9 @@ export interface PaymentDecision {
   detail: string | null;
   /** Baris yang menjadi dasar keputusan (COCOK: baris pertama; SELISIH: baris bermasalah terberat/pertama). */
   basis: SettlementCsvRow;
+  /** Berkas asal `basis`: null = berkas yang sedang diimpor; selain itu nama berkas impor sebelumnya (keputusan LENGKET/pengganti ditetapkan oleh baris tersimpan). */
+  basisFile: string | null;
+  /** Penilaian per baris untuk baris BERKAS BARU (dasar hasil per baris di rincian impor), terlepas dari aturan lengket. */
   verdicts: { row: SettlementCsvRow; verdict: RowVerdict }[];
 }
 
@@ -77,10 +101,52 @@ export function decidePayment(expected: ExpectedPayment, rows: SettlementCsvRow[
   if (rows.length === 0) throw new Error("decidePayment: tidak ada baris");
   const verdicts = rows.map((row) => ({ row, verdict: judgeRow(expected, row) }));
   const bad = verdicts.filter((v) => !v.verdict.ok);
-  if (bad.length === 0) return { status: "COCOK", reason: null, detail: null, basis: rows[0]!, verdicts };
+  if (bad.length === 0) return { status: "COCOK", reason: null, detail: null, basis: rows[0]!, basisFile: null, verdicts };
   const worst = [...bad].sort((a, b) => SETTLEMENT_REASON_ORDER.indexOf(a.verdict.reason!) - SETTLEMENT_REASON_ORDER.indexOf(b.verdict.reason!) || a.row.rowNo - b.row.rowNo)[0]!;
   const extra = bad.length > 1 ? ` (+${bad.length - 1} baris bermasalah lain)` : "";
-  return { status: "SELISIH", reason: worst.verdict.reason, detail: `Baris ${worst.row.rowNo}: ${worst.verdict.detail}${extra}`, basis: worst.row, verdicts };
+  return { status: "SELISIH", reason: worst.verdict.reason, detail: `Baris ${worst.row.rowNo}: ${worst.verdict.detail}${extra}`, basis: worst.row, basisFile: null, verdicts };
+}
+
+/** Satu baris laporan yang diketahui untuk satu pembayaran: baris berkas baru (`fileName` null) atau baris tersimpan dari impor sebelumnya (nama berkasnya). */
+export interface EvidenceRow { row: SettlementCsvRow; fileName: string | null }
+
+/**
+ * Keputusan dengan RIWAYAT (R7-E1, P7R-1): lihat aturan LENGKET di kepala berkas. `fresh` = baris berkas yang sedang diimpor untuk pembayaran ini (≥ 1; kembar sudah dibuang pemanggil),
+ * `history` = baris tersimpan dari impor sebelumnya untuk pembayaran yang sama (boleh kosong). Fungsi murni.
+ */
+export function decidePaymentWithHistory(expected: ExpectedPayment, fresh: SettlementCsvRow[], history: EvidenceRow[]): PaymentDecision {
+  const base = decidePayment(expected, fresh);
+  // Seluruh bukti: riwayat dulu (urutan impor), lalu berkas baru; kembar (isi sama + tanggal sama) dihitung sekali.
+  const seen = new Set<string>();
+  const evidence: { e: EvidenceRow; verdict: RowVerdict; order: number }[] = [];
+  for (const e of [...history, ...fresh.map((row): EvidenceRow => ({ row, fileName: null }))]) {
+    const k = `${duplicateKey(e.row)}\u0002${e.row.settlementDate ?? ""}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    evidence.push({ e, verdict: judgeRow(expected, e.row), order: evidence.length });
+  }
+  const sticky = evidence.filter((x) => !x.verdict.ok && isStickyReason(x.verdict.reason));
+  if (sticky.length === 0) return base; // tanpa baris lengket: perilaku lama (berkas terbaru menentukan)
+
+  const dateOf = (x: (typeof evidence)[number]) => x.e.row.settlementDate;
+  const undated = sticky.some((x) => dateOf(x) === null);
+  const latest = sticky.reduce<string | null>((m, x) => { const d = dateOf(x); return d !== null && (m === null || d > m) ? d : m; }, null);
+  // "Lebih baru" = tanggal STRICT lebih akhir daripada baris lengket terakhir; baris tanpa tanggal tidak pernah lebih baru; baris lengket tanpa tanggal tidak dapat digantikan.
+  const newer = undated || latest === null ? [] : evidence.filter((x) => dateOf(x) !== null && dateOf(x)! > latest);
+  if (newer.length > 0 && newer.every((x) => x.verdict.ok)) {
+    const last = newer.reduce((m, x) => (dateOf(x)! > dateOf(m)! || (dateOf(x) === dateOf(m) && x.order > m.order) ? x : m));
+    return { status: "COCOK", reason: null, detail: null, basis: last.e.row, basisFile: last.e.fileName, verdicts: base.verdicts };
+  }
+
+  const rank = (x: (typeof evidence)[number]) => SETTLEMENT_REASON_ORDER.indexOf(x.verdict.reason!);
+  const rep = [...sticky].sort((a, b) => rank(a) - rank(b) || (dateOf(b) ?? "").localeCompare(dateOf(a) ?? "") || a.order - b.order)[0]!;
+  const others = evidence.filter((x) => !x.verdict.ok && x !== rep).length;
+  const where = `Baris ${rep.e.row.rowNo}${rep.e.fileName !== null ? ` (berkas ${rep.e.fileName})` : ""}${dateOf(rep) ? `, tanggal ${dateOf(rep)}` : ""}`;
+  const why = undated
+    ? "baris lengket ini tanpa tanggal, jadi tidak ada baris lain yang dapat dibuktikan lebih baru"
+    : newer.length > 0 ? `ada ${newer.length} baris bertanggal setelah ${latest} tetapi tidak semuanya sah` : `belum ada baris bertanggal setelah ${latest} yang menyatakan lain`;
+  const detail = `${where}: ${rep.verdict.detail}${others > 0 ? ` (+${others} baris bermasalah lain)` : ""}${history.length > 0 ? ` — LENGKET: ${why}` : ""}`;
+  return { status: "SELISIH", reason: rep.verdict.reason, detail, basis: rep.e.row, basisFile: rep.e.fileName, verdicts: base.verdicts };
 }
 
 /** Kunci baris kembar: isi yang sama persis (order id, id transaksi, nominal, status, fraud). Tanggal tidak ikut — baris yang sama diekspor dua kali dengan tanggal berbeda tetap kembar. */

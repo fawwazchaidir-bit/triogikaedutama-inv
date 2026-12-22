@@ -11,11 +11,11 @@ import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import { todayIso } from "@/lib/format";
 import {
-  SETTLEMENT_MAX_CHARS, canonicalizeCsvText, cleanText, neutralizeFormula, parseSettlementCsv,
+  SETTLEMENT_MAX_CHARS, canonicalizeCsvText, cleanText, neutralizeFormula, parseSettlementCsv, restoreFormula,
   type SettlementCsvIssue, type SettlementCsvOk, type SettlementCsvRow,
 } from "@/lib/integration/settlement-csv";
 import {
-  SETTLEMENT_REASONS, decidePayment, duplicateKey, isSettlementReason, type PaymentDecision, type SettlementReasonCode,
+  SETTLEMENT_REASONS, decidePaymentWithHistory, duplicateKey, isSettlementReason, type EvidenceRow, type PaymentDecision, type SettlementReasonCode,
 } from "@/lib/integration/settlement-match";
 import { uuid } from "@/lib/validation/common";
 
@@ -29,6 +29,8 @@ import { uuid } from "@/lib/validation/common";
  *   • IMPOR CSV (`importSettlementCsv`): parser toleran (lib/integration/settlement-csv.ts) → baris dicocokkan per order id (+ id transaksi bila ada) dengan nominal BRUTO
  *     → COCOK / SELISIH (alasan terstruktur) / tak dikenal (informasi, bukan galat). Berkas yang sama (SHA-256 isi) tidak diproses dua kali. Seluruh impor satu transaksi
  *     yang diserialkan (kunci penasihat): tidak ada setengah impor.
+ *   • ATURAN LENGKET (R7-E1, P7R-1): keputusan satu pembayaran dinilai dari SEMUA barisnya — baris berkas yang sedang diimpor DITAMBAH baris tersimpan dari semua impor sebelumnya
+ *     (`loadSettlementHistory`); refund/chargeback dan fraud selain accept tidak hilang karena laporan lama diimpor ulang (aturan lengkapnya di lib/integration/settlement-match.ts).
  *   • Perubahan status yang membalik keputusan sebelumnya (COCOK → SELISIH atau SELISIH → COCOK) TIDAK diam-diam: masuk audit log (`integration.settlement.status-changed`),
  *     dihitung di berkas impor (`changedCount`), dan ditandai di hasil impor.
  *   • TIDAK mengubah buku: pencocokan hanya bukti. Tidak ada jurnal, tidak ada pembayaran/invoice yang diubah; selisih pencairan (4-2100 / 6-1800, #109) TIDAK diautomasi di sini.
@@ -154,8 +156,31 @@ export interface ImportPlan {
 
 const matchInclude = { payment: { select: { amount: true, invoice: { select: { number: true, customerNameSnapshot: true } } } } } as const;
 
+/**
+ * Baris yang SUDAH TERSIMPAN untuk pembayaran-pembayaran ini (semua batch, urutan impor), dikembalikan ke bentuk baris laporan agar dinilai ulang bersama baris berkas baru (R7-E1).
+ * Hanya baris yang dikaitkan ke pembayaran (`matchId`; hasil COCOK/SELISIH/SUDAH_COCOK) — baris TAK_DIKENAL/AMBIGU/DUPLIKAT bukan bukti untuk pembayaran mana pun. Teks yang disimpan
+ * dalam bentuk aman-rumus dikembalikan ke aslinya (`restoreFormula`).
+ */
+async function loadSettlementHistory(db: Pick<Tx, "integrationSettlementRow">, matchIds: string[]): Promise<Map<string, EvidenceRow[]>> {
+  const out = new Map<string, EvidenceRow[]>();
+  if (matchIds.length === 0) return out;
+  const stored = await db.integrationSettlementRow.findMany({
+    where: { matchId: { in: matchIds } },
+    include: { batch: { select: { fileName: true } } },
+    orderBy: [{ batch: { importedAt: "asc" } }, { batchId: "asc" }, { rowNo: "asc" }],
+  });
+  for (const r of stored) {
+    const row: SettlementCsvRow = {
+      rowNo: r.rowNo, orderId: restoreFormula(r.midtransOrderId), transactionId: r.midtransTransactionId === null ? null : restoreFormula(r.midtransTransactionId), grossAmount: Number(r.grossAmount),
+      statusText: r.statusText, paymentType: r.paymentType, fraudStatusText: r.fraudStatusText, settlementDate: r.settlementDate ? dateToIso(r.settlementDate) : null,
+    };
+    out.set(r.matchId!, [...(out.get(r.matchId!) ?? []), { row, fileName: r.batch.fileName }]);
+  }
+  return out;
+}
+
 /** Rencana pencocokan: membaca saja (tidak menulis). Dipakai pratinjau dan impor (impor menghitungnya ulang DI DALAM transaksi, di bawah kunci). */
-export async function planSettlementImport(db: Pick<Tx, "integrationSettlementMatch">, rows: SettlementCsvRow[]): Promise<ImportPlan> {
+export async function planSettlementImport(db: Pick<Tx, "integrationSettlementMatch" | "integrationSettlementRow">, rows: SettlementCsvRow[]): Promise<ImportPlan> {
   const orderIds = [...new Set(rows.map((r) => r.orderId))];
   const found = orderIds.length === 0 ? [] : await db.integrationSettlementMatch.findMany({ where: { midtransOrderId: { in: orderIds } }, include: matchInclude });
   const byOrder = new Map<string, MatchRecord[]>();
@@ -179,10 +204,11 @@ export async function planSettlementImport(db: Pick<Tx, "integrationSettlementMa
   }
 
   const payments: PaymentPlan[] = [];
+  const history = await loadSettlementHistory(db, [...perPayment.values()].map((e) => e.match.id));
   for (const { match, rows: pr } of perPayment.values()) {
-    const decision = decidePayment({
+    const decision = decidePaymentWithHistory({
       midtransOrderId: match.midtransOrderId, midtransTransactionId: match.midtransTransactionId, expectedAmount: Number(match.expectedAmount), programAmount: Number(match.payment.amount),
-    }, pr);
+    }, pr, history.get(match.id) ?? []);
     const prev = match.status;
     let change: PaymentChange;
     if (decision.status === "COCOK") change = prev === "COCOK" ? "UNCHANGED" : prev === "BELUM_DICOCOKKAN" ? "NEW_COCOK" : "CHANGED_TO_COCOK";
@@ -368,7 +394,7 @@ export async function importSettlementCsv(actor: Actor, raw: unknown): Promise<S
         before: { status: p.match.status, reasonCode: p.match.reasonCode, batchId: p.match.batchId },
         after: {
           status: d.status, reasonCode: d.reason, reasonDetail: d.detail, batchId: batch.id, batchFile: fileName, midtransOrderId: p.match.midtransOrderId, midtransTransactionId: p.match.midtransTransactionId,
-          expectedAmount: Number(p.match.expectedAmount), reportAmount: d.basis.grossAmount, settlementDate: d.basis.settlementDate, rowNo: d.basis.rowNo,
+          expectedAmount: Number(p.match.expectedAmount), reportAmount: d.basis.grossAmount, settlementDate: d.basis.settlementDate, rowNo: d.basis.rowNo, basisFile: d.basisFile,
         },
       });
     }

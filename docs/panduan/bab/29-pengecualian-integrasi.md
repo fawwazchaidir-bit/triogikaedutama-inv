@@ -151,7 +151,7 @@ FMS **tidak memercayai website begitu saja** (keputusan CEO #113): pembayaran pe
 
 **Mengimpor laporan (setiap hari kerja):**
 
-1. Di dashboard Midtrans, ekspor **laporan settlement (CSV)** sejak impor terakhir. Rentang boleh **tumpang tindih** — baris yang sudah cocok tidak berubah. **Jangan membuka lalu menyimpan ulang** berkas di spreadsheet (id dan angka rusak).
+1. Di dashboard Midtrans, ekspor **laporan settlement (CSV)** sejak impor terakhir. Rentang boleh **tumpang tindih** — baris yang sudah cocok tidak berubah, dan **refund/chargeback atau fraud yang sudah tercatat tidak hilang** karena laporan yang lebih lama diunduh dan diimpor lagi (pembayaran itu tetap Selisih sampai ada baris yang **bertanggal lebih akhir** dan sah). **Jangan membuka lalu menyimpan ulang** berkas di spreadsheet (id dan angka rusak).
 2. Buka **Pencocokan settlement** → **Impor laporan settlement** → pilih berkas (atau tempel isinya) → **Pratinjau**. Belum ada yang tersimpan. Periksa: kolom **Order ID** dan **Nominal bruto** terbaca benar; jumlah **baris ditolak**; **selisih**; dan **status dibalik** (pembayaran yang sebelumnya cocok kini selisih, atau sebaliknya — wajib dicentang bila ada).
 3. Klik **Impor ke FMS**. Hasilnya tercatat di **Riwayat impor** dan Audit Log. Berkas yang **isinya sama persis** dengan yang pernah diimpor ditolak.
 
@@ -160,7 +160,7 @@ FMS **tidak memercayai website begitu saja** (keputusan CEO #113): pembayaran pe
 | Status | Artinya | Yang Anda lakukan |
 |---|---|---|
 | **Belum dicocokkan** | Belum muncul di laporan yang pernah diimpor. **Belum terbukti.** Kolom **Umur** = hari sejak dibayar; **Terlambat** bila lebih dari 2 hari | Impor laporan yang lebih baru. Bila tetap tidak muncul, periksa di dashboard Midtrans; **jangan menganggap uangnya diterima**; laporkan ke penanggung jawab sisi website (CEO) |
-| **Selisih** | Muncul di laporan tetapi ada yang berbeda — nominal, refund/chargeback, status bukan settlement, id transaksi berbeda, atau fraud status bukan accept. Alasan dan **tindak lanjut** tertera pada barisnya | Periksa di dashboard Midtrans, selesaikan penyebabnya, lalu impor laporan koreksi (selisih menjadi Cocok bila bukti sah) |
+| **Selisih** | Muncul di laporan tetapi ada yang berbeda — nominal, refund/chargeback, status bukan settlement, id transaksi berbeda, atau fraud status bukan accept. Alasan dan **tindak lanjut** tertera pada barisnya | Periksa di dashboard Midtrans, selesaikan penyebabnya, lalu impor laporan koreksi (selisih menjadi Cocok bila bukti sah). **Selisih refund/chargeback dan fraud bersifat lengket:** hanya laporan dengan baris **bertanggal lebih akhir** yang sah yang membalikkannya; **mengimpor ulang laporan lama bukan cara membersihkan lonceng** |
 | **Cocok** | Terbukti: order id dikenal dan nominal bruto sama persis | — |
 
 Baris laporan yang order id-nya **tidak dikenal** hanya **informasi** (mungkin pesanan lain atau pembayaran web yang belum sampai ke FMS), bukan galat. FMS belum mendukung refund web: refund/chargeback di laporan tampil sebagai Selisih untuk ditangani manual.

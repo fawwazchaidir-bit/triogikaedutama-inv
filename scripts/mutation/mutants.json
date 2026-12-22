@@ -1504,5 +1504,184 @@
         "file": "tests/integration/integration-settlement-page.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-E1-sticky-removed",
+    "why": "R7-E1 (P7R-1): aturan lengket dihapus — refund/fraud yang sudah tercatat hilang bila laporan lama diimpor ulang (keputusan hanya dari berkas baru)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "if (sticky.length === 0) return base;",
+    "replace": "if (true) return base;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E1-only-new-file-rows",
+    "why": "R7-E1 (P7R-1): keputusan hanya dari baris berkas baru (baris tersimpan dari impor sebelumnya tidak ikut dinilai)",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "}, pr, history.get(match.id) ?? []);",
+    "replace": "}, pr, []);",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E1-date-compare-reversed",
+    "why": "R7-E1 (P7R-1): perbandingan tanggal terbalik — baris yang LEBIH LAMA dianggap lebih baru dan menggantikan refund/fraud",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "dateOf(x) !== null && dateOf(x)! > latest",
+    "replace": "dateOf(x) !== null && dateOf(x)! < latest",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E1-same-date-supersedes",
+    "why": "R7-E1 (P7R-1): baris bertanggal SAMA dengan refund/fraud dianggap lebih baru dan menggantikannya (tidak gagal-aman)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "dateOf(x) !== null && dateOf(x)! > latest",
+    "replace": "dateOf(x) !== null && dateOf(x)! >= latest",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E1-any-newer-row-supersedes",
+    "why": "R7-E1 (P7R-1): cukup SATU baris sah yang lebih baru untuk menggantikan refund/fraud (baris bermasalah yang lebih baru diabaikan)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "newer.every((x) => x.verdict.ok)",
+    "replace": "newer.some((x) => x.verdict.ok)",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E1-undated-sticky-replaceable",
+    "why": "R7-E1 (P7R-1): baris lengket tanpa tanggal dapat digantikan baris bertanggal lain (kunci tanpa tanggal dimatikan)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "const undated = sticky.some((x) => dateOf(x) === null);",
+    "replace": "const undated = false;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E1-fraud-not-sticky",
+    "why": "R7-E1 (P7R-1): FRAUD_BUKAN_ACCEPT tidak lagi lengket (laporan lama yang memuat accept/ketiadaan baris dapat membalikkannya)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "export const STICKY_REASONS: readonly SettlementReasonCode[] = [\"REFUND_CHARGEBACK\", \"FRAUD_BUKAN_ACCEPT\"];",
+    "replace": "export const STICKY_REASONS: readonly SettlementReasonCode[] = [\"REFUND_CHARGEBACK\"];",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E1-refund-not-sticky",
+    "why": "R7-E1 (P7R-1): REFUND_CHARGEBACK tidak lagi lengket (kasus asli temuan P7R-1: refund hilang karena impor ulang laporan lama)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "export const STICKY_REASONS: readonly SettlementReasonCode[] = [\"REFUND_CHARGEBACK\", \"FRAUD_BUKAN_ACCEPT\"];",
+    "replace": "export const STICKY_REASONS: readonly SettlementReasonCode[] = [\"FRAUD_BUKAN_ACCEPT\"];",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E1-dedupe-ignores-date",
+    "why": "R7-E1 (P7R-1): baris kembar dibuang tanpa melihat tanggal — bukti berisi sama tetapi lebih baru ikut terbuang sehingga tidak dapat menggantikan refund",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "const k = `${duplicateKey(e.row)}\\u0002${e.row.settlementDate ?? \"\"}`;",
+    "replace": "const k = duplicateKey(e.row);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E1-reason-by-date-not-priority",
+    "why": "R7-E1 (P7R-1): alasan lengket yang tampil memakai tanggal terbaru, bukan prioritas (fraud yang lebih baru menyembunyikan refund)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "rank(a) - rank(b) || (dateOf(b)",
+    "replace": "0 || (dateOf(b)",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E1-history-text-not-restored",
+    "why": "R7-E1 (P7R-1): teks tersimpan (aman-rumus) tidak dikembalikan ke aslinya saat riwayat dinilai ulang — id transaksi berawalan '=' dianggap transaksi lain dan refund-nya tidak lengket",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "export const restoreFormula = (v: string): string => (v.startsWith(\"'\") && FORMULA_START.test(v.slice(1)) ? v.slice(1) : v);",
+    "replace": "export const restoreFormula = (v: string): string => v;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky.test.ts"
+      }
+    ]
   }
 ]

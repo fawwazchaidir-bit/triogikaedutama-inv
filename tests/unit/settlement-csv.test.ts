@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   HEADER_ALIASES, SETTLEMENT_MAX_CHARS, SETTLEMENT_MAX_ROWS, canonicalizeCsvText, classifyStatus, cleanText, detectDateFormat, echo, isFraudAccept, mapHeaders,
-  neutralizeFormula, normalizeHeader, parseReportDate, parseRupiah, parseSettlementCsv, type SettlementCsvOk,
+  neutralizeFormula, normalizeHeader, parseReportDate, parseRupiah, parseSettlementCsv, restoreFormula, type SettlementCsvOk,
 } from "@/lib/integration/settlement-csv";
 
 /**
@@ -152,6 +152,9 @@ describe("parseSettlementCsv — berkas", () => {
     expect(r.rows.map((x) => x.orderId)).toEqual(["@SUM(1)", "OK"]); // kunci pencarian tetap bersih (apa adanya); salinan simpan/tampil di-neutralkan oleh layanan
     for (const v of ["=1+1", "+1", "-1", "@a", "\tx", "\rx"]) expect(neutralizeFormula(v)).toBe(`'${v}`);
     for (const v of ["abc", "1=1", "a-b", "'=x"]) expect(neutralizeFormula(v)).toBe(v);
+    // R7-E1: kebalikannya untuk teks yang dibaca kembali dari basis data (riwayat baris laporan dinilai ulang dengan teks aslinya)
+    for (const v of ["=1+1", "+1", "-1", "@a", "\tx", "\rx"]) expect(restoreFormula(neutralizeFormula(v))).toBe(v);
+    for (const v of ["abc", "1=1", "a-b", "'abc", "'", ""]) expect(restoreFormula(v)).toBe(v); // tanda petik yang bukan buatan neutralizeFormula tidak dibuang
     expect(echo("=HYPERLINK(\"http://x\")")).toMatch(/^'=/);
     expect(echo("x".repeat(100), 10)).toBe(`${"x".repeat(10)}…`);
   });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SettlementCsvRow } from "@/lib/integration/settlement-csv";
 import {
-  SETTLEMENT_REASONS, SETTLEMENT_REASON_ORDER, decidePayment, duplicateKey, isSettlementReason, judgeRow, type ExpectedPayment,
+  SETTLEMENT_REASONS, SETTLEMENT_REASON_ORDER, STICKY_REASONS, decidePayment, decidePaymentWithHistory, duplicateKey, isSettlementReason, isStickyReason, judgeRow, type EvidenceRow, type ExpectedPayment,
 } from "@/lib/integration/settlement-match";
 
 /** R7-C2 (#113): aturan keputusan pencocokan (murni). Nominal TIDAK ditoleransi; status tidak dikenal TIDAK dianggap bukti. */
@@ -101,5 +101,120 @@ describe("katalog alasan & baris kembar", () => {
     expect(duplicateKey(a)).toBe(duplicateKey(row({ settlementDate: "2027-03-01", paymentType: "qris", rowNo: 99 })));
     expect(duplicateKey(a)).toBe(duplicateKey(row({ statusText: "SETTLEMENT" })));
     for (const o of [{ grossAmount: 1 }, { statusText: "refund" }, { transactionId: "t2" }, { orderId: "ORD-2" }, { fraudStatusText: "deny" }] as Partial<SettlementCsvRow>[]) expect(duplicateKey(a)).not.toBe(duplicateKey(row(o)));
+  });
+});
+
+// ───────────────────────────── R7-E1: aturan LENGKET (P7R-1) ─────────────────────────────
+
+/** Baris tersimpan dari impor sebelumnya (nama berkas = asal). */
+const old = (file: string, over: Partial<SettlementCsvRow> = {}): EvidenceRow => ({ row: row(over), fileName: file });
+const REFUND = { statusText: "refund" };
+const CHALLENGE = { statusText: "capture", fraudStatusText: "challenge" };
+const ACCEPT = { statusText: "capture", fraudStatusText: "accept" };
+
+describe("decidePaymentWithHistory — alasan lengket (REFUND_CHARGEBACK, FRAUD_BUKAN_ACCEPT)", () => {
+  it("katalog: tepat dua alasan lengket dan keduanya paling berat dalam urutan prioritas", () => {
+    expect([...STICKY_REASONS]).toEqual(["REFUND_CHARGEBACK", "FRAUD_BUKAN_ACCEPT"]);
+    expect(SETTLEMENT_REASON_ORDER.slice(0, 2)).toEqual([...STICKY_REASONS]);
+    expect(STICKY_REASONS.every((r) => isStickyReason(r))).toBe(true);
+    for (const r of SETTLEMENT_REASON_ORDER.slice(2)) expect(isStickyReason(r), r).toBe(false);
+    expect(isStickyReason(null)).toBe(false);
+  });
+
+  it("settlement 10 Jan + refund 15 Jan tersimpan, lalu berkas 1–10 Jan diimpor ulang ⇒ tetap SELISIH REFUND_CHARGEBACK; dasar = baris refund dari berkas aslinya; alasan menyebut berkas & tanggal", () => {
+    const d = decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-01-10" })], [old("10jan.csv", { settlementDate: "2027-01-10" }), old("15jan.csv", { ...REFUND, settlementDate: "2027-01-15", rowNo: 7 })]);
+    expect(d).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK", basisFile: "15jan.csv" });
+    expect(d.basis).toMatchObject({ rowNo: 7, settlementDate: "2027-01-15" });
+    expect(d.detail).toContain("Baris 7 (berkas 15jan.csv), tanggal 2027-01-15");
+    expect(d.detail).toContain("LENGKET");
+    expect(d.verdicts).toHaveLength(1); // penilaian per baris hanya untuk baris berkas baru
+    expect(d.verdicts[0]!.verdict.ok).toBe(true);
+  });
+
+  it("urutan terbalik (refund tersimpan dulu, lalu berkas lama) ⇒ SELISIH; urutan impor tidak berpengaruh, hanya tanggal baris", () => {
+    const a = decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-01-10" })], [old("15jan.csv", { ...REFUND, settlementDate: "2027-01-15" })]);
+    const b = decidePaymentWithHistory(EXP, [row({ ...REFUND, settlementDate: "2027-01-15" })], [old("10jan.csv", { settlementDate: "2027-01-10" })]);
+    for (const d of [a, b]) expect(d).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+    expect(a.basisFile).toBe("15jan.csv");
+    expect(b.basisFile).toBeNull(); // refund ada di berkas yang sedang diimpor
+  });
+
+  it("baris yang LEBIH BARU dan sah menggantikan refund/fraud ⇒ COCOK (dasar = baris terbaru); tanggal SAMA tidak menggantikan", () => {
+    const hist = [old("15jan.csv", { ...REFUND, settlementDate: "2027-01-15" })];
+    const later = decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-01-20" })], hist);
+    expect(later).toMatchObject({ status: "COCOK", reason: null, detail: null, basisFile: null });
+    expect(later.basis.settlementDate).toBe("2027-01-20");
+    expect(decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-01-15" })], hist)).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" }); // tanggal sama
+    expect(decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-01-14" })], hist)).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" }); // lebih lama
+    // fraud: challenge 10 Jan → accept 12 Jan = COCOK; accept 10 Jan (hari sama) = tetap SELISIH FRAUD
+    const fraud = [old("challenge.csv", { ...CHALLENGE, settlementDate: "2027-01-10" })];
+    expect(decidePaymentWithHistory(EXP, [row({ ...ACCEPT, settlementDate: "2027-01-12" })], fraud)).toMatchObject({ status: "COCOK" });
+    expect(decidePaymentWithHistory(EXP, [row({ ...ACCEPT, settlementDate: "2027-01-10" })], fraud)).toMatchObject({ status: "SELISIH", reason: "FRAUD_BUKAN_ACCEPT" });
+    // challenge lama diunduh ulang SESUDAH accept yang lebih baru tersimpan: tidak menurunkan (accept 12 Jan lebih baru dari challenge 10 Jan)
+    expect(decidePaymentWithHistory(EXP, [row({ ...CHALLENGE, settlementDate: "2027-01-10" })], [old("accept.csv", { ...ACCEPT, settlementDate: "2027-01-12" })])).toMatchObject({ status: "COCOK", basisFile: "accept.csv" });
+  });
+
+  it("SEMUA baris yang lebih baru harus sah: satu yang bermasalah (pending 22 Jan) atau bernominal beda mempertahankan alasan lengket; detail menyebut jumlahnya", () => {
+    const hist = [old("15jan.csv", { ...REFUND, settlementDate: "2027-01-15" })];
+    const mixed = decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-01-20" }), row({ statusText: "pending", settlementDate: "2027-01-22" })], hist);
+    expect(mixed).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+    expect(mixed.detail).toContain("ada 2 baris bertanggal setelah 2027-01-15 tetapi tidak semuanya sah");
+    expect(mixed.detail).toContain("(+1 baris bermasalah lain)");
+    const wrongAmount = decidePaymentWithHistory(EXP, [row({ grossAmount: 1_000_000, settlementDate: "2027-01-20" })], hist);
+    expect(wrongAmount).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+  });
+
+  it("tanggal KOSONG: baris lengket tanpa tanggal tidak dapat digantikan; baris tanpa tanggal tidak pernah dihitung lebih baru", () => {
+    const undatedRefund = decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-03-01" })], [old("tanpa-tanggal.csv", { ...REFUND, settlementDate: null })]);
+    expect(undatedRefund).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK", basisFile: "tanpa-tanggal.csv" });
+    expect(undatedRefund.detail).toContain("tanpa tanggal");
+    // refund bertanggal + settlement tanpa tanggal: tidak menggantikan
+    expect(decidePaymentWithHistory(EXP, [row({ settlementDate: null })], [old("15jan.csv", { ...REFUND, settlementDate: "2027-01-15" })])).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+    // refund tanpa tanggal bersama refund bertanggal: tetap terkunci walau ada baris sah yang lebih baru dari yang bertanggal
+    expect(decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-02-01" })], [old("a.csv", { ...REFUND, settlementDate: "2027-01-15" }), old("b.csv", { ...REFUND, settlementDate: null })])).toMatchObject({ status: "SELISIH" });
+  });
+
+  it("baris kembar (isi + tanggal sama) di berbagai berkas dihitung sekali; isi sama dengan tanggal lebih akhir adalah bukti baru yang lebih baru", () => {
+    const hist = [old("a.csv", { settlementDate: "2027-01-10" }), old("b.csv", { ...REFUND, settlementDate: "2027-01-15" })];
+    const dup = decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-01-10" }), row({ ...REFUND, settlementDate: "2027-01-15" })], hist);
+    expect(dup.detail).not.toContain("+"); // tidak ada "baris bermasalah lain": refund kembar dihitung sekali
+    expect(dup.basisFile).toBe("b.csv");
+    // settlement dengan isi yang sama persis seperti baris 10 Jan tetapi bertanggal 20 Jan: bukan kembar → lebih baru dari refund → COCOK
+    expect(decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-01-20" })], hist)).toMatchObject({ status: "COCOK" });
+  });
+
+  it("refund dan fraud sekaligus: REFUND_CHARGEBACK yang tampil; accept yang melewati fraud tetapi lebih lama dari refund tidak membalik; yang melewati refund membalik", () => {
+    const hist = [old("c.csv", { ...CHALLENGE, settlementDate: "2027-01-10" }), old("r.csv", { ...REFUND, settlementDate: "2027-01-20" })];
+    expect(decidePaymentWithHistory(EXP, [row({ ...ACCEPT, settlementDate: "2027-01-12" })], hist)).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK", basisFile: "r.csv" });
+    expect(decidePaymentWithHistory(EXP, [row({ ...ACCEPT, settlementDate: "2027-01-21" })], hist)).toMatchObject({ status: "COCOK" });
+    // alasan yang tampil mengikuti prioritas (REFUND lebih berat), bukan tanggal: fraud 20 Jan lebih baru dari refund 10 Jan tetapi refund tetap tampil
+    expect(decidePaymentWithHistory(EXP, [row({ ...REFUND, settlementDate: "2027-01-10" })], [old("c.csv", { ...CHALLENGE, settlementDate: "2027-01-20" })])).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK", basisFile: null });
+  });
+
+  it("TANPA baris lengket: perilaku lama — hanya baris berkas baru yang menentukan (berkas koreksi membalik); riwayat bermasalah biasa tidak ikut", () => {
+    const hist = [old("salah.csv", { grossAmount: 1, settlementDate: "2027-02-02" }), old("pending.csv", { statusText: "pending", settlementDate: "2027-02-02" })];
+    expect(decidePaymentWithHistory(EXP, [row()], hist)).toMatchObject({ status: "COCOK", basisFile: null });
+    expect(decidePaymentWithHistory(EXP, [row({ grossAmount: 5 })], [old("ok.csv")])).toMatchObject({ status: "SELISIH", reason: "NOMINAL_BERBEDA", basisFile: null });
+    // riwayat kosong + tanpa lengket = persis decidePayment
+    const r1 = row({ rowNo: 3 }), r2 = row({ rowNo: 4, statusText: "expire" });
+    expect(decidePaymentWithHistory(EXP, [r1, r2], [])).toEqual(decidePayment(EXP, [r1, r2]));
+  });
+
+  it("tanpa riwayat: aturan tanggal berlaku juga di dalam satu berkas (refund 10 Jan lalu settlement 15 Jan = COCOK; hari sama = SELISIH); tanpa ekor 'LENGKET' karena tidak ada riwayat", () => {
+    const inFile = decidePaymentWithHistory(EXP, [row({ ...REFUND, settlementDate: "2027-01-10" }), row({ settlementDate: "2027-01-15" })], []);
+    expect(inFile).toMatchObject({ status: "COCOK", basisFile: null });
+    const same = decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-01-10" }), row({ ...REFUND, settlementDate: "2027-01-10", rowNo: 99 })], []);
+    expect(same).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+    expect(same.detail).toContain("Baris 99");
+    expect(same.detail).not.toContain("LENGKET");
+  });
+
+  it("refund dengan id transaksi lain dinilai TRANSAKSI_BERBEDA (bukan lengket); nominal refund sebagian tetap REFUND (status didahulukan atas nominal)", () => {
+    expect(decidePaymentWithHistory(EXP, [row()], [old("x.csv", { ...REFUND, transactionId: "trx-lain" })])).toMatchObject({ status: "COCOK" });
+    expect(decidePaymentWithHistory(EXP, [row()], [old("x.csv", { ...REFUND, grossAmount: 500_000, settlementDate: "2027-03-01" })])).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+  });
+
+  it("tanpa baris berkas baru → galat pemrograman (seperti decidePayment)", () => {
+    expect(() => decidePaymentWithHistory(EXP, [], [old("a.csv", REFUND)])).toThrow();
   });
 });

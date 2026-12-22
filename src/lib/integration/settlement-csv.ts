@@ -63,6 +63,11 @@ export function cleanText(raw: string): string {
 const FORMULA_START = /^[=+\-@\t\r]/;
 /** Salinan aman-spreadsheet: diawali tanda petik bila dimulai karakter rumus. Dipakai untuk setiap teks dari berkas yang DISIMPAN/DITAMPILKAN/DIEKSPOR. */
 export const neutralizeFormula = (v: string): string => (FORMULA_START.test(v) ? `'${v}` : v);
+/**
+ * Kebalikan `neutralizeFormula` untuk teks yang DIBACA KEMBALI dari `integration_settlement_rows` (R7-E1: baris tersimpan dinilai ulang bersama baris berkas baru, jadi
+ * id transaksi dan sejenisnya harus kembali ke bentuk aslinya agar dibandingkan apa adanya): tanda petik di depan dibuang hanya bila yang mengikutinya karakter rumus.
+ */
+export const restoreFormula = (v: string): string => (v.startsWith("'") && FORMULA_START.test(v.slice(1)) ? v.slice(1) : v);
 /** Teks dari berkas untuk dikutip di pesan/tampilan: bersih, dipotong, dan aman-rumus. */
 export function echo(raw: string, max = 40): string {
   const t = cleanText(raw);
@@ -172,7 +177,10 @@ export interface SettlementCsvRow {
   statusText: string | null;
   paymentType: string | null;
   fraudStatusText: string | null;
-  /** YYYY-MM-DD, null bila kosong atau tidak terbaca (peringatan). */
+  /**
+   * YYYY-MM-DD, null bila kosong atau tidak terbaca (peringatan). Ini penentu "lebih baru" pada aturan LENGKET (R7-E1): tanggal settlement bila berkas punya kolom itu, kalau tidak
+   * tanggal transaksi (peran `date` memakai alias terdekat; lihat `HEADER_ALIASES`). Zona waktu pada teks tanggal dibuang (tanggal kalender di berkas, tanpa konversi).
+   */
   settlementDate: string | null;
 }
 export interface SettlementCsvIssue { row: number; severity: "ERROR" | "WARNING"; message: string }
