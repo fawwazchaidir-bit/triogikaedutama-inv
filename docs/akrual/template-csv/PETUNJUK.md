@@ -5,13 +5,23 @@ Template ini dipakai tim keuangan untuk **mengumpulkan data sebelum fitur akrual
 
 ## Pilih salah satu: Excel (disarankan) atau CSV
 
-- **`Template-Persiapan-Akrual-2027.xlsx` (disarankan).** Satu file berisi semua lembar G0-1 sampai G0-6.
-  - Kode akun dipilih dari **dropdown**, dan nama akun muncul otomatis.
+FMS **hanya menerima file CSV** dengan judul kolom persis seperti template.
+
+**`Template-Persiapan-Akrual-2027.xlsx` (disarankan)**
+
+- **Staf** mengisi lembar **G0-1 s.d. G0-6**.
+  - Kode akun dipilih dari dropdown dan nama akun muncul otomatis.
   - Tanggal, nominal, dan NPWP divalidasi saat diketik.
-  - Kolom wajib berlatar krem; penjelasan muncul saat kursor diarahkan ke judul kolom.
-  - **Kirim file Excel apa adanya**, tidak perlu diubah ke CSV.
-  - Jangan mengganti nama lembar, judul kolom, atau urutan kolom.
-- **File CSV** (di bawah) dipakai bila tidak memakai Excel/Google Sheets. Isi dan aturannya sama.
+  - Kolom wajib berlatar krem.
+- **Finance Manager** mengunggah lewat lembar biru **`CSV G0-1` … `CSV G0-5`**. Lembar ini terisi otomatis, terkunci, dan kolomnya sudah persis format FMS.
+  1. Buka lembar biru yang sesuai.
+  2. Excel: *File → Save As → CSV UTF-8 (Comma delimited)*. Google Sheets: *File → Download → CSV (current sheet)*.
+  3. Unggah di FMS: *Akrual → Saldo Awal → Impor*.
+  4. Tutup file CSV tanpa menyimpan ulang, buka kembali `.xlsx` untuk lembar berikutnya.
+- Lembar **tanpa data jangan diunggah**, karena FMS menolak CSV kosong.
+- Baris kosong di lembar biru diabaikan FMS. Pemisah titik koma maupun koma diterima.
+
+**File CSV (di bawah)** dipakai bila tidak memakai Excel/Google Sheets. Isi dan aturannya sama, tetapi format diisi sendiri dengan teliti.
 
 ## Daftar file
 
@@ -59,8 +69,8 @@ Tugas lain dari Gelombang 0 yang **tidak** memakai CSV:
 | `catatan` | — | Mis. nama batch/angkatan, lokasi, atau "jadwal sementara, menunggu konfirmasi mitra" |
 
 - **G0-1** hanya untuk invoice bertanggal **2026** yang program-nya **belum selesai per 31 Des 2026** (selesai pada atau setelah 1 Jan 2027, termasuk yang baru akan dimulai 2027). Invoice 2026 yang programnya sudah selesai di 2026 **tidak perlu** dicantumkan.
-- **G0-2** untuk **semua** invoice bertanggal mulai 1 Jan 2027, termasuk yang programnya sudah berlangsung sebelum invoice terbit.
-- **Jadwal berubah?** Jangan menimpa baris lama. Tambah baris baru dengan `catatan` = `PERUBAHAN: <alasan>`. Sistem memakai baris terakhir.
+- **G0-2** untuk invoice bertanggal mulai 1 Jan 2027 yang **terbit sebelum FMS versi baru live** (rencana deploy 6 Jan 2027), termasuk yang programnya sudah berlangsung sebelum invoice terbit. Diimpor lewat jenis *Inventarisasi program* (sama dengan G0-1). Setelah FMS versi baru live, periode program **diisi langsung di form invoice**.
+- **Satu baris item invoice hanya boleh muncul satu kali** (FMS menolak duplikat). **Jadwal berubah?** Perbaiki tanggal di baris yang sama dan tulis alasannya di `catatan` (minimal 5 huruf). Bila periode sudah pernah diimpor, impor ulang baris itu dengan alasan di `catatan`.
 - Pendapatan akan diakui **merata per hari kalender** antara `tanggal_mulai` dan `tanggal_selesai`.
 
 Contoh (jangan ikut disalin ke file):
@@ -88,7 +98,7 @@ nomor_invoice;no_baris;tanggal_mulai;tanggal_selesai;catatan
 
 - **Satu tagihan berisi beberapa jenis beban** (mis. sewa ruang + konsumsi): tulis **satu baris per jenis beban** dengan `pemasok` dan `no_tagihan` yang sama. PPN ditulis pada baris yang bersangkutan.
 - **G0-3 (pembuka, per 31 Des 2026):** `nominal` dan `ppn_masukan` = **bagian yang BELUM dibayar per 31 Des 2026**. Tagihan yang sudah lunas tidak dicantumkan. Tagihan yang dibayar sebagian dicantumkan sisanya saja, dan sebut "dibayar sebagian" di `keterangan`.
-- **G0-6 (2027):** `nominal` dan `ppn_masukan` = **nilai penuh tagihan**, walaupun langsung dibayar di bulan yang sama. Pembayarannya tetap dicatat seperti biasa di FMS (Pengeluaran). Tulis no. tagihan di kolom referensi pengeluaran FMS supaya nanti bisa ditautkan.
+- **G0-6 (2027):** register sementara untuk tagihan yang diterima **1 Jan 2027 s.d. FMS versi baru live**. G0-6 **tidak diimpor**: setelah live, setiap baris diketik di menu *Tagihan Pemasok* FMS, lalu tagihan berikutnya dicatat langsung di FMS. `nominal` dan `ppn_masukan` = **nilai penuh tagihan**, walaupun langsung dibayar di bulan yang sama. Pembayarannya tetap dicatat seperti biasa di FMS (Pengeluaran). Tulis no. tagihan di kolom referensi pengeluaran FMS supaya nanti bisa ditautkan.
 
 Contoh:
 
