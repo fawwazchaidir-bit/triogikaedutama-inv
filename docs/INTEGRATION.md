@@ -15,6 +15,7 @@ Semua di bawah `https://<domain>/api/integration/v1`. Otentikasi **bukan cookie*
 | `POST /participant-payments` | `participant-payments:write` | Web utama melaporkan SATU pembayaran peserta (Midtrans) yang sudah terverifikasi → satu transaksi: pelanggan (kunci email) + produk `WEB-<id>` + invoice terbit + pembayaran ke akun penerima kredensial. `Idempotency-Key` wajib. `201` baru, `200` bila `externalId` sudah tercatat. Penolakan bisnis `409`/`422` dengan `error.reason` (katalog: INTEGRASI-WEB-UTAMA.md §7; **18 alasan** masuk kotak pada kontrak v1.2, termasuk `PROGRAM_PERIOD_REQUIRED`, `PROGRAM_PERIOD_INVALID`, `SETTLED_BY_CREDIT_NOTE` untuk era buku akrual `FRAUD_NOT_ACCEPTED` untuk status kartu `capture` yang `fraudStatus`-nya bukan `accept` (#113), dan `TAX_PROFILE_MISMATCH` bila profil pajak perusahaan PKP (#110)); alasan tertentu masuk kotak **Pengecualian integrasi** Finance |
 | `GET /participant-payments/{orderId}` | `participant-payments:read` | Status ringkas: invoice + daftar pembayaran + `lastChangedAt` (`404` `reason: INVOICE_NOT_FOUND` bila belum ada invoice) |
 | `GET /participant-payments/{orderId}/pdf` | `participant-payments:read` | PDF TERKINI (INVOICE bila belum lunas, KWITANSI + LUNAS bila lunas) sebagai JSON base64 (`filename`, `documentType`, `invoiceNumber`, `paymentStatus`, `sha256`, `paidAsOf`, `contentBase64`) |
+| `POST /lms-sales` | `lms-sales:write` | LMS melaporkan SATU penjualan checkout e-learning yang sudah lunas → kwitansi seri `KW-LMS-` (invoice terbit + pembayaran penuh). Rincian: bagian 6 |
 | _(belum ada)_ | `reimbursements:write` · `reimbursements:read` | Portal HRIS — scope terdaftar, endpoint ditunda |
 
 Scope hanya bisa dipilih Administrator saat membuat/mengubah kredensial (`src/lib/integration/scopes.ts`). Kredensial web utama diberi `participant-payments:write` **dan** `participant-payments:read`; kredensial hanya-baca tidak dapat `POST` (`403`).
@@ -141,3 +142,62 @@ periksa semua kondisi di muka di service, tangkap `P2002` pada kunci alami sendi
 (8) respons sukses hanya JSON (`{ data }`) tanpa header kustom dan tanpa badan biner — PDF dikirim sebagai base64;
 (9) penolakan bisnis yang perlu ditindaklanjuti manusia ditulis ke tabel terpisah **setelah** transaksi gagal (transaksi yang di-rollback tidak dapat menyimpannya) lalu galat dilempar ulang;
 (10) rute untuk **manusia** (mis. kotak masuk pengecualian) berada di luar `v1`, memakai `route(...)`, bukan `machineRoute(...)` (dijaga `tests/unit/api-routes.test.ts`).
+
+## 6. Penjualan checkout LMS (`POST /lms-sales`)
+
+Kontrak bentuk kiriman: `docs/KONTRAK-INTEGRASI-LMS-FMS-v1.md` di repositori LMS; contoh bersama: `tests/fixtures/kontrak-fixtures-lms-fms-v1.json` (18 kasus).
+Selisih terhadap keputusan #104–#133 yang masih menunggu jawaban: [USULAN-KEPUTUSAN-LMS-SALES.md](USULAN-KEPUTUSAN-LMS-SALES.md).
+
+### 6.1 Yang terjadi saat diterima
+
+Satu transaksi basis data: pelanggan → invoice terbit seri `KW-LMS-{YYYY}-{SEQ:6}` (terpisah dari seri invoice B2B) → pembayaran penuh ke akun penampung
+Midtrans → baris pencocokan settlement → audit. Tanpa PPN. Pendapatan diakui harian sepanjang masa akses tiap item (`access_start` sampai `access_end` − 1 hari).
+Gagal di langkah mana pun: tidak ada yang tersimpan dan tidak ada nomor terpakai.
+
+### 6.2 Menyiapkan (sekali)
+
+1. **Produk** (Finance Manager atau Administrator, menu **Produk**): buat satu produk per kelas e-learning, kode `EL-[program]-[level]` (keputusan #131), mis.
+   `EL-PTOT-L4` dan `EL-CHEF-L<angka level sesuai admin web>`. Cara pengakuan biarkan **Sepanjang program** (bawaan). Kode harus sama persis dengan isian kursus di LMS.
+2. **Akun penampung**: akun yang sama dengan web utama (#130). Tanggal saldo awalnya harus **sebelum** tanggal penjualan pertama yang dikirim
+   (penjualan bertanggal sama dengan saldo awal ditolak `ACCOUNT_OPENING_DATE`).
+3. **Kredensial** (Administrator, Pengaturan → Integrasi): kredensial baru khusus LMS, centang hanya `lms-sales:write`, pilih akun penerima. Tanggal go-live opsional.
+   Checklist kesiapan di halaman itu belum mencakup kredensial LMS.
+4. **Penomoran invoice** sudah dikonfirmasi (Pengaturan → Penomoran). Seri `KW-LMS-` mulai dari 1 tiap tahun tanpa pengaturan tambahan.
+5. **Buku akrual**: `accrualStartDate` terisi (2027-01-01).
+
+### 6.3 Jawaban
+
+| Status | Isi | Arti |
+|---|---|---|
+| 201 | `data.receipt_number` (juga `invoice_id`, `total`, `tax`, `payment_date`, `flags`) | Kwitansi dibuat |
+| 200 | sama | `lms_transaction_id` sudah tercatat dengan isi yang sama |
+| 409 | `error.code` = `error.reason` = `LMS_TRANSACTION_CONFLICT` | Sudah tercatat dengan isi berbeda; periksa manual |
+| 400 | `IDEMPOTENCY_KEY_INVALID` | Kunci bukan `lms-tx:<lms_transaction_id>` atau `lms-tx:<id>:r<n>` |
+| 422 | `error.reason` | Lihat tabel di bawah. Tidak ada yang tersimpan |
+
+| `reason` | Cara memperbaiki (lalu kirim ulang dari LMS dengan kunci `:r<n>`) |
+|---|---|
+| `PERIOD_CLOSED` | Buka kembali periode, atau catat manual |
+| `PRODUCT_CODE_UNKNOWN` | Buat/aktifkan produk `EL-…` atau betulkan kode di LMS |
+| `PRODUCT_NOT_PROGRAM` | Ubah cara pengakuan produk menjadi sepanjang program |
+| `AMOUNT_MISMATCH` | Perbaiki pembagian harga item di LMS |
+| `ACCESS_PERIOD_INVALID` | Masa akses kosong, terbalik, atau > 366 hari |
+| `BEFORE_START_DATE` | Sebelum 1 Jan 2027 (atau sebelum go-live kredensial): tidak lewat jalur ini |
+| `PAID_AT_IN_FUTURE` | Jam server LMS melenceng |
+| `ACCOUNT_NOT_CONFIGURED`, `ACCOUNT_OPENING_DATE` | Periksa akun penerima kredensial |
+| `NUMBERING_NOT_CONFIRMED`, `NUMBER_COLLISION` | Pengaturan → Penomoran |
+| `TAX_PROFILE_MISMATCH` | Profil perusahaan bertanda PKP |
+| `CLIENT_INACTIVE` | Kredensial dicabut |
+
+### 6.4 Tugas harian Finance
+
+- **`/lms-exceptions`** (belum ada di menu; simpan sebagai bookmark): kwitansi di atas Rp 5.000.000 (perlu e-meterai), metode bayar tak dikenal, dan pelunasan manual.
+- **Pencocokan settlement**: impor laporan Midtrans seperti biasa; penjualan LMS ikut dicocokkan per `order_id` dan nominal. Pelunasan manual tidak punya transaksi
+  Midtrans sehingga tidak ikut: pastikan dananya, dan bila masuk rekening bank catat Transfer dari akun penampung.
+- **Antrean `perlu_ditinjau` di LMS**: penolakan 422 **belum** disimpan di kotak Pengecualian FMS. Antrean itu harus kosong sebelum tutup buku bulanan.
+
+### 6.5 Identitas pelanggan
+
+Individu: email pembeli (memakai ulang pelanggan web utama beremail sama). Perusahaan: NPWP (15/16 digit, termasuk pelanggan yang dibuat manual);
+tanpa NPWP: pasangan nama perusahaan + email. Data pelanggan yang sudah ada tidak ditimpa.
+
