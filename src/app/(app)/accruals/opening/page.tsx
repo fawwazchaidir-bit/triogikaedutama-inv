@@ -9,6 +9,7 @@ import { InventoryEditButton, LockOpeningButton, OpeningImportButton, ReopenOpen
 import { formatRupiah } from "@/lib/finance/money";
 import { formatDateLong, formatDateShort } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { openingPreviewStatus } from "@/lib/accounting/accrual/opening-status";
 
 export const metadata: Metadata = { title: "Saldo Awal Akrual" };
 export const dynamic = "force-dynamic";
@@ -72,7 +73,7 @@ export default async function AccrualOpeningPage({ searchParams }: { searchParam
           </Notice>
         ) : (
           <Notice tone="info">
-            <strong>Pratinjau</strong> — angka di bawah dihitung ulang setiap kali halaman dibuka. {hard.length === 0 ? "Semua syarat terpenuhi; saldo awal dapat dikunci." : `Tombol kunci aktif setelah ${hard.length} syarat di bagian 9 terpenuhi.`}
+            <strong>Pratinjau</strong> — angka di bawah dihitung ulang setiap kali halaman dibuka. {openingPreviewStatus(hard.length, w.can.prepare)}
           </Notice>
         )}
         {!w.can.prepare && <Notice tone="info">Anda melihat wizard ini hanya-baca. Persiapan dan penguncian dilakukan Finance Manager/Administrator.</Notice>}
