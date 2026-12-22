@@ -189,7 +189,7 @@ Begitu sebuah invoice punya nota kredit **terbit**, angka tambahan berikut muncu
 | Status pembayaran | Lencana **Selesai (nota kredit)** bila sisa setelah nota kredit = 0. Artinya invoice tidak lagi ditagih walau uang yang masuk tidak sebesar total. Ini **bukan** "Lunas" |
 | Daftar jatuh tempo, lonceng, ringkasan jatuh tempo | Invoice **Selesai (nota kredit)** tidak ikut dihitung. Invoice yang masih jatuh tempo menampilkan sisa *setelah nota kredit* |
 | **Catat pembayaran** | Isian awal dan batas pembayaran = **sisa tagihan setelah nota kredit** |
-| Laporan **Daftar Invoice**, **Daftar Piutang**, dan **Invoice Jatuh Tempo** (Bab {{ref:11}}) | Kolom tambahan **Nota Kredit** dan **Sisa setelah Nota Kredit**. Kolom lama tetap ada |
+| Laporan **Daftar Invoice**, **Daftar Piutang**, dan **Invoice Jatuh Tempo** (Bab {{ref:11}}) | Kolom tambahan **Nota Kredit** dan **Sisa setelah Nota Kredit** di **akhir** baris. Kolom lama tetap ada di posisi semula |
 
 <!--role:FINANCE-->
 Di **Dashboard** (Bab {{ref:2}}):

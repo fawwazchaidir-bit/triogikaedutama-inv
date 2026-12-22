@@ -133,3 +133,56 @@ butuh keputusan → docs/USULAN-KEPUTUSAN.md lalu tanya. Jangan merge, jangan me
 Jangan mengubah deriveLines/loadGl atau perilaku buku kas. Jalankan seluruh test sebelum selesai, laporkan hasilnya apa adanya, lalu
 commit & push.
 ```
+
+---
+
+## 8. Tahap 2: perbaikan hasil audit ulang 22 Des 2026
+
+> **Dasar:** [`AUDIT-ULANG-PR7-2026-12-22.md`](AUDIT-ULANG-PR7-2026-12-22.md) (head `7b0ed45`) dan keputusan CEO **#119–#123** (22 Des 2026).
+> **Branch:** `claude/invoice-management-system-ypdl2e`. Gabungkan `main` lebih dulu (berisi #118–#123). **Tidak merge.** Satu commit per paket, awalan `R7-E<n>:`.
+> **Pembekuan 23 Des 2026 – 5 Jan 2027** hanya melarang merge ke `main`; pekerjaan di branch boleh jalan.
+> **Estimasi:** ±3–4 hari.
+
+### 8a. Wajib sebelum merge
+
+| Paket | Dasar | Lingkup & kriteria selesai |
+|---|---|---|
+| **R7-E1** | P7R-1 (penting) | Keputusan COCOK/SELISIH per pembayaran dihitung dari **semua baris tersimpan** (`integration_settlement_rows`, semua batch) **ditambah** baris berkas baru, bukan hanya berkas baru. Minimal: REFUND_CHARGEBACK dan FRAUD_BUKAN_ACCEPT **lengket**, hanya baris yang **lebih baru** (tanggal settlement/transaksi lebih akhir) yang dapat mengubahnya, bukan ketiadaan baris. Test: impor 10 Jan (settlement) → 15 Jan (refund) → ulang 1–10 Jan ⇒ tetap SELISIH; urutan terbalik juga. Uji mutasi untuk aturan lengket. |
+| **R7-E2** | P7R-2, #108 | `designateClearingAccount` **menolak** akun yang sudah punya transaksi apa pun (pembayaran, entri kas, transfer, saldo awal ≠ 0) atau impor rekening koran. Hanya akun baru yang khusus untuk payment gateway yang bisa ditandai. Pesan galat jelas. Test: rekening BCA berisi transaksi ⇒ ditolak; akun baru kosong ⇒ boleh. |
+| **R7-E3** | #123 | Butir daftar periksa tutup buku `integration-exceptions` dari **SOFT → WAJIB** (memblokir). Tambah butir **SOFT** baru: pembayaran web SELISIH atau belum dicocokkan > 2 hari bertanggal ≤ akhir bulan yang belum diberi catatan tinjauan (#121). Perbarui kontrak (WI-9), panduan bab 29, catatan rilis. Test: tutup buku ditolak dengan 1 pengecualian OPEN; lolos setelah "Tandai selesai". |
+| **R7-E4** | #119 | Status W-3 di `USULAN-KEPUTUSAN.md` → "dijawab CEO 22 Des 2026 → **#119**". Status W-4 → **#120**, W-5 → **#121**. Rujukan di kontrak, ARCHITECTURE, catatan rilis diganti nomor resmi. **Jangan** menulis ke `BUSINESS-DECISIONS.md` atau RENCANA §1–§2 (sudah dicatat sesi audit). |
+| **R7-E5** | P7R-3 | Sel status kosong pada berkas yang punya kolom status ⇒ SELISIH `STATUS_TIDAK_DIKENAL` (bukan bukti). Test. |
+| **R7-E6** | P7R-5 | Langkah pra-deploy (`STAGING.md` + catatan rilis §7): kueri produk berkode `WEB-<angka>` yang bukan buatan integrasi, **wajib kosong** sebelum go-live. Sertakan skrip SQL hanya-baca di `scripts/sql/`. |
+
+### 8b. Wajib sebelum go-live (boleh dikerjakan di PR ini atau PR lanjutan; sebutkan pilihannya di catatan rilis)
+
+| Paket | Dasar | Lingkup & kriteria selesai |
+|---|---|---|
+| **R7-E7** | #120 | Pekerja terjadwal harian: (a) mengaburkan nama, email, telepon, instansi di `integration_events.requestBody` untuk baris RESOLVED/DISMISSED yang ditutup > 90 hari (baris OPEN tidak disentuh); (b) menghapus `api_idempotency.responseBody` > 7 hari. Idempoten, diaudit (jumlah baris), tidak menyentuh buku. Test hitung-tangan + SQL langsung. Cara menjadwalkan di `DEPLOYMENT.md`. |
+| **R7-E8** | #121 | Catatan tinjauan settlement: tabel integrasi baru append-only (status ditinjau, alasan ≥ 5 karakter, pelaku, waktu; pola `seq` terbaru), hanya FM/Admin (`integration:settlement`), dibuka kembali otomatis bila impor berikutnya mengubah alasan selisih. Lonceng, ringkasan harian, dan butir SOFT R7-E3 hanya menghitung yang belum ditinjau. Layar + panduan + test + mutan. **Tidak menyentuh tabel lama.** |
+
+### 8c. Disarankan (tidak memblokir)
+
+- **R7-E9** (P7R-6): termin kredensial minimal 1 hari (skema + CHECK migrasi baru), atau peringatan di layar bila 0.
+- **R7-E10** (P7R-7): `recordIntegrationException` menyaring invoice menurut kredensial pemilik.
+- **R7-E11**: pembayaran tanpa `paidAt` memakai tanggal tercatat untuk hitungan "> 2 hari"; tanggal laporan berzona dikonversi ke WIB.
+
+### 8d. Serah terima
+
+- Jalankan seluruh suite (lint, typecheck, `test:coverage`, build, `test:e2e`, `test:prod-config`, `test:prod-config:prestart`, `test:e2e:prod-config`) dan laporkan angkanya apa adanya di catatan rilis §9.
+- Perbarui ringkasan reviewer (D3) untuk Elva & Alfina.
+- Setelah push terakhir, **berhenti**: jangan push lagi selama audit berjalan.
+
+### 8e. Template perintah tahap 2
+
+```
+Kamu developer PR #7 (integrasi website → FMS), branch claude/invoice-management-system-ypdl2e.
+Baca: docs/INSTRUKSI-PERBAIKAN-PR7.md §8 (tahap 2), docs/AUDIT-ULANG-PR7-2026-12-22.md, dan
+docs/BUSINESS-DECISIONS.md #118–#123. Gabungkan origin/main dulu.
+Kerjakan R7-E1…E6 (wajib sebelum merge) dan R7-E7…E8 (wajib sebelum go-live) — satu commit per paket,
+awalan "R7-E<n>:". R7-E9…E11 boleh bila waktu cukup.
+JANGAN menulis ke BUSINESS-DECISIONS.md atau RENCANA-AKRUAL.md §1–§2; butuh keputusan baru → USULAN-KEPUTUSAN.md
+lalu berhenti dan tanya. Jangan merge, jangan menambah fitur di luar instruksi, jangan menyentuh produksi,
+jangan mengubah deriveLines/loadGl atau perilaku buku kas.
+Sebelum selesai: jalankan seluruh suite, laporkan angka apa adanya, commit & push, lalu BERHENTI menunggu audit.
+```
