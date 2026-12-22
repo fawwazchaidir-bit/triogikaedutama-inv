@@ -311,3 +311,73 @@ Penyebab semua perubahan assertion lama sama: **satu izin baru** (`integration:e
 **Rekomendasi reviewer:** A (sudah diterapkan di PR ini); B sebagai paket terpisah bila lamanya CI mengganggu.
 
 **Jawaban CEO:** belum ada.
+
+---
+
+## L-1 … L-9 · Penerima penjualan checkout LMS (`POST /api/integration/v1/lms-sales`): selisih kontrak final LMS terhadap keputusan FMS
+
+> Status: **Menunggu CEO** (diajukan 23 Des 2026, branch `claude/lms-sales-receiver`, ditumpuk di atas PR #7). Nomor `L-…` di sini adalah nomor **usulan FMS**, bukan tugas LMS L-1…L-7 di kontrak v2 §4.
+> **Dasar:** #133 (bentuk kiriman, kode respons, dan `reason` mengikuti kontrak final LMS; bila bertentangan dengan keputusan FMS #104–#135, yang berlaku keputusan FMS dan selisihnya dicatat sebagai usulan). Kontrak final LMS = `docs/KONTRAK-INTEGRASI-LMS-FMS-v1.md` di `main` repo LMS (status FINAL, dikunci 22 Des 2026) beserta kode pengirimnya (`app/Services/Fms/SalePayloadBuilder.php`, `FmsClient.php`, `main` @ `c6300d5`). Kontrak FMS: `KONTRAK-INTEGRASI-LMS-FMS-v2.md` (branch audit).
+> **Aturan kerja:** bagian kode yang bergantung pada L-1…L-6 **tidak dikodekan** sampai dijawab. L-7…L-9 tidak bertentangan dengan keputusan bernomor; dicatat agar sesi audit melihat tafsirannya dan dapat dikoreksi.
+
+### Ringkasan
+
+| No | Selisih | Kontrak final LMS | Keputusan FMS | Usulan developer |
+|---|---|---|---|---|
+| **L-1** | Awalan seri nomor | `KW-LMS-YYYY-NNNNNN` (awalan `KW-` agar tidak tertukar dengan kode sertifikat LMS `LMS-YYYY-NNNNN`) | #128: seri terpisah, "mis. `LMS-2027-000123`"; v2 F-1 dan perintah CEO: seri `LMS-` | **A:** `LMS-YYYY-NNNNNN` sesuai #128. Pengirim LMS tidak terdampak (nomor hanya disimpan; pola nomor di `FmsClient::receipt` menerima keduanya) |
+| **L-2** | Pesanan di atas Rp5.000.000 | FMS **tidak** menolak; LMS menahan pesanan itu sebagai `perlu_ditinjau` (`OVER_LIMIT`), Finance mengurus e-meterai lalu "Lepas ke antrean" | v2 §3/F-5 dan perintah CEO: `422 AMOUNT_OVER_LIMIT` | **A:** tolak `422 AMOUNT_OVER_LIMIT` (masuk kotak Pengecualian). Pesanan itu dicatat manual oleh Finance (dengan e-meterai) lalu Tandai selesai |
+| **L-3** | Status transaksi & fraud (#113) | Payload **tidak** membawa `transaction_status` maupun `fraud_status`; LMS hanya membuat baris outbox saat status menjadi lunas (`capture` dianggap lunas bila `fraud_status = accept`, tetapi `fraud_status` yang tidak ada dianggap `accept`) | #113: `capture` hanya diterima bila `fraud_status = accept`; "tanpa kabar" ≠ `accept` (kontrak web v1.2 §5.1) | **A:** terima kiriman LMS tanpa kedua bidang; bila LMS kelak mengirim `transaction_status`/`fraud_status` (opsional, aditif), aturan #113 diterapkan persis seperti web. Pengaman pengganti: pembayaran LMS **belum dicocokkan** sampai muncul di laporan settlement Midtrans harian (#113, #121), dan pencocokan memeriksa fraud status per baris laporan |
+| **L-4** | Kunci pelanggan | Pelanggan = perusahaan bila `company` diisi (dicocokkan NPWP), selain itu pembeli (email) | #111: satu pelanggan per peserta, kunci email; #128: invoice resmi perusahaan dibuat manual merujuk nomor LMS | **A:** pelanggan = **pembeli** (kunci email, #111); nama perusahaan & NPWP dicatat di catatan internal invoice (informasi untuk Admin yang membuat invoice perusahaan manual) |
+| **L-5** | Pelunasan manual oleh admin LMS (`payment_method = manual`, `midtrans_transaction_id = null`) | Dikirim sesudah Finance "Lepas" (Finance memastikan uangnya ada di Midtrans) | #108: pembayaran wajib masuk akun penampung Midtrans; #113: dicocokkan dengan settlement | **A:** diterima ke akun penampung, ditandai "pelunasan manual LMS" di catatan pembayaran; pencocokan settlement memakai `order_id` (tanpa ID transaksi). Bila uang ternyata masuk ke rekening bank, Finance mencatat Transfer dari akun penampung (#108) |
+| **L-6** | Penolakan 422 disimpan di FMS? | FMS **tidak** menyimpan permintaan yang ditolak 422; daftar penolakan hanya di outbox LMS | #107(3), #123: penolakan bisnis masuk kotak **Pengecualian integrasi**, wajib bersih sebelum tutup buku | **A:** penolakan bisnis LMS masuk kotak Pengecualian (sumber "LMS") dengan Proses ulang dan Tandai selesai seperti web. Pengirim LMS tidak terdampak |
+
+### Rincian dan opsi
+
+**L-1 — Awalan seri nomor.**
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | `LMS-YYYY-NNNNNN` (#128), penghitung terpisah per tahun | Sesuai keputusan FMS. Nomor invoice `LMS-2027-000123` (6 digit) dan kode sertifikat LMS `LMS-2027-00123` (5 digit) berbeda panjang tetapi mirip: Finance/CS perlu tahu bedanya |
+| B | `KW-LMS-YYYY-NNNNNN` (kontrak LMS) | Perlu revisi #128; tidak ada risiko tertukar dengan sertifikat |
+
+Awalan ditetapkan sebelum nomor pertama terbit; sesudah itu tidak dapat diganti tanpa seri baru.
+
+**L-2 — Batas Rp5.000.000.**
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | `422 AMOUNT_OVER_LIMIT` bila `gross_amount` > 5.000.000 | Kwitansi otomatis FMS (tanpa e-meterai) tidak pernah terbit di atas batas bea meterai. Pesanan yang dilepas Finance di LMS tertolak lagi dan menjadi Pengecualian; Finance mencatatnya manual. Sesuai v2 dan perintah CEO |
+| B | Terima, tandai "perlu e-meterai" (kontrak LMS C1) | Buku lengkap otomatis, tetapi kwitansi FMS di atas Rp5 jt terbit tanpa e-meterai; perlu daftar "perlu e-meterai" di FMS |
+
+**L-3 — Fraud status.**
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | Terima tanpa bidang status (penjualan LMS = lunas menurut LMS); bidang `transaction_status`/`fraud_status` opsional diperiksa bila ada | Pengirim LMS tidak diubah (#133). Risiko `capture` tanpa `fraud_status` di LMS (dianggap `accept`) ditangkap pencocokan settlement harian: pembayaran tetap "belum dicocokkan"/SELISIH dan masuk lonceng sampai ditinjau |
+| B | Wajibkan LMS mengirim `transaction_status` + `fraud_status`; tanpa itu `422 FRAUD_NOT_ACCEPTED` | Sesuai huruf #113, tetapi pengirim LMS harus diubah (bertentangan dengan tujuan #133) dan semua kiriman LMS sekarang tertolak |
+
+**L-4 — Kunci pelanggan.**
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | Pembeli per email (#111); data perusahaan di catatan internal invoice | Konsisten dengan web; piutang/riwayat per pembeli; invoice perusahaan tetap manual (#128) |
+| B | Perusahaan per NPWP bila diisi (kontrak LMS F-3) | Perlu aturan cocok NPWP dengan pelanggan manual dan perusahaan tanpa NPWP; bertentangan dengan #111 |
+
+**L-5 — Pelunasan manual LMS.**
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | Terima ke akun penampung; dicocokkan per `order_id` | Uang selalu lewat akun penampung (#108); bila tidak ada di laporan Midtrans, tetap "belum dicocokkan" dan ditinjau (#121) |
+| B | Tolak `payment_method = manual` (alasan baru) | Pelunasan manual selalu dicatat manual oleh Finance; LMS menerima alasan yang tidak dikenalnya (tetap `perlu_ditinjau`) |
+
+**L-6 — Penolakan disimpan di kotak Pengecualian.** Opsi **A (usulan):** ikut #107/#123 (kotak Pengecualian, wajib bersih sebelum tutup buku). Opsi B: tidak disimpan (kontrak LMS) — bertentangan dengan #123, tutup buku tidak melihat penjualan LMS yang tertolak.
+
+### Tafsiran yang tidak bertentangan dengan keputusan bernomor (dicatat untuk audit; dikodekan kecuali dikoreksi)
+
+- **L-7 — Kunci idempotensi dan keunikan (#133).** `Idempotency-Key` = `lms-tx:<lms_transaction_id>` atau `lms-tx:<id>:r<n>` (kirim ulang manual); awalan yang tidak cocok dengan `lms_transaction_id` di badan → `400`. Satu invoice per `lms_transaction_id` (kunci alami di FMS) **dan** per `order_id` Midtrans (pengaman kedua, karena pencocokan settlement memakai `order_id`). Kiriman ulang isi sama → `200` dengan `receipt_number` yang sama; isi berbeda → `409 LMS_TRANSACTION_CONFLICT` (`error.code` dan `error.reason` sama-sama `LMS_TRANSACTION_CONFLICT`, karena `FmsClient::interpret` membaca `error.code`). Draf v2 §2 (`midtrans:<order_id>`) digantikan bentuk LMS sesuai #133.
+- **L-8 — Kode `reason` dan status HTTP mengikuti LMS (#133).** `PERIOD_CLOSED` (bukan `BOOKS_CLOSED`), `AMOUNT_MISMATCH` (bukan `ITEM_SUM_MISMATCH` draf v2), `PRODUCT_CODE_UNKNOWN`, `ACCESS_PERIOD_INVALID`, `BEFORE_START_DATE`; ditambah alasan FMS yang sudah ada (mis. `TAX_PROFILE_MISMATCH`, `ACCOUNT_NOT_CONFIGURED`, `NUMBERING_NOT_CONFIRMED`). **Semua penolakan bisnis dijawab `422`** (bukan 409): pengirim LMS mengulang otomatis setiap 409 selain `LMS_TRANSACTION_CONFLICT`, sedangkan FMS memutar ulang jawaban 4xx selama 7 hari — 409 bisnis akan berputar tanpa hasil. `BEFORE_START_DATE` = `paid_at` sebelum tanggal go-live kredensial LMS; untuk backfill bulan yang belum ditutup (#125) Administrator mengisi tanggal go-live kredensial LMS = 1 Jan 2027.
+- **L-9 — Kode `EL-` "dicadangkan seperti `WEB-`" (#133) dan "dibuat Finance" (#131).** Tafsiran: produk berawalan `EL-` hanya dapat **dibuat dan diubah** oleh Finance Manager/Administrator (peran lain ditolak), integrasi **tidak pernah** membuat/mengubah produk (kode tak dikenal → `PRODUCT_CODE_UNKNOWN`), dan kode produk `EL-` yang sudah dipakai invoice tidak dapat diganti.
+
+**Rekomendasi developer:** L-1…L-6 opsi A semuanya.
+
+**Jawaban CEO:** belum ada.
