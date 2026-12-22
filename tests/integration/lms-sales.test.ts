@@ -7,10 +7,12 @@ import { prisma } from "@/server/db";
 import { demiChefInput } from "../helpers/db";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { createCustomer } from "@/server/services/customers";
+import { importSettlementCsv, listSettlementMatches } from "@/server/services/integration-settlement";
 import { runStatement } from "@/server/services/finance-statements";
 import { loadAccrualGl } from "@/server/services/accrual-ledger";
 import { checkRunningAccrualBook } from "@/server/services/accrual-integrity";
 import { checkAccrualInvariants } from "@/lib/accounting/accrual/invariants";
+import { listLmsExceptions } from "@/server/services/lms-exceptions";
 import {
   NOTHING, counts, fixtureBody, receipt, send, setNow, setupLms, type LmsBody, type LmsEnv, type LmsResponse,
 } from "../helpers/lms-sales";
@@ -133,6 +135,34 @@ describe("penanda", () => {
     const inv = await receipt(res.invoice_id);
     expect(inv.payments[0]).toMatchObject({ method: "Pelunasan manual LMS", reference: "ORD-701", settlementMatch: null });
     expect(inv.internalNote).toContain("pastikan dana");
+  });
+});
+
+describe("daftar pengecualian harian", () => {
+  it("hanya kwitansi bertanda, per bulan dan per penanda; peran tanpa izin ditolak", async () => {
+    ok(await send(env, sale(911)));
+    ok(await send(env, sale(912, { midtrans_transaction_id: null, payment_method: "manual" })));
+    ok(await send(env, fixtureBody("C17")));
+    const all = await listLmsExceptions(env.fx.finance, { month: "2027-01" });
+    expect(all.total).toBe(3);
+    expect(all.items.map((i) => i.flags.join()).sort()).toEqual(["EMETERAI", "PELUNASAN_MANUAL"]);
+    expect((await listLmsExceptions(env.fx.admin, { month: "2027-01", flag: "EMETERAI" })).items.map((i) => i.amount)).toEqual([5_000_001]);
+    expect((await listLmsExceptions(env.fx.admin, { month: "2027-02" })).items).toEqual([]);
+    await expect(listLmsExceptions(env.fx.staff, {})).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("selisih harian vs Midtrans", () => {
+  it("impor laporan settlement mencocokkan penjualan LMS: cocok, nominal beda jadi selisih, yang tidak ada di laporan tetap menunggu", async () => {
+    for (const id of [901, 902, 903]) ok(await send(env, sale(id)));
+    const csv = [
+      "Order ID,Transaction ID,Payment Type,Settlement Time,Gross Amount,Status",
+      "ORD-901,mt-901,qris,2027-02-02 03:00:00,299000,settlement",
+      "ORD-902,mt-902,qris,2027-02-02 03:00:00,199000,settlement",
+    ].join("\n");
+    await importSettlementCsv(env.fx.admin, { fileName: "lms.csv", text: csv });
+    const list = await listSettlementMatches(env.fx.admin, {});
+    expect(list.summary).toMatchObject({ cocok: 1, selisih: 1, belumDicocokkan: 1 });
   });
 });
 
