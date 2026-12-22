@@ -128,6 +128,7 @@ Pakai **Tandai selesai** bila pembayaran itu sudah Anda tangani **di luar** jalu
 - Baris *Ditandai selesai* **tidak berubah** oleh kiriman yang berhasil — keputusan Anda dihormati.
 - Bila website mengirim ulang pembayaran yang sama dan **ditolak lagi**, baris yang sudah ditutup **dibuka kembali** dan **Percobaan** bertambah.
 - Satu pembayaran hanya satu baris, berapa pun kali dikirim ulang.
+- **Data pribadi pada baris lama dikaburkan (keputusan #120).** Lebih dari **90 hari** sesudah sebuah baris ditutup (*Sudah diproses* atau *Ditandai selesai*), nama, email, telepon, dan instansi peserta di dalamnya diganti `[dikaburkan]` oleh pekerja harian; ID pesanan, nominal, tanggal bayar, dan program tetap terlihat, dan pencarian nama atau email tidak lagi menemukan baris itu. Baris yang masih *Menunggu penanganan* tidak pernah dikaburkan. Catat hal penting yang Anda perlukan (mis. nomor invoice) di **alasan** Tandai selesai **tanpa** menuliskan nama atau email peserta.
 
 ## 29.7 Hasil di menu lain — dan mengapa pendapatan belum muncul
 
