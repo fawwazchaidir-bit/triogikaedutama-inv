@@ -6,6 +6,7 @@ import { parseInput } from "../validate";
 import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso } from "../json";
+import { formatRupiah } from "@/lib/finance/money";
 import { uuid } from "@/lib/validation/common";
 
 /**
@@ -18,6 +19,18 @@ import { uuid } from "@/lib/validation/common";
  * Pagar ada di dua tempat: (1) saat kredensial disimpan (`validateReceiving` di integration-clients.ts) dan (2) saat pembayaran diproses
  * (`precheckAccount` di participant-payments.ts; kredensial lama yang akunnya belum/tidak lagi bertanda ditolak ACCOUNT_NOT_CONFIGURED → kotak Pengecualian).
  * Penanda tidak dapat dicabut selama kredensial AKTIF masih memakai akunnya. Hanya Administrator (`integration:manage`); setiap tetapan/pencabutan diaudit.
+ *
+ * AKUN BARU SAJA (R7-E2; temuan audit P7R-2): sistem — bukan sekadar label Administrator — yang memastikan akun penampung bukan rekening operasional. Penandaan DITOLAK
+ * bila akun sudah punya JEJAK apa pun (lihat `findAccountTraces`): pembayaran invoice, entri kas, transfer, saldo awal ≠ 0, rekening koran hasil impor (draft/final/arsip)
+ * (pencocokan `bank_matches` selalu pada akun rekening korannya — trigger — dan ikut terhapus bersamanya, jadi tercakup), invoice ber-DP ke akun itu, atau pemeriksaan/alokasi pembayaran lama. Saldo awal 0 BUKAN jejak: akun yang baru dibuat dengan saldo awal 0 boleh ditandai.
+ * Pesan galat menyebut JENIS dan jumlah jejak yang menghalangi (409 CLEARING_ACCOUNT_HAS_ACTIVITY).
+ * Jurnal manual pada akun bagan akun kas tidak dihitung: sistem sudah melarangnya (`cash-accounts.ts`, `journals.ts`, `accrual-journals.ts`, `vendor-bills.ts`).
+ *
+ * Penyerialan terhadap penulisan jejak baru (READ COMMITTED): pemeriksaan jejak berjalan SETELAH `exclusiveLockAccount` (FOR UPDATE) dalam transaksi yang sama.
+ * Semua penulis jejak mengunci baris akun: pencatat pembayaran/entri/transfer lewat `shareLockCashAccount` (FOR SHARE), sedangkan baris yang memuat FK ke akun
+ * (rekening koran, pencocokan, DP invoice, pemeriksaan pembayaran) otomatis mengambil FOR KEY SHARE pada baris akun — keduanya bertabrakan dengan FOR UPDATE; ubah saldo awal
+ * juga FOR UPDATE. Jadi jejak yang SEDANG ditulis menunggu (atau ditunggu) penandaan, lalu terlihat oleh pemeriksaan di bawah; tidak ada jejak yang lolos tanpa terhitung.
+ * Batas: jejak yang ditulis SESUDAH penandaan commit sah-sah saja (akun penampung memang menerima pembayaran web); aturannya hanya melarang menandai akun yang SUDAH dipakai.
  *
  * Penguncian (READ COMMITTED): tetapkan/cabut mengunci baris akun FOR UPDATE; menyimpan kredensial & memproses pembayaran mengunci akun FOR SHARE sebelum membaca
  * penanda. Jadi pencabutan yang berbarengan dengan penyimpanan kredensial berujung salah satu ditolak (kredensial baru melihat penanda hilang, atau pencabutan
@@ -76,15 +89,57 @@ export async function listClearingAccounts(actor: Actor): Promise<ClearingAccoun
   }));
 }
 
-/** Tetapkan akun kas/bank AKTIF sebagai akun penampung payment gateway ("Tetapkan sebagai akun penampung gateway"). Hanya Administrator; diaudit. */
+export type AccountTraceKind = "PAYMENT" | "CASH_ENTRY" | "TRANSFER" | "OPENING_BALANCE" | "BANK_STATEMENT" | "DP_INVOICE" | "PAYMENT_CHECK";
+export interface AccountTrace { kind: AccountTraceKind; count: number; label: string }
+
+/**
+ * Semua JEJAK yang membuat sebuah akun kas/bank bukan lagi "akun baru khusus payment gateway" (R7-E2, P7R-2). Kosong = akun masih bersih.
+ * Hitungan memakai semua baris tanpa menyaring status: entri kas yang masih menunggu persetujuan/ditolak, pembayaran pembalik/refund, dan rekening koran yang diarsipkan
+ * tetap jejak (akun itu pernah dipakai). Panggil di dalam transaksi SETELAH `exclusiveLockAccount` agar tidak ada penulisan jejak yang terlewat (lihat kepala berkas).
+ */
+export async function findAccountTraces(tx: Tx, a: { id: string; openingBalance: bigint }): Promise<AccountTrace[]> {
+  const id = a.id;
+  const payments = await tx.payment.count({ where: { cashAccountId: id } });
+  const entries = await tx.cashEntry.count({ where: { cashAccountId: id } });
+  const transfers = await tx.cashTransfer.count({ where: { OR: [{ fromAccountId: id }, { toAccountId: id }] } });
+  const statements = await tx.bankStatement.count({ where: { cashAccountId: id } });
+  const dpInvoices = await tx.invoice.count({ where: { dpCashAccountId: id } });
+  const checks = await tx.paymentAccountCheck.count({ where: { accountId: id } });
+  const out: AccountTrace[] = [];
+  if (payments > 0) out.push({ kind: "PAYMENT", count: payments, label: `${payments} pembayaran invoice` });
+  if (entries > 0) out.push({ kind: "CASH_ENTRY", count: entries, label: `${entries} entri kas masuk/keluar` });
+  if (transfers > 0) out.push({ kind: "TRANSFER", count: transfers, label: `${transfers} transfer antar akun` });
+  if (a.openingBalance !== 0n) out.push({ kind: "OPENING_BALANCE", count: 1, label: `saldo awal tidak nol (${formatRupiah(a.openingBalance, "PLAIN")})` });
+  if (statements > 0) out.push({ kind: "BANK_STATEMENT", count: statements, label: `${statements} rekening koran hasil impor` });
+  if (dpInvoices > 0) out.push({ kind: "DP_INVOICE", count: dpInvoices, label: `${dpInvoices} invoice dengan DP ke akun ini` });
+  if (checks > 0) out.push({ kind: "PAYMENT_CHECK", count: checks, label: `${checks} pemeriksaan/alokasi pembayaran lama` });
+  return out;
+}
+
+/** Pesan baku (Indonesia) untuk akun yang sudah punya jejak: menyebut JENIS dan jumlah jejaknya serta cara memperbaikinya. */
+export function accountInUseMessage(accountName: string, traces: AccountTrace[]): string {
+  const labels = traces.map((t) => t.label);
+  const list = labels.length > 1 ? `${labels.slice(0, -1).join(", ")} dan ${labels[labels.length - 1]}` : labels[0]!;
+  return `Akun "${accountName}" sudah dipakai: ada ${list}. Hanya akun BARU khusus payment gateway (saldo awal nol, belum ada transaksi maupun impor rekening koran) yang dapat menjadi akun penampung (keputusan CEO #108). `
+    + `Buat akun kas/bank baru, mis. "Midtrans (dalam penyelesaian)" dengan saldo awal 0, di Pengaturan → Keuangan → Akun kas & bank, lalu tetapkan akun baru itu.`;
+}
+
+/**
+ * Tetapkan akun kas/bank AKTIF sebagai akun penampung payment gateway ("Tetapkan sebagai akun penampung gateway"). Hanya Administrator; diaudit.
+ * Hanya AKUN BARU yang masih bersih (tanpa jejak, lihat `findAccountTraces`) yang dapat ditandai; akun berjejak ditolak 409 CLEARING_ACCOUNT_HAS_ACTIVITY.
+ */
 export async function designateClearingAccount(actor: Actor, raw: unknown): Promise<ClearingAccountDto> {
   assertCan(actor, "integration:manage");
   const { cashAccountId } = parseInput(clearingDesignateSchema, raw);
   await transaction(async (tx) => {
     await exclusiveLockAccount(tx, cashAccountId);
-    const a = await tx.cashAccount.findUniqueOrThrow({ where: { id: cashAccountId }, select: { name: true, kind: true, isActive: true } });
+    const a = await tx.cashAccount.findUniqueOrThrow({ where: { id: cashAccountId }, select: { name: true, kind: true, isActive: true, openingBalance: true } });
     if (!a.isActive) throw Errors.validation("Akun kas/bank tidak aktif.", { cashAccountId: "Pilih akun aktif" });
     if (await isClearingAccount(tx, cashAccountId)) throw Errors.conflict(`Akun "${a.name}" sudah ditetapkan sebagai akun penampung payment gateway.`);
+    const traces = await findAccountTraces(tx, { id: cashAccountId, openingBalance: a.openingBalance });
+    if (traces.length > 0) {
+      throw Errors.conflict(accountInUseMessage(a.name, traces), { reason: "CLEARING_ACCOUNT_HAS_ACTIVITY", traces: traces.map((t) => ({ kind: t.kind, count: t.count })) });
+    }
     await tx.integrationClearingAccount.create({ data: { cashAccountId, designatedById: actor.userId } });
     await writeAudit(tx, actor, {
       action: "integration.clearing-account.designate", entityType: "CashAccount", entityId: cashAccountId,

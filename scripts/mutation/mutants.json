@@ -1747,5 +1747,161 @@
         "file": "tests/integration/integration-settlement-status-empty.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-E2-skip-payment-trace",
+    "why": "R7-E2 (P7R-2): pembayaran invoice pada akun tidak dihitung sebagai jejak (rekening BCA berisi pembayaran bisa ditandai penampung)",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const payments = await tx.payment.count({ where: { cashAccountId: id } });",
+    "replace": "const payments = 0;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fresh-account.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E2-skip-entry-trace",
+    "why": "R7-E2 (P7R-2): entri kas pada akun tidak dihitung sebagai jejak",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const entries = await tx.cashEntry.count({ where: { cashAccountId: id } });",
+    "replace": "const entries = 0;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fresh-account.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E2-skip-transfer-trace",
+    "why": "R7-E2 (P7R-2): transfer antar akun tidak dihitung sebagai jejak",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const transfers = await tx.cashTransfer.count({ where: { OR: [{ fromAccountId: id }, { toAccountId: id }] } });",
+    "replace": "const transfers = 0;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fresh-account.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E2-transfer-source-only",
+    "why": "R7-E2 (P7R-2): hanya transfer KELUAR dari akun yang dihitung (transfer masuk ke akun lolos)",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "{ OR: [{ fromAccountId: id }, { toAccountId: id }] }",
+    "replace": "{ fromAccountId: id }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fresh-account.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E2-skip-opening-trace",
+    "why": "R7-E2 (P7R-2): saldo awal bukan nol tidak dihitung sebagai jejak",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "if (a.openingBalance !== 0n) out.push(",
+    "replace": "if (false as boolean) out.push(",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fresh-account.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E2-skip-statement-trace",
+    "why": "R7-E2 (P7R-2): rekening koran hasil impor tidak dihitung sebagai jejak",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const statements = await tx.bankStatement.count({ where: { cashAccountId: id } });",
+    "replace": "const statements = 0;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fresh-account.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E2-statement-archived-ignored",
+    "why": "R7-E2 (P7R-2): rekening koran yang DIARSIPKAN (bekas impor) tidak dihitung sebagai jejak",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "tx.bankStatement.count({ where: { cashAccountId: id } })",
+    "replace": "tx.bankStatement.count({ where: { cashAccountId: id, status: { not: \"ARCHIVED\" } } })",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fresh-account.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E2-skip-dp-trace",
+    "why": "R7-E2 (P7R-2): invoice ber-DP ke akun tidak dihitung sebagai jejak",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const dpInvoices = await tx.invoice.count({ where: { dpCashAccountId: id } });",
+    "replace": "const dpInvoices = 0;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fresh-account.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E2-skip-check-trace",
+    "why": "R7-E2 (P7R-2): pemeriksaan/alokasi pembayaran lama tidak dihitung sebagai jejak",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const checks = await tx.paymentAccountCheck.count({ where: { accountId: id } });",
+    "replace": "const checks = 0;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fresh-account.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E2-no-rejection",
+    "why": "R7-E2 (P7R-2): jejak ditemukan tetapi penandaan tidak ditolak (pemeriksaan jejak dinonaktifkan)",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "if (traces.length > 0) {",
+    "replace": "if (false as boolean) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fresh-account.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E2-no-account-lock",
+    "why": "R7-E2 (P7R-2): penandaan tanpa kunci akun FOR UPDATE — jejak yang sedang ditulis serentak lolos dari pemeriksaan",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "await exclusiveLockAccount(tx, cashAccountId);",
+    "replace": "/* tanpa kunci akun */",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fresh-account.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-E2-message-without-kinds",
+    "why": "R7-E2 (P7R-2): pesan galat tidak menyebut jenis jejak yang menghalangi",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const labels = traces.map((t) => t.label);",
+    "replace": "const labels = [\"aktivitas\"];",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fresh-account.test.ts"
+      }
+    ]
   }
 ]

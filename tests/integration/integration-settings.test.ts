@@ -5,7 +5,7 @@ import { lockBooksThrough } from "../helpers/lock";
 import {
   createApiClient, getIntegrationReadiness, listApiClients, revokeApiClient, updateApiClient, type ApiClientDto,
 } from "@/server/services/integration-clients";
-import { markClearing } from "../helpers/clearing";
+import { createFreshAccount, markClearing } from "../helpers/clearing";
 import { newKeyId } from "@/server/integration/secrets";
 import { AppError } from "@/server/errors";
 
@@ -98,10 +98,13 @@ describe("pembuatan dengan pengaturan penerimaan", () => {
     }
     expect(await prisma.apiClient.count()).toBe(0);
     expect(await prisma.user.count({ where: { isSystem: true } })).toBe(0);
-    await markClearing(fx.admin, fx.cashAcctId);
-    await markClearing(fx.admin, fx.bankAcctId);
-    expect((await mk({ receivingCashAccountId: fx.cashAcctId, goLiveDate: "2026-01-02" })).client.receivingCashAccountName).toBe("Kas Kecil");
-    expect((await mk({ name: "Klien bank", receivingCashAccountId: fx.bankAcctId, goLiveDate: "2026-01-02" })).client.receivingCashAccountName).toBe("Bank Mandiri");
+    // R7-E2: yang dapat ditandai hanya akun BARU yang kosong (rekening fixture bersaldo awal ≠ 0 ditolak) — KAS dan BANK baru, saldo awal 0 sehari sebelum go-live
+    const newKas = await createFreshAccount(fx, "Kas penampung baru", { kind: "KAS", openingDate: "2026-01-01" });
+    const newBank = await createFreshAccount(fx, "Bank penampung baru", { kind: "BANK", openingDate: "2026-01-01" });
+    await markClearing(fx.admin, newKas);
+    await markClearing(fx.admin, newBank);
+    expect((await mk({ receivingCashAccountId: newKas, goLiveDate: "2026-01-02" })).client.receivingCashAccountName).toBe("Kas penampung baru");
+    expect((await mk({ name: "Klien bank", receivingCashAccountId: newBank, goLiveDate: "2026-01-02" })).client.receivingCashAccountName).toBe("Bank penampung baru");
   });
 });
 
@@ -302,12 +305,14 @@ describe("kesiapan penerimaan pembayaran (checklist, dihitung di server)", () =>
   });
 
   it("[#108] kredensial LAMA yang akunnya bukan akun penampung: butir 'akun penerima = akun penampung' TIDAK siap (butir akun biasa tetap siap), detail menyebut akunnya dan penolakan ACCOUNT_NOT_CONFIGURED", async () => {
-    const old = await legacyClient({ receivingCashAccountId: fx.bankAcctId, goLiveDate: day("2026-12-20") });
+    // R7-E2: rekening lama = rekening baru yang kosong (rekening berjejak tidak dapat ditandai); ditandai belakangan → butir menjadi siap
+    const legacyAcct = await createFreshAccount(fx, "Rekening lama", { kind: "BANK", openingDate: "2026-01-01" });
+    const old = await legacyClient({ receivingCashAccountId: legacyAcct, goLiveDate: day("2026-12-20") });
     expect(await ready(old.id)).toEqual({ account: true, clearing: false, goLive: true, numbering: true, books: true });
     const c = (await getIntegrationReadiness(fx.admin, await listApiClients(fx.admin)))[old.id]!.find((i) => i.id === "clearing")!;
-    expect(c.detail).toContain('"Bank Mandiri" bukan akun penampung payment gateway');
+    expect(c.detail).toContain('"Rekening lama" bukan akun penampung payment gateway');
     expect(c.detail).toContain("ACCOUNT_NOT_CONFIGURED");
-    await markClearing(fx.admin, fx.bankAcctId);
+    await markClearing(fx.admin, legacyAcct);
     expect((await ready(old.id)).clearing).toBe(true);
   });
 

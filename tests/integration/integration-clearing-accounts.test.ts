@@ -5,6 +5,7 @@ import type { MachineCreds } from "../helpers/machine";
 import { GO_LIVE, OPENING, extIdOf, makeCallers, payloadAhead as payload } from "../helpers/participant-payload";
 import { createApiClient, getIntegrationReadiness, listApiClients, revokeApiClient, updateApiClient } from "@/server/services/integration-clients";
 import { designateClearingAccount, isClearingAccount, listClearingAccounts, revokeClearingAccount } from "@/server/services/integration-clearing-accounts";
+import { createFreshAccount } from "../helpers/clearing";
 import { reprocessIntegrationException } from "@/server/services/integration-exceptions";
 import { listCashAccounts } from "@/server/services/cash-accounts";
 import { EXCEPTION_REASONS } from "@/lib/integration/exception-reasons";
@@ -230,19 +231,22 @@ describe("memproses pembayaran: kredensial lama yang akunnya bukan penampung dit
   });
 
   it("Administrator menetapkan akun itu sebagai penampung → Finance menekan Proses ulang → 201 tercatat di akun tersebut; baris Pengecualian RESOLVED; saldo akun = nominal DP (hitung tangan 1.000.000)", async () => {
-    creds = await legacyCredential(fx.bankAcctId);
+    // R7-E2: hanya akun BARU yang kosong yang dapat ditandai, jadi "akun lama" kredensial ini adalah rekening baru bersaldo awal 0 yang belum pernah dipakai
+    // (rekening berjejak seperti Bank Mandiri ditolak; lihat integration-clearing-fresh-account.test.ts).
+    const legacyAcct = await createFreshAccount(fx, "Rekening lama kosong", { openingDate: OPENING });
+    creds = await legacyCredential(legacyAcct);
     const p = payload();
     expect((await post(p)).status).toBe(409);
     const ev = (await prisma.integrationEvent.findFirstOrThrow({ where: { externalId: extIdOf(p) } }));
     // Finance TIDAK dapat menetapkan penanda; Proses ulang sebelum penanda ada ditolak lagi dengan alasan yang sama
     expect(await err(reprocessIntegrationException(fx.finance, ev.id, {}))).toMatchObject({ status: 409, extra: { reason: "ACCOUNT_NOT_CONFIGURED" } });
-    await designateClearingAccount(fx.admin, { cashAccountId: fx.bankAcctId });
-    const bankBefore = await balanceOf(fx.bankAcctId);
+    await designateClearingAccount(fx.admin, { cashAccountId: legacyAcct });
+    const acctBefore = await balanceOf(legacyAcct);
     await reprocessIntegrationException(fx.finance, ev.id, {});
     expect(await prisma.integrationEvent.findUniqueOrThrow({ where: { id: ev.id } })).toMatchObject({ status: "RESOLVED" });
     const pay = await prisma.payment.findFirstOrThrow({ where: { externalRef: extIdOf(p) } });
-    expect(pay).toMatchObject({ cashAccountId: fx.bankAcctId, amount: 1_000_000n });
-    expect(await balanceOf(fx.bankAcctId)).toBe(bankBefore + 1_000_000);
+    expect(pay).toMatchObject({ cashAccountId: legacyAcct, amount: 1_000_000n });
+    expect(await balanceOf(legacyAcct)).toBe(acctBefore + 1_000_000);
   });
 
   it("kredensial dengan akun penampung → 201 dan pembayaran dicatat ke akun penampung; saldo penampung = DP, saldo bank biasa tidak berubah (pencairan ke bank = Transfer oleh Finance)", async () => {

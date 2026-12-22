@@ -8,9 +8,20 @@ async function signedGet(request: APIRequestContext, keyId: string, secret: stri
   return request.get(path, { headers: signedHeaders({ keyId, secret, method: "GET", path, ...opts }) });
 }
 
+/** Akun penampung E2E (dibuat baru dan kosong: hanya akun seperti ini yang dapat ditandai, R7-E2). Nama unik agar tidak bentrok dengan akun spesifikasi lain. */
+const GATEWAY = `Midtrans Integrasi E2E ${Date.now().toString(36)}`;
+
 test.describe("integrasi mesin-ke-mesin (UI admin + API bertanda tangan)", () => {
   test("Admin membuat kredensial → rahasia tampil sekali → API menerima permintaan bertanda tangan; replay, salah rahasia, jam melenceng ditolak; rotasi & pencabutan berlaku seketika", async ({ page, request }) => {
     await login(page, "admin");
+    // R7-E2 (P7R-2): hanya akun BARU yang kosong yang dapat ditandai sebagai akun penampung — rekening demo (Bank Mandiri IDR) sudah berisi transaksi dan saldo awal ≠ 0.
+    // Akun penampung dibuat lebih dulu oleh Administrator: saldo awal 0, bertanggal sama dengan Bank Mandiri IDR (jauh sebelum go-live hari ini), tanpa transaksi apa pun.
+    const origin = { Origin: "http://127.0.0.1:3100" };
+    const demoAccounts = (await (await page.request.get("/api/finance/cash-accounts")).json()).data as { name: string; openingDate: string }[];
+    const mandiriOpening = demoAccounts.find((a) => a.name === "Bank Mandiri IDR")!.openingDate;
+    const coa = ((await (await page.request.get("/api/finance/coa")).json()).data as { id: string; code: string }[]).find((x) => x.code === "1-1200")!;
+    const gateway = await page.request.post("/api/finance/cash-accounts", { headers: origin, data: { name: GATEWAY, kind: "BANK", coaAccountId: coa.id, openingBalance: 0, openingDate: mandiriOpening, isDefault: false } });
+    expect(gateway.status(), await gateway.text()).toBe(201);
     await page.goto("/settings?tab=integration");
     await expect(page.getByRole("heading", { name: "Integrasi sistem lain" })).toBeVisible();
     await expect(page.getByText("Belum ada kredensial.")).toBeVisible();
@@ -86,16 +97,24 @@ test.describe("integrasi mesin-ke-mesin (UI admin + API bertanda tangan)", () =>
     await clearing.getByRole("button", { name: "Tetapkan akun penampung" }).click();
     const designate = page.getByRole("dialog", { name: "Tetapkan sebagai akun penampung gateway" });
     const candidate = designate.getByLabel("Akun kas/bank");
+    // rekening yang sudah dipakai (Bank Mandiri IDR: saldo awal ≠ 0 + transaksi demo) DITOLAK dengan pesan yang menyebut jenis jejaknya; tidak ada baris penanda yang lahir
     await candidate.selectOption(await candidate.locator("option", { hasText: "Bank Mandiri IDR" }).getAttribute("value"));
     await designate.getByRole("button", { name: "Tetapkan", exact: true }).click();
-    const clearingRow = clearing.getByRole("row", { name: /Bank Mandiri IDR/ });
+    await expect(designate.getByRole("alert").first()).toContainText('Akun "Bank Mandiri IDR" sudah dipakai');
+    await expect(designate.getByRole("alert").first()).toContainText("saldo awal tidak nol");
+    await expect(designate.getByRole("alert").first()).toContainText("Hanya akun BARU khusus payment gateway");
+    await expect(clearing.getByRole("row", { name: /Bank Mandiri IDR/ })).toHaveCount(0);
+    // akun baru yang kosong diterima
+    await candidate.selectOption(await candidate.locator("option", { hasText: GATEWAY }).getAttribute("value"));
+    await designate.getByRole("button", { name: "Tetapkan", exact: true }).click();
+    const clearingRow = clearing.getByRole("row", { name: new RegExp(GATEWAY) });
     await expect(clearingRow).toBeVisible();
     await row.getByRole("button", { name: "Ubah" }).click();
     const recv = page.getByRole("dialog", { name: "Ubah kredensial" });
     await recv.getByRole("checkbox", { name: /participant-payments:write/ }).check();
-    // akun dipilih menurut nama (bukan urutan): spesifikasi lain membuat akun bersaldo-awal HARI INI yang ditolak aturan "saldo awal < go-live"; Bank Mandiri IDR bersaldo awal 90 hari lalu
+    // akun dipilih menurut nama (bukan urutan): spesifikasi lain membuat akun bersaldo-awal HARI INI yang ditolak aturan "saldo awal < go-live"; akun penampung ini bersaldo awal 90 hari lalu (sama dengan Bank Mandiri IDR)
     const accountSelect = recv.getByLabel("Akun penerima pembayaran");
-    await accountSelect.selectOption(await accountSelect.locator("option", { hasText: "Bank Mandiri IDR" }).getAttribute("value"));
+    await accountSelect.selectOption(await accountSelect.locator("option", { hasText: GATEWAY }).getAttribute("value"));
     await recv.getByLabel("Tanggal go-live").fill(new Date().toISOString().slice(0, 10));
     await recv.getByLabel("Termin pembayaran invoice (hari kalender)").fill("7"); // R7-C6: jatuh tempo invoice web = terbit + 7 hari (kosong = bawaan Pengaturan perusahaan)
     await recv.getByRole("button", { name: "Simpan" }).click();
@@ -141,7 +160,7 @@ test.describe("integrasi mesin-ke-mesin (UI admin + API bertanda tangan)", () =>
     const unmark = page.getByRole("dialog", { name: /Cabut penanda akun penampung/ });
     await unmark.getByLabel("Alasan").fill("Selesai uji E2E akun penampung");
     await unmark.getByRole("button", { name: "Cabut penanda" }).click();
-    await expect(clearing.getByRole("row", { name: /Bank Mandiri IDR/ })).toHaveCount(0);
+    await expect(clearing.getByRole("row", { name: new RegExp(GATEWAY) })).toHaveCount(0);
 
     // semua tercatat di audit log tanpa rahasia
     const logs = await (await page.request.get("/api/audit-logs?action=integration.client")).text();
