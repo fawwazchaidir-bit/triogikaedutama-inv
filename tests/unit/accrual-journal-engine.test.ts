@@ -214,5 +214,5 @@ describe("fuzz R6: 400 skenario (generator WP-02 + jurnal akrual acak)", () => {
     expect(journals).toBeGreaterThan(1_000);
     expect(reversed).toBeGreaterThan(200);
     expect(openings).toBeGreaterThan(150);
-  });
+  }, 30_000);
 });

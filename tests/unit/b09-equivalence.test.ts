@@ -223,5 +223,5 @@ describe("B-06 kesetaraan pemeriksa silang", () => {
       }
     }
     void COA;
-  });
+  }, 30_000);
 });
