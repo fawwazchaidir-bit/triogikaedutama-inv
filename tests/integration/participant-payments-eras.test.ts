@@ -63,7 +63,7 @@ import { AppError } from "@/server/errors";
  *  • matriks tabel keputusan periode program (§6) baris demi baris; PRICE_MISMATCH tidak pernah muncul untuk galat periode; produk WEB-<id> tetap tersimpan;
  *  • oracle buku akrual (`checkRunningAccrualBook`, `checkAccrualInvariants`) + HITUNG TANGAN (keputusan #70/#71);
  *  • nota kredit (SETTLED_BY_CREDIT_NOTE / OVERPAYMENT atas sisa setelah nota kredit, DTO credited/payable/settledByCreditNote, refunded), terjemahan trigger;
- *  • butir PERINGATAN tutup periode (WI-9).
+ *  • butir tutup periode (WI-9; WAJIB menurut #123, R7-E3 — dahulu PERINGATAN).
  * Era disetel lewat UPDATE company_settings (tanpa memutar jam sistem); semua tanggal RELATIF terhadap hari ini kecuali jadwal program (Feb–Mar 2027, seperti kontrak).
  */
 const S_AKRUAL = D(45);

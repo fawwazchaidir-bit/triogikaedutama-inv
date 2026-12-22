@@ -759,7 +759,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 <tr>
 <td>16</td>
-<td><strong>Tiga syarat #107 berjalan:</strong> (1) pencocokan harian; (2) Finance Manager meninjau daftar invoice otomatis <strong>mingguan</strong>; (3) kotak <em>Pengecualian integrasi</em> <strong>bersih sebelum tutup buku</strong> (peninjau harian: Anda, cadangan Elva Aditya). <strong>Bila salah satu belum berjalan, integrasi tidak go-live</strong></td>
+<td><strong>Tiga syarat #107 berjalan:</strong> (1) pencocokan harian; (2) Finance Manager meninjau daftar invoice otomatis <strong>mingguan</strong>; (3) kotak <em>Pengecualian integrasi</em> <strong>bersih sebelum tutup buku</strong> (peninjau harian: Anda, cadangan Elva Aditya) — sistem <strong>menolak</strong> tutup buku bila masih ada pengecualian terbuka bertanggal bayar sampai akhir bulan (keputusan #123), sehingga kotak yang tidak ditinjau harian akan menghambat tutup buku. <strong>Bila salah satu belum berjalan, integrasi tidak go-live</strong></td>
 <td>Bab 11 (bagian 29.8)</td>
 </tr>
 <tr>
@@ -2109,7 +2109,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <li>Jangan memakai <strong>Tandai selesai</strong> hanya untuk membersihkan daftar: tanpa pencatatan manual, pembayaran peserta itu tidak ada di pembukuan.</li>
 <li>Jangan menonaktifkan akun penerima pembayaran selagi website masih mengirim; setiap pembayaran baru akan ditolak (<em>Akun penerima / go-live belum diatur</em>).</li>
 <li><strong>Putuskan kebijakan pengakuan pendapatan per produk SEBELUM go-live</strong> (khususnya program belajar mandiri): tanpa keputusan, pesanannya menumpuk di Pengecualian dengan alasan <em>Jadwal program tidak ada/tidak lengkap</em>. Produk <code>WEB-&lt;id&gt;</code> dapat dibuat dan ditandai Administrator lebih dulu.</li>
-<li>Selesaikan pengecualian <strong>sebelum menutup bulan</strong>: pemeriksaan Tutup Buku memberi butir PERINGATAN &quot;pengecualian integrasi menunggu penanganan bertanggal ≤ akhir bulan&quot;. Menyelesaikannya sesudah bulan ditutup memaksa bulan itu dibuka kembali — dan membuka kembali bulan akrual yang sudah dibekukan itu mahal (foto penutupan dibatalkan dan harus dibekukan ulang berurutan).</li>
+<li>Selesaikan pengecualian <strong>sebelum menutup bulan</strong>: pemeriksaan Tutup Buku memuat butir <strong>wajib</strong> &quot;pengecualian integrasi menunggu penanganan bertanggal ≤ akhir bulan&quot; — selama ada, bulan itu <strong>tidak dapat ditutup</strong> (keputusan #123). Alasannya: menyelesaikannya sesudah bulan ditutup memaksa bulan itu dibuka kembali — dan membuka kembali bulan akrual yang sudah dibekukan itu mahal (foto penutupan dibatalkan dan harus dibekukan ulang berurutan). Pengecualian bertanggal bayar <strong>sesudah</strong> akhir bulan itu tidak menghalangi.</li>
 <li>Pencarian membantu mengaitkan pengecualian dengan pesan peserta: cari dengan email atau delapan karakter pertama ID pesanan.</li>
 </ul>
 </section>
@@ -2981,6 +2981,16 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <td>“Isi permintaan yang tersimpan tidak lagi dapat dibaca …”</td>
 <td>Data tersimpan tidak sesuai bentuk yang berlaku</td>
 <td>Minta website mengirim ulang pembayaran itu, atau <strong>Tandai selesai</strong> beserta alasan</td>
+</tr>
+<tr>
+<td>“Belum dapat ditutup: Tidak ada pengecualian integrasi menunggu penanganan bertanggal ≤ akhir bulan (N pengecualian integrasi OPEN …)”</td>
+<td>Masih ada pengecualian terbuka bertanggal bayar sampai akhir bulan yang ditutup (butir wajib, keputusan #123); tidak dapat diakui</td>
+<td>Buka <strong>Pengecualian integrasi</strong>: <strong>Proses ulang</strong>, atau <strong>Tandai selesai</strong> beserta alasan; lalu tutup buku lagi</td>
+</tr>
+<tr>
+<td>“Akui peringatan berikut sebelum menutup: Tidak ada pembayaran web SELISIH atau belum dicocokkan &gt; 2 hari yang belum ditinjau …”</td>
+<td>Ada pembayaran web selisih / belum dicocokkan lebih dari 2 hari bertanggal bayar sampai akhir bulan yang belum diberi catatan tinjauan</td>
+<td>Buka <strong>Pencocokan settlement</strong>, telusuri lalu beri <strong>catatan tinjauan</strong> (atau impor laporan terbaru); baru akui bila memang wajar</td>
 </tr>
 </tbody></table>
 <h2 id="s-98">FAQ</h2>

@@ -310,6 +310,8 @@ Khusus pembayaran peserta dari website (menu **Pengecualian integrasi**, Bab {{r
 | “Pengecualian ini sudah diproses / ditandai selesai …” | Rekan lain sudah menanganinya | Muat ulang daftar; tidak ada tindakan |
 | “Pembayaran ini ternyata sudah tercatat sebelumnya; pengecualian ditutup” | Website sempat mengirim ulang dan berhasil | Tidak ada tindakan; pembayaran tidak dicatat dua kali |
 | “Isi permintaan yang tersimpan tidak lagi dapat dibaca …” | Data tersimpan tidak sesuai bentuk yang berlaku | Minta website mengirim ulang pembayaran itu, atau **Tandai selesai** beserta alasan |
+| “Belum dapat ditutup: Tidak ada pengecualian integrasi menunggu penanganan bertanggal ≤ akhir bulan (N pengecualian integrasi OPEN …)” | Masih ada pengecualian terbuka bertanggal bayar sampai akhir bulan yang ditutup (butir wajib, keputusan #123); tidak dapat diakui | Buka **Pengecualian integrasi**: **Proses ulang**, atau **Tandai selesai** beserta alasan; lalu tutup buku lagi |
+| “Akui peringatan berikut sebelum menutup: Tidak ada pembayaran web SELISIH atau belum dicocokkan > 2 hari yang belum ditinjau …” | Ada pembayaran web selisih / belum dicocokkan lebih dari 2 hari bertanggal bayar sampai akhir bulan yang belum diberi catatan tinjauan | Buka **Pencocokan settlement**, telusuri lalu beri **catatan tinjauan** (atau impor laporan terbaru); baru akui bila memang wajar |
 <!--/role-->
 
 ## FAQ

@@ -8,7 +8,7 @@
 ## Untuk Elva — alur dan angka
 
 - **Invoice web**: dibuat oleh "Integrasi: *nama kredensial*", satu baris, **tanpa PPN** (non-PKP, #110), jatuh tempo = tanggal terbit + termin.
-- **Yang ditolak tidak hilang**: masuk menu **Pengecualian integrasi**; tekan **Proses ulang** (setelah penyebab diperbaiki) atau **Tandai selesai** (alasan wajib). Kotak harus **bersih sebelum tutup buku**; peringatan tutup buku jangan diakui begitu saja (#107).
+- **Yang ditolak tidak hilang**: masuk menu **Pengecualian integrasi**; tekan **Proses ulang** (setelah penyebab diperbaiki) atau **Tandai selesai** (alasan wajib). Kotak harus **bersih sebelum tutup buku**: sistem **menolak** tutup buku bila masih ada pengecualian terbuka bertanggal ≤ akhir bulan (#123); selisih settlement yang belum ditinjau hanya muncul sebagai peringatan — jangan diakui begitu saja (#107).
 - **Lonceng settlement**: "belum dicocokkan lebih dari 2 hari" dan "selisih belum ditinjau". Anda **cadangan** Alfina untuk impor harian (#117).
 - **Mingguan**: tinjau invoice otomatis pekan lalu (Pencocokan settlement; Pelanggan → Sumber = Web); catat hasilnya sendiri, sistem tidak menyimpan tanda "sudah ditinjau".
 

@@ -2297,5 +2297,175 @@
         "t": "pagar saat dimasukkan"
       }
     ]
+  },
+  {
+    "id": "R7-E3-exceptions-back-to-soft",
+    "why": "R7-E3 (#123): butir 'pengecualian integrasi OPEN' diturunkan lagi menjadi PERINGATAN (dapat diakui, tidak memblokir tutup buku)",
+    "file": "src/server/services/periods.ts",
+    "find": "\"HARD\", openExceptions === 0",
+    "replace": "\"SOFT\", openExceptions === 0",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/period-integration-exceptions.test.ts",
+        "t": "butir ini MENGHALANGI"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/period-integration-exceptions.test.ts",
+        "t": "penghalang SUNGGUHAN"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/period-integration-exceptions.test.ts",
+        "t": "bersih → ok"
+      }
+    ]
+  },
+  {
+    "id": "R7-E3-exceptions-bound-exclusive",
+    "why": "R7-E3 (#123): batas tanggal bayar ≤ akhir bulan menjadi < akhir bulan (pengecualian yang dibayar TEPAT di hari terakhir bulan lolos)",
+    "file": "src/server/services/periods.ts",
+    "find": "return todayIso(tz, Number.isNaN(t) ? e.firstSeenAt : new Date(t)) <= end;",
+    "replace": "return todayIso(tz, Number.isNaN(t) ? e.firstSeenAt : new Date(t)) < end;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/period-integration-exceptions.test.ts",
+        "t": "tanggal memakai paidAt WIB"
+      }
+    ]
+  },
+  {
+    "id": "R7-E3-exceptions-bound-ignored",
+    "why": "R7-E3 (#123): tanggal bayar diabaikan — semua pengecualian OPEN memblokir bulan mana pun (juga bulan sebelum tanggal bayarnya)",
+    "file": "src/server/services/periods.ts",
+    "find": "return todayIso(tz, Number.isNaN(t) ? e.firstSeenAt : new Date(t)) <= end;",
+    "replace": "return true;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/period-integration-exceptions.test.ts",
+        "t": "bersih → ok"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/period-integration-exceptions.test.ts",
+        "t": "dihitung per baris"
+      }
+    ]
+  },
+  {
+    "id": "R7-E3-exceptions-counts-closed",
+    "why": "R7-E3 (#123): pengecualian yang sudah RESOLVED/DISMISSED ikut memblokir tutup buku",
+    "file": "src/server/services/periods.ts",
+    "find": "db.integrationEvent.findMany({ where: { status: \"OPEN\" }, select: { requestBody: true, firstSeenAt: true } })",
+    "replace": "db.integrationEvent.findMany({ where: {}, select: { requestBody: true, firstSeenAt: true } })",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/period-integration-exceptions.test.ts",
+        "t": "dihitung per baris"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/period-integration-exceptions.test.ts",
+        "t": "penghalang SUNGGUHAN"
+      }
+    ]
+  },
+  {
+    "id": "R7-E3-settlement-item-to-hard",
+    "why": "R7-E3 (#123, #121): butir 'pembayaran web SELISIH / belum dicocokkan belum ditinjau' menjadi penghalang (seharusnya PERINGATAN yang dapat diakui)",
+    "file": "src/server/services/periods.ts",
+    "find": "\"SOFT\", settlementOpen === 0",
+    "replace": "\"HARD\", settlementOpen === 0",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/period-settlement-review.test.ts",
+        "t": "bukan penghalang"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/period-settlement-review.test.ts",
+        "t": "hitung tangan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E3-settlement-ignores-month-end",
+    "why": "R7-E3 (#123): batas tanggal bayar ≤ akhir bulan dilepas — pembayaran bulan-bulan berikutnya ikut dihitung pada bulan yang ditutup",
+    "file": "src/server/services/periods.ts",
+    "find": "countSettlementAttention(db, new Date(), { paidThrough: end })",
+    "replace": "countSettlementAttention(db, new Date())",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/period-settlement-review.test.ts",
+        "t": "hitung tangan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E3-settlement-ignores-unmatched",
+    "why": "R7-E3 (#123): pembayaran yang belum dicocokkan > 2 hari tidak dihitung pada butir tutup buku",
+    "file": "src/server/services/periods.ts",
+    "find": "const settlementOpen = settlement.mismatch + settlement.staleUnmatched;",
+    "replace": "const settlementOpen = settlement.mismatch;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/period-settlement-review.test.ts",
+        "t": "hitung tangan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E3-settlement-ignores-mismatch",
+    "why": "R7-E3 (#123): pembayaran SELISIH tidak dihitung pada butir tutup buku",
+    "file": "src/server/services/periods.ts",
+    "find": "const settlementOpen = settlement.mismatch + settlement.staleUnmatched;",
+    "replace": "const settlementOpen = settlement.staleUnmatched;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/period-settlement-review.test.ts",
+        "t": "hitung tangan"
+      }
+    ]
+  },
+  {
+    "id": "R7-E3-threshold-at-least-2-days",
+    "why": "R7-E3 (#123): ambang '> 2 hari' menjadi '≥ 2 hari' (pembayaran tepat 2 hari sudah dianggap terlambat)",
+    "file": "src/lib/integration/settlement-review.ts",
+    "find": "return f.status === \"BELUM_DICOCOKKAN\" && f.ageDays !== null && f.ageDays > staleDays;",
+    "replace": "return f.status === \"BELUM_DICOCOKKAN\" && f.ageDays !== null && f.ageDays >= staleDays;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/period-settlement-review.test.ts",
+        "t": "ambang"
+      }
+    ]
+  },
+  {
+    "id": "R7-E3-threshold-const-3",
+    "why": "R7-E3 (#123): ambang terlambat diubah menjadi 3 hari (butir tutup buku, lonceng, dan label ikut bergeser)",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "export const STALE_UNMATCHED_DAYS = 2;",
+    "replace": "export const STALE_UNMATCHED_DAYS = 3;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/period-settlement-review.test.ts",
+        "t": "ambang"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/period-settlement-review.test.ts",
+        "t": "hitung tangan"
+      }
+    ]
   }
 ]
