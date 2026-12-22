@@ -3,7 +3,6 @@
  * seluruhnya lewat route dengan permintaan bertanda tangan. Nilai selain kode HTTP dan `reason` bersifat semantik (lihat `cara_pakai` berkas).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { prisma } from "@/server/db";
 import { lockBooksThrough } from "../helpers/lock";
 import {
   NOTHING, counts, fixtureBody, fixtures, receipt, send, setNow, setNowAfter, setupLms, type LmsBody, type LmsEnv, type LmsResponse,
