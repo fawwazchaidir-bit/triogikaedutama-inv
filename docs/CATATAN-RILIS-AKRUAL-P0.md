@@ -68,6 +68,13 @@ Manager (tenggat K-13: 12 Des 2026) — bila ternyata ada invoice 2026 berpajak 
 2. **Migrasi akrual = 12** (laporan audit menyebut 13) + 4 migrasi P0 = 16 migrasi untuk rilis ini.
 3. ~~Aturan buku akrual aktif **otomatis** 1 Januari 2027 00.00 WIB~~ (redaksi keliru; koreksi: laporan audit P0, P-04) → Aturan buku akrual pada invoice (periode program wajib, pajak inklusif ditolak) berlaku untuk **invoice bertanggal ≥ 1 Januari 2027**, **segera setelah deploy** — termasuk invoice bertanggal Januari yang dibuat pada Desember. Aturan yang bergantung pada tanggal transaksi lain (jurnal kas ke 1-1300/2-1100, nota kredit otomatis dari refund, dst.) berlaku untuk transaksi bertanggal ≥ 1 Januari 2027. `accrualStartDate` diisi migrasi; `APP_TIMEZONE` wajib `Asia/Jakarta`. Daftar invoice terdampak sebelum deploy: `scripts/sql/pra-deploy-invoice-2027.sql`.
 
+4. **Pengguna ekspor laporan Piutang / Invoice Jatuh Tempo (CSV/Excel) — U-5 opsi A, disetujui CEO 22 Des 2026.** Rilis ini (paket `7a7d490`)
+   menambahkan kolom **Nota Kredit** dan **Sisa setelah Nota Kredit** sesudah kolom *Sisa Tagihan*, sehingga *Hari Terlambat* dan *Umur Piutang*
+   bergeser ke kolom 10–11. Saat PR #6 di-deploy (6–20 Jan 2027), kedua kolom baru pindah ke **akhir** baris dan *Hari Terlambat*/*Umur Piutang*
+   kembali ke kolom 8–9 (urutan sebelum rilis ini). Lembar atau makro Excel yang membaca posisi kolom perlu disesuaikan pada kedua tanggal itu;
+   pada deploy gabungan 6 Jan urutan kolom lama tidak berubah sama sekali. Angka laporan tidak berubah. Administrator menyampaikan ini kepada FM
+   sebelum deploy.
+
 ## 5. Hasil verifikasi (developer, 15 Des 2026)
 
 | Pemeriksaan | Hasil |
