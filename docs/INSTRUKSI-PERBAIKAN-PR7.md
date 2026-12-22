@@ -186,3 +186,33 @@ lalu berhenti dan tanya. Jangan merge, jangan menambah fitur di luar instruksi, 
 jangan mengubah deriveLines/loadGl atau perilaku buku kas.
 Sebelum selesai: jalankan seluruh suite, laporkan angka apa adanya, commit & push, lalu BERHENTI menunggu audit.
 ```
+
+---
+
+## 9. Tahap 3: perbaikan hasil audit tahap 2 (23 Des 2026)
+
+> **Dasar:** [`AUDIT-ULANG-PR7-2026-12-22.md`](AUDIT-ULANG-PR7-2026-12-22.md) bagian "Audit tahap 2" (T2-1…T2-10) dan jawaban CEO atas W-7/W-8 (bila sudah ada). **Branch:** `claude/invoice-management-system-ypdl2e`. Satu commit per paket, awalan `R7-F<n>:`. Tidak merge. Estimasi ±1–2 hari.
+
+| Paket | Temuan | Wajib sebelum merge? | Kriteria selesai |
+|---|---|---|---|
+| **R7-F1** | T2-1 | Ya | Peran kolom tanggal disimpan per batch; baris hanya menggantikan baris lengket bila peran tanggal sama (dan zona dinormalkan ke WIB). Test: kombinasi `settlement_time`/`transaction_time`, UTC vs WIB dekat tengah malam |
+| **R7-F2** | T2-2 | Ya | Saat baris lengket digantikan, hasil = `base` bila `base` SELISIH. Test: refund 15 Jan + berkas (settlement 20 Jan + `pending` tanpa tanggal) ⇒ SELISIH |
+| **R7-F3** | T2-3 | Ya | Perubahan baris dasar/nominal laporan pada SELISIH beralasan sama menulis ulang baris pencocokan (batch baru) sehingga tinjauan lama gugur. Test: selisih Rp2.500 ditinjau → selisih Rp5.000.000 ⇒ lonceng menyala lagi |
+| **R7-F4** | T2-4 | Ya | Penetapan akun penampung ditolak bila akun kas lain memakai akun bagan yang sama. Panduan Admin: buat akun bagan aset lancar baru khusus Midtrans. Test |
+| **R7-F5** | T2-5 | Ya | Status refund/chargeback diperiksa sebelum ID transaksi di `judgeRow`. Test: refund dengan ID transaksi berbeda tetap REFUND_CHARGEBACK lengket |
+| R7-F6 | T2-7 | Disarankan | Pencatatan pengecualian bertanggal di bulan yang sedang ditutup ikut `books_lock` bersama, atau test yang membuktikan bulan tidak tertutup dengan pengecualian OPEN. Panduan bab 29: efek `BOOKS_CLOSED` pada tutup buku bulan berikutnya |
+| R7-F7 | T2-8 | Disarankan | Pagar akun penampung: tolak entri kas manual, pembayaran invoice manual, dan ubah saldo awal ke akun penampung; transfer keluar tetap boleh. Bila menyentuh tabel lama → usulan dulu (#119) |
+| R7-F8 | T2-6, T2-9, T2-10 | Disarankan | Sesuai uraian temuan |
+
+Setelah selesai: seluruh suite lulus, CI GitHub (CI + Uji mutasi) hijau di head terakhir, mutan baru untuk F1–F5, catatan rilis & ringkasan reviewer diperbarui, lalu **berhenti** menunggu audit.
+
+### Template perintah tahap 3
+
+```
+Kamu developer PR #7, branch claude/invoice-management-system-ypdl2e. Gabungkan origin/main dulu.
+Baca docs/AUDIT-ULANG-PR7-2026-12-22.md bagian "Audit tahap 2" dan docs/INSTRUKSI-PERBAIKAN-PR7.md §9.
+Kerjakan R7-F1…F5 (wajib) lalu R7-F6…F8 bila waktu cukup; satu commit per paket, awalan "R7-F<n>:", masing-masing dengan test dan mutan.
+JANGAN menulis ke BUSINESS-DECISIONS.md atau RENCANA §1–§2; perubahan tabel/test lama → USULAN-KEPUTUSAN.md lalu berhenti dan tanya.
+Jangan merge, jangan menambah fitur di luar instruksi, jangan menyentuh produksi.
+Selesai: seluruh suite lulus, CI GitHub (CI + Uji mutasi) hijau, catatan rilis diperbarui, push, lalu BERHENTI menunggu audit.
+```
