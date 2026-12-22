@@ -231,3 +231,36 @@ Penyebab semua perubahan assertion lama sama: **satu izin baru** (`integration:e
 ~~**Jawaban CEO:** belum ada. Status W-5 **Menunggu CEO**; pencatatan oleh CEO/sesi audit (#98a).~~
 
 **Jawaban CEO (22 Des 2026): opsi C → keputusan #121** (audit ulang PR #7 §4 butir 4c; dicatat sesi audit di branch audit PR #10). Isi: pembayaran web SELISIH atau belum dicocokkan dapat diberi **catatan tinjauan** oleh Finance Manager/Administrator (status ditinjau, alasan ≥ 5 karakter, pelaku, waktu) di tabel integrasi baru, append-only; dibuka kembali otomatis bila impor berikutnya mengubah alasan selisihnya; lonceng dan ringkasan harian hanya menghitung yang belum ditinjau, tab status tetap menampilkan semuanya; mengimpor ulang laporan lama bukan cara membersihkan lonceng. Wajib sebelum go-live. **Dikerjakan R7-E8** (menggantikan "Pengerjaan menunggu keputusan" di atas; kontrak §8.12 butir 3a); butir tutup buku peringatan yang memakai hitungan yang sama: R7-E3 (#123).
+
+---
+
+## W-7 · Dua celah sisa pada aturan pencocokan settlement yang sengaja dibiarkan (tinjauan adversarial tahap 2 atas R7-E1/R7-E5; nomor W-6 tetap dicadangkan catatan rilis §6a/§10 butir 11)
+
+> Status: **Menunggu CEO**. Bukan syarat merge (perilaku sekarang terdokumentasi, gagal-aman untuk uang yang dikembalikan, dan setiap pembalikan status tercatat di audit); keputusannya sebaiknya diambil bersama hasil UAT berkas settlement Midtrans **nyata** (kontrak §14c). Pencatatan oleh CEO/sesi audit (#98a).
+
+**Butir (a) — alasan selisih non-lengket masih ditentukan oleh BERKAS TERAKHIR YANG DIIMPOR, bukan oleh tanggal baris.** Aturan lengket R7-E1 (#121 mengarahkan perbaikan P7R-1) hanya menjaga `REFUND_CHARGEBACK` dan `FRAUD_BUKAN_ACCEPT`. Alasan lain (`NOMINAL_BERBEDA`, `STATUS_BUKAN_SETTLEMENT`, `TRANSAKSI_BERBEDA`, `STATUS_TIDAK_DIKENAL`) tetap "berkas terakhir menentukan" sesuai desain yang tertulis (kontrak §8.11 butir 3a), sehingga **pola P7R-1 yang sama masih mungkin untuk alasan-alasan itu**.
+
+*Bukti (22 Des 2026, database uji, pembayaran web nyata lewat route mesin, laporan sintetis):* tiga pembayaran dicocokkan **COCOK** oleh laporan 10 Jan; laporan 15 Jan memuat nominal berbeda (Rp950.000), status `deny`, dan status `sedang-diperiksa` → ketiganya **SELISIH** (`NOMINAL_BERBEDA`, `STATUS_BUKAN_SETTLEMENT`, `STATUS_TIDAK_DIKENAL`); mengimpor ulang laporan 1–10 Jan (sidik berkas berbeda) → ketiganya **kembali COCOK** dan lonceng bersih tanpa catatan tinjauan. Pembalikannya tercatat (`integration.settlement.status-changed`, dihitung di `changedCount`), jadi tidak diam-diam.
+
+*Satu syarat tambahan untuk UAT:* `judgeRow` memeriksa ID transaksi SEBELUM status, jadi baris refund/chargeback yang membawa ID transaksi berbeda dari yang dikirim web dinilai `TRANSAKSI_BERBEDA` (non-lengket), bukan `REFUND_CHARGEBACK`. Bila berkas nyata memberi refund ID transaksi tersendiri, kabar refund itu tidak lengket dan dapat terhapus oleh impor ulang laporan lama — pada kasus itu opsi B (atau mendahulukan status refund di atas ID transaksi) menjadi perlu.
+
+*Dampak.* Rendah menurut siklus hidup Midtrans: sesudah `settlement`, status susulan yang realistis adalah refund/chargeback (sudah lengket, selama ID transaksinya sama); `deny`/`expire`/`cancel` dan nominal berbeda lazimnya terjadi **sebelum** settlement, bukan sesudahnya. Risiko riil hanya bila berkas nyata ternyata memuat urutan lain.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (perilaku sekarang)** | Dibiarkan; alasan non-lengket dibereskan lewat berkas koreksi atau catatan tinjauan (#121); pembalikan tetap tercatat di audit | Tanpa pekerjaan baru; tetap bergantung disiplin impor |
+| B | Semua alasan mengikuti baris **bertanggal paling akhir** (urutan impor tidak berpengaruh; tanpa tanggal: berkas terakhir) | Hasil tidak bergantung urutan impor untuk semua alasan; perlu mesin keputusan, uji properti (sudah ada kerangkanya: `integration-settlement-fuzz.test.ts`), mutan, dan dokumen; berkas koreksi yang tanggalnya lebih awal tidak lagi dapat membalik SELISIH |
+
+**Rekomendasi reviewer:** opsi A sekarang; tinjau ulang sesudah UAT berkas nyata (bila berkas nyata menunjukkan status/nominal susulan sesudah settlement, kerjakan B sebagai paket terpisah).
+
+**Butir (b) — baris `capture` dengan sel `fraud_status` KOSONG pada berkas yang punya kolom fraud dianggap sah.** R7-E5 menjadikan sel **status** kosong sebagai SELISIH, tetapi sel **fraud** kosong pada baris `capture` tetap dianggap "tidak ada informasi" (kode sudah menyebutnya: FMS menolak `capture` tanpa `accept` saat menerima kiriman web, jadi laporan hanya perlu membuktikan keberadaan dan nominal). *Bukti:* berkas `…,Status,Fraud Status` dengan `A1,…,capture,` (kosong) → COCOK; `A3,…,capture,-` → `FRAUD_BUKAN_ACCEPT`.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (perilaku sekarang)** | Sel fraud kosong = tidak ada informasi | Tidak ada pekerjaan; konsisten dengan pagar sisi web (#113) |
+| B | Pada berkas yang punya kolom fraud, `capture` dengan sel fraud kosong = SELISIH `STATUS_TIDAK_DIKENAL` (atau `FRAUD_BUKAN_ACCEPT`, lengket) | Konsisten dengan R7-E5; berisiko banyak Selisih bila berkas nyata mengosongkan kolom itu untuk sebagian baris kartu |
+
+**Rekomendasi reviewer:** opsi A sampai berkas nyata terlihat; bila UAT menunjukkan kolom fraud selalu terisi `accept` untuk `capture`, ambil B (gagal-aman).
+
+**Jawaban CEO:** belum ada.
+
