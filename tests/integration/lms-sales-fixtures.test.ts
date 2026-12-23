@@ -145,14 +145,14 @@ describe("fixture kontrak LMS–FMS v1 (18 kasus, versi #136)", () => {
     ["C12", "AMOUNT_MISMATCH", true],
     ["C13", "ACCESS_PERIOD_INVALID", true],
     ["C14", "ACCESS_PERIOD_INVALID", true],
-    ["C15", "BEFORE_START_DATE", false],
+    ["C15", "BEFORE_START_DATE", true], // [audit PR #15 T15-1] masuk kotak (#136 L-6); fixture asli tidak menyebut kotak
   ] as const)("%s → 422 %s, tidak ada kwitansi; Pengecualian: %s", async (id, reason, boxed) => {
     const b = body(id);
     await setup(b);
     expect(kase(id).harapan).toMatchObject({ http: 422, reason });
     const ev = await expect422(id, b, reason);
     if (boxed) expect(ev).toMatchObject({ status: "OPEN", reason });
-    else expect(ev).toBeNull(); // sebelum tanggal mulai: cukup audit (seperti BEFORE_GO_LIVE web)
+    else expect(ev).toBeNull();
   });
 
   it("C16 bulan Januari 2027 ditutup → 422 PERIOD_CLOSED ke kotak Pengecualian, tanpa kwitansi", async () => {

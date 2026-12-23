@@ -6,8 +6,8 @@ import type { ExceptionReasonInfo } from "./exception-reasons";
  * teksnya ditulis untuk penjualan LMS. Semuanya dijawab `422` ke LMS (pengirim LMS menandai `perlu_ditinjau`, tidak mengulang), kecuali
  * `LMS_TRANSACTION_CONFLICT` (`409`, kontrak LMS §3).
  *
- * Yang TIDAK masuk kotak: `BEFORE_START_DATE` (penjualan sebelum tanggal mulai kredensial — sama dengan `BEFORE_GO_LIVE` web), `CONCURRENT_DUPLICATE` (sementara),
- * galat bentuk skema, dan galat autentikasi/idempotensi.
+ * #136 L-6: SEMUA penolakan bisnis LMS masuk kotak — termasuk `BEFORE_START_DATE` (audit PR #15 T15-1: penjualan yang sudah dibayar tidak boleh hanya tercatat
+ * di audit). Yang tidak masuk: `CONCURRENT_DUPLICATE` (sementara, diulang pengirim) dan galat autentikasi.
  */
 const reason = (label: string, cause: string, fix: string, fixableInFms: boolean): ExceptionReasonInfo => ({ label, cause, fix, hint: `${cause} ${fix}`, fixableInFms });
 
@@ -96,6 +96,12 @@ export const LMS_EXCEPTION_REASONS = {
     "Bila status PKP keliru, Administrator mengoreksinya lalu klik Proses ulang. Bila lembaga memang sudah PKP, tangani manual (dengan PPN) lalu klik Tandai selesai dan laporkan ke CEO.",
     true,
   ),
+  BEFORE_START_DATE: reason(
+    "Penjualan sebelum tanggal mulai kredensial LMS",
+    "Tanggal bayar penjualan LMS ini sebelum tanggal go-live kredensial LMS, sehingga tidak dicatat otomatis. Uangnya mungkin sudah ada di akun penampung Midtrans tanpa invoice.",
+    "Periksa tanggal go-live kredensial LMS (Pengaturan → Integrasi): bila keliru (mis. backfill bulan yang belum ditutup, #125), Administrator mengoreksinya lalu klik Proses ulang. Bila benar (penjualan sebelum buku/integrasi berjalan), catat manual sesuai SOP Finance lalu klik Tandai selesai beserta alasannya.",
+    true,
+  ),
   SETTLED_BY_CREDIT_NOTE: reason(
     "Sisa tagihan sudah habis oleh nota kredit",
     "Invoice penjualan ini sudah punya nota kredit sehingga pembayaran tidak dapat dicatat otomatis.",
@@ -111,9 +117,6 @@ export const isLmsExceptionReason = (v: unknown): v is LmsExceptionReason => typ
 /** Keterangan alasan untuk baris pengecualian LMS; kode di luar katalog (mis. Proses ulang yang gagal karena alasan lain) tetap punya keterangan. */
 export function describeLmsExceptionReason(code: string): ExceptionReasonInfo {
   if (isLmsExceptionReason(code)) return LMS_EXCEPTION_REASONS[code];
-  if (code === "BEFORE_START_DATE") {
-    return reason("Penjualan sebelum tanggal mulai kredensial LMS", "Tanggal bayar sebelum tanggal go-live kredensial LMS.", "Bila tanggal mulai keliru, Administrator mengoreksinya lalu klik Proses ulang; bila benar, klik Tandai selesai.", true);
-  }
   return reason(`Ditolak (${code})`, "FMS menolak pemrosesan ulang ini dengan alasan di luar daftar yang biasa; baca pesan penolakan di atas.",
     "Perbaiki penyebab yang disebut pada pesan, lalu klik Proses ulang. Bila tidak dapat diperbaiki, tangani manual lalu klik Tandai selesai beserta alasannya.", true);
 }

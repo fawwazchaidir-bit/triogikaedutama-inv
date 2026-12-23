@@ -267,8 +267,12 @@ describe("LMS-F5: penolakan bisnis → 422 + reason → kotak Pengecualian (sumb
     expect((await reprocessIntegrationException(fx.finance, (await eventOf(p))!.id, {})).exception.status).toBe("RESOLVED");
   });
 
-  it("BEFORE_START_DATE: dibayar sebelum tanggal go-live kredensial → 422, TIDAK masuk kotak", async () => {
-    await expectRejected(lmsSale({ paid_at: `${D(31)}T10:00:00+07:00` }), "BEFORE_START_DATE", { exception: false });
+  it("BEFORE_START_DATE: dibayar sebelum tanggal go-live kredensial → 422 dan MASUK kotak (audit PR #15 T15-1); go-live dikoreksi → Proses ulang berhasil", async () => {
+    const p = lmsSale({ paid_at: `${D(31)}T10:00:00+07:00`, items: [lmsItem({ access_start: `${D(31)}T10:00:00+07:00`, access_end: `${new Date(Date.parse(`${D(31)}T00:00:00Z`) + 365 * 86_400_000).toISOString().slice(0, 10)}T10:00:00+07:00` })] });
+    await expectRejected(p, "BEFORE_START_DATE");
+    expect((await getIntegrationException(fx.finance, (await eventOf(p))!.id)).fix).toMatch(/tanggal go-live kredensial LMS/);
+    await prisma.apiClient.update({ where: { id: lms.id }, data: { goLiveDate: new Date(`${D(40)}T00:00:00Z`) } });
+    expect((await reprocessIntegrationException(fx.finance, (await eventOf(p))!.id, {})).exception.status).toBe("RESOLVED");
   });
 
   it("TAX_PROFILE_MISMATCH saat profil pajak PKP (#110/#129)", async () => {
