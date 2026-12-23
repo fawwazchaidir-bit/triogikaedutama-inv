@@ -103,7 +103,9 @@ function toDto(r: Row): IntegrationExceptionDto {
     resolvedAt: r.resolvedAt?.toISOString() ?? null, resolvedByName: r.resolvedBy?.name ?? null,
     resolution: r.resolution === "PROCESSED" || r.resolution === "DISMISSED" ? r.resolution : null, resolutionNote: r.resolutionNote,
     invoiceId: r.invoiceId, invoiceNumber: r.invoice?.number ?? null,
-    canReprocess: r.status === "OPEN" && !clientRevoked && !clientScopeMissing && !(lms && LMS_RAW_REASONS.has(r.reason)),
+    canReprocess: r.status === "OPEN" && !clientRevoked && !clientScopeMissing,
+    // [LMS-R2] penolakan badan mentah LMS tidak dapat diproses ulang (baris di atas dipertahankan apa adanya untuk mutan R7-C7a-dto)
+    ...(lms && LMS_RAW_REASONS.has(r.reason) ? { canReprocess: false } : {}),
   };
 }
 

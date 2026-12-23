@@ -3042,7 +3042,7 @@
     "id": "LMS-F5-manual",
     "why": "pelunasan manual LMS tidak lagi ditolak (#136 L-5)",
     "file": "src/server/services/lms-sales.ts",
-    "find": "if ((s.payment_method ?? \"\").toLowerCase() === \"manual\" || !s.midtrans_transaction_id) {",
+    "find": "if (isManualMethod(s.payment_method) || !s.midtrans_transaction_id) {",
     "replace": "if (false) {",
     "targets": [
       {
@@ -3176,7 +3176,7 @@
     "id": "LMS-F2-retention",
     "why": "badan LMS tidak lagi dikaburkan setelah 90 hari (#120)",
     "file": "src/server/services/integration-retention.ts",
-    "find": "WHEN e.\"requestBody\" ->> 'source' = 'lms_checkout' THEN",
+    "find": "WHEN e.\"requestBody\" ->> 'source' = 'lms_checkout' OR e.\"requestBody\" ->> '_lms' = 'true' THEN",
     "replace": "WHEN e.\"requestBody\" ->> 'source' = 'tidak-ada' THEN",
     "targets": [
       {
