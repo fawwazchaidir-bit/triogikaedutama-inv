@@ -62,6 +62,7 @@ import { classifyStatus, isFraudAccept, normalizeHeader, type SettlementCsvRow, 
  * lengket baris dasar berpindah dari berkas baru ke riwayat saat laporan lama diimpor ulang), tanggal baris, penjelasan lengket (" — LENGKET: …"), dan jumlah baris bermasalah LAIN
  * ("(+k baris bermasalah lain)"; batas yang disengaja: baris bermasalah tambahan beralasan sama tidak membuka tinjauan, barisnya tetap terlihat di rincian berkas impor). Dasar perbandingan hanya
  * yang disimpan di baris pencocokan (`reasonCode`, `reasonDetail` terpotong `SETTLEMENT_REASON_DETAIL_MAX`, `reportAmount`) — tanpa kolom baru; `evidenceCore` memotong awalan dan akhiran itu dari kedua sisi.
+ * Nama berkas pada awalan ditulis TANPA tanda kurung (`fileLabel`; tinjauan tahap 3): `)` di dalam nama ("laporan (final): v2.csv") akan menghentikan pemotongan awalan di dalam nama itu dan menggugurkan tinjauan pada bukti yang sama.
  */
 
 export type SettlementReasonCode =
@@ -158,6 +159,13 @@ export function decidePayment(expected: ExpectedPayment, rows: SettlementCsvRow[
 export interface EvidenceRow { row: SettlementCsvRow; fileName: string | null }
 
 /**
+ * Nama berkas pada penanda letak baris "Baris N (berkas NAMA), tanggal D: …" TANPA tanda kurung (kurung → siku; R7-F3, tinjauan tahap 3): `evidenceCore` membuang penanda itu dengan mencari tanda kurung
+ * penutup PERTAMA yang diikuti ": ", jadi ")" di dalam nama ("laporan (final): v2.csv") menghentikannya di dalam nama dan inti bukti ikut terbawa nama berkas — impor ulang bukti yang sama lalu
+ * dianggap berubah dan menggugurkan catatan tinjauan. Hanya teks penanda yang berubah; `basisFile` (jejak audit) tetap nama asli.
+ */
+const fileLabel = (name: string): string => name.replace(/\(/g, "[").replace(/\)/g, "]");
+
+/**
  * Keputusan dengan RIWAYAT (R7-E1, P7R-1): lihat aturan LENGKET di kepala berkas. `fresh` = baris berkas yang sedang diimpor untuk pembayaran ini (≥ 1; kembar sudah dibuang pemanggil),
  * `history` = baris tersimpan dari impor sebelumnya untuk pembayaran yang sama (boleh kosong). Fungsi murni.
  */
@@ -207,7 +215,7 @@ export function decidePaymentWithHistory(expected: ExpectedPayment, fresh: Settl
   const rep = [...sticky].sort((a, b) => rank(a) - rank(b) || (dateOf(b) ?? 0) - (dateOf(a) ?? 0) || a.order - b.order)[0]!;
   const others = evidence.filter((x) => !x.verdict.ok && x !== rep).length;
   const repDate = rep.e.row.settlementDate;
-  const where = `Baris ${rep.e.row.rowNo}${rep.e.fileName !== null ? ` (berkas ${rep.e.fileName})` : ""}${repDate ? `, tanggal ${repDate}` : ""}`;
+  const where = `Baris ${rep.e.row.rowNo}${rep.e.fileName !== null ? ` (berkas ${fileLabel(rep.e.fileName)})` : ""}${repDate ? `, tanggal ${repDate}` : ""}`;
   const latestText = latest === null ? "" : sticky.find((x) => dateOf(x) === latest)!.e.row.settlementDate;
   const unlike = role !== null && role !== "UNKNOWN" ? evidence.filter((x) => dateOf(x) !== null && roleOf(x) !== role) : [];
   const why = undated

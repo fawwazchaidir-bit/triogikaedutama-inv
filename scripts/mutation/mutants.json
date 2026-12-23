@@ -3995,5 +3995,22 @@
         "file": "tests/integration/integration-idempotency-json-null.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-F3-label-keeps-parens",
+    "why": "R7-F3 (tinjauan tahap 3): nama berkas pada penanda letak baris ditulis APA ADANYA — tanda kurung di dalam nama (\"laporan (final): v2.csv\") menghentikan `evidenceCore` di dalam nama berkas, inti bukti ikut terbawa nama, dan impor ulang bukti yang SAMA menulis ulang baris pencocokan serta menggugurkan catatan tinjauan Finance",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "const fileLabel = (name: string): string => name.replace(/\\(/g, \"[\").replace(/\\)/g, \"]\");",
+    "replace": "const fileLabel = (name: string): string => name;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state-filename.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-filename-core.test.ts"
+      }
+    ]
   }
 ]
