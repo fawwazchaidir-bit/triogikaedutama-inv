@@ -5350,10 +5350,10 @@
   },
   {
     "id": "R7-G3-field-dp-wrong",
-    "why": "R7-G3 (#145): DP menandai kolom cashAccountId (bukan dpCashAccountId yang tampil di formulir invoice)",
+    "why": "R7-G3 (#145, perbaikan temuan peninjau): galat DP kembali memakai galat kolom dpCashAccountId — dialog Ajukan/Setujui di invoice-actions.tsx tidak punya kolom itu dan fail() mengosongkan Notice atas, sehingga pesan tidak tampil sama sekali",
     "file": "src/lib/integration/clearing-fence.ts",
-    "find": "DOWN_PAYMENT: \"dpCashAccountId\", ALLOCATION",
-    "replace": "DOWN_PAYMENT: \"cashAccountId\", ALLOCATION",
+    "find": "DOWN_PAYMENT: \"\", ALLOCATION",
+    "replace": "DOWN_PAYMENT: \"dpCashAccountId\", ALLOCATION",
     "targets": [
       {
         "project": "unit",
@@ -5363,6 +5363,55 @@
         "project": "integration",
         "file": "tests/integration/integration-clearing-fence.test.ts",
         "t": "DP saat terbit"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-msg-dp-no-way-out",
+    "why": "R7-G3 (#145, perbaikan temuan peninjau): pesan DP kehilangan jalan keluar di draft (Edit draft / Kembalikan ke staff) — padahal pesan itu satu-satunya yang tampil di dialog Ajukan/Setujui",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "+ (a.channel === \"DOWN_PAYMENT\" ? `",
+    "replace": "+ (false ? `",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "DP saat terbit"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-msg-dp-way-out-leaks",
+    "why": "R7-G3 (#145, perbaikan temuan peninjau): petunjuk draft DP (Kembalikan ke staff) bocor ke pesan pembayaran biasa dan pengaitan akun, yang tidak punya draft",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "+ (a.channel === \"DOWN_PAYMENT\" ? `",
+    "replace": "+ (true ? `",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-field-none-for-all",
+    "why": "R7-G3 (#145, perbaikan temuan peninjau): galat pembayaran biasa dan pengaitan kehilangan galat kolom (kolom 'Diterima di' tidak ditandai)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "field === \"\" ? {} : {",
+    "replace": "true ? {} : {",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "pembayaran invoice manual pada akun penampung"
       }
     ]
   }

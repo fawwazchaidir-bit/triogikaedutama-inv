@@ -373,12 +373,15 @@ describe("(b) pembayaran invoice manual pada akun penampung: HANYA invoice asal 
 });
 
 describe("(b) DP saat terbit (assertDpDetails) pada akun penampung", () => {
-  it("DP ke akun penampung pada invoice LOKAL ditolak saat DITERBITKAN (422, kolom dpCashAccountId): draft tetap DRAFT, tanpa pembayaran, nomor tidak dialokasikan", async () => {
+  it("DP ke akun penampung pada invoice LOKAL ditolak saat DITERBITKAN (422, TANPA galat kolom, pesan mandiri): draft tetap DRAFT, tanpa pembayaran, nomor tidak dialokasikan", async () => {
     const draft = await dpDraft(clearing); // draft boleh menyebut akun itu (belum ada uang); pagar berjalan saat diajukan/diterbitkan
     const seq = await prisma.invoiceNumberSequence.findFirstOrThrow();
-    const e = await expectFence(() => issueInvoice(fx.finance, draft.id), R_PAY, ["dpCashAccountId"]);
+    // Tanpa galat kolom (`[]`): dialog "Setujui & terbitkan" / "Ajukan" tidak merender kolom DP dan `fail()` mengosongkan Notice bila ada galat kolom — `message` mandiri yang tampil.
+    const e = await expectFence(() => issueInvoice(fx.finance, draft.id), R_PAY, []);
     expect(e.extra).toMatchObject({ channel: "DOWN_PAYMENT" });
     expect(e.message).toContain("Down Payment");
+    expect(e.message).toContain("Kembalikan ke staff"); // jalan keluar untuk Finance Manager yang sedang menyetujui; staf: Edit draft
+    expect(e.message).toContain("Edit draft");
     expect(await prisma.invoice.findUniqueOrThrow({ where: { id: draft.id } })).toMatchObject({ status: "DRAFT", number: null });
     expect(await prisma.payment.count({ where: { invoiceId: draft.id } })).toBe(0);
     expect((await prisma.invoiceNumberSequence.findFirstOrThrow()).nextValue).toBe(seq.nextValue);
@@ -386,7 +389,8 @@ describe("(b) DP saat terbit (assertDpDetails) pada akun penampung", () => {
 
   it("DP ke akun penampung juga ditolak saat DIAJUKAN Staf (pemeriksaan dini): tetap draft", async () => {
     const draft = await dpDraft(clearing, fx.staff);
-    await expectFence(() => submitInvoice(fx.staff, draft.id), R_PAY, ["dpCashAccountId"]);
+    const e = await expectFence(() => submitInvoice(fx.staff, draft.id), R_PAY, []); // tanpa galat kolom: dialog Ajukan hanya menampilkan message
+    expect(e.extra).toMatchObject({ channel: "DOWN_PAYMENT" });
     expect((await prisma.invoice.findUniqueOrThrow({ where: { id: draft.id } })).status).toBe("DRAFT");
   });
 

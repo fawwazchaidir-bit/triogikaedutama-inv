@@ -91,7 +91,7 @@ describe("(b) pembayaran invoice manual", () => {
     for (const channel of ["PAYMENT", "DOWN_PAYMENT", "ALLOCATION"] as const) expect(v(channel, { externalSource: "web-utama" }), channel).toBeNull();
   });
 
-  it.each([["PAYMENT", "cashAccountId"], ["DOWN_PAYMENT", "dpCashAccountId"], ["ALLOCATION", "accountId"]] as const)("invoice lokal, jalur %s: alasan baku + galat pada kolom %s SAJA", (channel, field) => {
+  it.each([["PAYMENT", "cashAccountId"], ["ALLOCATION", "accountId"]] as const)("invoice lokal, jalur %s: alasan baku + galat pada kolom %s SAJA", (channel, field) => {
     const x = v(channel)!;
     expect(x.reason).toBe("CLEARING_ACCOUNT_PAYMENT_NOT_WEB");
     expect(x.reason).toBe(CLEARING_PAYMENT_NOT_WEB);
@@ -101,12 +101,27 @@ describe("(b) pembayaran invoice manual", () => {
     expect(x.extra).toEqual({ account: ACCT, channel, invoice: { id: "inv-1", number: "00455", externalSource: null } });
   });
 
+  // Temuan peninjau R7-G3: galat DP muncul di dialog "Ajukan untuk verifikasi?" / "Setujui & terbitkan invoice?" (invoice-actions.tsx) yang TIDAK memiliki kolom dpCashAccountId, dan
+  // `fail()` di sana mengosongkan Notice atas begitu ada galat kolom → dialog diam saja. Jadi galat DP TIDAK memakai galat kolom: `message` mandiri-lah yang tampil (Notice dialog + toast formulir).
+  it("invoice lokal, jalur DOWN_PAYMENT: alasan baku, TANPA galat kolom (dialog Ajukan/Setujui tidak punya kolom DP; message yang tampil), extra tetap lengkap", () => {
+    const x = v("DOWN_PAYMENT")!;
+    expect(x.reason).toBe(CLEARING_PAYMENT_NOT_WEB);
+    expect(x.fieldErrors, "galat kolom akan membuat Notice dialog kosong dan pesan tak terlihat").toEqual({});
+    expect(x.extra).toEqual({ account: ACCT, channel: "DOWN_PAYMENT", invoice: { id: "inv-1", number: "00455", externalSource: null } });
+  });
+
   it("pesan MANDIRI per jalur: akun penampung, asal invoice, aturan (#108/#143/#145), jalan keluar", () => {
     for (const part of [`Akun "${ACCT.name}"`, "akun penampung payment gateway", "#108", "#143", "#145", "asal website", "invoice 00455 dibuat di sistem ini", "rekening bank", "bukan akun penampung", "pembayaran manual hanya"]) {
       expect(v("PAYMENT")!.message, part).toContain(part);
     }
     expect(v("DOWN_PAYMENT")!.message).toContain("Down Payment (DP) yang dibukukan saat invoice diterbitkan");
     expect(v("ALLOCATION")!.message).toContain("pengaitan pembayaran lama ke akun");
+  });
+
+  it("pesan DP berdiri sendiri (satu-satunya yang tampil): nama akun, aturan, jalan keluar di draft — staf Edit draft, Finance Manager Kembalikan ke staff; jalur lain tidak membawa petunjuk draft", () => {
+    const m = v("DOWN_PAYMENT")!.message;
+    for (const part of [`Akun "${ACCT.name}"`, "#108", "#143", "#145", "rekening bank", "akun penerima DP", "Edit draft", "Kembalikan ke staff"]) expect(m, part).toContain(part);
+    for (const channel of ["PAYMENT", "ALLOCATION"] as const) expect(v(channel)!.message, channel).not.toContain("Kembalikan ke staff");
   });
 
   it("invoice tanpa nomor (draft pada DP saat diajukan) disebut 'invoice ini'", () => {

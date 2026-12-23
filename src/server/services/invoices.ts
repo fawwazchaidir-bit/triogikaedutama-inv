@@ -533,7 +533,7 @@ async function assertDpDetails(tx: Tx, inv: StoredInvoice, today: string): Promi
   if (date > today) throw Errors.validation("Tanggal DP diterima tidak boleh di masa depan.", { dpReceivedDate: "Tidak boleh di masa depan" });
   await assertBooksOpen(tx, date, "Down Payment", "dpReceivedDate");
   // R7-G3 (keputusan CEO #145 (b)): DP yang dibukukan saat diajukan/diterbitkan adalah pembayaran MANUAL; pada akun PENAMPUNG payment gateway (#108) hanya invoice asal website (`externalSource` terisi) yang
-  // boleh. Invoice lokal tidak punya externalSource ketika DP dicatat (invoice web terbit lewat mesin tanpa DP), jadi pada praktiknya DP ke akun penampung ditolak 422 (kolom dpCashAccountId) — sebelum nomor
+  // boleh. Invoice lokal tidak punya externalSource ketika DP dicatat (invoice web terbit lewat mesin tanpa DP), jadi pada praktiknya DP ke akun penampung ditolak 422 TANPA galat kolom (dialog Ajukan/Setujui di invoice-actions.tsx tidak punya kolom DP dan menyembunyikan Notice bila ada galat kolom; `message` mandiri yang tampil) — sebelum nomor
   // dialokasikan dan sebelum baris pembayaran dibuat. URUTAN KUNCI: pagar (baris kedua di bawah) SESUDAH `requireMoneyAccount` (FOR SHARE pada baris akun; penetapan memegangnya FOR UPDATE) — jangan dipindah ke atas kunci.
   const acct = await requireMoneyAccount(tx, inv.dpCashAccountId, date, { noun: "Down Payment", field: "dpCashAccountId", dateField: "dpReceivedDate", confirmOpeningDate: inv.dpOpeningConfirmed });
   await assertClearingPaymentAllowed(tx, { cashAccountId: acct.id, invoice: { id: inv.id, number: inv.number, externalSource: inv.externalSource }, channel: "DOWN_PAYMENT" });

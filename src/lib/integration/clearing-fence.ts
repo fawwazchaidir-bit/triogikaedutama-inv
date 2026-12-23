@@ -15,8 +15,11 @@ import { formatRupiah } from "@/lib/finance/money";
  * Bentuk galat (mengikuti pola R7-G1 `COA_USED_BY_CLEARING_ACCOUNT`): 422 VALIDATION dengan galat KOLOM + `extra.reason` stabil (BUKAN salah satu kode alasan kotak Pengecualian integrasi).
  * Pesan dan teks kolom MANDIRI — formulir Entri kas, Akun kas & bank, dan Setoran pajak menyembunyikan Notice atas bila ada galat kolom, jadi teks kolomnya sendiri menyebut akun
  * penampung, aturannya, dan jalan keluarnya. Kolom yang dipakai adalah kolom yang SUDAH tampil pada formulir: entri → `counterAccountId` (Kategori) dan `cashAccountId` (Akun kas/bank/"Dibayar dari";
- * satu-satunya kolom yang tampil pada formulir Setoran pajak) serta `direction` bila arahnya yang salah; pembayaran → `cashAccountId` ("Diterima di"); DP → `dpCashAccountId`; saldo awal →
- * `openingBalance` / `openingDate` (hanya yang diubah).
+ * satu-satunya kolom yang tampil pada formulir Setoran pajak) serta `direction` bila arahnya yang salah; pembayaran → `cashAccountId` ("Diterima di"); saldo awal → `openingBalance` / `openingDate`
+ * (hanya yang diubah). PENGECUALIAN — DP TANPA galat kolom (`fieldErrors` kosong): galat DP muncul pada dialog "Ajukan untuk verifikasi?" dan "Setujui & terbitkan invoice?"
+ * (`invoice-actions.tsx`), yang tidak memiliki kolom `dpCashAccountId` dan mengosongkan Notice atasnya begitu ada galat kolom — pesan akan hilang dan dialog diam saja. Dengan `fieldErrors` kosong
+ * Notice dialog menampilkan `message`, dan jalur "Simpan & ajukan" di formulir invoice menampilkannya lewat toast; karena itu `message` DP memuat jalan keluarnya sendiri (ganti akun penerima DP
+ * pada draft: staf lewat Edit draft, Finance Manager lewat Kembalikan ke staff). Tanpa mengubah UI (tidak ada fitur baru).
  */
 
 /** Kategori selisih pencairan (#109): lebih → pendapatan lain-lain (uang MASUK); kurang → administrasi & biaya bank (uang KELUAR). */
@@ -79,7 +82,8 @@ export function isClearingPaymentAllowed(a: { externalSource: string | null | un
   return typeof a.externalSource === "string" && a.externalSource.length > 0;
 }
 
-const FIELD_OF: Record<ClearingPaymentChannel, string> = { PAYMENT: "cashAccountId", DOWN_PAYMENT: "dpCashAccountId", ALLOCATION: "accountId" };
+/** Kolom galat per jalur. DOWN_PAYMENT = "" sengaja: TANPA galat kolom (lihat komentar kepala berkas), pesan DP tampil lewat `message`. */
+const FIELD_OF: Record<ClearingPaymentChannel, string> = { PAYMENT: "cashAccountId", DOWN_PAYMENT: "", ALLOCATION: "accountId" };
 
 export function clearingPaymentViolation(a: {
   account: ClearingAccountRef; invoice: { id: string; number: string | null; externalSource: string | null }; channel: ClearingPaymentChannel;
@@ -90,9 +94,12 @@ export function clearingPaymentViolation(a: {
   const what = a.channel === "DOWN_PAYMENT" ? "Down Payment (DP) yang dibukukan saat invoice diterbitkan" : a.channel === "ALLOCATION" ? "pengaitan pembayaran lama ke akun" : "pembayaran manual";
   const message = `Akun "${name}" adalah akun penampung payment gateway (keputusan CEO #108): ${what} hanya boleh pada invoice asal website — pelunasan yang belum otomatis (keputusan #143) — `
     + `sedangkan ${inv} dibuat di sistem ini. Pencatatan seperti ini mencampur saldo Midtrans dengan uang lain, jadi ditolak (keputusan CEO #145). `
-    + `Pilih rekening kas/bank tempat uang benar-benar masuk (mis. rekening bank), bukan akun penampung.`;
-  const fieldErrors = {
-    [FIELD_OF[a.channel]]: `"${name}" adalah akun penampung payment gateway: hanya invoice asal website yang boleh dicatat pembayarannya ke sini (keputusan CEO #145). Pilih rekening bank tempat uang benar-benar masuk.`,
+    + `Pilih rekening kas/bank tempat uang benar-benar masuk (mis. rekening bank), bukan akun penampung.`
+    + (a.channel === "DOWN_PAYMENT" ? ` Ganti akun penerima DP pada draft invoice: staf lewat Edit draft; bila invoice sedang diajukan, Finance Manager memakai Kembalikan ke staff agar staf menggantinya.` : "");
+  // DP: TANPA galat kolom — dialog Ajukan/Setujui tidak punya kolom DP dan menyembunyikan Notice atas bila ada galat kolom (lihat komentar kepala berkas); `message` yang tampil.
+  const field = FIELD_OF[a.channel];
+  const fieldErrors: Record<string, string> = field === "" ? {} : {
+    [field]: `"${name}" adalah akun penampung payment gateway: hanya invoice asal website yang boleh dicatat pembayarannya ke sini (keputusan CEO #145). Pilih rekening bank tempat uang benar-benar masuk.`,
   };
   return {
     reason: CLEARING_PAYMENT_NOT_WEB, message, fieldErrors,
