@@ -3406,5 +3406,44 @@
         "file": "tests/integration/lms-sales.test.ts"
       }
     ]
+  },
+  {
+    "id": "LMS-R8-raw-not-closed",
+    "why": "penolakan mentah tidak ditutup saat penjualan tercatat (T15-14)",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "  await closeRawRejectionsTx(tx, { clientId: client.id, lmsTransactionId: s.lms_transaction_id, invoiceId: draft.id, resolvedById: ctx.resolvedById });\n",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-raw-rejections.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R8-raw-on-recorded-boxed",
+    "why": "penolakan mentah atas ID berkwitansi kembali masuk kotak (T15-14)",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "    if (txId) {\n      const inv =",
+    "replace": "    if (txId && false) {\n      const inv =",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-raw-rejections.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R8-raw-close-other-tx",
+    "why": "penutupan otomatis ikut menutup baris transaksi lain (T15-14)",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "{ externalId: { startsWith: `lms-tx:${id}#` } }",
+    "replace": "{ externalId: { startsWith: `lms-tx:` } }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-raw-rejections.test.ts"
+      }
+    ]
   }
 ]

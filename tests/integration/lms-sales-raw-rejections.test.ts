@@ -12,6 +12,9 @@ import { createProduct } from "@/server/services/products";
 import { getIntegrationException, reprocessIntegrationException, resolveIntegrationException } from "@/server/services/integration-exceptions";
 import { RETENTION_PLACEHOLDER, runIntegrationRetention } from "@/server/services/integration-retention";
 import type { AppError } from "@/server/errors";
+import { listLmsInfoEvents } from "@/server/services/lms-sales";
+import { lockBooksThrough } from "../helpers/lock";
+import { PAID_DATE } from "../helpers/lms-payload";
 
 /**
  * LMS-R2 (audit PR #15 T15-2, #136 L-6): penolakan SEBELUM skema lolos — bentuk data (422 VALIDATION / JSON rusak) dan kunci idempotensi dipakai ulang dengan isi beda
@@ -66,13 +69,55 @@ describe("LMS-R2: penolakan bentuk data → kotak Pengecualian", () => {
 });
 
 describe("LMS-R2/R8: penolakan lapisan mesin atas kiriman sah", () => {
-  it("kunci sama + isi beda → 422 IDEMPOTENCY_KEY_REUSED; baris OPEN <kunci>#kunci-ganda; penjualan pertama tetap satu", async () => {
+  it("kunci sama + isi beda (transaksi BELUM tercatat) → 422 IDEMPOTENCY_KEY_REUSED; baris OPEN <kunci>#kunci-ganda", async () => {
+    await lockBooksThrough(PAID_DATE);
+    const p = lmsSale();
+    expect((await post(p)).status).toBe(422); // PERIOD_CLOSED, jawaban 4xx tersimpan untuk kunci ini
+    const r = await post({ ...p, voucher_code: "LAIN" });
+    expect([r.status, r.body.error?.code]).toEqual([422, "IDEMPOTENCY_KEY_REUSED"]);
+    expect(await ev(`${keyOf(p)}#kunci-ganda`)).toMatchObject({ status: "OPEN", reason: "IDEMPOTENCY_KEY_REUSED" });
+    expect(await prisma.invoice.count({ where: { externalSource: "lms-checkout" } })).toBe(0);
+  });
+
+  it("[LMS-R8, T15-14] kunci sama + isi beda atas penjualan yang SUDAH berkwitansi → 422, hanya informasi (tanpa baris kotak); penjualan pertama tetap satu", async () => {
     const p = lmsSale();
     expect((await post(p)).status).toBe(201);
     const r = await post({ ...p, voucher_code: "LAIN" });
     expect([r.status, r.body.error?.code]).toEqual([422, "IDEMPOTENCY_KEY_REUSED"]);
-    expect(await ev(`${keyOf(p)}#kunci-ganda`)).toMatchObject({ status: "OPEN", reason: "IDEMPOTENCY_KEY_REUSED" });
+    expect(await prisma.integrationEvent.count()).toBe(0);
+    expect(await prisma.notificationOutbox.count()).toBe(0);
+    const info = await listLmsInfoEvents(fx.finance);
+    expect(info.map((x) => [x.kind, x.lmsTransactionId])).toEqual([["RAW_REJECTION_ON_RECORDED", p.lms_transaction_id]]);
     expect(await prisma.invoice.count({ where: { externalSource: "lms-checkout" } })).toBe(1);
+  });
+
+  it("[LMS-R8, T15-14] badan rusak untuk ID yang sudah berkwitansi (kunci lms-tx:<id>:r1 dan lms-raw dengan id di badan) → informasi, bukan kotak", async () => {
+    const p = lmsSale();
+    expect((await post(p)).status).toBe(201);
+    expect((await post({ ...p, gross_amount: 0 }, { idem: keyOf(p, 1) })).status).toBe(422);
+    expect((await machineCall(POST, lms, { path: LMS_PATH, rawBody: JSON.stringify({ lms_transaction_id: p.lms_transaction_id, buyer: 1 }), idem: "kunci-aneh-1" })).status).toBe(422);
+    expect(await prisma.integrationEvent.count()).toBe(0);
+    expect((await listLmsInfoEvents(fx.finance)).map((x) => x.kind)).toEqual(["RAW_REJECTION_ON_RECORDED", "RAW_REJECTION_ON_RECORDED"]);
+  });
+
+  it("[LMS-R8, T15-14] baris mentah OPEN (#bentuk, :r1#bentuk, #kunci-ganda, lms-raw dengan id di badan) ditutup otomatis (PROCESSED) saat penjualan lms-tx:<id> tercatat; baris transaksi lain tetap OPEN", async () => {
+    await lockBooksThrough(PAID_DATE);
+    const p = lmsSale(), other = lmsSale();
+    const id = p.lms_transaction_id as number;
+    expect((await post({ ...p, gross_amount: 0 })).status).toBe(422); // lms-tx:<id>#bentuk
+    expect((await post({ ...p, gross_amount: 0 }, { idem: keyOf(p, 1) })).status).toBe(422); // lms-tx:<id>:r1#bentuk
+    expect((await post(p, { idem: keyOf(p, 2) })).status).toBe(422); // PERIOD_CLOSED → lms-tx:<id> (bisnis)
+    expect((await post({ ...p, voucher_code: "LAIN" }, { idem: keyOf(p, 2) })).status).toBe(422); // lms-tx:<id>:r2#kunci-ganda
+    expect((await machineCall(POST, lms, { path: LMS_PATH, rawBody: JSON.stringify({ lms_transaction_id: id, buyer: 1 }), idem: "kunci-aneh-2" })).status).toBe(422); // lms-raw:<sha>#bentuk
+    expect((await post({ ...other, gross_amount: 0 })).status).toBe(422); // transaksi lain
+    expect(await prisma.integrationEvent.count({ where: { status: "OPEN" } })).toBe(6);
+    await lockBooksThrough(null);
+    expect((await post(p, { idem: keyOf(p, 3) })).status).toBe(201);
+    const rows = await prisma.integrationEvent.findMany({ select: { externalId: true, status: true, resolution: true, invoiceId: true } });
+    const open = rows.filter((r) => r.status === "OPEN").map((r) => r.externalId);
+    expect(open).toEqual([`${keyOf(other)}#bentuk`]);
+    const inv = await prisma.invoice.findFirstOrThrow({ where: { externalSource: "lms-checkout" } });
+    for (const r of rows.filter((x) => x.status !== "OPEN")) expect(r, r.externalId).toMatchObject({ status: "RESOLVED", resolution: "PROCESSED", invoiceId: inv.id });
   });
 
   it("[LMS-R8, T15-12] badan > 1 MB → 413 TANPA baris kotak, juga saat permintaan bertanda tangan sah yang sama diulang dengan Idempotency-Key berbeda (tidak dapat membanjiri kotak)", async () => {

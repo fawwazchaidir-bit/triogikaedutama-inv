@@ -31,7 +31,7 @@ import { normalizeName } from "@/lib/validation/common";
 import {
   LMS_SALES_SCOPE, LMS_SOURCE, accessPeriod, amountProblem, parseLmsIdempotencyKey, saleFingerprint, type LmsSaleInput,
 } from "@/lib/integration/lms-sales";
-import { LMS_EXCEPTION_REASONS, isLmsExceptionReason } from "@/lib/integration/lms-exception-reasons";
+import { LMS_EXCEPTION_REASONS, LMS_RAW_REASONS, isLmsExceptionReason } from "@/lib/integration/lms-exception-reasons";
 import { createHash } from "node:crypto";
 
 /**
@@ -263,6 +263,7 @@ async function processInTx(tx: Tx, s: LmsSaleInput, ctx: LmsProcessContext): Pro
   if (existing) {
     assertSameSale(existing, existing.payments, s, systemUser.id);
     await closeOpenExceptionsTx(tx, { clientId: client.id, externalId, invoiceId: existing.id, resolvedById: ctx.resolvedById });
+    await closeRawRejectionsTx(tx, { clientId: client.id, lmsTransactionId: s.lms_transaction_id, invoiceId: existing.id, resolvedById: ctx.resolvedById });
     await writeMachineAudit(tx, ctx.principal, auditEntry("integration.lms-sale.duplicate", s, ctx, { invoiceId: existing.id }));
     const dup: LmsSaleResult = { status: 200, data: await buildResult(tx, existing.id, s, { invoice: false, payment: false, customer: false }) };
     await ctx.afterSuccess?.(tx, dup);
@@ -365,6 +366,7 @@ async function processInTx(tx: Tx, s: LmsSaleInput, ctx: LmsProcessContext): Pro
     after: { paymentId: payment.id, externalId, orderId: s.order_id, amount: s.gross_amount, method, cashAccountId: acct.id, paid: after.paid, balance: after.balance, paymentStatus: after.status, ...(similar ? { duplicateOverride: { ofCashEntryId: similar.id, reason: overrideReason } } : {}) },
   });
   await closeOpenExceptionsTx(tx, { clientId: client.id, externalId, invoiceId: draft.id, resolvedById: ctx.resolvedById });
+  await closeRawRejectionsTx(tx, { clientId: client.id, lmsTransactionId: s.lms_transaction_id, invoiceId: draft.id, resolvedById: ctx.resolvedById });
   await writeMachineAudit(tx, ctx.principal, auditEntry("integration.lms-sale.recorded", s, ctx, {
     invoiceId: draft.id, invoiceNumber: issued.number, paymentId: payment.id, amount: s.gross_amount, items: s.items.length, customerCreated: cust.created,
     programPeriod: linePeriods.map((p) => p.source), ...(cust.nameDiffers ? { customerNameDiffers: cust.nameDiffers } : {}),
@@ -372,6 +374,22 @@ async function processInTx(tx: Tx, s: LmsSaleInput, ctx: LmsProcessContext): Pro
   const recorded: LmsSaleResult = { status: 201, data: await buildResult(tx, draft.id, s, { invoice: true, payment: true, customer: cust.created }) };
   await ctx.afterSuccess?.(tx, recorded);
   return recorded;
+}
+
+/**
+ * [LMS-R8, audit PR #15 T15-14] Penolakan MENTAH (`#bentuk`, `#kunci-ganda`) atas transaksi yang kini tercatat bukan lagi pekerjaan Finance: tutup otomatis (PROCESSED).
+ * Cakupan: kunci baris `lms-tx:<id>#…` dan `lms-tx:<id>:r<n>#…`, serta `lms-raw:<sha>#…` yang badannya membawa `lms_transaction_id` = id ini; hanya kredensial yang sama.
+ */
+async function closeRawRejectionsTx(tx: Tx, i: { clientId: string; lmsTransactionId: number; invoiceId: string; resolvedById?: string | null }): Promise<number> {
+  const id = String(i.lmsTransactionId);
+  const r = await tx.integrationEvent.updateMany({
+    where: {
+      clientId: i.clientId, status: "OPEN", reason: { in: [...LMS_RAW_REASONS] },
+      OR: [{ externalId: { startsWith: `lms-tx:${id}#` } }, { externalId: { startsWith: `lms-tx:${id}:r` } }, { externalId: { startsWith: "lms-raw:" }, requestBody: { path: ["lms_transaction_id"], equals: i.lmsTransactionId } }],
+    },
+    data: { status: "RESOLVED", resolvedAt: new Date(), resolvedById: i.resolvedById ?? null, resolution: "PROCESSED", invoiceId: i.invoiceId },
+  });
+  return r.count;
 }
 
 /** `payment_type` Midtrans yang dikenal FMS (label tetap); selain ini tetap DITERIMA (kontrak LMS C5) dan ditandai "metode tidak dikenal" (fixture C18). */
@@ -606,6 +624,15 @@ export async function recordLmsRawRejection(principal: MachinePrincipal, r: { re
     const keyOk = /^lms-tx:[1-9][0-9]{0,17}(:r[1-9][0-9]{0,5})?$/.test(r.idempotencyKey);
     const base = keyOk ? r.idempotencyKey : `lms-raw:${createHash("sha256").update(r.rawBody).digest("hex").slice(0, 16)}`;
     const orderId = typeof obj?.order_id === "string" && obj.order_id.trim() ? clip(obj.order_id.trim(), 100) : "(tidak terbaca)";
+    // [LMS-R8, T15-14] Transaksi yang SUDAH berkwitansi: penolakan mentah hanya informasi (uang sudah tercatat), bukan baris kotak.
+    const txId = parseLmsIdempotencyKey(r.idempotencyKey)?.transactionId ?? (typeof obj?.lms_transaction_id === "number" && Number.isSafeInteger(obj.lms_transaction_id) && obj.lms_transaction_id > 0 ? String(obj.lms_transaction_id) : null);
+    if (txId) {
+      const inv = await prisma.invoice.findUnique({ where: { externalSource_externalRef: { externalSource: LMS_SOURCE, externalRef: txId } }, select: { id: true } });
+      if (inv) {
+        await recordLmsInfo(principal, { kind: "RAW_REJECTION_ON_RECORDED", lmsTransactionId: Number(txId), orderId: orderId === "(tidak terbaca)" ? null : orderId, invoiceId: inv.id, message: r.message });
+        return;
+      }
+    }
     const error = new AppError("VALIDATION", r.message.slice(0, 2_000), undefined, { reason: r.reason });
     await recordIntegrationException(prisma, {
       clientId: principal.clientId, requestId: principal.requestId, externalId: `${base}#${RAW_SUFFIX[r.reason]}`, orderId, requestBody: body, error,
