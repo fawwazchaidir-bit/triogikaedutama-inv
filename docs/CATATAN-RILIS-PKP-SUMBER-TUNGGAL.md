@@ -38,7 +38,7 @@ Menunggu pendapat konsultan pajak (Nur Sahbir Khan), bersama PKP-6/P13-1. Kode y
 2. **Aturan:** baris dengan konfigurasi pajak bertarif > 0 → bila `pkpStatusAt(tx, tanggal invoice) = false` (dengan kunci baca di transaksi penerbitan), tolak 422 `VAT_NOT_ALLOWED_NON_PKP`, pesan "Lembaga bukan PKP pada {tanggal}: baris tidak boleh memungut PPN (#110/#137)", galat per kolom `lines.{i}.taxConfigId`. Pada invoice yang sudah diajukan (baris beku), galat tanpa kolom dengan arahan "kembalikan ke staf". PKP tanpa PPN tidak diblokir.
 3. **Tanpa trigger baru** pada tabel `invoices`; bila kelak diperlukan, ajukan usulan (#119).
 4. **Test lama:** fixture menyatakan PKP secara eksplisit (usulan P-2 opsi A: `seedFixtures({ pkp: true })` dan garis dasar PKP di `seed-dev.ts`). Ukuran dampak 23 Des: 75 test di 25 berkas, ditambah ±15 spesifikasi e2e.
-5. **Sebelum deploy (bila diaktifkan):** Administrator menjalankan kueri hanya-baca di `USULAN-KEPUTUSAN.md` P-2 untuk menemukan draft/invoice diajukan ber-PPN saat non-PKP.
+5. **Sebelum deploy (bila diaktifkan):** Administrator menjalankan skrip hanya-baca `scripts/sql/pra-deploy-pkp5-ppn-non-pkp.sql` (riwayat saklar, konfigurasi pajak bertarif, invoice ber-PPN per status, rincian draft/diajukan yang akan tertahan). Analisis dampak ke alur Finance ada di `USULAN-KEPUTUSAN.md` P-2: bila Finance kini menerbitkan invoice manual ber-PPN sementara lembaga non-PKP, alur itu akan ditolak begitu PKP-5 diaktifkan.
 
 ## 5. Rancangan PKP-6 — PPN masukan tagihan pemasok (BERSYARAT P13-1)
 

@@ -567,4 +567,4 @@ Awalan ditetapkan sebelum nomor pertama terbit; sesudah itu tidak dapat diganti 
 
 **Rekomendasi developer:** A.
 
-**Jawaban CEO:** #150, opsi C — PKP-5 ditunda; kode tidak di-commit, 25 berkas test tidak diubah. Rancangan disimpan di `docs/CATATAN-RILIS-PKP-SUMBER-TUNGGAL.md` §4.
+**Jawaban CEO:** #150, opsi C — PKP-5 ditunda; kode tidak di-commit, 25 berkas test tidak diubah. Rancangan disimpan di `docs/CATATAN-RILIS-PKP-SUMBER-TUNGGAL.md` §4. Kueri di atas disimpan sebagai skrip hanya-baca `scripts/sql/pra-deploy-pkp5-ppn-non-pkp.sql`.
