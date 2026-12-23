@@ -344,3 +344,28 @@ Penyebab semua perubahan assertion lama sama: **satu izin baru** (`integration:e
 **Rancangan pengerjaan bila B atau C dipilih** (agar paket dapat dilanjutkan segera): satu fungsi bersama di `integration-clearing-accounts.ts` (membaca `integration_clearing_accounts`; pesan galat Indonesia yang menyebut akun, alasan, dan jalan keluarnya, kode alasan baru di `extra.reason`, bukan kode katalog 18 alasan Pengecualian) dipasang pada: `createEntryTx` (`cash-entries.ts`; mencakup entri manual, pembayaran tagihan pemasok, prabayar, pajak, dan entri dari baris rekening koran), `recordPayment` dan DP saat terbit (`assertDpDetails` di `invoices.ts`), serta `updateCashAccount` (saldo awal dan tanggal saldo awal). Pembayaran mesin (`insertPaymentRowTx` dari `participant-payments.ts`), `refundPayment`, `reversePayment`, dan transfer tidak dipanggil lewat pagar. Tanpa migrasi, tanpa trigger, tanpa perubahan kabel kontrak v1.2 maupun katalog 18 alasan. Tes ditulis lebih dulu (gagal di kode sekarang), termasuk balapan penetapan lawan entri/pembayaran serentak, plus mutan `R7-F7-*`; dokumen yang disesuaikan: panduan Bab 18/20/29, kontrak §8.5 dan §16, STAGING, catatan rilis, ringkasan reviewer.
 
 **Jawaban CEO:** belum ada.
+
+---
+
+## W-10 · Baris bermasalah biasa yang lebih baru dari baris lengket menahan SELISIH selamanya (R7-F8; audit tahap 2, temuan T2-6): "berkas lebih baru mengoreksi" tidak punya satu arti yang tak ambigu pada aturan lengket; nomor W-6 tetap dicadangkan
+
+> Status: **Menunggu CEO**. Bukan syarat merge (T2-6 berstatus "Disarankan"; gagal-aman; dapat ditutup catatan tinjauan #121). **Butir T2-6 pada paket R7-F8 tidak dikerjakan** (instruksi: rancangan ambigu atau mengubah semantik lengket → usulan, bukan kode). Butir T2-9 dan T2-10 paket yang sama dikerjakan dan tidak bergantung pada usulan ini. Pencatatan nomor keputusan oleh CEO/sesi audit (#98a).
+
+**Bukti (fungsi murni `decidePaymentWithHistory`, kode di branch ini, head `2a102f0`).** Pembayaran dengan refund 15 Jan (berkas f1) → berkas f2 memuat status `pending` bertanggal 20 Jan → berkas f3 memuat `settlement` sah bertanggal 25 Jan (peran tanggal sama, nominal sama): hasil f3 = **SELISIH `REFUND_CHARGEBACK`**, rincian "ada 2 baris bertanggal setelah 2027-01-15 tetapi tidak semuanya sah". Tanpa baris `pending` (kontrol: f1 lalu f3) hasilnya **COCOK**. Baris `pending` 20 Jan tinggal di riwayat dan tidak pernah dapat dikoreksi: berkas apa pun sesudahnya tetap membawanya sebagai bukti "lebih baru dari refund yang tidak sah".
+
+**Mengapa dihentikan.** Frasa audit "selaraskan dengan aturan berkas lebih baru mengoreksi untuk alasan non-lengket" dapat dibaca dua cara, dan keduanya mengubah aturan lengket yang sudah disahkan dan diverifikasi benar oleh audit (T2.6):
+
+1. **Menurut urutan impor** (hanya baris berkas yang sedang diimpor yang wajib sah; baris bermasalah biasa di riwayat tidak menahan). Ini membuat penggantian baris lengket **bergantung urutan impor** dan membuka lagi pola P7R-1: refund 15 Jan, `pending` 20 Jan di riwayat, lalu impor ulang laporan LAMA berisi `settlement` 18 Jan ⇒ COCOK dan kabar refund terhapus (sekarang tetap SELISIH karena `pending` 20 Jan ikut dihitung sebagai bukti lebih baru dari refund yang tidak sah; dicek dengan fungsi murni yang sama).
+2. **Menurut tanggal baris** (baris bermasalah biasa yang lebih baru dianggap terkoreksi bila ada baris sah berperan tanggal sama yang tanggalnya STRICT lebih akhir). Aman dan tak bergantung urutan, tetapi itu **sebagian opsi B pada W-7(a)** ("alasan non-lengket mengikuti baris bertanggal paling akhir") yang oleh #134a sengaja **ditunda sampai UAT berkas settlement Midtrans asli**.
+
+Keduanya juga mengubah kalimat aturan di kepala `settlement-match.ts` ("SEMUA baris yang lebih baru dari tanggal itu sah") dan oracle properti urutan `integration-settlement-fuzz.test.ts` (nasib baris lengket "tertahan"), yaitu tes dan aturan PR #7 sendiri yang tidak boleh diubah diam-diam.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (perilaku sekarang)** | Dibiarkan. SELISIH tetap tampil dan gagal-aman; Finance menutup lonceng dengan catatan tinjauan (#121; catatan tetap berlaku karena keadaan, nominal, dan baris dasar tidak berubah, R7-F3) | Tanpa pekerjaan; refund tidak dapat terhapus. Risiko riil hanya bila berkas nyata memuat status bermasalah SESUDAH refund lalu settlement sah sesudahnya (tidak lazim menurut siklus hidup Midtrans) |
+| B | Penggantian menurut tanggal (butir 2 di atas), dikerjakan bersama W-7(a) opsi B sesudah UAT | Sekitar 0,5 hari: perubahan `decidePaymentWithHistory`, oracle fuzz, tes tangan, mutan, dokumen. Tak bergantung urutan impor |
+| C | Penggantian menurut urutan impor (butir 1) | Tidak direkomendasikan: bergantung urutan impor, membuka lagi penghapusan refund oleh impor ulang laporan lama |
+
+**Rekomendasi developer:** opsi A sekarang; tinjau opsi B bersama W-7(a) setelah UAT berkas nyata.
+
+**Jawaban CEO:** belum ada.

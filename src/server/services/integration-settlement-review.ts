@@ -34,9 +34,15 @@ const WEB_PAYMENT_SOURCE = "web-utama";
  * Teks alasan tidak boleh memuat NUL atau separuh pasangan surrogate (Postgres/driver menolaknya saat menulis → galat tak terduga 500, bukan 422), dan harus memuat paling sedikit
  * `REVIEW_REASON_MIN` karakter YANG TERLIHAT: karakter format/kontrol (zero-width space, penanda arah, BOM, dst.) tidak dihitung, sehingga lima karakter tak terlihat bukan "alasan".
  * (R7-E8, tinjauan adversarial tahap 2.)
+ *
+ * R7-F8 (audit tahap 2, T2-9): karakter KOSONG yang bukan format/kontrol Unicode juga tidak dihitung — U+3164 HANGUL FILLER (Lo) dan U+2800 BRAILLE PATTERN BLANK (So) lolos `\p{Cf}\p{Cc}`
+ * padahal tidak menggambar apa pun, jadi lima U+3164 berturut-turut dulu diterima sebagai alasan. Daftarnya `Default_Ignorable_Code_Point` (Hangul filler U+115F/U+1160/U+3164/U+FFA0, vokal Khmer bawaan
+ * U+17B4/U+17B5, penyambung grafem U+034F, pemilih variasi, penanda tag, ...) + U+2800 (satu-satunya blank yang bukan Default_Ignorable). Huruf Hangul, titik braille berisi, dan spasi biasa
+ * tetap dihitung. Pagarnya HANYA di layanan: CHECK basis data (`length(btrim(reason)) >= 5`, migrasi 20261224000300) lebih longgar — CHECK Postgres tidak dapat menyatakan kelas Unicode ini tanpa
+ * daftar panjang yang cepat basi, dan satu-satunya penulis tabel ini adalah layanan ini (tanpa jalur lain); tidak ada migrasi baru.
  */
 const BAD_REASON_CHARS = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
-const INVISIBLE_CHARS = /[\p{Cf}\p{Cc}]/gu;
+const INVISIBLE_CHARS = /[\p{Cf}\p{Cc}\p{Default_Ignorable_Code_Point}\u2800]/gu;
 export const settlementReviewSchema = z.object({
   reason: requiredText(REVIEW_REASON_MIN, REVIEW_REASON_MAX, "Alasan tinjauan")
     .refine((v) => !BAD_REASON_CHARS.test(v), "Alasan tinjauan memuat karakter tidak valid")
