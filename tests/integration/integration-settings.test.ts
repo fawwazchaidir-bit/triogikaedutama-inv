@@ -5,7 +5,7 @@ import { lockBooksThrough } from "../helpers/lock";
 import {
   createApiClient, getIntegrationReadiness, listApiClients, revokeApiClient, updateApiClient, type ApiClientDto,
 } from "@/server/services/integration-clients";
-import { createFreshAccount, markClearing } from "../helpers/clearing";
+import { createClearingCoa, createFreshAccount, markClearing } from "../helpers/clearing";
 import { newKeyId } from "@/server/integration/secrets";
 import { AppError } from "@/server/errors";
 
@@ -99,8 +99,8 @@ describe("pembuatan dengan pengaturan penerimaan", () => {
     expect(await prisma.apiClient.count()).toBe(0);
     expect(await prisma.user.count({ where: { isSystem: true } })).toBe(0);
     // R7-E2: yang dapat ditandai hanya akun BARU yang kosong (rekening fixture bersaldo awal ≠ 0 ditolak) — KAS dan BANK baru, saldo awal 0 sehari sebelum go-live
-    const newKas = await createFreshAccount(fx, "Kas penampung baru", { kind: "KAS", openingDate: "2026-01-01" });
-    const newBank = await createFreshAccount(fx, "Bank penampung baru", { kind: "BANK", openingDate: "2026-01-01" });
+    const newKas = await createFreshAccount("Kas penampung baru", { kind: "KAS", openingDate: "2026-01-01" });
+    const newBank = await createFreshAccount("Bank penampung baru", { kind: "BANK", openingDate: "2026-01-01" });
     await markClearing(fx.admin, newKas);
     await markClearing(fx.admin, newBank);
     expect((await mk({ receivingCashAccountId: newKas, goLiveDate: "2026-01-02" })).client.receivingCashAccountName).toBe("Kas penampung baru");
@@ -149,7 +149,7 @@ describe("pembaruan: field baru", () => {
     expect((await row(client.id)).goLiveDate).toEqual(day("2026-12-20"));
 
     // hanya akun berubah ke akun dengan saldo awal ≥ go-live tersimpan
-    const late = (await prisma.cashAccount.create({ data: { name: "Akun baru", kind: "BANK", coaAccountId: fx.coa["1-1200"]!, openingBalance: 0n, openingDate: day("2026-12-20") } })).id;
+    const late = (await prisma.cashAccount.create({ data: { name: "Akun baru", kind: "BANK", coaAccountId: await createClearingCoa("Akun baru"), openingBalance: 0n, openingDate: day("2026-12-20") } })).id; // R7-F4: akun penampung wajib akun bagan khusus
     await markClearing(fx.admin, late); // penampung → yang menolak murni soal saldo awal vs go-live
     const e2 = await err(updateApiClient(fx.admin, client.id, { receivingCashAccountId: late }));
     expect(e2).toMatchObject({ code: "VALIDATION" });
@@ -306,7 +306,7 @@ describe("kesiapan penerimaan pembayaran (checklist, dihitung di server)", () =>
 
   it("[#108] kredensial LAMA yang akunnya bukan akun penampung: butir 'akun penerima = akun penampung' TIDAK siap (butir akun biasa tetap siap), detail menyebut akunnya dan penolakan ACCOUNT_NOT_CONFIGURED", async () => {
     // R7-E2: rekening lama = rekening baru yang kosong (rekening berjejak tidak dapat ditandai); ditandai belakangan → butir menjadi siap
-    const legacyAcct = await createFreshAccount(fx, "Rekening lama", { kind: "BANK", openingDate: "2026-01-01" });
+    const legacyAcct = await createFreshAccount("Rekening lama", { kind: "BANK", openingDate: "2026-01-01" });
     const old = await legacyClient({ receivingCashAccountId: legacyAcct, goLiveDate: day("2026-12-20") });
     expect(await ready(old.id)).toEqual({ account: true, clearing: false, goLive: true, numbering: true, books: true });
     const c = (await getIntegrationReadiness(fx.admin, await listApiClients(fx.admin)))[old.id]!.find((i) => i.id === "clearing")!;

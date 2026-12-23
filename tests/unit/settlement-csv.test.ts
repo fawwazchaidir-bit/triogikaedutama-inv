@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  HEADER_ALIASES, SETTLEMENT_MAX_CHARS, SETTLEMENT_MAX_ROWS, canonicalizeCsvText, classifyStatus, cleanText, detectDateFormat, echo, isFraudAccept, mapHeaders,
-  neutralizeFormula, normalizeHeader, parseReportDate, parseRupiah, parseSettlementCsv, restoreFormula, type SettlementCsvOk,
+  HEADER_ALIASES, SETTLEMENT_MAX_CHARS, SETTLEMENT_MAX_ROWS, canonicalizeCsvText, classifyDateHeader, classifyStatus, cleanText, detectDateFormat, echo, isFraudAccept, mapHeaders,
+  neutralizeFormula, normalizeHeader, parseReportDate, parseRupiah, parseSettlementCsv, restoreFormula, type SettlementCsvOk, type SettlementDateRole,
 } from "@/lib/integration/settlement-csv";
 
 /**
@@ -214,5 +214,101 @@ describe("tanggal & status & hash", () => {
   it("canonicalizeCsvText: BOM dibuang dan akhir baris dinormalkan (berkas yang sama dengan CRLF/BOM = isi yang sama untuk SHA-256)", () => {
     expect(canonicalizeCsvText("\uFEFFa,b\r\n1,2\r\n")).toBe("a,b\n1,2\n");
     expect(canonicalizeCsvText("a,b\r1,2")).toBe("a,b\n1,2");
+  });
+});
+
+// ───────────────────────────── R7-F1 (T2-1): peran kolom tanggal & zona waktu ─────────────────────────────
+
+describe("R7-F1 (T2-1): peran kolom tanggal per berkas — settlement vs transaksi vs tak dikenal", () => {
+  const roleOf = (header: string | null): SettlementDateRole => classifyDateHeader(header);
+
+  it("classifyDateHeader: alias settlement → SETTLEMENT; alias transaksi → TRANSACTION; alias generik, kosong, atau asing → UNKNOWN (bentuk tulisan judul tidak berpengaruh)", () => {
+    for (const h of ["Settlement Time", "settlement_time", "SETTLEMENT-DATE", "settlement at", "Waktu Settlement", "Tanggal Settlement", "Tanggal Penyelesaian"]) expect(roleOf(h), h).toBe("SETTLEMENT");
+    for (const h of ["Transaction Time", "transaction_time", "Transaction Date", "Tanggal Transaksi", "Waktu Transaksi"]) expect(roleOf(h), h).toBe("TRANSACTION");
+    for (const h of ["Date", "Tanggal", "Time", "Paid At", "paid_at", "Created At", "", "   "]) expect(roleOf(h), h).toBe("UNKNOWN");
+    expect(roleOf(null)).toBe("UNKNOWN");
+    expect(classifyDateHeader(undefined)).toBe("UNKNOWN");
+  });
+
+  it("setiap alias peran `date` di HEADER_ALIASES punya peran yang pasti: enam pertama SETTLEMENT, empat berikutnya TRANSACTION, sisanya (paid_at, tanggal, date, time) UNKNOWN — dan urutan prioritas alias tidak berubah", () => {
+    expect(HEADER_ALIASES.date).toEqual([
+      "settlementtime", "settlementdate", "settlementat", "waktusettlement", "tanggalsettlement", "tanggalpenyelesaian",
+      "transactiontime", "transactiondate", "tanggaltransaksi", "waktutransaksi", "paidat", "tanggal", "date", "time",
+    ]);
+    expect(HEADER_ALIASES.date.map((a) => roleOf(a))).toEqual([
+      "SETTLEMENT", "SETTLEMENT", "SETTLEMENT", "SETTLEMENT", "SETTLEMENT", "SETTLEMENT", "TRANSACTION", "TRANSACTION", "TRANSACTION", "TRANSACTION", "UNKNOWN", "UNKNOWN", "UNKNOWN", "UNKNOWN",
+    ]);
+  });
+
+  it("parser: setiap baris membawa peran kolom tanggal berkasnya (peran diturunkan dari JUDUL kolom yang terpetakan, sama dengan yang disimpan di `mapping` batch)", () => {
+    const base = (hdr: string, cell: string) => ok(`Order ID,Gross Amount,${hdr},Status\nA,1000,${cell},refund`);
+    expect(base("Settlement Time", "2027-01-11 03:00:00").rows[0]).toMatchObject({ settlementDate: "2027-01-11", dateRole: "SETTLEMENT" });
+    expect(base("Transaction Time", "2027-01-10 03:00:00").rows[0]).toMatchObject({ settlementDate: "2027-01-10", dateRole: "TRANSACTION" });
+    expect(base("Tanggal", "2027-01-10").rows[0]).toMatchObject({ settlementDate: "2027-01-10", dateRole: "UNKNOWN" });
+    expect(base("Date", "2027-01-10").rows[0]).toMatchObject({ dateRole: "UNKNOWN" });
+    // berkas yang memuat KEDUA kolom: alias settlement didahulukan (perilaku lama) → peran SETTLEMENT, tanggalnya dari kolom settlement
+    const both = ok("Order ID,Gross Amount,Transaction Time,Settlement Time,Status\nA,1000,2027-01-10 03:00:00,2027-01-12 03:00:00,settlement");
+    expect(both.rows[0]).toMatchObject({ settlementDate: "2027-01-12", dateRole: "SETTLEMENT" });
+    expect(both.mapping.date?.header).toBe("Settlement Time");
+    // tanpa kolom tanggal: tanpa tanggal dan peran UNKNOWN
+    expect(ok("order_id,amount,status\nA,1000,refund").rows[0]).toMatchObject({ settlementDate: null, dateRole: "UNKNOWN" });
+    // sel tanggal kosong pada berkas ber-kolom settlement: tanggal null, peran tetap milik berkas
+    expect(base("Settlement Time", "").rows[0]).toMatchObject({ settlementDate: null, dateRole: "SETTLEMENT" });
+  });
+});
+
+describe("R7-F1 (T2-1): zona waktu dinormalkan ke WIB (UTC+7) sebelum tanggal kalender diambil; tanpa zona dianggap WIB", () => {
+  // Setiap pasangan: teks berkas → tanggal kalender WIB. Tengah malam WIB = 17:00 UTC hari sebelumnya.
+  it.each([
+    ["2027-01-10T17:30:00Z", "2027-01-11"], // 11 Jan 00:30 WIB (contoh dari instruksi)
+    ["2027-01-10T16:59:59Z", "2027-01-10"], // 10 Jan 23:59:59 WIB
+    ["2027-01-10T17:00:00Z", "2027-01-11"], // tepat 00:00 WIB
+    ["2027-01-10 17:30:00Z", "2027-01-11"], // spasi pengganti T
+    ["2027-01-10T17:30:00.123Z", "2027-01-11"], // pecahan detik
+    ["2027-01-10T17:30:00z", "2027-01-11"], // huruf kecil
+    ["2027-01-10 17:30:00 UTC", "2027-01-11"],
+    ["2027-01-10 17:30:00 GMT", "2027-01-11"],
+    ["2027-01-10T17:30:00+00:00", "2027-01-11"],
+    ["2027-01-10T17:30:00+0000", "2027-01-11"],
+    ["2027-01-11T00:30:00+07:00", "2027-01-11"], // titik waktu yang sama dengan baris pertama, ditulis dengan offset WIB
+    ["2027-01-11T00:30:00+0700", "2027-01-11"],
+    ["2027-01-11T00:30:00+07", "2027-01-11"],
+    ["2027-01-10 23:59:59 WIB", "2027-01-10"],
+    ["2027-01-10 23:30:00", "2027-01-10"], // TANPA zona: dianggap WIB (asumsi kontrak) → tidak bergeser
+    ["2027-01-10 17:30:00", "2027-01-10"], // TANPA zona: 17:30 dianggap WIB, bukan UTC
+    ["2027-01-10", "2027-01-10"],
+    ["2027-01-10T23:30:00-05:00", "2027-01-11"], // 11 Jan 04:30 UTC = 11 Jan 11:30 WIB
+    ["2027-01-10T12:00:00-05:00", "2027-01-11"], // 10 Jan 17:00 UTC = 11 Jan 00:00 WIB
+    ["2027-01-10T11:59:00-05:00", "2027-01-10"], // 10 Jan 16:59 UTC = 10 Jan 23:59 WIB
+    ["2027-01-11T00:30:00+09:00", "2027-01-10"], // 10 Jan 15:30 UTC = 10 Jan 22:30 WIB (offset di timur WIB: mundur)
+    ["2027-01-11T01:59:00+09:00", "2027-01-10"], // 10 Jan 16:59 UTC = 10 Jan 23:59 WIB
+    ["2027-01-11T02:00:00+09:00", "2027-01-11"], // 10 Jan 17:00 UTC = 11 Jan 00:00 WIB
+    ["2027-01-11T00:30:00+08:00", "2027-01-10"], // 10 Jan 16:30 UTC = 10 Jan 23:30 WIB
+    ["2027-01-10T20:00:00+05:30", "2027-01-10"], // 10 Jan 14:30 UTC = 10 Jan 21:30 WIB (offset setengah jam)
+    ["2027-01-10T23:00:00+05:30", "2027-01-11"], // 10 Jan 17:30 UTC = 11 Jan 00:30 WIB
+    ["2026-12-31T17:00:00Z", "2027-01-01"], // pergantian tahun
+    ["2028-02-28T17:30:00Z", "2028-02-29"], // tahun kabisat
+    ["2028-02-29T17:30:00Z", "2028-03-01"],
+    ["2027-02-28T17:30:00Z", "2027-03-01"], // bukan kabisat
+    ["10/01/2027 17:30:00 Z", "2027-01-11"], // dd/mm/yyyy berzona
+    ["10-Jan-2027 17:30:00Z", "2027-01-11"],
+  ])("%s → %s", (raw, want) => { expect(parseReportDate(raw, "DMY")).toBe(want); });
+
+  it("jam tak sah pada teks berzona = tanggal tak terbaca (null → baris tanpa tanggal, gagal-aman); tanpa zona jam tidak dibaca sama sekali (perilaku lama)", () => {
+    expect(parseReportDate("2027-01-10T25:00:00Z", "DMY")).toBeNull();
+    expect(parseReportDate("2027-01-10T17:61:00Z", "DMY")).toBeNull();
+    expect(parseReportDate("2027-01-10T17:30:00+25:00", "DMY")).toBeNull();
+    expect(parseReportDate("2027-01-10T17:30:00+07:75", "DMY")).toBeNull();
+    expect(parseReportDate("2027-02-30T17:30:00Z", "DMY")).toBeNull();
+    expect(parseReportDate("2027-01-10 25:00:00", "DMY")).toBe("2027-01-10");
+  });
+
+  it("pada berkas: tanggal yang disimpan pada baris adalah tanggal WIB hasil normalisasi (UTC dan WIB di sekitar tengah malam)", () => {
+    const r = ok([
+      "Order ID,Gross Amount,Settlement Time,Status",
+      "A,1000,2027-01-10T17:30:00Z,refund", "B,1000,2027-01-11 00:10:00,settlement", "C,1000,2027-01-10T16:30:00Z,settlement", "D,1000,2027-01-11T00:30:00+07:00,settlement",
+    ].join("\n"));
+    expect(r.rows.map((x) => [x.orderId, x.settlementDate])).toEqual([["A", "2027-01-11"], ["B", "2027-01-11"], ["C", "2027-01-10"], ["D", "2027-01-11"]]);
+    expect(r.issues).toEqual([]);
   });
 });

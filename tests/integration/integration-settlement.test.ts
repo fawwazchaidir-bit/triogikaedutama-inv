@@ -372,17 +372,25 @@ describe("perubahan status tidak diam-diam: dibalik → tercatat di audit dan te
     expect(ch[0]!.after).toMatchObject({ status: "COCOK" });
   });
 
-  it("SELISIH dengan alasan berbeda pada berkas berikut → diperbarui (UPDATED_SELISIH, diaudit sebagai mismatch); alasan sama → tidak ditulis ulang", async () => {
+  it("SELISIH dengan alasan berbeda pada berkas berikut → diperbarui (UPDATED_SELISIH, diaudit sebagai mismatch); alasan sama DAN nominal laporan serta isi baris dasar sama → tidak ditulis ulang; alasan sama tetapi nominal laporan berubah → ditulis ulang (R7-F3)", async () => {
     await web("SIM-0001", {}, "sim-trx-0001");
     await imp(csv(line("SIM-0001", "sim-trx-0001", "1")), "a.csv");
     const first = await matchOf("SIM-0001");
-    await imp(csv(line("SIM-0001", "sim-trx-0001", "2")), "b.csv"); // alasan sama (NOMINAL_BERBEDA)
+    // R7-F3 (T2-3): aturan lama di tes ini ("alasan sama → tidak ditulis ulang" walau nominal laporan 1 → 2) adalah cacat T2-3 itu sendiri; kini yang tidak ditulis ulang adalah bukti yang SAMA
+    // (alasan NOMINAL_BERBEDA, nominal laporan 1, isi baris dasar sama) di berkas lain: letak baris dan tanggal baris berbeda tidak dihitung.
+    const same = await imp(csv(line("ASING-1", "asing-trx", "1"), line("SIM-0001", "sim-trx-0001", "1", "settlement", { date: "2027-02-05 03:00:00" })), "b.csv");
+    expect(same.changes).toEqual([]);
     expect(await matchOf("SIM-0001")).toMatchObject({ batchId: first.batchId, reportAmount: 1n });
+    // alasan SAMA (NOMINAL_BERBEDA) tetapi nominal laporan berubah 1 → 2: baris pencocokan ditulis ulang dengan batch baru, rincian dan nominal laporan diperbarui
+    const revised = await imp(csv(line("SIM-0001", "sim-trx-0001", "2")), "b2.csv");
+    expect(revised.changes[0]).toMatchObject({ change: "UPDATED_SELISIH", from: "SELISIH", to: "SELISIH", reason: "NOMINAL_BERBEDA" });
+    expect(await matchOf("SIM-0001")).toMatchObject({ status: "SELISIH", reasonCode: "NOMINAL_BERBEDA", batchId: revised.batch.id, reportAmount: 2n });
+    expect((await matchOf("SIM-0001")).reasonDetail).toContain("Rp2");
     const res = await imp(csv(line("SIM-0001", "sim-trx-0001", "1004440", "expire")), "c.csv"); // alasan lain
     expect(res.changes[0]).toMatchObject({ change: "UPDATED_SELISIH", reason: "STATUS_BUKAN_SETTLEMENT" });
     expect(await matchOf("SIM-0001")).toMatchObject({ status: "SELISIH", reasonCode: "STATUS_BUKAN_SETTLEMENT", batchId: res.batch.id });
     expect(await audits("integration.settlement.status-changed")).toHaveLength(0); // SELISIH → SELISIH bukan pembalikan keputusan
-    expect(await audits("integration.settlement.mismatch")).toHaveLength(2);
+    expect(await audits("integration.settlement.mismatch")).toHaveLength(3); // a.csv (baru), b2.csv (nominal laporan berubah), c.csv (alasan lain); b.csv tidak menulis apa pun
   });
 });
 

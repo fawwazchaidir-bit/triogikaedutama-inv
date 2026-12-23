@@ -26,6 +26,13 @@ import { uuid } from "@/lib/validation/common";
  * Pesan galat menyebut JENIS dan jumlah jejak yang menghalangi (409 CLEARING_ACCOUNT_HAS_ACTIVITY).
  * Jurnal manual pada akun bagan akun kas tidak dihitung: sistem sudah melarangnya (`cash-accounts.ts`, `journals.ts`, `accrual-journals.ts`, `vendor-bills.ts`).
  *
+ * AKUN BAGAN KHUSUS (R7-F4; temuan audit tahap 2 T2-4): buku besar dan neraca menghitung saldo per AKUN BAGAN (`coaAccountId`), bukan per akun kas. Bila akun penampung memakai akun bagan
+ * yang sama dengan rekening bank (mis. 1-1200 Bank), saldo Midtrans "dalam penyelesaian" bercampur dengan saldo bank — padahal tujuan #108 justru memisahkannya, dan tidak ada keunikan
+ * `coaAccountId` di basis data. Penandaan DITOLAK (409 CLEARING_ACCOUNT_SHARES_COA) bila akun kas LAIN — siapa pun: kas atau bank, aktif atau nonaktif, bertanda atau tidak — memakai akun
+ * bagan yang sama dengan calon (`findCoaSharers`). Pemeriksaan berjalan di transaksi yang sama dengan pemeriksaan jejak, sesudah kunci akun `FOR UPDATE`, dan mengunci baris akun bagannya
+ * `FOR UPDATE` (bertabrakan dengan `FOR KEY SHARE` dari FK pembuatan akun kas lain): akun kas yang SEDANG dibuat dengan akun bagan itu ditunggu lalu terlihat. Jalan keluarnya: Administrator
+ * membuat akun bagan aset lancar BARU khusus Midtrans (mis. 1-1210 "Midtrans (dalam penyelesaian)") lebih dulu, lalu akun kas/bank barunya memakai akun bagan itu.
+ *
  * Penyerialan terhadap penulisan jejak baru (READ COMMITTED): pemeriksaan jejak berjalan SETELAH `exclusiveLockAccount` (FOR UPDATE) dalam transaksi yang sama.
  * Semua penulis jejak mengunci baris akun: pencatat pembayaran/entri/transfer lewat `shareLockCashAccount` (FOR SHARE), sedangkan baris yang memuat FK ke akun
  * (rekening koran, pencocokan, DP invoice, pemeriksaan pembayaran) otomatis mengambil FOR KEY SHARE pada baris akun — keduanya bertabrakan dengan FOR UPDATE; ubah saldo awal
@@ -124,21 +131,52 @@ export function accountInUseMessage(accountName: string, traces: AccountTrace[])
     + `Buat akun kas/bank baru, mis. "Midtrans (dalam penyelesaian)" dengan saldo awal 0, di Pengaturan → Keuangan → Akun kas & bank, lalu tetapkan akun baru itu.`;
 }
 
+export interface CoaSharer { id: string; name: string; kind: "KAS" | "BANK"; isActive: boolean }
+
+/**
+ * Akun kas/bank LAIN (siapa pun: kas atau bank, aktif atau nonaktif, bertanda penampung atau tidak) yang memakai akun bagan yang sama dengan `a` (R7-F4, T2-4), urut nama.
+ * Mengunci baris akun bagan `FOR UPDATE` lebih dulu: pembuatan akun kas lain yang SEDANG berjalan dengan akun bagan itu memegang `FOR KEY SHARE` (FK) pada baris yang sama, jadi pemeriksaan
+ * menunggunya selesai lalu melihat barisnya (READ COMMITTED: kueri sesudah kunci memakai snapshot baru). Panggil di dalam transaksi SETELAH `exclusiveLockAccount`.
+ */
+export async function findCoaSharers(tx: Tx, a: { id: string; coaAccountId: string }): Promise<CoaSharer[]> {
+  await tx.$queryRaw`SELECT id FROM coa_accounts WHERE id = ${a.coaAccountId}::uuid FOR UPDATE`;
+  return tx.cashAccount.findMany({
+    where: { coaAccountId: a.coaAccountId, NOT: { id: a.id } }, select: { id: true, name: true, kind: true, isActive: true }, orderBy: { name: "asc" },
+  });
+}
+
+/** Pesan baku (Indonesia) untuk akun penampung yang berbagi akun bagan: menyebut akun bagannya, SEMUA akun yang berbagi, akibatnya, dan cara memperbaikinya. */
+export function sharedCoaMessage(accountName: string, coa: { code: string; name: string }, sharers: CoaSharer[]): string {
+  const labels = sharers.map((s) => `"${s.name}"${s.isActive ? "" : " (nonaktif)"}`);
+  const list = labels.length > 1 ? `${labels.slice(0, -1).join(", ")} dan ${labels[labels.length - 1]}` : labels[0]!;
+  return `Akun "${accountName}" memakai akun bagan ${coa.code} (${coa.name}) yang juga dipakai akun kas/bank lain: ${list}. Saldo akun penampung akan bercampur dengan saldo akun itu di buku besar dan neraca, `
+    + `padahal akun penampung payment gateway wajib terpisah (keputusan CEO #108). `
+    + `Buat akun bagan aset lancar BARU khusus Midtrans (mis. 1-1210 "Midtrans (dalam penyelesaian)", jenis Aset, tanpa centang "Dapat dipilih pada pencatatan kas manual") di Pengaturan → Keuangan → Bagan akun, `
+    + `buat akun kas/bank baru yang memakai akun bagan itu (saldo awal 0), lalu tetapkan akun baru itu.`;
+}
+
 /**
  * Tetapkan akun kas/bank AKTIF sebagai akun penampung payment gateway ("Tetapkan sebagai akun penampung gateway"). Hanya Administrator; diaudit.
  * Hanya AKUN BARU yang masih bersih (tanpa jejak, lihat `findAccountTraces`) yang dapat ditandai; akun berjejak ditolak 409 CLEARING_ACCOUNT_HAS_ACTIVITY.
+ * Akun bagannya juga harus KHUSUS (R7-F4): akun kas lain yang memakai akun bagan yang sama menolak penandaan 409 CLEARING_ACCOUNT_SHARES_COA (`findCoaSharers`).
  */
 export async function designateClearingAccount(actor: Actor, raw: unknown): Promise<ClearingAccountDto> {
   assertCan(actor, "integration:manage");
   const { cashAccountId } = parseInput(clearingDesignateSchema, raw);
   await transaction(async (tx) => {
     await exclusiveLockAccount(tx, cashAccountId);
-    const a = await tx.cashAccount.findUniqueOrThrow({ where: { id: cashAccountId }, select: { name: true, kind: true, isActive: true, openingBalance: true } });
+    const a = await tx.cashAccount.findUniqueOrThrow({ where: { id: cashAccountId }, select: { name: true, kind: true, isActive: true, openingBalance: true, coaAccountId: true, coaAccount: { select: { code: true, name: true } } } });
     if (!a.isActive) throw Errors.validation("Akun kas/bank tidak aktif.", { cashAccountId: "Pilih akun aktif" });
     if (await isClearingAccount(tx, cashAccountId)) throw Errors.conflict(`Akun "${a.name}" sudah ditetapkan sebagai akun penampung payment gateway.`);
     const traces = await findAccountTraces(tx, { id: cashAccountId, openingBalance: a.openingBalance });
     if (traces.length > 0) {
       throw Errors.conflict(accountInUseMessage(a.name, traces), { reason: "CLEARING_ACCOUNT_HAS_ACTIVITY", traces: traces.map((t) => ({ kind: t.kind, count: t.count })) });
+    }
+    const sharers = await findCoaSharers(tx, { id: cashAccountId, coaAccountId: a.coaAccountId });
+    if (sharers.length > 0) {
+      throw Errors.conflict(sharedCoaMessage(a.name, a.coaAccount, sharers), {
+        reason: "CLEARING_ACCOUNT_SHARES_COA", coa: { code: a.coaAccount.code, name: a.coaAccount.name }, sharedWith: sharers.map((x) => ({ id: x.id, name: x.name, kind: x.kind, isActive: x.isActive })),
+      });
     }
     await tx.integrationClearingAccount.create({ data: { cashAccountId, designatedById: actor.userId } });
     await writeAudit(tx, actor, {

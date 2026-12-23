@@ -3445,5 +3445,1048 @@
         "file": "tests/integration/lms-sales-raw-rejections.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-F1-role-ignored",
+    "why": "R7-F1 (T2-1): peran kolom tanggal diabaikan — baris berperan tanggal LAIN (settlement vs transaksi) ikut dihitung lebih baru dan menggantikan refund/fraud (refund bertanggal transaksi hilang oleh settlement 11 Jan)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "dateOf(x)! > latest && roleOf(x) === role",
+    "replace": "dateOf(x)! > latest && true",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-unknown-role-replaces",
+    "why": "R7-F1 (T2-1): peran TAK DIKENAL (judul generik, batch lama tanpa judul tanggal) diperlakukan seperti peran yang dikenal — sesama peran tak dikenal saling menggantikan dan baris lengket batch lama dapat dihapus",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "const roleLocked = role === null || role === \"UNKNOWN\";",
+    "replace": "const roleLocked = role === null;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-mixed-roles-replace",
+    "why": "R7-F1 (T2-1): baris lengket berperan CAMPUR (challenge bertanggal settlement + refund bertanggal transaksi) dianggap berperan seperti baris lengket pertama — sebagian bukti lengket dapat dihapus oleh peran yang cocok dengan salah satunya",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "stickyRoles.length === 1 ? stickyRoles[0]! : null",
+    "replace": "stickyRoles[0]!",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-dedupe-ignores-role",
+    "why": "R7-F1 (T2-1): kunci baris kembar tidak memuat peran tanggal — dua refund bertanggal sama dengan peran berbeda dilebur dan hasilnya bergantung pada urutan tiba",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "const kr = `${k}\\u0002${e.row.dateRole}`;",
+    "replace": "const kr = k;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-history-role-lost",
+    "why": "R7-F1 (T2-1): peran tanggal baris riwayat tidak dibawa dari batch asalnya (semua baris tersimpan dianggap berperan settlement) — refund bertanggal transaksi yang tersimpan tergantikan oleh settlement 11 Jan",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "dateRole: classifyDateHeader(typeof mapping.date === \"string\" ? mapping.date : null),",
+    "replace": "dateRole: \"SETTLEMENT\",",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-history-role-not-from-mapping",
+    "why": "R7-F1 (T2-1): peran baris riwayat tidak dibaca dari judul kolom tanggal di `mapping` batch (semua baris tersimpan berperan tak dikenal) — refund tersimpan tidak pernah dapat digantikan walau peran barisnya sama",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "classifyDateHeader(typeof mapping.date === \"string\" ? mapping.date : null)",
+    "replace": "classifyDateHeader(null)",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-parser-role-always-settlement",
+    "why": "R7-F1 (T2-1): parser memberi semua baris peran settlement tanpa melihat judul kolom tanggal berkasnya (kolom transaction_time dianggap settlement_time)",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "const dateRole = classifyDateHeader(mapping.date?.header);",
+    "replace": "const dateRole = \"SETTLEMENT\" as const;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-transaction-header-as-settlement",
+    "why": "R7-F1 (T2-1): judul kolom tanggal transaksi (transaction_time/tanggal transaksi) diklasifikasikan sebagai settlement",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "if ((TRANSACTION_DATE_ALIASES as readonly string[]).includes(k)) return \"TRANSACTION\";",
+    "replace": "if ((TRANSACTION_DATE_ALIASES as readonly string[]).includes(k)) return \"SETTLEMENT\";",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-generic-header-as-settlement",
+    "why": "R7-F1 (T2-1): judul generik atau tak dikenal (\"Date\", \"Tanggal\", batch lama tanpa judul) diklasifikasikan sebagai settlement, bukan tak dikenal (gagal-aman hilang)",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "return \"TRANSACTION\";\n  return \"UNKNOWN\";\n}",
+    "replace": "return \"TRANSACTION\";\n  return \"SETTLEMENT\";\n}",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-zone-dropped",
+    "why": "R7-F1 (T2-1): zona waktu dibuang tanpa konversi (2027-01-10T17:30:00Z tetap 10 Jan, padahal 11 Jan 00:30 WIB)",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "if (shiftDays === 0) return day;",
+    "replace": "return day;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-offset-sign",
+    "why": "R7-F1 (T2-1): tanda offset zona terbalik saat dinormalkan ke WIB (UTC−5 dan UTC+9 bergeser ke arah yang salah)",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "const wibMinutes = hour * 60 + minute - offset + WIB_OFFSET_MINUTES;",
+    "replace": "const wibMinutes = hour * 60 + minute + offset + WIB_OFFSET_MINUTES;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-unzoned-as-utc",
+    "why": "R7-F1 (T2-1): teks tanpa zona dianggap UTC, bukan WIB (asumsi kontrak dibalik: '2027-01-10 17:30:00' menjadi 11 Jan)",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "const z = ZONED_TIME.exec(s);",
+    "replace": "const z = ZONED_TIME.exec(/(Z|UTC|GMT|WIB|[+-]\\d{2}(:?\\d{2})?)$/i.test(s) ? s : `${s}Z`);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-date-from-text-prefix",
+    "why": "R7-F1 (T2-1): tanggal baris diambil sebagai teks (10 karakter pertama berformat ISO) sebelum normalisasi zona — tanggal berzona dibandingkan sebagai teks, bukan sebagai titik waktu WIB",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "settlementDate = parseReportDate(rawDate, dateFormat);",
+    "replace": "settlementDate = /^\\d{4}-\\d{2}-\\d{2}/.exec(rawDate)?.[0] ?? parseReportDate(rawDate, dateFormat);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F2-replaced-returns-cocok-unchecked",
+    "why": "R7-F2 (T2-2): bila baris lengket digantikan, keputusan atas berkas baru dibuang (kembali COCOK tanpa memeriksa base) — pending tanpa tanggal atau nominal beda 14 Jan di berkas yang sama diabaikan",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "if (ownDecision.status === \"SELISIH\") return { ...ownDecision, verdicts: base.verdicts };",
+    "replace": "if (ownDecision.status === \"SELISIH\" && false) return { ...ownDecision, verdicts: base.verdicts };",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-supersede-base.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F2-own-includes-superseded-sticky",
+    "why": "R7-F2 (T2-2): keputusan berkas baru dihitung atas SEMUA barisnya termasuk baris lengket yang sudah tergantikan — refund 15 Jan + settlement 20 Jan dalam satu berkas (COCOK) menjadi SELISIH REFUND_CHARGEBACK",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": ".filter((v) => v.verdict.ok || !isStickyReason(v.verdict.reason)).map((v) => v.row);",
+    "replace": ".map((v) => v.row);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-supersede-base.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F2-undated-bad-row-ignored",
+    "why": "R7-F2 (T2-2): baris bermasalah TANPA tanggal di berkas baru tidak dihitung saat baris lengket tergantikan (contoh audit: settlement 20 Jan + pending tanpa tanggal ⇒ COCOK)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": ".filter((v) => v.verdict.ok || !isStickyReason(v.verdict.reason))",
+    "replace": ".filter((v) => v.verdict.ok || (!isStickyReason(v.verdict.reason) && v.row.settlementDate !== null))",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-supersede-base.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F2-older-bad-row-ignored",
+    "why": "R7-F2 (T2-2): baris bermasalah bertanggal SAMA atau LEBIH LAMA daripada baris lengket (NOMINAL_BERBEDA 14 Jan vs refund 15 Jan) tidak dihitung — berkas baru hanya dinilai dari baris yang lebih baru",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": ".filter((v) => v.verdict.ok || !isStickyReason(v.verdict.reason))",
+    "replace": ".filter((v) => v.verdict.ok || (!isStickyReason(v.verdict.reason) && (v.row.settlementDate === null || dayStamp(v.row.settlementDate) > (latest ?? 0))))",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-supersede-base.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F2-other-role-bad-row-ignored",
+    "why": "R7-F2 (T2-2): baris bermasalah berperan tanggal LAIN (transaksi vs settlement) atau tak dikenal tidak dihitung saat baris lengket tergantikan — baris yang tidak dapat dibandingkan dianggap tidak ada",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": ".filter((v) => v.verdict.ok || !isStickyReason(v.verdict.reason))",
+    "replace": ".filter((v) => v.verdict.ok || (!isStickyReason(v.verdict.reason) && v.row.dateRole === role))",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-supersede-base.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F2-verdicts-only-own-rows",
+    "why": "R7-F2 (T2-2): penilaian per baris (dasar rincian impor) hanya memuat baris non-lengket berkas baru — baris refund yang tergantikan hilang dari rincian per baris",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "return { ...ownDecision, verdicts: base.verdicts };",
+    "replace": "return ownDecision;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-supersede-base.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F2-reason-from-base-incl-superseded",
+    "why": "R7-F2 (T2-2): alasan/dasar SELISIH diambil dari keputusan berkas baru MENYELURUH (termasuk refund yang sudah tergantikan) — alasan REFUND_CHARGEBACK yang sudah gugur tetap tampil",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "return { ...ownDecision, verdicts: base.verdicts };",
+    "replace": "return base;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-supersede-base.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-same-ignores-report-amount",
+    "why": "R7-F3 (T2-3): keadaan SELISIH dianggap sama walau NOMINAL LAPORAN (baris dasar) berubah — selisih Rp2.500 → Rp5.000.000 pada alasan sama tidak membuka tinjauan",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "stored.reportAmount === next.basis.grossAmount && ",
+    "replace": "",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-same-ignores-evidence-text",
+    "why": "R7-F3 (T2-3): keadaan SELISIH dianggap sama walau ISI baris dasar berubah (pending → deny, ID transaksi lain, fraud challenge → deny) selama alasan dan nominal sama",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": " && evidenceCore(stored.reasonDetail) === evidenceCore(next.detail)",
+    "replace": "",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-same-ignores-reason-code",
+    "why": "R7-F3 (T2-3): kolom kode alasan tersimpan tidak dibandingkan (hanya teks rincian) — kode alasan lain dengan rincian dan nominal yang sama dianggap keadaan sama",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "stored.reasonCode === next.reason && ",
+    "replace": "",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-core-keeps-row-position",
+    "why": "R7-F3 (T2-3): inti bukti tidak membuang letak baris (\"Baris N\", \"(berkas F)\", tanggal) — impor ulang bukti yang sama di baris/berkas lain menggugurkan tinjauan",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "let s = (detail ?? \"\").replace(DETAIL_WHERE, \"\");",
+    "replace": "let s = detail ?? \"\";",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-core-keeps-lengket-explanation",
+    "why": "R7-F3 (T2-3): inti bukti tidak membuang penjelasan lengket (\" — LENGKET: …\") — penjelasan yang muncul/berubah karena himpunan bukti lain menggugurkan tinjauan",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "if (at >= 0) s = s.slice(0, at);",
+    "replace": "if (at >= 0) s = s;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-core-keeps-extra-count",
+    "why": "R7-F3 (T2-3): inti bukti tidak membuang \"(+k baris bermasalah lain)\" — batas yang disengaja (baris bermasalah tambahan beralasan sama tidak membuka tinjauan) hilang",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "return s.replace(DETAIL_EXTRA, \"\");",
+    "replace": "return s;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-where-regex-drops-date-part",
+    "why": "R7-F3 (T2-3): awalan letak baris tidak mengenali \", tanggal YYYY-MM-DD\" — rincian alasan lengket (baris dasar bertanggal) tidak terpotong awalannya",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "(?:, tanggal \\d{4}-\\d{2}-\\d{2})?: /;",
+    "replace": ": /;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-where-regex-drops-file-part",
+    "why": "R7-F3 (T2-3): awalan letak baris tidak mengenali \"(berkas F)\" — baris dasar yang berpindah dari berkas baru ke riwayat (laporan lama diimpor ulang) menggugurkan tinjauan",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "(?: \\(berkas [\\s\\S]*?\\))?",
+    "replace": "",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-planner-reason-only",
+    "why": "R7-F3 (T2-3): perencana impor kembali ke aturan lama — SELISIH → SELISIH dengan kode alasan sama selalu UNCHANGED (nominal laporan/rincian/batch tidak diperbarui, tinjauan lama tetap berlaku)",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "isSameSelisihState({ reasonCode: match.reasonCode, reasonDetail: match.reasonDetail, reportAmount: match.reportAmount === null ? null : Number(match.reportAmount) }, decision) ? \"UNCHANGED\" : \"UPDATED_SELISIH\"",
+    "replace": "match.reasonCode === decision.reason ? \"UNCHANGED\" : \"UPDATED_SELISIH\"",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-planner-always-rewrite",
+    "why": "R7-F3 (T2-3): perencana impor selalu menulis ulang SELISIH → SELISIH — impor ulang bukti yang sama menggugurkan tinjauan (dan menggandakan audit)",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "isSameSelisihState({ reasonCode: match.reasonCode, reasonDetail: match.reasonDetail, reportAmount: match.reportAmount === null ? null : Number(match.reportAmount) }, decision) ? \"UNCHANGED\" : \"UPDATED_SELISIH\"",
+    "replace": "false ? \"UNCHANGED\" : \"UPDATED_SELISIH\"",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-rewrite-keeps-old-batch",
+    "why": "R7-F3 (T2-3): penulisan ulang SELISIH → SELISIH tidak memberi batch baru — batchId lama tetap, sehingga catatan tinjauan lama (batchIdAtReview) tetap berlaku",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "matchedAt: null, batchId: batch.id, reasonCode: d.reason,",
+    "replace": "matchedAt: null, batchId: p.change === \"UPDATED_SELISIH\" ? p.match.batchId : batch.id, reasonCode: d.reason,",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-rewrite-keeps-old-detail",
+    "why": "R7-F3 (T2-3): penulisan ulang SELISIH → SELISIH tidak memperbarui rincian alasan — halaman masih menampilkan rincian lama",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "reasonDetail: (d.detail ?? \"\").slice(0, SETTLEMENT_REASON_DETAIL_MAX), reportAmount: BigInt(d.basis.grossAmount),",
+    "replace": "reasonDetail: p.change === \"UPDATED_SELISIH\" ? p.match.reasonDetail : (d.detail ?? \"\").slice(0, SETTLEMENT_REASON_DETAIL_MAX), reportAmount: BigInt(d.basis.grossAmount),",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-rewrite-keeps-old-report-amount",
+    "why": "R7-F3 (T2-3): penulisan ulang SELISIH → SELISIH tidak memperbarui nominal laporan — halaman masih menampilkan nominal lama",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "reasonDetail: (d.detail ?? \"\").slice(0, SETTLEMENT_REASON_DETAIL_MAX), reportAmount: BigInt(d.basis.grossAmount),",
+    "replace": "reasonDetail: (d.detail ?? \"\").slice(0, SETTLEMENT_REASON_DETAIL_MAX), reportAmount: p.change === \"UPDATED_SELISIH\" ? p.match.reportAmount : BigInt(d.basis.grossAmount),",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-no-rejection",
+    "why": "R7-F4 (T2-4): akun kas lain berbagi akun bagan ditemukan tetapi penandaan tidak ditolak (pemeriksaan keberbagian dinonaktifkan) — saldo Midtrans bercampur dengan saldo bank",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "if (sharers.length > 0) {",
+    "replace": "if (false as boolean) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-ignore-inactive-sharers",
+    "why": "R7-F4 (T2-4): hanya akun kas lain yang AKTIF dihitung berbagi — rekening lama nonaktif pada akun bagan yang sama lolos (saldo/jejaknya tetap tercampur di buku besar)",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "where: { coaAccountId: a.coaAccountId, NOT: { id: a.id } }",
+    "replace": "where: { coaAccountId: a.coaAccountId, isActive: true, NOT: { id: a.id } }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-same-kind-only-ignored",
+    "why": "R7-F4 (T2-4): akun kas lain berjenis KAS tidak dihitung berbagi (hanya BANK) — Kas Kecil pada 1-1100 tidak menghalangi akun penampung memakai 1-1100",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "where: { coaAccountId: a.coaAccountId, NOT: { id: a.id } }",
+    "replace": "where: { coaAccountId: a.coaAccountId, kind: \"BANK\", NOT: { id: a.id } }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-ignore-marked-sharers",
+    "why": "R7-F4 (T2-4): akun kas lain yang sudah bertanda akun penampung tidak dihitung berbagi — dua akun penampung dapat berbagi satu akun bagan",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "where: { coaAccountId: a.coaAccountId, NOT: { id: a.id } }",
+    "replace": "where: { coaAccountId: a.coaAccountId, clearingMark: null, NOT: { id: a.id } }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-self-counts-as-sharer",
+    "why": "R7-F4 (T2-4): akun calon dihitung sebagai akun yang berbagi dengan dirinya sendiri (pengecualian id dihapus) — akun bagan baru khusus pun ditolak",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "where: { coaAccountId: a.coaAccountId, NOT: { id: a.id } }",
+    "replace": "where: { coaAccountId: a.coaAccountId }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-no-coa-lock",
+    "why": "R7-F4 (T2-4): baris akun bagan tidak dikunci — akun kas lain yang SEDANG dibuat dengan akun bagan itu (belum commit) tidak ditunggu dan lolos dari pemeriksaan (balapan)",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "await tx.$queryRaw`SELECT id FROM coa_accounts WHERE id = ${a.coaAccountId}::uuid FOR UPDATE`;",
+    "replace": "/* tanpa kunci akun bagan */",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-coa-lock-too-weak",
+    "why": "R7-F4 (T2-4): baris akun bagan dikunci FOR NO KEY UPDATE yang TIDAK bertabrakan dengan FOR KEY SHARE (kunci FK pembuatan akun kas) — pembuatan akun kas bersamaan tidak ditunggu",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "FROM coa_accounts WHERE id = ${a.coaAccountId}::uuid FOR UPDATE`",
+    "replace": "FROM coa_accounts WHERE id = ${a.coaAccountId}::uuid FOR NO KEY UPDATE`",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-wrong-reason-code",
+    "why": "R7-F4 (T2-4): penolakan memakai kode alasan jejak (CLEARING_ACCOUNT_HAS_ACTIVITY), bukan kode berbagi akun bagan — penelepon tidak dapat membedakan penyebabnya",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "reason: \"CLEARING_ACCOUNT_SHARES_COA\"",
+    "replace": "reason: \"CLEARING_ACCOUNT_HAS_ACTIVITY\"",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-shared-with-first-only",
+    "why": "R7-F4 (T2-4): daftar terstruktur sharedWith hanya memuat akun pertama yang berbagi — akun lain yang berbagi tidak terlihat penelepon",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "sharedWith: sharers.map(",
+    "replace": "sharedWith: sharers.slice(0, 1).map(",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-message-first-sharer-only",
+    "why": "R7-F4 (T2-4): pesan galat hanya menyebut akun pertama yang berbagi akun bagan — Administrator tidak melihat semua akun yang harus dipisahkan",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const labels = sharers.map((s) =>",
+    "replace": "const labels = sharers.slice(0, 1).map((s) =>",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-message-hides-inactive",
+    "why": "R7-F4 (T2-4): pesan galat tidak menandai akun yang berbagi sebagai nonaktif — Administrator tidak tahu mengapa akun yang tak terlihat di daftar aktif memblokir",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "${s.isActive ? \"\" : \" (nonaktif)\"}",
+    "replace": "${\"\"}",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-message-without-coa-code",
+    "why": "R7-F4 (T2-4): pesan galat tidak menyebut akun bagan yang berbagi (kode dan nama) — Administrator tidak tahu akun bagan mana yang harus diganti",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "memakai akun bagan ${coa.code} (${coa.name}) yang juga dipakai",
+    "replace": "memakai akun bagan yang juga dipakai",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-message-without-remedy",
+    "why": "R7-F4 (T2-4): pesan galat tidak menyebut jalan keluarnya (buat akun bagan aset lancar BARU khusus Midtrans) — hanya melarang tanpa petunjuk",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "Buat akun bagan aset lancar BARU khusus Midtrans",
+    "replace": "Pilih akun bagan lain",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-check-skipped-when-traces-empty-only",
+    "why": "R7-F4 (T2-4): pemeriksaan keberbagian hanya dijalankan bila ada jejak — akun kosong yang berbagi akun bagan (kasus utama T2-4: akun baru) lolos",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const sharers = await findCoaSharers(tx, { id: cashAccountId, coaAccountId: a.coaAccountId });",
+    "replace": "const sharers = traces.length > 0 ? await findCoaSharers(tx, { id: cashAccountId, coaAccountId: a.coaAccountId }) : [];",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F5-refund-after-trx-id",
+    "why": "R7-F5 (T2-5): baris refund/chargeback ber-ID transaksi lain jatuh ke TRANSAKSI_BERBEDA lagi (urutan lama: ID transaksi sebelum status) — kabar refund tidak lengket dan terhapus oleh impor ulang laporan lama",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "if (kind === \"REFUND\") return no(\"REFUND_CHARGEBACK\"",
+    "replace": "if (kind === \"REFUND\" && (row.transactionId === null || row.transactionId === expected.midtransTransactionId)) return no(\"REFUND_CHARGEBACK\"",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-refund-other-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F5-refund-word-only",
+    "why": "R7-F5 (T2-5): hanya status persis \"refund\" yang didahulukan atas ID transaksi lain; chargeback, partial_refund, dan pengembalian ber-ID lain tetap TRANSAKSI_BERBEDA",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "if (kind === \"REFUND\") return no(\"REFUND_CHARGEBACK\"",
+    "replace": "if (kind === \"REFUND\" && (row.transactionId === null || row.transactionId === expected.midtransTransactionId || row.statusText === \"refund\")) return no(\"REFUND_CHARGEBACK\"",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-refund-other-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F5-fraud-after-trx-id",
+    "why": "R7-F5 (T2-5): capture dengan fraud bukan accept ber-ID transaksi lain jatuh ke TRANSAKSI_BERBEDA (fraud tidak didahulukan atas ID transaksi) — kabar fraud tidak lengket",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "row.fraudStatusText !== null && !isFraudAccept(row.fraudStatusText)) {",
+    "replace": "row.fraudStatusText !== null && !isFraudAccept(row.fraudStatusText) && (row.transactionId === null || row.transactionId === expected.midtransTransactionId)) {",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-refund-other-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F5-fraud-challenge-only",
+    "why": "R7-F5 (T2-5): hanya fraud \"challenge\" yang didahulukan atas ID transaksi lain; fraud \"deny\" ber-ID lain tetap TRANSAKSI_BERBEDA",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "row.fraudStatusText !== null && !isFraudAccept(row.fraudStatusText)) {",
+    "replace": "row.fraudStatusText !== null && !isFraudAccept(row.fraudStatusText) && (row.transactionId === null || row.transactionId === expected.midtransTransactionId || normalizeHeader(row.fraudStatusText) === \"challenge\")) {",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-refund-other-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F5-trx-check-dropped",
+    "why": "R7-F5 (T2-5): pemeriksaan ID transaksi dihapus — baris bukan-refund ber-ID lain dianggap sah (seharusnya tetap TRANSAKSI_BERBEDA)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "if (row.transactionId !== null && row.transactionId !== expected.midtransTransactionId) {",
+    "replace": "if (false as boolean) {",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-refund-other-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F5-status-before-trx-id",
+    "why": "R7-F5 (T2-5): ID transaksi hanya diperiksa pada baris berstatus settlement; pending/expire/status asing/sel kosong ber-ID lain dinilai oleh statusnya (seharusnya TRANSAKSI_BERBEDA: hanya refund dan fraud yang didahulukan)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "if (row.transactionId !== null && row.transactionId !== expected.midtransTransactionId) {",
+    "replace": "if (kind === \"SETTLED\" && row.transactionId !== null && row.transactionId !== expected.midtransTransactionId) {",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-refund-other-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F5-trx-berbeda-sticky",
+    "why": "R7-F5 (T2-5): TRANSAKSI_BERBEDA dijadikan alasan lengket — baris bukan-refund ber-ID lain tidak lagi dapat dikoreksi oleh berkas koreksi (#134a: non-refund tetap berkas terakhir menentukan)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "export const STICKY_REASONS: readonly SettlementReasonCode[] = [\"REFUND_CHARGEBACK\", \"FRAUD_BUKAN_ACCEPT\"];",
+    "replace": "export const STICKY_REASONS: readonly SettlementReasonCode[] = [\"REFUND_CHARGEBACK\", \"FRAUD_BUKAN_ACCEPT\", \"TRANSAKSI_BERBEDA\"];",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-refund-other-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F5-refund-detail-has-trx-id",
+    "why": "R7-F5 (T2-5): rincian alasan refund ber-ID lain memuat ID transaksi baris (bentuk rincian bergantung ID) — rincian refund harus sama untuk baris ber-ID sama, ber-ID lain, dan tanpa ID (batas 500 karakter dan perbandingan isSameSelisihState tidak bergantung ID)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "return no(\"REFUND_CHARGEBACK\", `Status di laporan \"${row.statusText}\" (nominal ${rp(row.grossAmount)})`);",
+    "replace": "return no(\"REFUND_CHARGEBACK\", `Status di laporan \"${row.statusText}\" (nominal ${rp(row.grossAmount)})${row.transactionId !== null && row.transactionId !== expected.midtransTransactionId ? ` ID ${row.transactionId}` : \"\"}`);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-refund-other-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F6-no-books-lock",
+    "why": "R7-F6 (T2-7): pencatatan pengecualian tidak lagi mengambil 'books_lock' — pengecualian dapat komit di antara pemeriksaan butir wajib dan komit tutup buku, bulan tertutup dengan pengecualian OPEN",
+    "file": "src/server/services/integration-events.ts",
+    "find": "await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext('books_lock'))`;",
+    "replace": "await tx.$executeRaw`SELECT 1`;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-exception-books-lock.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F6-wrong-lock-key",
+    "why": "R7-F6 (T2-7): kunci penasihat salah ketik (bukan 'books_lock') — transaksi tampak mengunci tetapi tidak pernah bertemu kunci tutup buku",
+    "file": "src/server/services/integration-events.ts",
+    "find": "await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext('books_lock'))`;",
+    "replace": "await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext('books_lock_x'))`;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-exception-books-lock.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F6-exclusive-lock",
+    "why": "R7-F6 (T2-7): pencatatan mengambil 'books_lock' EKSKLUSIF, bukan bersama — pencatatan menunggu pemegang kunci bersama (pembayaran/pencatatan lain yang sedang berjalan) dan saling menghalangi",
+    "file": "src/server/services/integration-events.ts",
+    "find": "await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext('books_lock'))`;",
+    "replace": "await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('books_lock'))`;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-exception-books-lock.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F6-row-lock-before-books-lock",
+    "why": "R7-F6 (T2-7): baris pengecualian dikunci SEBELUM kunci buku (urutan terbalik) — pencatatan memegang kunci baris sambil menunggu antrean kunci buku, sehingga transaksi pemrosesan (kunci bersama lalu baris) tertahan olehnya dan siklus baru diurai PostgreSQL setelah deadlock_timeout",
+    "file": "src/server/services/integration-events.ts",
+    "find": "await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext('books_lock'))`;",
+    "replace": "await tx.$executeRaw`SELECT id FROM integration_events WHERE \"clientId\" = ${i.clientId}::uuid AND \"externalId\" = ${i.externalId} FOR UPDATE`; await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext('books_lock'))`;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-exception-books-lock.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F8-invisible-old-class",
+    "why": "R7-F8 (T2-9): daftar karakter tak terlihat kembali ke format/kontrol saja (\\p{Cf}\\p{Cc}) — U+3164 Hangul filler dan U+2800 braille blank dihitung karakter terlihat lagi, jadi lima di antaranya lolos sebagai alasan tinjauan",
+    "file": "src/server/services/integration-settlement-review.ts",
+    "find": "/[\\p{Cf}\\p{Cc}\\p{Default_Ignorable_Code_Point}\\u2800]/gu",
+    "replace": "/[\\p{Cf}\\p{Cc}]/gu",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-review-blank-glyph.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-review-blank.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F8-invisible-no-braille",
+    "why": "R7-F8 (T2-9): U+2800 BRAILLE PATTERN BLANK dibuang dari daftar (bukan Default_Ignorable) — lima braille kosong lolos sebagai alasan",
+    "file": "src/server/services/integration-settlement-review.ts",
+    "find": "\\p{Cc}\\p{Default_Ignorable_Code_Point}\\u2800]",
+    "replace": "\\p{Cc}\\p{Default_Ignorable_Code_Point}]",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-review-blank-glyph.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-review-blank.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F8-invisible-no-default-ignorable",
+    "why": "R7-F8 (T2-9): kelas Default_Ignorable_Code_Point dibuang (hanya U+2800 tersisa) — Hangul filler U+3164/U+115F/U+1160/U+FFA0 dan vokal Khmer bawaan lolos sebagai alasan",
+    "file": "src/server/services/integration-settlement-review.ts",
+    "find": "\\p{Cc}\\p{Default_Ignorable_Code_Point}\\u2800]",
+    "replace": "\\p{Cc}\\u2800]",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-review-blank-glyph.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-review-blank.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F8-invisible-too-wide-letters",
+    "why": "R7-F8 (T2-9): daftar tak terlihat terlalu lebar — seluruh huruf (\\p{Lo}, termasuk Hangul sungguhan) dianggap tak terlihat, jadi alasan berhuruf Hangul/Arab/Han ditolak padahal terlihat",
+    "file": "src/server/services/integration-settlement-review.ts",
+    "find": "\\p{Cc}\\p{Default_Ignorable_Code_Point}\\u2800]",
+    "replace": "\\p{Cc}\\p{Default_Ignorable_Code_Point}\\u2800\\p{Lo}]",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-review-blank-glyph.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F8-invisible-too-wide-braille-block",
+    "why": "R7-F8 (T2-9): seluruh blok braille U+2800-U+28FF dianggap tak terlihat (bukan hanya U+2800 yang kosong) — titik braille berisi ikut terbuang dari hitungan",
+    "file": "src/server/services/integration-settlement-review.ts",
+    "find": "\\p{Cc}\\p{Default_Ignorable_Code_Point}\\u2800]",
+    "replace": "\\p{Cc}\\p{Default_Ignorable_Code_Point}\\u2800-\\u28FF]",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-review-blank-glyph.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F8-idem-dbnull-only",
+    "why": "R7-F8 (T2-10): pengambilalihan kunci idempotensi DONE hanya mencocokkan SQL NULL (Prisma.DbNull) — jawaban bernilai JSON null tidak pernah diambil alih dan dijawab 409 IDEMPOTENCY_IN_PROGRESS selamanya (perilaku sebelum perbaikan)",
+    "file": "src/server/integration/machine-route.ts",
+    "find": "responseBody: { equals: Prisma.AnyNull } },",
+    "replace": "responseBody: { equals: Prisma.DbNull } },",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-idempotency-json-null.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F8-idem-jsonnull-only",
+    "why": "R7-F8 (T2-10): pengambilalihan hanya mencocokkan JSON null (Prisma.JsonNull) — jawaban yang dibersihkan pekerja retensi (SQL NULL) tidak lagi diambil alih dan dijawab 409",
+    "file": "src/server/integration/machine-route.ts",
+    "find": "responseBody: { equals: Prisma.AnyNull } },",
+    "replace": "responseBody: { equals: Prisma.JsonNull } },",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-idempotency-json-null.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-label-keeps-parens",
+    "why": "R7-F3 (tinjauan tahap 3): nama berkas pada penanda letak baris ditulis APA ADANYA — tanda kurung di dalam nama (\"laporan (final): v2.csv\") menghentikan `evidenceCore` di dalam nama berkas, inti bukti ikut terbawa nama, dan impor ulang bukti yang SAMA menulis ulang baris pencocokan serta menggugurkan catatan tinjauan Finance",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "const fileLabel = (name: string): string => name.replace(/\\(/g, \"[\").replace(/\\)/g, \"]\");",
+    "replace": "const fileLabel = (name: string): string => name;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state-filename.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-filename-core.test.ts"
+      }
+    ]
   }
 ]

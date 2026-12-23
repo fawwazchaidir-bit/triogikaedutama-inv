@@ -36,7 +36,7 @@ Anda tidak dapat menutup atau membuka kembali periode. Yang perlu Anda ketahui: 
 
 1. Pastikan transaksi bulan itu lengkap: invoice, pembayaran, pengeluaran **sudah disetujui**, rekonsiliasi bank selesai.
 2. Klik **Tutup bulan** pada bulan yang berhak ditutup.
-3. Baca **daftar periksa**: ✔ lolos, ✘ menghalangi (selesaikan dulu), ⚠ peringatan (boleh dilanjutkan bila **diakui**). Bila website pembayaran peserta dipakai: *pengecualian integrasi menunggu penanganan bertanggal sampai akhir bulan* adalah butir **✘ menghalangi** — selesaikan lewat **Proses ulang** atau **Tandai selesai** beserta alasan (Bab {{ref:29}}); *pembayaran web selisih atau belum dicocokkan lebih dari 2 hari yang belum ditinjau* adalah butir **⚠ peringatan** — telusuri dan beri catatan tinjauan (Bab {{ref:29}}) sebelum mengakuinya.
+3. Baca **daftar periksa**: ✔ lolos, ✘ menghalangi (selesaikan dulu), ⚠ peringatan (boleh dilanjutkan bila **diakui**). Bila website pembayaran peserta dipakai: *pengecualian integrasi menunggu penanganan bertanggal sampai akhir bulan* adalah butir **✘ menghalangi** — selesaikan lewat **Proses ulang** atau **Tandai selesai** beserta alasan (Bab {{ref:29}}); pembayaran yang ditolak `BOOKS_CLOSED` karena bulannya sudah tertutup juga menjadi pengecualian terbuka dan **memblokir tutup buku bulan-bulan berikutnya** sampai diselesaikan; *pembayaran web selisih atau belum dicocokkan lebih dari 2 hari yang belum ditinjau* adalah butir **⚠ peringatan** — telusuri dan beri catatan tinjauan (Bab {{ref:29}}) sebelum mengakuinya.
 4. Isi **catatan penutupan** (min. 5 karakter) lalu klik **Tutup <bulan>**.
 
 {{fig:close-checklist}}
