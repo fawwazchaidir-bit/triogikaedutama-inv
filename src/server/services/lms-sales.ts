@@ -5,7 +5,7 @@ import { prisma, type Tx } from "../db";
 import { env } from "../env";
 import { AppError } from "../errors";
 import { zodFieldErrors } from "../validate";
-import type { Actor } from "../actor";
+import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso, isoToDate, toJson } from "../json";
 import type { MachinePrincipal } from "../integration/machine-route";
@@ -343,6 +343,7 @@ async function processInTx(tx: Tx, s: LmsSaleInput, periods: { programStart: str
         source: "lms_checkout", lmsTransactionId: s.lms_transaction_id, paidAt: s.paid_at, grossAmount: s.gross_amount, method: s.payment_method,
         midtrans: { orderId: s.order_id, transactionId: s.midtrans_transaction_id, ...(s.transaction_status ? { transactionStatus: s.transaction_status } : {}), ...(s.fraud_status ? { fraudStatus: s.fraud_status } : {}) },
         ...(s.voucher_code ? { voucherCode: s.voucher_code } : {}),
+        ...(KNOWN_METHODS.has((s.payment_method ?? "").toLowerCase()) ? {} : { notices: [METHOD_UNKNOWN_NOTICE] }),
         fingerprint: saleFingerprint(s),
       }),
     },
@@ -364,6 +365,10 @@ async function processInTx(tx: Tx, s: LmsSaleInput, periods: { programStart: str
   await ctx.afterSuccess?.(tx, recorded);
   return recorded;
 }
+
+/** `payment_type` Midtrans yang dikenal FMS (label tetap); selain ini tetap DITERIMA (kontrak LMS C5) dan ditandai "metode tidak dikenal" (fixture C18). */
+export const KNOWN_METHODS = new Set(["bank_transfer", "echannel", "qris", "gopay", "shopeepay", "credit_card", "cstore", "akulaku", "dana", "kredivo"]);
+export const METHOD_UNKNOWN_NOTICE = "METODE_TIDAK_DIKENAL";
 
 /** `payment_type` Midtrans apa adanya untuk label (C5): karakter di luar [A-Za-z0-9_.-] diganti "_"; kosong → "lainnya". */
 const methodToken = (m: string | null) => (m ? m.replace(/[^A-Za-z0-9_.-]/g, "_").slice(0, 30) : "lainnya");
@@ -466,7 +471,7 @@ export async function receiveLmsSale(principal: MachinePrincipal, req: { idempot
   }
   const key = parseLmsIdempotencyKey(req.idempotencyKey);
   if (!key || key.transactionId !== String(s.lms_transaction_id)) {
-    const e = new AppError("BAD_REQUEST", `Idempotency-Key harus lms-tx:${s.lms_transaction_id} atau lms-tx:${s.lms_transaction_id}:r<n> (sesuai lms_transaction_id di badan).`, undefined, { reason: "IDEMPOTENCY_KEY_MISMATCH" });
+    const e = new AppError("BAD_REQUEST", `Idempotency-Key harus lms-tx:${s.lms_transaction_id} atau lms-tx:${s.lms_transaction_id}:r<n> (sesuai lms_transaction_id di badan).`, undefined, { reason: "IDEMPOTENCY_KEY_INVALID" });
     await auditRejected(principal, { orderId: s.order_id, lmsTransactionId: s.lms_transaction_id }, e);
     throw e;
   }
@@ -481,4 +486,27 @@ export async function receiveLmsSale(principal: MachinePrincipal, req: { idempot
     }
     throw publicError(e);
   }
+}
+
+// ───────────────────────────── Daftar catatan penjualan LMS yang DITERIMA (fixture C18) ─────────────────────────────
+
+export interface LmsSaleNotice { invoiceId: string; receiptNumber: string; paymentDate: string; orderId: string; method: string; amount: number; notices: string[] }
+
+/**
+ * Penjualan LMS yang DITERIMA tetapi perlu dilihat Finance (bukan penolakan, tidak menghalangi tutup buku): saat ini "metode tidak dikenal" (`payment_type` Midtrans di luar
+ * daftar label FMS; kontrak LMS C5: tidak ditolak). Hanya membaca; tampil di halaman Pengecualian integrasi. Pemegang izin `integration:exceptions`.
+ */
+export async function listLmsSaleNotices(actor: Actor, opts: { limit?: number } = {}): Promise<LmsSaleNotice[]> {
+  assertCan(actor, "integration:exceptions");
+  const rows = await prisma.payment.findMany({
+    where: { externalSource: LMS_SOURCE, entryType: "PAYMENT", externalMeta: { path: ["notices"], array_contains: [METHOD_UNKNOWN_NOTICE] } },
+    include: { invoice: { select: { number: true } } }, orderBy: [{ paymentDate: "desc" }, { createdAt: "desc" }], take: opts.limit ?? 50,
+  });
+  return rows.map((p) => {
+    const meta = (p.externalMeta ?? {}) as { notices?: string[]; method?: string | null; midtrans?: { orderId?: string } };
+    return {
+      invoiceId: p.invoiceId, receiptNumber: p.invoice.number ?? "", paymentDate: dateToIso(p.paymentDate), orderId: meta.midtrans?.orderId ?? p.externalRef ?? "",
+      method: meta.method ?? "(kosong)", amount: Number(p.amount), notices: meta.notices ?? [],
+    };
+  });
 }
