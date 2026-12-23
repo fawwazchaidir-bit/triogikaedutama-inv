@@ -47,17 +47,17 @@ Kesimpulan satu kalimat: **tidak ada jalur resmi di aplikasi untuk MEMBUAT produ
 1. Web mengirim `POST` pembayaran pesanan pertama. FMS memeriksa **berurutan**: pemeriksaan tanpa database (fraud, harga, jenis; `participant-payments.ts:647-657`); dedupe `externalId` (`:745-757`); akun penerima, go-live, waktu, penomoran, **buku**, saldo awal (`:760`, isi di `:864-903`); kepemilikan `orderId` (`:763-764`). Untuk **invoice baru** disusul: profil pajak PKP (`assertNonPkp`, `:788`), jenis dan nominal terhadap `totalBill` (`assertKindFits`, `:790`), lalu **periode program** (`resolveProgramPeriod`, `:792`). Komentar kode di `:640` dan tes `participant-payments-pkp.test.ts:207` sejalan.
 2. `resolveProgramPeriod` membaca `S` dan bendera produk `WEB-<id>` (`:474-478`). Produk belum ada, jadi `atIssueProduct = false`; `decideProgramPeriod` melempar `PROGRAM_PERIOD_REQUIRED` (`:470`). `upsertWebProduct` (`:800`) **belum sempat dijalankan**: tidak ada produk, pelanggan, invoice, nomor, atau pembayaran yang dibuat di transaksi ini.
 3. `processParticipantPayment` menangkap galat; `isPeriodRejection` bernilai benar; fungsi itu `await keepWebProductAfterRejection` (`:671-675`): transaksi **baru** atas nama pengguna-sistem kredensial membuat produk `WEB-<id>` (bendera bawaan `PROGRAM`; nama = judul program, dipotong 160 karakter; harga dari web; kategori "Web Utama"; satuan "Peserta"; audit `product.create`) (`:684-696`, `:396-407`, `:65-70`).
-4. Galat dilempar (`:675`) ke `receiveParticipantPayment` (`:1136-1142`): audit mesin `rejected` ditulis, baris `integration_events` dibuat `OPEN` (`attempts` 1; pemberitahuan ke Finance) lewat `recordIntegrationException` (`integration-events.ts:59`), dan web menerima `422 PROGRAM_PERIOD_REQUIRED`. Di FMS tidak ada invoice, pelanggan, atau pembayaran.
+4. Galat dilempar (`:674`) ke `receiveParticipantPayment` (`:1136-1142`): audit mesin `rejected` ditulis, baris `integration_events` dibuat `OPEN` (`attempts` 1; pemberitahuan ke Finance) lewat `recordIntegrationException` (`integration-events.ts:59`), dan web menerima `422 PROGRAM_PERIOD_REQUIRED`. Di FMS tidak ada invoice, pelanggan, atau pembayaran.
 5. Finance Manager atau Administrator membuka **Pengecualian integrasi** dan melihat baris itu (alasan "Jadwal program tidak ada/tidak lengkap (era buku akrual)", penyebab, cara memperbaiki, judul program, peserta, nominal; `exception-reasons.ts:110-115`, `integration-exceptions.ts:66-90`). **Kode `WEB-<id>` dan `program.id` tidak tampil di baris itu**; produk dicari lewat judul program (nama produk = judul).
 6. Akuntan memutuskan kebijakan pengakuan; bila diakui saat terbit, **Administrator atau Finance Manager menandai produk** (langkah layar di 1.3). Kode produk tetap terkunci.
-7. Finance menekan **Proses ulang**. Pemrosesan yang sama (`processParticipantPayment`, `via: "reprocess"`) berjalan atas nama manusia; bendera `AT_ISSUE` dibaca ulang; hasilnya tanpa periode dengan baris `AT_ISSUE` dan rencana pengakuan `AT_ISSUE` seq 1; invoice terbit, pembayaran dicatat, pengecualian menjadi `RESOLVED/PROCESSED` (`integration-exceptions.ts:189-217`, `participant-payments.ts:462`, `:838`).
+7. Finance menekan **Proses ulang**. Pemrosesan yang sama (`processParticipantPayment`, `via: "reprocess"`) berjalan atas nama pengguna-sistem kredensial pengirim (bukan atas nama Finance; `participant-payments.ts:741-742`, `integration-exceptions.ts:165-167`, `:212-215`); Finance tercatat sebagai pelaku tindakan lewat `resolvedById` dan audit `integration.exception.reprocess` (`integration-exceptions.ts:200-208`); bendera `AT_ISSUE` dibaca ulang; hasilnya tanpa periode dengan baris `AT_ISSUE` dan rencana pengakuan `AT_ISSUE` seq 1; invoice terbit, pembayaran dicatat, pengecualian menjadi `RESOLVED/PROCESSED` (`integration-exceptions.ts:189-217`, `participant-payments.ts:462`, `:838`).
 8. Pesanan berikutnya untuk program yang sama tanpa jadwal langsung `201` sebagai `AT_ISSUE` (bendera tetap; `upsertWebProduct` tidak pernah menulis `revenueRecognition`, `:408-412`). Pesanan berjadwal sah tetap dipetakan `PROGRAM` (`:461`). Kiriman ulang web untuk pesanan pertama (kunci baru) dijawab `200`.
 
 Variasi: (a) pesanan pertama berjadwal sah, atau tanggal invoice < `S`: tidak ada penolakan, produk lahir di transaksi yang sama dengan invoice (`PROGRAM`). (b) Pesanan pertama ditolak pemeriksaan yang **lebih awal** dari periode (mis. `BOOKS_CLOSED`, `KIND_MISMATCH`, `TAX_PROFILE_MISMATCH`): produk **tidak** lahir (`:673` hanya untuk galat periode; tes `participant-payments-eras.test.ts:760-806`), jadi penandaan baru mungkin setelah pesanan itu lolos pemeriksaan tersebut dan ditolak oleh periode.
 
 ### 1.3 Siapa yang boleh dan apa yang diklik
 
-- **Boleh menandai:** Administrator dan Finance Manager (izin `revenue:reschedule`; Administrator memegang semua izin). Staf Administrasi Keuangan **tidak**: kolom nonaktif di layar dan `403` bila nilainya diubah lewat API; Staf tetap boleh mengubah atribut produk lain selama nilai Pengakuan pendapatan tidak berubah. (`permissions.ts:85` (ADMIN), `:98` (FINANCE), `:70` (definisi izin); `products.ts:43-47`; `products-manager.tsx:94`; tes `web-product-reserved.test.ts:156`.)
+- **Boleh menandai:** Administrator dan Finance Manager (izin `revenue:reschedule`; Administrator memegang semua izin). Staf Administrasi Keuangan **tidak**: kolom nonaktif di layar dan `403` bila nilainya diubah lewat API; Staf tetap boleh mengubah atribut produk lain selama nilai Pengakuan pendapatan tidak berubah. (`permissions.ts:86` (ADMIN), `:98` (FINANCE), `:70` (definisi izin); `products.ts:43-47`; `products-manager.tsx:94`; tes `web-product-reserved.test.ts:156`.)
 - **Boleh Proses ulang dan melihat kotak Pengecualian:** Finance Manager dan Administrator (`integration:exceptions`, `permissions.ts:97`); Staf tidak melihat menunya.
 - **Klik di layar:** menu **Produk** -> cari `WEB-<id>` (kolom Cari memadankan kode dan nama; produk bertanda lencana "Dari web utama") -> tombol **Edit** pada barisnya (dialog "Edit produk"; kode terkunci) -> pada **Pengakuan pendapatan (buku akrual)** pilih **Bukan program — diakui saat invoice terbit** -> **Simpan**. Lalu menu **Pengecualian integrasi** -> baris `OPEN` -> **Proses ulang** -> **Proses ulang sekarang**. (`products-manager.tsx:65-66` lencana dan tombol, `:74` judul dialog, `:94-98` pilihan; `integration-exceptions.tsx:58-60`.)
 - Label tombolnya **Edit**, bukan "Ubah" (e2e `accrual-program-period.spec.ts:111` mencari tombol "Edit"). Spec itu hanya menguji Staf (kolom nonaktif) dan Finance (kolom aktif); **Administrator tidak diuji lewat UI**, melainkan lewat layanan (`web-product-reserved.test.ts:156` dan `:170`).
@@ -83,7 +83,7 @@ Era kas tidak pernah menolak karena periode (`participant-payments.ts:460`), dan
 | G2 | Kotak Pengecualian tidak menampilkan `program.id` atau `WEB-<id>` | Finance mencari produk lewat judul program; dua program berjudul sama dengan id berbeda menghasilkan dua produk bernama sama dan tidak terbedakan dari baris Pengecualian (dampak: dugaan) | `integration-exceptions.ts:66-74` (`summarizeBody` tanpa `program.id`) |
 | G3 | Penyimpanan produk sesudah penolakan bersifat upaya terbaik | Kembali diam-diam bila kredensial tidak aktif (`:688`); hanya `console.error` bila gagal (`:693-695`). Penolakan tetap tercatat tetapi produk bisa tidak ada. Cabang gagal ini **tidak punya tes maupun mutan** (pencarian `keepWebProduct` dan "gagal menyimpan produk" di `tests/` dan `scripts/` kosong; terlindungi tidak langsung oleh `products: 1` di `participant-payments-eras.test.ts:304`). Pemulihan (dugaan): Proses ulang yang ditolak lagi memanggil fungsi yang sama | `participant-payments.ts:684-696` |
 | G4 | Produk lahir hanya bila pesanan mencapai pra-cek periode | Pesanan pertama yang tertahan pemeriksaan lebih awal (buku ditutup, akun belum dikonfigurasi, dst.) belum menghasilkan produk | `:673`; tes `participant-payments-eras.test.ts:760-806` |
-| G5 | Dokumen menyuruh membuat atau menandai produk sebelum pesanan pertama | Mustahil sejak commit `056700b` (21 Des 2026, 17:23 UTC) yang mencadangkan awalan `WEB-`; kalimatnya ditulis `2bab66c` (21 Des 2026, 15:15 UTC), sebelum kode itu, sehingga tidak tersinkron | bagian 5 |
+| G5 | Dokumen menyuruh membuat atau menandai produk sebelum pesanan pertama | Mustahil sejak commit `056700b` (21 Des 2026, 17:23 UTC) yang mencadangkan awalan `WEB-`; kalimat kontrak §11 ditulis `f983586` (20 Des 2026, 04:59 UTC) dan kalimat Bab 20 ditulis `e43175f` (20 Des 2026, 05:57 UTC), keduanya sebelum kode itu, sehingga tidak tersinkron (`2bab66c`, 21 Des 2026 15:15 UTC, hanya menambahkan rujukan "keputusan #115" pada kalimat kontrak; riwayat dibaca dengan `git log -S` pada kalimat lama) | bagian 5 |
 
 Konsekuensi: sedikitnya satu pesanan pertama per program tertahan sampai **peninjau harian** bertindak (pesanan tanpa jadwal berikutnya ikut tertahan sampai produknya ditandai). Syarat go-live menetapkan peninjau harian kotak Pengecualian (Alfina Nur Atika; cadangan Elva Aditya) dan kotak Pengecualian wajib bersih sebelum tutup buku (#107, #123; `BUSINESS-DECISIONS.md`). Penguji website **jangan menganggap ini cacat**: ia konsekuensi desain #115 (FMS tidak menebak tanggal) ditambah pencadangan awalan `WEB-` (R7-C7(b)).
 
@@ -98,7 +98,7 @@ Rincian, dampak, dan status ada di **W-12** (`USULAN-KEPUTUSAN.md`, **Menunggu C
 | C | Endpoint mesin "siapkan program" (kontrak v1.3): web memanggilnya saat program dipublikasikan sehingga produk lahir lebih awal lewat jalur integrasi. Perubahan di dua sisi, scope baru |
 | D | Prosedur SQL sekali oleh tim teknis di produksi. **Tidak direkomendasikan**: melawan R7-E6 dan jejak audit |
 
-Rekomendasi A untuk 30 Des dan masa pembekuan (23 Des 2026 - 5 Jan 2027): nol perubahan kode, sesuai #115 dan #116. Perbaikan kecil terpisah (kode `WEB-<id>` pada baris Pengecualian; tes cabang gagal G3) juga hanya usulan di W-12 dan **belum dikerjakan**.
+Rekomendasi A untuk masa pembekuan (23 Des 2026 - 5 Jan 2027; #104 menyebutnya): nol perubahan kode, sesuai #115 dan #116. Perbaikan kecil terpisah (kode `WEB-<id>` pada baris Pengecualian; tes cabang gagal G3) juga hanya usulan di W-12 dan **belum dikerjakan**.
 
 ---
 
@@ -106,7 +106,7 @@ Rekomendasi A untuk 30 Des dan masa pembekuan (23 Des 2026 - 5 Jan 2027): nol pe
 
 ### 2.1 Jawaban singkat
 
-`PROGRAM_PERIOD_REQUIRED` dijawab **HTTP 422**, `error.code = "VALIDATION"`, `error.reason = "PROGRAM_PERIOD_REQUIRED"`. **Pada jalur normal**, itu terjadi **bila dan hanya bila keempatnya benar**:
+`PROGRAM_PERIOD_REQUIRED` dijawab **HTTP 422**, `error.code = "VALIDATION"`, `error.reason = "PROGRAM_PERIOD_REQUIRED"` (`VALIDATION` dipetakan ke 422 di `errors.ts:19`; `BAD_REQUEST` ke 400 di `errors.ts:13`). **Pada jalur normal**, itu terjadi **bila dan hanya bila keempatnya benar**:
 
 1. Ini **event pertama** sebuah pesanan (belum ada invoice untuk `orderId`) dan semua pemeriksaan di depannya lolos (2.2).
 2. **Tanggal invoice `>= S`.** Tanggal invoice = tanggal kalender WIB dari `payment.paidAt` event itu (dijepit ke hari ini WIB bila lebih besar). `S` = `company_settings.accrualStartDate`, tidak kosong. Operatornya `>=`, bukan `>`.
@@ -121,7 +121,7 @@ Cara cepat bagi penguji (jangan membaca kode):
 2. `S` kosong, atau `D < S` -> **tidak pernah ditolak karena periode** (era kas).
 3. `D >= S` dan jadwal dapat dipakai -> `201`, jadwal dipetakan.
 4. `D >= S`, jadwal tidak dapat dipakai, produk ditandai -> `201`, tanpa periode (diakui penuh saat terbit).
-5. `D >= S`, tidak ada jadwal, produk tidak ditandai: selesai < mulai -> `INVALID`; selain itu -> `REQUIRED`.
+5. `D >= S`, jadwal tidak dapat dipakai, produk tidak ditandai: kedua tanggal ada dan selesai < mulai -> `INVALID`; selain itu (kosong, satu sisi, atau > 366 hari) -> `REQUIRED`.
 
 ### 2.2 Urutan pemeriksaan (yang pertama gagal menang; pesanan tanpa jadwal tetap menerima kode di atasnya)
 
@@ -156,7 +156,7 @@ Istilah. **D** = tanggal invoice. **S** = `accrualStartDate`. **Dapat dipakai** 
 | T9 | **Selesai = mulai** (satu hari) | **Sah**, panjang 1 hari; tidak ditolak. Terbukti dari kode dan hitungan tangan; **tidak ada tes** pada jalur keputusan ini | `program-period.ts:23` (hanya `s > e` gagal); `recognition.ts:27` |
 | T10 | Panjang inklusif **366** hari | Sah. Contoh: 2027-01-01..2028-01-01 = 366 -> `201` | `program-period.ts:24` (`> 366`); tes `participant-payments-eras.test.ts:359`; unit `:138` |
 | T11 | Panjang inklusif **367** hari | Dianggap **tidak ada jadwal**, tidak dipotong -> `REQUIRED`; `message` memuat "terlalu panjang (lebih dari 366 hari; ...)". Contoh: 2027-01-01..2028-01-02 = 367. Tahun kabisat sama (hari kalender): 2028-01-01..2028-12-31 = 366 sah; 2028-01-01..2029-01-01 = 367 ditolak; 2028-02-29..2029-02-28 = 366 sah | `:470`; tes `participant-payments-eras.test.ts:359`; unit `:138` |
-| T12 | Tanggal jadwal bukan `YYYY-MM-DD`, bukan tanggal kalender sah (`2027-02-30`), string kosong `""`, `2027-2-3`, atau datetime | **Bukan masalah periode:** `422 VALIDATION` tanpa `reason` (urutan 2), tidak masuk Pengecualian. `null` atau tidak dikirim = "kosong" (sah di tingkat bentuk); string kosong **bukan** kosong | `participant-payments.ts:100`; `common.ts:31`; tes `participant-payments.test.ts:1267` |
+| T12 | Tanggal jadwal bukan `YYYY-MM-DD`, bukan tanggal kalender sah (`2027-02-30`), string kosong `""`, `2027-2-3`, atau datetime | **Bukan masalah periode:** `422 VALIDATION` tanpa `reason` (urutan 2), tidak masuk Pengecualian. `null` atau tidak dikirim = "kosong" (sah di tingkat bentuk); string kosong **bukan** kosong | `participant-payments.ts:100`; `common.ts:31` (regex `^\d{4}-\d{2}-\d{2}$`, `""`, `2027-2-3`, dan datetime tidak lolos); `due-date.ts:30-38` (`2027-02-30` tidak lolos); tes `participant-payments.test.ts:1267` hanya untuk `2027-02-30`; bentuk lain dari kode, tanpa tes |
 
 Contoh uji dengan `S = 2027-01-01`, `paidAt = 2027-01-10`, produk belum ada atau `PROGRAM`:
 
@@ -176,6 +176,8 @@ Contoh uji dengan `S = 2027-01-01`, `paidAt = 2027-01-10`, produk belum ada atau
 
 Dengan produk ditandai `AT_ISSUE`: kosong, satu sisi, terbalik, dan terlalu panjang semuanya `201` tanpa periode; jadwal sah tetap dipetakan.
 
+Catatan pelaksanaan: tanggal contoh di atas (dan pada tabel tengah malam di bawah) berada di masa depan pada tanggal dokumen ini (23 Des 2026). `paidAt` yang lebih dari 5 menit di depan jam server FMS ditolak `PAID_AT_IN_FUTURE` pada pemeriksaan urut 5 (`participant-payments.ts:887`), sebelum periode dievaluasi, sehingga contoh itu belum dapat dijalankan apa adanya sebelum tanggalnya tiba. Pada staging yang masih era kas, uji era akrual memakai `paidAt` hari ini dan `S` yang digeser ke tanggal lampau oleh operator FMS (kontrak §17.9); semua kolom "Hasil" tetap berlaku dengan `D >= S`.
+
 **Batas tengah malam WIB versus UTC** (contoh `S = 2027-01-01`). Tanggal invoice dihitung di zona `Asia/Jakarta` yang **dipaksa** oleh `APP_TIMEZONE` (`src/server/env.ts:15-16`; `participant-payments.ts:727-732`; `format.ts:39-41`), lalu dibandingkan sebagai teks ISO:
 
 | `paidAt` | Tanggal WIB | Era (S = 2027-01-01) |
@@ -187,7 +189,7 @@ Bila `paidAt` hingga 5 menit di depan jam server melewati tengah malam, tanggal 
 
 ### 2.4 Bentuk respons
 
-`REQUIRED` (`participant-payments.ts:430-435`, `:470`; `http.ts:65-70`). Teks `message` hanyalah contoh; yang stabil adalah `code`, `reason`, dan path `fieldErrors`. `requestId` ada di header `X-Request-Id`, bukan di badan (`machine-route.ts:8-10`).
+`REQUIRED` (`participant-payments.ts:430-435`, `:470`; `http.ts:65-70`). Teks `message` hanyalah contoh; yang stabil adalah `code`, `reason`, dan path `fieldErrors`. `requestId` ada di header `X-Request-Id`, bukan di badan (header: `machine-route.ts:62-64`; badan galat bisnis dibangun `errorResponse` tanpa `requestId`: `machine-route.ts:181-182`, `http.ts:65-70`; hanya galat lapisan mesin seperti `401` memuat `requestId` di badan, `machine-route.ts:75`).
 
 ```json
 {
@@ -218,7 +220,7 @@ Bila `paidAt` hingga 5 menit di depan jam server melewati tengah malam, tanggal 
 ### 2.5 Kasus 400, 422 tanpa `reason`, dan efek samping
 
 - **JSON tidak valid** atau **`Content-Type` bukan `application/json`** -> **`400 BAD_REQUEST`** (`"JSON tidak valid."` / `"Content-Type harus application/json."`), **bukan** `422`. Tes `participant-payments.test.ts:1285`: `{bukan json` -> 400; tanpa `Content-Type` -> 400.
-- **`422 VALIDATION` tanpa `reason`** hanya untuk **badan JSON yang sah tetapi gagal skema**: termasuk `{}`, `[]`, `null`, tanggal jadwal tak sah, string kosong. `message` = pesan galat field pertama; `fieldErrors` memuat path dan pesannya (`http.ts:72-75`, `validate.ts:20-27`).
+- **`422 VALIDATION` tanpa `reason`**, pada jalur normal, hanya untuk **badan JSON yang sah tetapi gagal skema**: termasuk `{}`, `[]`, `null`, tanggal jadwal tak sah, string kosong (tes `participant-payments.test.ts:1285` untuk `{}`, `[]`, `null`). Galat isian lain tanpa `reason` hanya mungkin sebagai jaring pengaman (`mapDraftError` meneruskan galat selain periode dan hitungan baris apa adanya, `participant-payments.ts:988-996`) dan tidak muncul pada alur normal. `message` = pesan galat field pertama; `fieldErrors` memuat path dan pesannya (`http.ts:72-75`, `validate.ts:20-27`).
 - Kedua kelompok itu **tidak masuk kotak Pengecualian** (`exceptionReasonOf` hanya menerima `409`/`422` ber-`reason` katalog; `integration-events.ts:30-34`), tidak ada yang dibuat, dan hanya tercatat di audit mesin `rejected`. Web memperlakukannya sebagai bug klien (kontrak, tabel galat).
 - **Penolakan karena periode:** transaksi di-rollback (tidak ada pelanggan, invoice, nomor, pembayaran, atau rencana). Pengecualian: produk `WEB-<id>` tetap disimpan (1.2 langkah 3). Satu baris `integration_events` per `(kredensial, externalId)`: `OPEN`, `attempts` 1, `reason`, `message`, `orderId`, `requestBody` lengkap, `lastRequestId`, `invoiceId` kosong. Kiriman ulang `externalId` yang sama ditolak lagi: `attempts` + 1 dan baris dibuka kembali bila sudah ditutup. Hanya penolakan `409`/`422` ber-`reason` katalog yang dicatat (tes `participant-payments-eras.test.ts:304`).
 
@@ -226,10 +228,10 @@ Bila `paidAt` hingga 5 menit di depan jam server melewati tengah malam, tanggal 
 
 | Kiriman ulang | Jawaban | Bukti |
 |---|---|---|
-| Kunci **sama**, badan **identik byte demi byte** | Jawaban 422 lama **diputar ulang** dengan header `Idempotent-Replay: true`, walau FMS sudah berubah (mis. produk sudah ditandai, buku dibuka). `attempts` tidak naik | `machine-route.ts:207`; tes `participant-payments-adversarial.test.ts:1135` |
+| Kunci **sama**, badan **identik byte demi byte** | Jawaban 422 lama **diputar ulang** dengan header `Idempotent-Replay: true`, walau FMS sudah berubah (mis. produk sudah ditandai, buku dibuka). `attempts` tidak naik | `machine-route.ts:207`; tes `participant-payments-adversarial.test.ts:1135` (memakai penolakan `409 BOOKS_CLOSED`, bukan penolakan periode; mekanismenya sama untuk semua jawaban `4xx` tersimpan), `participant-payments.test.ts:367` (kasus sukses) |
 | Kunci **sama**, badan **berbeda** (mis. jadwal sudah diperbaiki) | **`422 IDEMPOTENCY_KEY_REUSED`** tanpa `reason` (bukan replay). Sidik dihitung dari `rawBody` (`sha256` badan mentah + metode + path + query), sehingga beda spasi atau urutan kunci pun dianggap beda | `machine-route.ts:197`, `:206`; tes `participant-payments.test.ts:380` |
 | Kunci **baru** (`wp:<externalId>:r<n>`), `externalId` sama | Diproses sebagai kiriman baru: event pertama dievaluasi lagi (belum ada invoice). Bila sah -> `201` dan baris `OPEN` tertutup otomatis; bila pembayaran sudah tercatat -> `200` (`created.*` semua `false`) | `participant-payments.ts:838`; tes `participant-payments-adversarial.test.ts:1135` (kunci `:r2` -> `201`, baris `RESOLVED`), `participant-payments-eras.test.ts:228` (kunci baru + `externalId` sama -> `200`) |
-| Kunci dan badan sama, **sesudah 7 hari** | Jawaban tersimpan dikosongkan oleh pekerja retensi; kunci dianggap kedaluwarsa dan permintaan **dijalankan ulang** (R7-E7; dedupe `externalId` mencegah pembayaran ganda) | `integration-retention.ts:17-20`; `machine-route.ts:208-223` |
+| Kunci dan badan sama, **sesudah 7 hari** | Hanya **sesudah** pekerja retensi mengosongkan jawaban tersimpan (atau pembersihan oportunistik menghapus barisnya): kunci dianggap kedaluwarsa dan permintaan **dijalankan ulang** (R7-E7; dedupe `externalId` mencegah pembayaran ganda). Pemutaran ulang di `:207` tidak memeriksa umur kunci, jadi sebelum pembersihan itu berjalan jawaban lama masih diputar | `integration-retention.ts:17-20`; `machine-route.ts:207`, `:208-223`, `:246-258` |
 
 Konsekuensi untuk web: **perbaikan dari web wajib memakai kunci baru** (`wp:<externalId>:r<n>`), baik badannya diperbaiki (kunci sama akan ditolak `IDEMPOTENCY_KEY_REUSED`) maupun badannya identik tetapi FMS yang diperbaiki (kunci sama hanya memutar galat lama).
 
@@ -244,7 +246,7 @@ Konsekuensi untuk web: **perbaikan dari web wajib memakai kunci baru** (`wp:<ext
 ## 3. Catatan untuk sisi website (developer web)
 
 1. **Pemotongan `start_time`/`end_time` ke UTC dapat menggeser tanggal satu hari.** Jadwal diperlakukan FMS sebagai tanggal kalender **WIB**. Kontrak sudah menyebutnya sebagai penyebab umum `REQUIRED` (kontrak §17.8, baris "Pesanan era akrual selalu `PROGRAM_PERIOD_REQUIRED`"). Contoh: mulai 2027-01-01 06:00 WIB = 2026-12-31 23:00 UTC; dipotong UTC menjadi 2026-12-31, sehingga rentang ke 2028-01-01 berubah dari 366 menjadi 367 hari inklusif -> `REQUIRED`. Pergeseran yang sama dapat memindahkan batas "selesai `>= S`" (era kas) dan tanggal mulai/selesai. **FMS tidak dapat mendeteksinya.** Perlu dicek di kode website (di luar cakupan jawaban ini).
-2. **`S` adalah pengaturan perusahaan, bukan tanggal tetap.** Kode memakai `company_settings.accrualStartDate` (`participant-payments.ts:474-478`; `accrual-settings.ts:12-15`). Migrasi mengisinya 2027-01-01 **hanya bila NULL** (`20261206000000_accrual_foundation/migration.sql:7`). Teks keputusan #115 menulis "invoice >= 1 Jan 2027" (`BUSINESS-DECISIONS.md`), tetapi bila Administrator mengubah `S`, perilaku bergeser. **Penguji harus menanyakan nilai `S` pada lingkungan yang diuji** dan tidak boleh mengandaikan 2027-01-01.
+2. **`S` adalah pengaturan perusahaan, bukan tanggal tetap.** Kode memakai `company_settings.accrualStartDate` (`participant-payments.ts:474-478`; `accrual-settings.ts:12-15`). Migrasi mengisinya 2027-01-01 **hanya bila NULL** (`20261206000000_accrual_foundation/migration.sql:7`). Teks keputusan #115 menulis "invoice >= 1 Jan 2027" (`BUSINESS-DECISIONS.md`), tetapi nilai di basis data menentukan perilaku. Tidak ada layar atau API aplikasi yang mengubahnya (pencarian `accrualStartDate` di `src` hanya menemukan pembacaan; kontrak §17.9: "tidak ada layar maupun API untuk ini"); yang dapat mengubahnya hanya operator FMS lewat SQL di staging, dan basis data menolak perubahan itu setelah saldo awal akrual dikunci (kontrak §17.9). **Penguji harus menanyakan nilai `S` pada lingkungan yang diuji** dan tidak boleh mengandaikan 2027-01-01.
 3. **`fieldErrors` `REQUIRED` selalu menunjuk `scheduleStart`.** Bedakan sebab lewat teks `message` (2.4). Jangan memetakan `fieldErrors` ke kolom form secara harfiah.
 4. **`400` dan `422` tanpa `reason` bukan Pengecualian.** Hanya `409`/`422` ber-`reason` katalog yang muncul di kotak Finance; sisanya bug klien yang harus terlihat di sisi web.
 5. **Kirim ulang dengan kunci baru** (`wp:<externalId>:r<n>`) dan badan yang sudah diperbaiki; jangan mengirim ulang badan yang sama dengan kunci yang sama setelah FMS diperbaiki (hanya memutar galat lama). 2.6.
@@ -279,13 +281,13 @@ Konsekuensi untuk web: **perbaikan dari web wajib memakai kunci baru** (`wp:<ext
 - `tests/integration/participant-payments-adversarial.test.ts`: `:468`, `:1135`.
 - `tests/integration/participant-payments-pkp.test.ts:207`; `participant-payments-trigger-translation.test.ts:121`.
 - `tests/unit/exception-reasons.test.ts:6-52` (18 alasan; `fixableInFms`; teks perbaikan).
-- `tests/e2e/accrual-program-period.spec.ts:105-117` (hanya Staf versus Finance).
+- `tests/e2e/accrual-program-period.spec.ts:105-116` (hanya Staf versus Finance).
 
 ---
 
 ## 5. Koreksi dokumen yang dikerjakan (butir f)
 
-Dikerjakan pada commit kedua paket B5 dan **hanya teks**: tidak ada perubahan kode, katalog `src/lib/integration/exception-reasons.ts`, atau `docs/panduan/dist` (hasil bangun; dibangun ulang oleh orkestrator). Nomor baris dokumen sengaja tidak dikutip karena bergeser; lokasi dinyatakan dengan bagian dan isi. Dasar kode ada di bagian 1 dan 2.
+Dikerjakan pada commit kedua paket B5 (ditambah satu commit koreksi hasil verifikasi independen) dan **hanya teks**: tidak ada perubahan kode, katalog `src/lib/integration/exception-reasons.ts`, atau `docs/panduan/dist` (hasil bangun; dibangun ulang oleh orkestrator). Nomor baris dokumen sengaja tidak dikutip karena bergeser; lokasi dinyatakan dengan bagian dan isi. Dasar kode ada di bagian 1 dan 2.
 
 ### 5.1 `docs/INTEGRASI-WEB-UTAMA.md` (kontrak)
 
@@ -317,6 +319,7 @@ Dikerjakan pada commit kedua paket B5 dan **hanya teks**: tidak ada perubahan ko
 | P4 | 29.3, baris `PROGRAM_PERIOD_REQUIRED` | "(Produk → ubah **Pengakuan pendapatan (buku akrual)** menjadi ...)" | "(Produk → **Edit** → ubah **Pengakuan pendapatan (buku akrual)** menjadi ...)" |
 | P5 | 29.4, langkah 2 | "... jadi Anda dapat langsung menandainya), memilih **Ubah**, lalu ..." | "... jadi Anda dapat langsung menandainya; ia baru ada setelah pesanan pertama program itu tiba, dan Anda tidak dapat membuatnya lebih dulu karena awalan `WEB-` dicadangkan), memilih **Edit**, lalu ..." |
 | P6 | 29.4, "Hal yang perlu diketahui", butir pertama | (berakhir di "... atau **Tandai selesai**.") | + catatan: untuk *Jadwal program terbalik* (`PROGRAM_PERIOD_INVALID`) Proses ulang ditolak lagi selama produknya bukan "diakui saat terbit"; bila produk ditandai, Proses ulang **berhasil** karena penanda mengalahkan jadwal |
+| P7 | Bab 29, "Tips & Kesalahan Umum", butir "Putuskan kebijakan pengakuan pendapatan per produk SEBELUM go-live" | "... Produk `WEB-<id>` dapat dibuat dan ditandai Administrator lebih dulu." | "... Produk `WEB-<id>` tidak dapat dibuat lebih dulu (awalan `WEB-` dicadangkan): ia lahir dari pesanan pertama program itu, lalu Administrator atau Finance Manager menandainya dan menekan **Proses ulang**." Ditemukan pada verifikasi independen (kalimat itu lolos dari commit koreksi pertama) |
 
 ### 5.4 `docs/CATATAN-RILIS-INTEGRASI-WEB.md` (dokumen status: pola coretan)
 
@@ -343,7 +346,7 @@ Dikerjakan pada commit kedua paket B5 dan **hanya teks**: tidak ada perubahan ko
 |---|---|
 | Q1: urutan langkah 1 (buku; lalu PKP, jenis/nominal, periode) | 1.2 langkah 1 |
 | Q1: "pasti" dan "tidak bisa" terlalu mutlak; membuat versus menandai; SQL secara teknis mungkin tetapi dilarang R7-E6 | 1.1, 1.2 langkah 8 dan variasi, 1.5 G1 |
-| Q1: baris kontrak go-live sebagian benar; riwayat commit `2bab66c` / `056700b`; rujukan butir Bab 20 | 1.5 G5, bagian 5 |
+| Q1: baris kontrak go-live sebagian benar; riwayat commit `f983586` / `e43175f` / `2bab66c` / `056700b`; rujukan butir Bab 20 | 1.5 G5, bagian 5 |
 | Q1: label "Edit", bukan "Ubah"; klaim e2e hanya Staf versus Finance | 1.3 |
 | Q1: jalur praktis pesanan era kas; produk arsip + `AT_ISSUE`; tombol Proses ulang tetap tampil untuk `INVALID`; G3 tanpa tes | 1.4, 1.3, 1.3, 1.5 G3 |
 | Q2: JSON rusak dan `Content-Type` salah = `400`; `422` tanpa `reason` hanya skema | 2.2 urut 1-2, 2.5 |
