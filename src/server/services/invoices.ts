@@ -17,7 +17,7 @@ import { applyLedger } from "./payments";
 import { assertBooksOpen } from "./books-lock";
 import { queueNotification } from "./push";
 import { vatForPayment } from "@/lib/accounting/tax";
-import { allocateInvoiceNumber } from "./numbering";
+import { allocateInvoiceNumber, type NumberingConfig } from "./numbering";
 import { loadSettingsRow } from "./settings";
 import { toTaxRule } from "./tax";
 import { calculateInvoice, CalcError, type CalcResult, type TaxRule } from "@/lib/finance/calculate";
@@ -728,7 +728,11 @@ export interface IssueTxResult {
  * (`invoice:approve`); untuk jalur manusia gunakan `issueInvoice`. Perilaku, urutan pemeriksaan, dan pesan error identik dengan `issueInvoice`.
  * Error numbering membawa `reason: "NUMBERING_NOT_CONFIRMED"` agar dapat dipetakan pemanggil mesin.
  */
-export async function issueInvoiceTx(tx: Tx, actor: Actor, id: string, input: IssueTxInput = {}): Promise<IssueTxResult> {
+export async function issueInvoiceTx(
+  tx: Tx, actor: Actor, id: string, input: IssueTxInput = {},
+  /** Seri nomor selain seri invoice perusahaan. Parameter terpisah dari `input` agar isian pengguna tidak pernah dapat memilih seri. */
+  opts: { series?: NumberingConfig } = {},
+): Promise<IssueTxResult> {
   const { expectedTotalAmount, confirmDuplicate, duplicateReason } = input;
   await lockInvoice(tx, id);
   const inv = await loadStored(tx, id);
@@ -773,7 +777,7 @@ export async function issueInvoiceTx(tx: Tx, actor: Actor, id: string, input: Is
   const invoiceDate = dateToIso(inv.invoiceDate);
   await assertBooksOpen(tx, invoiceDate, "invoice", "invoiceDate", "diterbitkan (ubah tanggal invoice pada draft)");
   const dueDate = computeDueDate(invoiceDate, inv.paymentTermDays, inv.dueDateBasis);
-  const { number, scopeKey, seq } = await allocateInvoiceNumber(tx, settings, invoiceDate);
+  const { number, scopeKey, seq } = await allocateInvoiceNumber(tx, opts.series ?? settings, invoiceDate);
 
   const company: CompanySnapshot = {
     schemaVersion: 1, name: settings.name, tagline: settings.tagline, address: settings.address, phone: settings.phone,
