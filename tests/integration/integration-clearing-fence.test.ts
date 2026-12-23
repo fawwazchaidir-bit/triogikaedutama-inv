@@ -13,7 +13,8 @@ import { recordPayment, refundPayment, reversePayment } from "@/server/services/
 import { createEntry, createTransfer, reverseEntry, reverseTransfer } from "@/server/services/cash-entries";
 import { updateCashAccount } from "@/server/services/cash-accounts";
 import { recordTaxPayment } from "@/server/services/finance-tax";
-import { createEntryForLine, createStatement, getStatementWorkspace } from "@/server/services/bank-reconciliation";
+import { createVendor, createVendorBill, payVendorBill } from "@/server/services/vendor-bills";
+import { correctEntryForLine, createEntryForLine, createStatement, getStatementWorkspace } from "@/server/services/bank-reconciliation";
 import { allocatePayment, previewPaymentAllocation } from "@/server/services/payment-checks";
 import type { Actor } from "@/server/actor";
 import { AppError } from "@/server/errors";
@@ -267,6 +268,37 @@ describe("(a) jalur lain yang membuat entri lewat createEntryTx ikut dipagari (k
     expect(await prisma.cashEntry.count({ where: { bankLineId: line } })).toBe(0);
     const ok = await mustSucceed(createEntryForLine(fx.finance, line, { counterAccountId: c("6-1800") }), "entri dari mutasi 6-1800");
     expect(ok.status).toBe("MATCHED");
+  });
+
+  it("pembayaran tagihan pemasok dari akun penampung: kategori beban tagihan ≠ 6-1800 ditolak (tagihan tidak tertaut, tanpa entri); tagihan berkategori 6-1800 lolos dan tertaut", async () => {
+    await prisma.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: new Date(`${D(40)}T00:00:00.000Z`) } }); // tagihan pemasok hanya pada era akrual
+    const vendor = await createVendor(fx.finance, { name: "CV Sumber Rejeki" });
+    const bill = (code: string, n: string, amount: number, billDate: string) => createVendorBill(fx.finance, {
+      requestKey: randomUUID(), vendorId: vendor.id, billNumber: `INV-${n}`, billDate, dueDate: D(5), description: `Tagihan uji ${n}`, vatAmount: 0, lines: [{ accountId: c(code), amount }],
+    }, { requireKey: true });
+    const pay = (billId: string, code: string, amount: number) => payVendorBill(fx.finance, billId, {
+      requestKey: randomUUID(), entryDate: D(3), cashAccountId: clearing, counterAccountId: c(code), amount, description: "Bayar tagihan uji", reference: `TRF-${randomUUID().slice(0, 6)}`,
+    }, { requireKey: true });
+    const rent = await bill("6-1200", "SEWA", 500_000, D(30));
+    await expectFence(() => pay(rent.id, "6-1200", 500_000), R_ENTRY, ["cashAccountId", "counterAccountId"]);
+    expect(await prisma.vendorBillPayment.count({ where: { billId: rent.id } })).toBe(0);
+    const bank = await bill("6-1800", "BANK", 700_000, D(20));
+    const ok = await mustSucceed(pay(bank.id, "6-1800", 700_000), "pembayaran tagihan berkategori 6-1800 dari akun penampung");
+    expect(ok.entry).toMatchObject({ cashAccountId: clearing, direction: "OUT", counterCode: "6-1800", status: "APPROVED" });
+    expect(await prisma.vendorBillPayment.count({ where: { billId: bank.id } })).toBe(1);
+  });
+
+  it("Koreksi kategori (pembalik + pengganti) pada entri akun penampung: pengganti ikut dipagari — kategori sah satu-satunya untuk arah itu sudah dipakai, jadi Koreksi ditolak SELURUHNYA (tanpa pembalik tersisa); jalan keluar: balikkan entri lalu catat ulang", async () => {
+    const st = await createStatement(fx.finance, { cashAccountId: clearing, periodStart: D(20), periodEnd: D(0), openingBalance: 0, closingBalance: -15_000, lines: [{ txDate: D(18), description: "BIAYA ADMIN UJI", amount: -15_000 }] });
+    const line = (await getStatementWorkspace(fx.finance, st.id)).lines[0]!.id;
+    const made = await mustSucceed(createEntryForLine(fx.finance, line, { counterAccountId: c("6-1800") }), "entri dari mutasi 6-1800");
+    expect(made.status).toBe("MATCHED");
+    const original = await prisma.cashEntry.findFirstOrThrow({ where: { bankLineId: line, entryType: "ENTRY" } });
+    const before = await effects();
+    const e = await err(correctEntryForLine(fx.finance, line, { counterAccountId: c("6-1200"), reason: "Salah kategori (uji R7-G3)", expectedEntryId: original.id }));
+    expect(e, "pengganti berkategori 6-1200 pada akun penampung harus ditolak").toMatchObject({ code: "VALIDATION", status: 422, extra: { reason: R_ENTRY } });
+    expect(await effects(), "seluruh Koreksi dibatalkan: tanpa baris pembalik, tanpa pengganti").toBe(before);
+    expect(await prisma.cashEntry.count({ where: { reversesEntryId: original.id } })).toBe(0);
   });
 
   it("pembalikan entri (REVERSAL) TIDAK dipagari: entri 4-2100 yang sah dapat dibalik walau akun penampung", async () => {
