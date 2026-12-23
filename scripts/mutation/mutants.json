@@ -3320,7 +3320,7 @@
     "id": "LMS-R5-cancel-date",
     "why": "pembatalan invoice dikurangkan pada tanggal invoice (bulan lampau berubah mundur)",
     "file": "src/server/services/pkp-status.ts",
-    "find": "SELECT GREATEST((\"cancelledAt\" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta')::date, \"invoiceDate\") AS d",
+    "find": "SELECT GREATEST((\"cancelledAt\" AT TIME ZONE 'UTC' AT TIME ZONE ${tz})::date, \"invoiceDate\") AS d",
     "replace": "SELECT \"invoiceDate\" AS d",
     "targets": [
       {
