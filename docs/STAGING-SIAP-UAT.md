@@ -50,7 +50,7 @@ menyiapkan lembar ini (#98). Bila satu baris **P0** belum terpenuhi, UAT **belum
 | # | Periksa | Prioritas | Runbook | Tanggal | Bukti | Paraf |
 |--:|---|:--:|---|---|---|---|
 | D1 | Akun produksi yang tersalin tidak dapat login (coba satu email produksi + password produksi → "Email atau password salah") | P0 | 11 | | | |
-| D2 | Akun staging dibuat dengan pola `nama.staging@…`: Administrator, Finance Manager, Staf (+ penguji luar bila ada) | P0 | 11 | | | |
+| D2 | Akun staging dibuat dengan email `nama@staging.invalid`: Administrator, Finance Manager, Staf (+ penguji luar bila ada) | P0 | 11 | | | |
 | D3 | Setiap Admin & Finance: password diganti, **2FA aktif**, kode pemulihan staging disimpan (UAT.md §A) | P0 | 11 | | | |
 | D4 | Kredensial (password pintu, akun) dibagikan hanya lewat pengelola rahasia | P0 | 11 | | | |
 

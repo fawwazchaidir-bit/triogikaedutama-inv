@@ -24,13 +24,13 @@ docker compose exec -T db pg_restore --list < "$ARSIP" | sed -n '1,12p' | grep -
 hijau "✔ Arsip terbaca: $TABEL tabel data."
 
 judul "2. Hapus & buat ulang database staging"
-tanya_lanjut "Database STAGING 'trilogika_invoice' akan DIHAPUS lalu diisi dari $(basename "$ARSIP")."
+tanya_lanjut "Database STAGING '$DB_NAME' akan DIHAPUS lalu diisi dari $(basename "$ARSIP")."
 docker compose stop app backup >/dev/null 2>&1 || true
-docker compose exec -T db dropdb -U trilogika --if-exists --force trilogika_invoice
-docker compose exec -T db createdb -U trilogika trilogika_invoice
+docker compose exec -T db dropdb -U trilogika --if-exists --force "$DB_NAME"
+docker compose exec -T db createdb -U trilogika "$DB_NAME"
 
 judul "3. Pulihkan (satu transaksi; trigger & constraint ikut terpulihkan)"
-docker compose exec -T db pg_restore -U trilogika -d trilogika_invoice --no-owner --no-privileges --exit-on-error --single-transaction < "$ARSIP"
+docker compose exec -T db pg_restore -U trilogika -d "$DB_NAME" --no-owner --no-privileges --exit-on-error --single-transaction < "$ARSIP"
 hijau "✔ Pemulihan selesai."
 
 judul "4. Bangun image dari kode yang sedang di-checkout ($(git rev-parse --short HEAD 2>/dev/null || echo '?'))"

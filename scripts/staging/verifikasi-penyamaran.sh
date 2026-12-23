@@ -41,7 +41,7 @@ SELECT DISTINCT v FROM (
   UNION ALL SELECT "customerNameSnapshot" FROM invoices
   UNION ALL SELECT unnest(ARRAY["customerSnapshot"->>'contactName', "customerSnapshot"->>'phone', "customerSnapshot"->>'email', "customerSnapshot"->>'address']) FROM invoices
   UNION ALL SELECT payee FROM cash_entries
-  UNION ALL SELECT unnest(ARRAY[name, email]) FROM users WHERE NOT (email LIKE '%.staging@%' OR email LIKE '%+staging@%')
+  UNION ALL SELECT unnest(ARRAY[name, email]) FROM users WHERE lower(email) NOT LIKE '%@staging.invalid'
   UNION ALL SELECT "actorEmail" FROM audit_logs
   UNION ALL SELECT "signerName" FROM company_settings
   UNION ALL SELECT "companySnapshot"->>'signerName' FROM invoices
@@ -79,14 +79,14 @@ cek "hasil hash foto identik sebelum/sesudah (kode sebelum $RC_HASH_SEBELUM)" sa
 
 judul "6. Tidak ada nilai pribadi asli yang tersisa"
 if [ -s "$RAHASIA" ]; then
-  SISA="$(docker compose exec -T db pg_dump -U trilogika --data-only --no-owner trilogika_invoice | grep -c -F -f "$RAHASIA" || true)"
+  SISA="$(docker compose exec -T db pg_dump -U trilogika --data-only --no-owner "$DB_NAME" | grep -c -F -f "$RAHASIA" || true)"
 else SISA=0; fi
 cek "baris dump data yang masih memuat nilai pribadi asli: $SISA" [ "$SISA" = 0 ]
 psql_db -At -c "SELECT 'email di luar @contoh.invalid (pelanggan+pemasok): ' || (SELECT count(*) FROM customers WHERE email IS NOT NULL AND email NOT LIKE '%@contoh.invalid') + (SELECT count(*) FROM vendors WHERE email IS NOT NULL AND email NOT LIKE '%@contoh.invalid')" | tee "$LAP/sisa-email.txt"
 cek "semua email pelanggan/pemasok tidak dapat dikirimi (@contoh.invalid)" grep -q ': 0$' "$LAP/sisa-email.txt"
 psql_db -At -c "SELECT 'tanda tangan asli tersisa: ' || count(*) FROM stored_files WHERE kind = 'SIGNATURE' AND \"originalName\" <> 'tanda-tangan-disamarkan.png'" | tee "$LAP/sisa-ttd.txt"
 cek "berkas tanda tangan diganti gambar kosong" grep -q ': 0$' "$LAP/sisa-ttd.txt"
-psql_db -At -c "SELECT 'email staf di luar @contoh.invalid (selain akun tim staging): ' || count(*) FROM users WHERE NOT (email LIKE '%.staging@%' OR email LIKE '%+staging@%') AND email NOT LIKE '%@contoh.invalid'" | tee "$LAP/sisa-staf.txt"
+psql_db -At -c "SELECT 'email staf di luar @contoh.invalid (selain akun tim staging): ' || count(*) FROM users WHERE lower(email) NOT LIKE '%@staging.invalid' AND email NOT LIKE '%@contoh.invalid'" | tee "$LAP/sisa-staf.txt"
 cek "identitas staf produksi disamarkan" grep -q ': 0$' "$LAP/sisa-staf.txt"
 # Kolom catatan administratif (T17-2) diganti seluruhnya: tidak boleh ada nilai selain teks pengganti (pemindai tidak bergantung daftar nama).
 psql_db -At > "$LAP/sisa-catatan.txt" <<'SQL'

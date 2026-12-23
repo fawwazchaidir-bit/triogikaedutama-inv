@@ -18,13 +18,24 @@ pastikan_staging() {
   penanda="$(grep -E '^STAGING=' .env | head -1 | cut -d= -f2- | tr -d '"'"'" )"
   case "$url" in *staging*) ;; *) gagal "APP_URL di .env ('$url') tidak memuat kata 'staging'. Skrip ini HANYA untuk server staging." ;; esac
   [ "$penanda" = "ya" ] || gagal "Penanda STAGING=ya tidak ada di .env. Skrip ini HANYA untuk server staging."
+  # Nama proyek Compose efektif (COMPOSE_PROJECT_NAME / COMPOSE_FILE / nama folder ikut dihitung) wajib memuat "staging" — melindungi dari
+  # salah folder atau variabel lingkungan yang menunjuk proyek produksi (`trilogika-invoice`) di server yang sama (saran audit).
+  local proyek
+  proyek="$(docker compose config 2>/dev/null | sed -n 's/^name: //p' | head -1)"
+  case "$proyek" in
+    *staging*) ;;
+    "") gagal "Tidak dapat membaca konfigurasi docker compose di folder ini." ;;
+    *) gagal "Proyek Docker Compose '$proyek' bukan proyek staging (nama harus memuat 'staging', mis. folder /opt/fms-staging). Periksa COMPOSE_PROJECT_NAME/COMPOSE_FILE." ;;
+  esac
   POSTGRES_PASSWORD="$(grep -E '^POSTGRES_PASSWORD=' .env | head -1 | cut -d= -f2- | tr -d '"'"'" )"
   [ -n "$POSTGRES_PASSWORD" ] || gagal "POSTGRES_PASSWORD kosong di .env"
   export POSTGRES_PASSWORD
 }
 
+# Nama database aplikasi (sama dengan DATABASE_URL di docker-compose.yml). Dipakai SEMUA skrip staging (psql, dropdb, createdb, pg_restore).
+DB_NAME="${DB_NAME:-trilogika_invoice}"
 # psql di kontainer db (PostgreSQL 16, superuser trilogika). Argumen diteruskan; berkas SQL dikirim lewat stdin.
-psql_db() { docker compose exec -T db psql -U trilogika -d "${DB_NAME:-trilogika_invoice}" -v ON_ERROR_STOP=1 "$@"; }
+psql_db() { docker compose exec -T db psql -U trilogika -d "$DB_NAME" -v ON_ERROR_STOP=1 "$@"; }
 
 # Rekonsiliasi memakai image alat (layanan migrate).
 reconcile() { docker compose run --rm --no-deps migrate npm run -s db:reconcile; }

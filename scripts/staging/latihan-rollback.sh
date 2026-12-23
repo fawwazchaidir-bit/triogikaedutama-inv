@@ -15,8 +15,10 @@
 set -euo pipefail
 if [ -z "${FMS_ROLLBACK_SALINAN:-}" ]; then
   TMPD="$(mktemp -d)"; cp -R "$(cd "$(dirname "$0")" && pwd)/." "$TMPD/"
-  FMS_ROLLBACK_SALINAN=1 exec bash "$TMPD/latihan-rollback.sh" "$@"
+  FMS_ROLLBACK_SALINAN="$TMPD" exec bash "$TMPD/latihan-rollback.sh" "$@"
 fi
+# Salinan sementara skrip dihapus saat selesai (berhasil maupun gagal) — saran audit.
+case "$FMS_ROLLBACK_SALINAN" in /tmp/*|"${TMPDIR:-/tmp}"/*) trap 'rm -rf "$FMS_ROLLBACK_SALINAN"' EXIT ;; esac
 source "$(dirname "$0")/_umum.sh"
 pastikan_staging
 
@@ -35,18 +37,18 @@ cek_checksum "$ARSIP"
 
 judul "1. Hentikan aplikasi; simpan database hasil migrasi"
 docker compose stop app backup
-docker compose exec -T db psql -U trilogika -d postgres -v ON_ERROR_STOP=1 -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'trilogika_invoice' AND pid <> pg_backend_pid();" >/dev/null
-docker compose exec -T db psql -U trilogika -d postgres -v ON_ERROR_STOP=1 -c "ALTER DATABASE trilogika_invoice RENAME TO trilogika_gagal_$STEMPEL;"
+docker compose exec -T db psql -U trilogika -d postgres -v ON_ERROR_STOP=1 -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$DB_NAME' AND pid <> pg_backend_pid();" >/dev/null
+docker compose exec -T db psql -U trilogika -d postgres -v ON_ERROR_STOP=1 -c "ALTER DATABASE \"$DB_NAME\" RENAME TO trilogika_gagal_$STEMPEL;"
 
 judul "2. Pulihkan arsip pra-migrasi ke database BARU"
-docker compose exec -T db createdb -U trilogika trilogika_invoice
-docker compose exec -T db pg_restore -U trilogika -d trilogika_invoice --no-owner --no-privileges --exit-on-error --single-transaction < "$ARSIP"
+docker compose exec -T db createdb -U trilogika "$DB_NAME"
+docker compose exec -T db pg_restore -U trilogika -d "$DB_NAME" --no-owner --no-privileges --exit-on-error --single-transaction < "$ARSIP"
 hijau "✔ Arsip dipulihkan."
 
 judul "2a. Samarkan data pribadi & matikan akses produksi SEBELUM aplikasi menyala (T17-1)"
 psql_db -v konfirmasi=STAGING < "$(dirname "$0")/samarkan-data-pribadi.sql" > "$LOG.penyamaran" 2>&1 || { tail -20 "$LOG.penyamaran"; gagal "Penyamaran gagal — aplikasi TIDAK dinyalakan."; }
 grep -A3 'ringkasan setelah penyamaran' "$LOG.penyamaran" | tail -2
-BISA="$(psql_db -At -c "SELECT count(*) FROM users WHERE \"passwordHash\" <> '!dinonaktifkan-di-staging'")"
+BISA="$(psql_db -At -c "SELECT count(*) FROM users WHERE \"passwordHash\" <> '!dinonaktifkan-di-staging' AND lower(email) NOT LIKE '%@staging.invalid'")"
 [ "$BISA" = 0 ] || gagal "Masih ada $BISA akun yang dapat login dengan password produksi — aplikasi TIDAK dinyalakan."
 hijau "✔ Data disamarkan; 0 akun produksi dapat login."
 

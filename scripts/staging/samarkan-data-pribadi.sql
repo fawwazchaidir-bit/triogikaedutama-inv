@@ -76,9 +76,11 @@ CREATE FUNCTION pg_temp.isi(asli text, ganti text) RETURNS text LANGUAGE sql IMM
   SELECT CASE WHEN asli IS NULL OR btrim(asli) = '' THEN asli ELSE ganti END
 $f$;
 
--- Akun tim staging (dibuat dengan `npm run user:create` sesudah penyamaran) tidak disentuh saat skrip dijalankan ulang.
+-- Akun tim staging (dibuat dengan `npm run user:create` SESUDAH penyamaran) memakai domain cadangan `@staging.invalid` (RFC 2606: tidak
+-- pernah ada di dunia nyata, jadi tidak mungkin ada di produksi) dan tidak disentuh saat skrip dijalankan ulang. Akun produksi apa pun —
+-- termasuk yang kebetulan bernama `….staging@…` — selalu direset (saran audit).
 CREATE FUNCTION pg_temp.akun_staging(email text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $f$
-  SELECT email LIKE '%.staging@%' OR email LIKE '%+staging@%'
+  SELECT lower(email) LIKE '%@staging.invalid'
 $f$;
 CREATE FUNCTION pg_temp.email_staf(id uuid) RETURNS text LANGUAGE sql IMMUTABLE AS $f$
   SELECT 'pengguna-' || lower(pg_temp.hx('Pengguna:' || id::text)) || '@contoh.invalid'
@@ -87,7 +89,7 @@ $f$;
 -- Email & telepon di teks bebas. Pengganti konstan yang juga cocok dengan pola → menjalankan ulang tidak mengubah apa pun.
 CREATE FUNCTION pg_temp.kontak_teks(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$
   SELECT regexp_replace(
-           regexp_replace(t, '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', 'email@contoh.invalid', 'g'),
+           regexp_replace(t, '[A-Za-z0-9._%+-]+@(?!contoh\.invalid\M)[A-Za-z0-9.-]+\.[A-Za-z]{2,}', 'email@contoh.invalid', 'g'),
            '(\+62|\m62|\m0)[ .-]?8[0-9]{1,2}[ .-]?[0-9]{3,4}[ .-]?[0-9]{3,5}\M', '0800-0000-0000', 'g')
 $f$;
 
@@ -96,7 +98,9 @@ CREATE FUNCTION pg_temp.json_teks(j jsonb) RETURNS jsonb LANGUAGE plpgsql IMMUTA
 DECLARE r jsonb;
 BEGIN
   CASE jsonb_typeof(j)
-    WHEN 'string' THEN RETURN to_jsonb(pg_temp.kontak_teks(j #>> '{}'));
+    -- UUID dan angka berbentuk teks ("6281234567", "1500000.00") tidak pernah disentuh (saran audit).
+    WHEN 'string' THEN RETURN CASE WHEN j #>> '{}' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' OR j #>> '{}' ~ '^-?[0-9]+([.,][0-9]+)?$'
+                              THEN j ELSE to_jsonb(pg_temp.kontak_teks(j #>> '{}')) END;
     WHEN 'array' THEN
       SELECT COALESCE(jsonb_agg(pg_temp.json_teks(e) ORDER BY o), '[]'::jsonb) INTO r FROM jsonb_array_elements(j) WITH ORDINALITY AS a(e, o);
       RETURN r;
@@ -266,7 +270,7 @@ UPDATE stored_files SET size = length(data), sha256 = encode(sha256(data), 'hex'
 
 -- ── 3. Akses & kanal keluar yang ikut tersalin dari produksi ───────────────
 -- Password produksi tidak berlaku di staging; 2FA produksi dienkripsi DATA_ENCRYPTION_KEY produksi (tak terbaca di staging) → dimatikan.
--- Akun tim staging dibuat ulang dengan `npm run user:create` (alamat email khusus staging) — lihat docs/RUNBOOK-STAGING-UAT.md.
+-- Akun tim staging dibuat ulang dengan `npm run user:create` (email `nama@staging.invalid`) — lihat docs/RUNBOOK-STAGING-UAT.md.
 UPDATE users SET "passwordHash" = '!dinonaktifkan-di-staging', "twoFactorEnabled" = false, "twoFactorSecretEnc" = NULL,
                  "twoFactorEnabledAt" = NULL, "twoFactorLastStep" = NULL
  WHERE "passwordHash" <> '!dinonaktifkan-di-staging' AND NOT pg_temp.akun_staging(email);
@@ -453,7 +457,7 @@ SELECT
   (SELECT count(*) FROM customers WHERE email IS NOT NULL AND email NOT LIKE '%@contoh.invalid') AS "email pelanggan tersisa",
   pg_temp.hitung('vendors', $q$SELECT count(*) FROM vendors WHERE name !~ 'Pemasok-[0-9A-F]{8}$'$q$) AS "pemasok tersisa",
   (SELECT count(*) FROM invoices i JOIN customers c ON c.id = i."customerId" WHERE i."customerNameSnapshot" <> c.name) AS "invoice tersisa",
-  (SELECT count(*) FROM users WHERE "passwordHash" <> '!dinonaktifkan-di-staging') AS "pengguna masih bisa login",
+  (SELECT count(*) FROM users WHERE "passwordHash" <> '!dinonaktifkan-di-staging' AND NOT pg_temp.akun_staging(email)) AS "akun produksi masih bisa login",
   (SELECT count(*) FROM users WHERE NOT pg_temp.akun_staging(email) AND email NOT LIKE '%@contoh.invalid') AS "staf tersisa";
 
 COMMIT;

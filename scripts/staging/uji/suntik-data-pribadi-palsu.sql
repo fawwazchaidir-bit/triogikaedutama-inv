@@ -92,4 +92,9 @@ INSERT INTO stored_files (id, kind, "originalName", "mimeType", size, sha256, da
 SELECT '00000000-0000-4000-8000-0000000f5001', 'SIGNATURE', 'ttd-elva-rekaan.png', 'image/png', 31,
        encode(sha256(convert_to('coretan tanda tangan Elva Rekaan', 'UTF8')), 'hex'), convert_to('coretan tanda tangan Elva Rekaan', 'UTF8'),
        (SELECT id FROM users ORDER BY email LIMIT 1);
+-- ── Saran audit: akun produksi yang kebetulan bernama *.staging@ tetap direset; UUID & angka-teks di JSON audit tidak boleh berubah ──
+INSERT INTO users (id, email, name, "passwordHash", role, "updatedAt")
+VALUES ('00000000-0000-4000-8000-0000000a5001', 'rina.staging@trilogikaedutama.id', 'Rina Rekaan Staging', 'scrypt$16384$8$1$cmVrYWFu$cmVrYWFu', 'STAFF', now());
+UPDATE audit_logs SET after = COALESCE(after, '{}'::jsonb) || jsonb_build_object('refTeks', '6281234567', 'uuidTeks', '08123456-7890-4abc-8def-0123456789ab', 'nominalTeks', '1500000.00')
+ WHERE id = (SELECT min(id) FROM audit_logs);
 COMMIT;

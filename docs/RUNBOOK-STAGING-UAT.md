@@ -245,15 +245,15 @@ docker compose exec -T db psql -U trilogika -d trilogika_invoice -c 'SELECT "isP
 ## 11. Kredensial tim (29 Des)
 
 Akun produksi yang ikut tersalin **tidak bisa login** (password & 2FA dimatikan). Buat akun khusus staging — alamat email **wajib** berbentuk
-`nama.staging@…` (skrip penyamaran tidak menyentuh akun dengan pola ini bila dijalankan ulang):
+`nama@staging.invalid` — domain cadangan yang tidak mungkin ada di produksi; skrip penyamaran tidak menyentuh akun berdomain ini bila dijalankan ulang, sedangkan semua akun dari produksi selalu direset. Email ini hanya nama login (FMS tidak mengirim email):
 
 ```bash
 cd /opt/fms-staging
 # password sementara (≥ 12 karakter, TIDAK memuat nama/email pengguna — aplikasi menolaknya) dibuat di pengelola rahasia;
 # baris diawali spasi agar password tidak tersimpan di riwayat shell
- docker compose run --rm --no-deps -e NEW_USER_PASSWORD='…' migrate npm run -s user:create -- --email alfina.staging@trilogikaedutama.id --name "Alfina Nur Atika (staging)" --role ADMIN
- docker compose run --rm --no-deps -e NEW_USER_PASSWORD='…' migrate npm run -s user:create -- --email elva.staging@trilogikaedutama.id --name "Elva Aditya (staging)" --role FINANCE
- docker compose run --rm --no-deps -e NEW_USER_PASSWORD='…' migrate npm run -s user:create -- --email staf.staging@trilogikaedutama.id --name "Staf Keuangan (staging)" --role STAFF
+ docker compose run --rm --no-deps -e NEW_USER_PASSWORD='…' migrate npm run -s user:create -- --email alfina@staging.invalid --name "Alfina Nur Atika (staging)" --role ADMIN
+ docker compose run --rm --no-deps -e NEW_USER_PASSWORD='…' migrate npm run -s user:create -- --email elva@staging.invalid --name "Elva Aditya (staging)" --role FINANCE
+ docker compose run --rm --no-deps -e NEW_USER_PASSWORD='…' migrate npm run -s user:create -- --email staf@staging.invalid --name "Staf Keuangan (staging)" --role STAFF
 docker compose up -d db app
 ```
 
