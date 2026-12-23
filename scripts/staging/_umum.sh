@@ -35,3 +35,15 @@ tanya_lanjut() {
   local j; read -r j
   [ "$j" = "ya" ] || gagal "Dibatalkan."
 }
+
+# Periksa checksum arsip backup. Berkas .sha256 buatan scripts/backup.sh di kontainer `backup` mencatat jalur DI DALAM kontainer
+# (mis. "/backups/trilogika_….dump"), sehingga `sha256sum -c` dari host gagal "No such file". Yang dibandingkan cukup nilai hash-nya.
+cek_checksum() {
+  local arsip="$1" harap nyata
+  [ -f "$arsip.sha256" ] || { merah "! Berkas $arsip.sha256 tidak ada — checksum tidak dapat diperiksa (catat di lembar gerbang)."; return 0; }
+  harap="$(awk '{print $1; exit}' "$arsip.sha256")"
+  nyata="$(sha256sum "$arsip" | awk '{print $1}')"
+  [ -n "$harap" ] && [ "$harap" = "$nyata" ] || gagal "Checksum arsip TIDAK cocok (harap ${harap:0:12}…, nyata ${nyata:0:12}…) — arsip rusak/terpotong saat disalin. Salin ulang."
+  hijau "✔ Checksum arsip cocok (${nyata:0:12}…)."
+}
+

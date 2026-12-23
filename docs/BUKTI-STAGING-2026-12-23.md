@@ -77,7 +77,19 @@ tidak diubah.**
 - HTTPS Let's Encrypt, pembatasan IP, dan password pintu Caddy pada trafik nyata (runbook langkah 7, lembar A2).
 - Data produksi sungguhan: volume, kode akun buatan Administrator (bentrok 7.1), peringatan reconcile lama, nama di teks bebas yang tidak terhubung
   ke data pelanggan (USULAN U-7).
-- Versi PostgreSQL produksi & keberhasilan backup harian produksi (U-6) — diperiksa Administrator (runbook langkah 8).
+- ~~Versi PostgreSQL produksi & keberhasilan backup harian produksi (U-6)~~ — diperiksa 23 Des (§4a): sehat, lewat tambalan lokal `Dockerfile`.
+
+## 4a. Pemeriksaan produksi (hanya-baca, 23 Des 2026, dijalankan di server produksi atas arahan CEO)
+
+| Diperiksa | Hasil |
+|---|---|
+| Jalur & kode | Docker Compose `trilogika-invoice`, `/opt/trilogika-invoice`, `192348a`; `git status`: ` M Dockerfile`, `?? Dockerfile.before-pg16` |
+| Backup harian | ✔ sehat — `[backup] OK` tiap hari ±10.24 WIB, terbaru `trilogika_20261223_032441.dump` 8,8 MB / 38 tabel data |
+| Versi | database 16.15; `pg_dump` image produksi 16.16 (pgdg12) — dari tambalan lokal `Dockerfile` (PGDG `postgresql-client-16`), tidak ada di repo |
+| Checksum dari host | `sha256sum -c` gagal "No such file" karena `.sha256` memuat jalur `/backups/…` di dalam kontainer — bukan arsip rusak. Skrip staging diperbaiki (`cek_checksum`: bandingkan nilai hash); diuji: format produksi diterima, arsip terpotong 100 byte ditolak |
+| Salinan luar server | ✘ tidak ada jadwal untuk FMS di crontab root (hanya `hris-backup.sh`) |
+
+Kesimpulan: temuan U-6 pada repo terkonfirmasi (produksi sampai perlu ditambal); dugaan backup produksi gagal tidak terbukti. Rincian & usulan: USULAN U-6 (pembaruan).
 
 ## 5. Berkas yang ditambahkan (tanpa kode aplikasi)
 

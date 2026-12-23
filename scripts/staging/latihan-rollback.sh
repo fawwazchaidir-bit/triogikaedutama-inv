@@ -29,7 +29,7 @@ exec > >(tee -a "$LOG") 2>&1
 judul "0. Rencana"
 echo "Kode sekarang: $SEKARANG → rollback ke: $(git rev-parse --short "$LAMA")  ·  arsip pra-migrasi: $(basename "$ARSIP")"
 tanya_lanjut "Aplikasi staging akan dihentikan dan database sekarang diganti nama menjadi trilogika_gagal_$STEMPEL."
-if [ -f "$ARSIP.sha256" ]; then (cd "$(dirname "$ARSIP")" && sha256sum -c "$(basename "$ARSIP").sha256") || gagal "Checksum arsip tidak cocok."; fi
+cek_checksum "$ARSIP"
 
 judul "1. Hentikan aplikasi; simpan database hasil migrasi"
 docker compose stop app backup

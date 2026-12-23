@@ -11,7 +11,7 @@
 | U-3 | 21 Des 2026 | Selisih PPN > Rp1 setelah nota kredit pada invoice berpembayaran lama: galat atau peringatan `db:reconcile` | ~~Menunggu CEO~~ **Dijawab CEO 21 Des 2026: opsi A (tetap GALAT)** — belum dicatat di BUSINESS-DECISIONS (wewenang CEO/sesi audit, #98a) → **dicatat sebagai #101 oleh sesi audit, 21 Des 2026** |
 | U-4 | 21 Des 2026 | R6-B1: penyesuaian berbatas mode pada 7 berkas test integrasi lama + 2 skip beralasan (perluasan pengecualian §2.4 #90(b)) | **Disetujui CEO 21 Des 2026: opsi A** — dicatat sesi audit sebagai **#103** |
 | U-5 | 21 Des 2026 | P6-8: kolom nota kredit laporan Piutang/Jatuh Tempo pada paket PR #5 (`7a7d490`) — kolom CSV bergeser dua kali bila PR #5 di-deploy terpisah | ~~Menunggu CEO~~ **Disetujui CEO 22 Des 2026: opsi A** — dicatat sesi audit sebagai **#118** |
-| U-6 | 23 Des 2026 | Klien PostgreSQL 15 di image Docker vs server PostgreSQL 16: layanan `backup` gagal dan `npm run db:restore` (Docker) tidak dapat membaca arsip PostgreSQL 16 | **Menunggu CEO** (cek status backup produksi = tindakan segera Administrator, tidak menunggu jawaban) |
+| U-6 | 23 Des 2026 | Klien PostgreSQL 15 di image Docker vs server PostgreSQL 16: layanan `backup` gagal dan `npm run db:restore` (Docker) tidak dapat membaca arsip PostgreSQL 16 | **Menunggu CEO** — ~~cek status backup produksi~~ **dicek 23 Des: backup produksi sehat karena `Dockerfile` di server ditambal lokal (tidak ada di repo); lihat pembaruan di U-6** |
 | U-7 | 23 Des 2026 | Penyamaran data pribadi staging: sisa risiko nama di teks bebas yang tidak terhubung ke data pelanggan/pemasok | **Menunggu CEO** |
 
 ---
@@ -161,6 +161,30 @@ produksi memang gagal). Sampai itu, produksi Jalur B wajib membuat backup dengan
 memberi contoh perintahnya) — keputusan CEO/Administrator.
 
 **Jawaban CEO:** _(menunggu)_
+
+**Pembaruan 23 Des 2026 — hasil pemeriksaan produksi (hanya-baca, dijalankan di server produksi atas arahan CEO):**
+
+- Produksi = Jalur B, proyek Compose `trilogika-invoice` di `/opt/trilogika-invoice`, kode `192348a` (Merge PR #4). Server yang sama menjalankan HRIS.
+- **Backup harian produksi SEHAT:** setiap hari ±10.24 WIB, terbaru `trilogika_20261223_032441.dump` (8,8 MB, 38 tabel data), retensi 30 hari berjalan.
+  `pg_dump` di image produksi = **16.16 (pgdg12)**, database 16.15.
+- Sebabnya: **`Dockerfile` di server sudah diubah di tempat** (`git status`: ` M Dockerfile`, `?? Dockerfile.before-pg16`; image dibangun 13 Nov 2026)
+  — menambahkan repositori PGDG + `postgresql-client-16` + `PATH` ke `/usr/lib/postgresql/16/bin`, **persis opsi A di atas**. Perubahan itu **tidak
+  pernah masuk repo**: produksi tidak sama dengan kode yang diaudit (selisih infrastruktur, bukan kode aplikasi).
+- Temuan U-6 pada kode repo tetap berlaku (dibuktikan juga oleh adanya tambalan itu); dugaan "backup produksi kemungkinan gagal" **tidak terbukti** — dicoret dari
+  status.
+- **Risiko tambalan lokal:** `Dockerfile`/`docker-compose.yml` identik di `192348a`, `7a7d490`, dan `main` (`305f8e6`), sehingga `git pull`/`git checkout`
+  pada deploy 6 Jan **mempertahankan** tambalan. Tambalan **hilang diam-diam** bila ada `git reset --hard`, `git stash`, `git checkout -- .`, clone baru, atau
+  rilis berikut yang mengubah `Dockerfile` (konflik). Saat itu backup kembali gagal tanpa tanda (kontainer tetap "Up").
+- **Temuan tambahan (B):** berkas `.sha256` buatan `scripts/backup.sh` mencatat jalur **di dalam kontainer** (`/backups/…`), sehingga `sha256sum -c` dari host
+  gagal ("No such file") walau arsip utuh. `scripts/restore.sh` hanya lulus bila dijalankan di dalam kontainer yang me-mount `/backups`. Skrip staging sudah
+  membandingkan nilai hash saja (PR #17).
+- **Temuan tambahan (C), paling mendesak:** **tidak ada salinan backup FMS di luar server** (crontab root hanya `hris-backup.sh`; belum diperiksa apakah skrip
+  itu juga menyalin FMS). VPS rusak = data dan semua backup hilang bersamaan. STAGING.md §7 mewajibkan salinan luar server.
+
+**Usulan tambahan untuk CEO:** (1) A tetap direkomendasikan — memasukkan tambalan yang sama ke repo (sesudah pembekuan, audit + CI) agar produksi = repo;
+sampai itu, **dilarang** `git reset --hard`/`stash`/clone ulang di `/opt/trilogika-invoice`, dan setiap deploy memeriksa `git status` (harus tetap ` M Dockerfile`) serta
+log `backup` keesokan harinya; (2) jadwalkan salinan harian `/opt/trilogika-invoice/backups` ke penyimpanan luar server (keputusan Administrator/CEO soal tujuan
+penyimpanan & enkripsi) — tidak menunggu pembekuan karena bukan perubahan aplikasi.
 
 ---
 

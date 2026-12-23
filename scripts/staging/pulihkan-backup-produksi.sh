@@ -15,11 +15,7 @@ ARSIP="${1:-}"
 [ -n "$ARSIP" ] && [ -f "$ARSIP" ] || gagal "Gunakan: bash scripts/staging/pulihkan-backup-produksi.sh <arsip.dump>"
 
 judul "1. Periksa arsip"
-if [ -f "$ARSIP.sha256" ]; then
-  (cd "$(dirname "$ARSIP")" && sha256sum -c "$(basename "$ARSIP").sha256") || gagal "Checksum arsip TIDAK cocok — arsip rusak/terpotong saat disalin. Salin ulang."
-else
-  merah "! Berkas $ARSIP.sha256 tidak ada — checksum tidak dapat diperiksa (lanjut, tapi catat di lembar gerbang)."
-fi
+cek_checksum "$ARSIP"
 docker compose up -d db >/dev/null
 for _ in $(seq 1 30); do docker compose exec -T db pg_isready -U trilogika -d postgres >/dev/null 2>&1 && break; sleep 2; done
 TABEL="$(docker compose exec -T db pg_restore --list < "$ARSIP" | grep -c 'TABLE DATA' || true)"

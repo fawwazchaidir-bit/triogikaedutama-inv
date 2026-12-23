@@ -194,9 +194,10 @@ scp <pengguna>@<lokasi-backup>:/<folder-backup>/trilogika_YYYYmmdd_HHMMSS.dump* 
 ls -la /srv/backup-produksi/                     # .dump dan .dump.sha256
 ```
 
-**Periksa juga, dan laporkan ke developer/CEO bila ada:** backup harian produksi benar-benar terbentuk tiap hari (tanggal berkas terbaru = hari ini/kemarin).
-Bila produksi memakai Docker Compose, log `docker compose logs backup` di produksi yang memuat `server version mismatch` berarti **backup otomatis
-produksi gagal** (U-6) — laporkan ke CEO **hari itu juga** (gerbang 3 bergantung padanya). Ini pemeriksaan baca-saja; jangan mengubah apa pun di produksi.
+**Catatan hasil cek produksi 23 Des 2026** (USULAN U-6, pembaruan): backup harian produksi sehat (`/opt/trilogika-invoice/backups`, ±10.24 WIB) karena
+`Dockerfile` di server ditambal lokal. Di server produksi **jangan pernah** menjalankan `git reset --hard`, `git stash`, atau `git checkout -- .` — tambalan
+itu hilang dan backup kembali gagal tanpa tanda. Berkas `.sha256` produksi mencatat jalur `/backups/…` (jalur di dalam kontainer): `sha256sum -c` dari host
+memang gagal "No such file" walau arsip utuh; skrip staging membandingkan nilai hash-nya saja. Salinan backup FMS ke luar server **belum ada** — lihat U-6 (C).
 
 Backup berisi data pribadi asli: berkas di `/srv/backup-produksi` hanya untuk pemulihan, jangan disalin ke laptop/drive bersama.
 
@@ -329,6 +330,7 @@ Review manusia (#140a) dicatat bersamaan dengan UAT.
 | `pg_dump: server version mismatch` di log `backup` | Diketahui (U-6). Di staging layanan `backup` tidak dipakai; gunakan langkah 15. |
 | `pg_restore: unsupported version … in file header` | Arsip dibuat PostgreSQL yang lebih baru dari 16. Berhenti, laporkan (versi PostgreSQL produksi). |
 | `Checksum arsip TIDAK cocok` | Berkas terpotong saat disalin. Salin ulang (langkah 8). |
+| `sha256sum -c` manual: `/backups/…: No such file` | Normal untuk backup produksi (jalur di dalam kontainer). Bandingkan nilainya: `sha256sum <berkas>.dump` vs isi `<berkas>.dump.sha256`. |
 | Setelah `git checkout` versi lain, migrasi tidak berubah | Image lama masih dipakai. `docker compose build` dulu (skrip pemulihan & rollback sudah melakukannya). |
 | `.env: line N: …: command not found` | Nilai berspasi tanpa tanda kutip di `.env`. Beri tanda kutip. |
 | Build berhenti/`Killed` | Memori kurang: pastikan swap aktif (langkah 3d) atau naikkan RAM VPS. |
