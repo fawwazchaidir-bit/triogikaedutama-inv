@@ -60,7 +60,7 @@ describe("balapan", () => {
   });
 
   it("jurnal PPh badan dari 5 permintaan paralel: tepat satu berhasil (tidak dibukukan ganda)", async () => {
-    await updateTaxProfile(fx.admin, { isPkp: true, regime: "GENERAL", rateBps: 2200 });
+    await updateTaxProfile(fx.admin, { regime: "GENERAL", rateBps: 2200 }); // [PKP-4, #149] tanpa isPkp
     const i = await inv(d(2, 1));
     await recordPayment(fx.finance, { cashAccountId: fx.bankAcctId, invoiceId: i.id, paymentDate: d(2, 2), amount: 13_720_000, withholdingAmount: 280_000, method: "Transfer" });
     const rs = await Promise.all(Array.from({ length: 5 }, () => err(postCorporateTaxJournal(fx.finance, { year: YEAR }))));

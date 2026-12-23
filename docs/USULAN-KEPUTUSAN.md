@@ -20,6 +20,8 @@
 | W-10 | 23 Des 2026 | Baris bermasalah biasa yang lebih baru dari baris lengket menahan SELISIH selamanya (R7-F8; audit tahap 2, T2-6) | **Menunggu CEO** — butir T2-6 tidak dikerjakan; T2-9 dan T2-10 dikerjakan |
 | W-11 | 23 Des 2026 | Batas waktu dinding 2 detik pada tes performa parser CSV settlement flaky di runner GitHub (R7-CI; tes milik PR #7; usulan sesi audit 23 Des 2026) | **Menunggu nomor keputusan** — opsi A dijawab CEO di sesi developer pada 23 Des 2026 dan diterapkan; belum dicatat sebagai keputusan bernomor |
 | W-12 | 23 Des 2026 | Kebijakan produk `WEB-<id>` untuk pesanan pertama tiap program tanpa jadwal pada era akrual: produk tidak dapat ditandai "diakui saat terbit" sebelum pesanan pertamanya (jawaban audit website, paket B5, pertanyaan Q1) | **Menunggu CEO** — tidak ada kode; dokumen yang bertentangan dengan kode sudah dikoreksi sebagai pernyataan perilaku sekarang |
+| P-1 | 23 Des 2026 | #137 PKP-4: layanan profil pajak menolak field `isPkp` — 7 test lama memanggil `updateTaxProfile` dengan `isPkp` | ~~Menunggu CEO~~ **Dijawab CEO 23 Des 2026 → #149 (opsi A)** — dikerjakan paket PKP-4 |
+| P-2 | 23 Des 2026 | #137 PKP-5: pagar PPN invoice manual — fixture test bawaan non-PKP, 75 test lama di 25 berkas (dan e2e) menerbitkan invoice ber-PPN | ~~Menunggu CEO~~ **Dijawab CEO 23 Des 2026 → #150 (opsi C: PKP-5 DITUNDA** sampai pendapat konsultan pajak, bersama PKP-6/P13-1) — kode PKP-5 tidak di-commit, 25 berkas test tidak diubah; rancangan di catatan rilis |
 
 > **Catatan penomoran (R7-A1, revisi 21 Des 2026).** Usulan integrasi web utama dinomori mulai **W-3**: dua usulan awal sebelumnya (integrasi fase 1 beserta sembilan pertanyaan kontrak, dan ketetapan WI-1…WI-11 era buku akrual) sudah **dijawab CEO pada 21 Des 2026** dan dicatat sesi audit sebagai keputusan resmi **#104–#117** di [`BUSINESS-DECISIONS.md`](BUSINESS-DECISIONS.md), sehingga tidak ada lagi di daftar ini (lembar keputusan: [`KEPUTUSAN-CEO-PR7-2026-12-21.md`](KEPUTUSAN-CEO-PR7-2026-12-21.md); pemetaan label kontrak → nomor resmi: [`INTEGRASI-WEB-UTAMA.md`](INTEGRASI-WEB-UTAMA.md) §1.1). Nomor W-3 dan W-4 tidak diganti agar rujukan yang sudah beredar tetap berlaku.
 
@@ -526,3 +528,43 @@ Awalan ditetapkan sebelum nomor pertama terbit; sesudah itu tidak dapat diganti 
 **Rekomendasi developer:** A untuk butir pertama dan stub acak untuk butir kedua, oleh tim PR #7 (pemilik test).
 
 **Jawaban CEO:** belum ada.
+
+## P-1 · #137 PKP-4: profil pajak tidak lagi mengubah status PKP — 7 test lama memanggil `updateTaxProfile` dengan `isPkp`
+
+> Status: ~~**Menunggu CEO**~~ **Dijawab CEO 23 Des 2026 → #149 (opsi A)**; dicatat sesi audit (`BUSINESS-DECISIONS.md` branch audit, `fb866e9`). Diajukan 23 Des 2026 dari sesi developer `pkp-single-source` (instruksi #137 §3 PKP-4: "Test lama tentang profil pajak yang berubah karena ini wajib dicatat sebagai usulan … sebelum diubah"; #119). Kode PKP-4 sudah ditulis lokal dan **belum di-commit**; test lama **belum diubah**.
+
+**Fakta.** Dengan PKP-4 (layanan menolak `isPkp` pada pembaruan profil, 422 `PKP_VIA_SWITCH_ONLY`), 7 test lama gagal karena mengirim `isPkp` sebagai bagian isian profil (bukan karena perilaku yang diuji):
+- `tax-round2-reports.test.ts` (4): helper `profile()` mengirim `isPkp: true`; test hak akses/tarif/rezim GENERAL/FINAL/NONE.
+- `tax-round3-adversarial.test.ts` (1), `period-round2-adversarial.test.ts` (1): mengatur rezim/tarif PPh badan dengan `isPkp` ikut terkirim.
+- `participant-payments-pkp.test.ts` (1, milik PR #7): "isPkp dikoreksi lewat layanan profil pajak lalu Proses ulang" — skenario itu sendiri tidak ada lagi sesudah #137 (koreksi lewat saklar).
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | Hapus `isPkp` dari isian `updateTaxProfile` di 6 test (rezim/tarif tidak berubah); bila test butuh status PKP, dicatat lewat saklar (`recordPkpStatusChange`). Test hak akses ditambah satu assertion: `isPkp` pada isian → 422 `PKP_VIA_SWITCH_ONLY`. Test PR #7 diganti skenario setara: status PKP dikoreksi lewat **saklar** (Administrator) lalu Proses ulang → invoice terbit, baris RESOLVED | Tidak ada assertion yang dilonggarkan; satu assertion baru |
+| B | Layanan mengabaikan `isPkp` diam-diam (tanpa 422) | Test lama lulus tanpa diubah; tetapi klien lama mengira status PKP tersimpan — bertentangan dengan PKP-4 ("menolak") |
+
+**Rekomendasi developer:** A.
+
+**Jawaban CEO:** #149, opsi A. **Pelaksanaan (PKP-4):** 7 test di atas diubah sesuai opsi A (assertion penolakan ditambah; tidak ada assertion yang dilonggarkan). Akibat langsung yang ikut diubah dan tidak terhitung di 7 test itu: (a) `tests/e2e/finance.spec.ts` — langkah mencentang PKP diganti pemeriksaan bahwa centang tidak ada dan dialog merujuk ke saklar; (b) teks petunjuk `TAX_PROFILE_MISMATCH` di `exception-reasons.ts` (PR #7) dan pesan penolakan di `participant-payments.ts` kini merujuk ke saklar (test lama yang mencocokkan potongan teks tetap lulus tanpa diubah).
+
+## P-2 · #137 PKP-5: pagar PPN keluaran invoice manual — fixture test bawaan berstatus non-PKP
+
+> Status: ~~**Menunggu CEO**~~ **Dijawab CEO 23 Des 2026 → #150 (opsi C: PKP-5 ditunda sampai pendapat konsultan pajak, bersama PKP-6/P13-1)**; dicatat sesi audit (`fb866e9`). Diajukan 23 Des 2026 dari sesi developer `pkp-single-source` (#119; instruksi #137 §3 PKP-5 dan §4 "test emas kas lulus tanpa memperbarui baseline"). Kode PKP-5 sudah ditulis lokal dan **belum di-commit**; test lama **belum diubah**.
+
+**Fakta.** Fixture test (`tests/helpers/db.ts` `seedFixtures`, juga `prisma/seed-dev.ts` untuk e2e) membuat profil **non-PKP** dan konfigurasi pajak PPN 11%, lalu banyak test lama menerbitkan invoice manual **ber-PPN** (perhitungan PPN, nota kredit, refund, rekap PPN, laporan akrual, golden/fuzz). Pagar PKP-5 (baris berpajak ditolak saat diajukan/diterbitkan bila `pkpStatusAt(tanggal invoice) = false`) membuat **75 test lama di 25 berkas** gagal (dijalankan lokal 23 Des, 2.756 test): `creditnote-round1` (12), `creditnote-round2` (7), `report-accrual-round1` (7), `tax-round1-recording` (7), `tax-round3-adversarial` (6), `creditnote-messages` (3), `invoice-flow` (3), `participant-payments-invariants` (3), `payment-refund-reversal` (3), `payment-refund` (3), `r6-a5-vat-residual` (3), `invoice-inclusive-tax` (2), `master-data` (2), `p06-inclusive-tax-criteria` (2), `tax-round2-reports` (2), `cash-golden` (1), `ledger-round3-fuzz` (1), `ledger-round4-mistakes` (1), `lms-pkp-switch` (1, milik PR #15), `pdf` (1), `period-round2-adversarial` (1), `r6-a1-i8-real-book` (1), `r6-b1-prestart` (1), `report-accrual-round2-nobasis` (1), `report-round2-adversarial-fuzz` (1). Spesifikasi e2e yang menerbitkan invoice ber-PPN (±15 berkas) akan gagal dengan cara sama. Termasuk **test emas kas** (`cash-golden`, cakupan `invoice:ppn` = 0): perilaku kas tidak berubah, tetapi skenario PPN-nya tidak lagi terbentuk.
+
+**Akar masalah:** fixture menyatakan lembaga non-PKP sambil menerbitkan invoice ber-PPN — keadaan yang justru hendak dicegah #137. Yang perlu diputuskan: di mana status PKP fixture dinyatakan.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | `seedFixtures` mendapat opsi `pkp?: boolean` (bawaan `false`, seperti sekarang); bila `true`, fixture mencatat garis dasar saklar **PKP** (seq 1, sejak 2000-01-01, pelaku Admin fixture). 25 berkas di atas memanggil `seedFixtures({ …, pkp: true })` — satu baris per berkas/`beforeEach`, tanpa mengubah assertion. `seed-dev.ts` (e2e) mencatat garis dasar PKP. Test web/LMS tetap non-PKP (pengaman #110 tetap diuji). **Test emas kas tidak berubah baseline-nya** (angka sama; hanya status PKP fixture yang dinyatakan) | Jejak paling kecil di test integrasi PR #7/LMS; 25 berkas lama + seed e2e berubah satu baris |
+| B | Fixture bawaan PKP; test web/LMS yang menguji jalur non-PKP memilih `pkp: false` | Lebih sedikit berkas akuntansi berubah, tetapi semua test integrasi web/LMS (PR #7, PR #15; puluhan berkas) harus diubah, dan bawaan fixture tidak lagi mencerminkan lembaga (non-PKP, #110) |
+| C | PKP-5 hanya peringatan (tidak memblokir) | Tidak ada test lama berubah; bertentangan dengan #137 PKP-5 ("tolak 422") |
+
+**Apakah PKP-5 menolak alur nyata Finance saat ini?** Tidak dapat dipastikan dari repositori (produksi tidak disentuh). Yang diketahui: (1) `prisma/seed.ts` produksi **tidak** membuat konfigurasi pajak apa pun — PPN 11% hanya ada di `seed-dev.ts` dan fixture test; (2) BUSINESS-DECISIONS #2: bawaan "semua baris bebas pajak", konfigurasi pajak ditambah Finance/Admin bila perlu; (3) #110: lembaga **non-PKP**, profil produksi wajib `isPkp = false`; (4) #84 meminta pemeriksaan PPN inklusif produksi sebelum deploy — tanda bahwa konfigurasi/invoice ber-PPN **mungkin** ada di produksi. Maka: **bila Finance sekarang menerbitkan invoice manual ber-PPN** (mis. atas permintaan klien B2B) sementara lembaga non-PKP, alur itu **akan ditolak** PKP-5 — itulah maksud #137/#110 (non-PKP tidak boleh memungut PPN), tetapi Finance perlu diberi tahu sebelum deploy dan memilih: hapus baris PPN, atau Administrator mencatat status PKP lewat saklar bila memang sudah dikukuhkan. Kueri hanya-baca untuk dijalankan Administrator sebelum deploy (bukan oleh developer): `SELECT status, count(*), min("invoiceDate"), max("invoiceDate") FROM invoices WHERE "taxAmount" > 0 OR EXISTS (SELECT 1 FROM invoice_items it JOIN tax_configurations t ON t.id = it."taxConfigId" WHERE it."invoiceId" = invoices.id AND t."rateBps" > 0) GROUP BY status;` — baris `ISSUED` = riwayat (tidak disentuh); baris `DRAFT`/`SUBMITTED` = akan tertahan sesudah PKP-5.
+
+**Catatan produksi (tanpa menyentuh produksi):** sebelum deploy, Finance/Administrator perlu memeriksa apakah ada **draft/invoice diajukan ber-PPN** saat lembaga non-PKP — sesudah PKP-5 draft itu tidak dapat diterbitkan sampai pajaknya dihapus (atau status PKP dicatat lewat saklar). Invoice yang sudah terbit tidak disentuh. Kueri hanya-baca dapat disiapkan di catatan rilis.
+
+**Rekomendasi developer:** A.
+
+**Jawaban CEO:** #150, opsi C — PKP-5 ditunda; kode tidak di-commit, 25 berkas test tidak diubah. Rancangan disimpan di `docs/CATATAN-RILIS-PKP-SUMBER-TUNGGAL.md` §4. Kueri di atas disimpan sebagai skrip hanya-baca `scripts/sql/pra-deploy-pkp5-ppn-non-pkp.sql`.

@@ -81,7 +81,7 @@ Sistem memiliki tiga peran. Tiap peran punya panduan sendiri:
 | Pengaturan → Pengguna | Tambah pengguna, tetapkan peran, reset password, reset 2FA, nonaktifkan | {{ref:16}} |
 | Pengaturan → Perusahaan & dokumen, Rekening bank, Penomoran invoice | Identitas lembaga, logo/cap/tanda tangan, rekening tujuan, format nomor | {{ref:17}} |
 | Pengaturan → Keuangan | Bagan akun, akun kas/bank, saldo awal | {{ref:18}} |
-| Pengaturan → Pajak | Profil pajak (PKP, rezim, tarif) | {{ref:19}} |
+| Pengaturan → Pajak | Profil pajak (rezim, tarif) dan saklar status PKP | {{ref:19}} |
 | Pengaturan → Integrasi | Kredensial mesin-ke-mesin (website, Portal) | {{ref:20}} |
 | Audit Log | Seluruh aktivitas: siapa, apa, kapan, sebelum/sesudah | {{ref:21}} |
 | Dashboard, Invoice, Pembayaran, Pengeluaran, Kas & Bank, Jurnal, Rekonsiliasi, Laporan, Pajak, Tutup Buku | Seluruh izin operasional Finance Manager | {{ref:22}} |

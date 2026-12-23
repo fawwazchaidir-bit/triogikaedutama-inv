@@ -20,7 +20,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 .toc ul{list-style:none;padding:0;columns:1} .toc li{margin:2px 0} .toc .l1{font-weight:600;margin-top:8px} .toc .l2{padding-left:18px;font-size:12.5px} .toc a{color:var(--ink);text-decoration:none}
 .toc{page-break-after:always} .toc-h{border:0;margin-top:0}
 @media print{main{max-width:none;padding:0} h2,h3{page-break-after:avoid}}
-</style></head><body><main><header class="cover"><h1>Panduan Pengguna</h1><p><b>Trilogika Financial Management System</b></p><div class="role">Administrator</div><p class="aud">Untuk Administrator (pemilik sistem): pengguna dan peran, pengaturan, penomoran, pajak, bagan akun dan saldo awal, integrasi, audit log, dan keamanan.</p><p>33 tangkapan layar bernomor · 11 bab + lampiran</p><p>Versi 2026-12-23</p><p class="fam">Panduan ini satu dari tiga, masing-masing untuk satu peran. Panduan lain: <b>Staf Administrasi Keuangan</b> · <b>Finance Manager</b>. Nomor bab disusun per panduan; bagian yang khusus peran lain tidak dimuat.</p></header><nav class="toc"><h2 class="toc-h">Daftar Isi</h2><ul><li class="l1"><a href="#s-0">Tentang Panduan Ini</a></li><li class="l2"><a href="#s-1">Cara membaca panduan</a></li><li class="l2"><a href="#s-2">Prinsip kerja sistem (wajib dipahami)</a></li><li class="l2"><a href="#s-3">Peta menu</a></li><li class="l1"><a href="#s-4">Bab 1 — Memulai: Masuk, Keamanan, dan Mengenal Tampilan</a></li><li class="l2"><a href="#s-5">1.1 Masuk ke aplikasi</a></li><li class="l2"><a href="#s-6">1.2 Mengganti password pertama kali</a></li><li class="l2"><a href="#s-7">1.3 Mengenal kerangka aplikasi</a></li><li class="l2"><a href="#s-8">1.4 Autentikasi dua langkah (2FA)</a></li><li class="l2"><a href="#s-9">1.5 Notifikasi desktop (pop-up di layar komputer)</a></li><li class="l2"><a href="#s-10">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-11">Bab 2 — Pengguna, Peran, dan Keamanan Akun</a></li><li class="l2"><a href="#s-12">2.1 Tiga peran</a></li><li class="l2"><a href="#s-13">2.2 Daftar pengguna</a></li><li class="l2"><a href="#s-14">2.3 Menambah pengguna</a></li><li class="l2"><a href="#s-15">2.4 Mengubah peran</a></li><li class="l2"><a href="#s-16">2.5 Reset password</a></li><li class="l2"><a href="#s-17">2.6 Reset 2FA</a></li><li class="l2"><a href="#s-18">2.7 Menonaktifkan dan mengaktifkan kembali</a></li><li class="l2"><a href="#s-19">2.8 Aturan keamanan yang berlaku</a></li><li class="l2"><a href="#s-20">2.9 Membuat Administrator lewat baris perintah (pemulihan akses)</a></li><li class="l2"><a href="#s-21">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-22">Bab 3 — Perusahaan, Rekening Bank, dan Penomoran Invoice</a></li><li class="l2"><a href="#s-23">3.1 Perusahaan &amp; dokumen</a></li><li class="l2"><a href="#s-24">3.2 Rekening bank</a></li><li class="l2"><a href="#s-25">3.3 Penomoran invoice</a></li><li class="l2"><a href="#s-26">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-27">Bab 4 — Bagan Akun, Akun Kas/Bank, dan Saldo Awal</a></li><li class="l2"><a href="#s-28">4.1 Konsep singkat</a></li><li class="l2"><a href="#s-29">4.2 Akun kas &amp; bank</a></li><li class="l2"><a href="#s-30">4.3 Bagan akun</a></li><li class="l2"><a href="#s-31">4.4 Saldo awal akun non-kas</a></li><li class="l2"><a href="#s-32">4.5 Memeriksa setelah menyiapkan</a></li><li class="l2"><a href="#s-33">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-34">Bab 5 — Konfigurasi Pajak dan Profil Pajak</a></li><li class="l2"><a href="#s-35">5.1 Konfigurasi pajak untuk baris invoice</a></li><li class="l2"><a href="#s-36">5.2 Profil pajak</a></li><li class="l2"><a href="#s-37">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-38">Bab 6 — Integrasi dengan Sistem Lain</a></li><li class="l2"><a href="#s-39">6.1 Mengaktifkan</a></li><li class="l2"><a href="#s-40">6.2 Membuat kredensial</a></li><li class="l2"><a href="#s-41">6.3 Rotasi rahasia</a></li><li class="l2"><a href="#s-42">6.4 Mencabut</a></li><li class="l2"><a href="#s-43">6.5 Memantau</a></li><li class="l2"><a href="#s-44">6.6 Menyiapkan penerimaan pembayaran peserta (go-live)</a></li><li class="l2"><a href="#s-45">6.7 Pengecualian integrasi: bagian Administrator</a></li><li class="l2"><a href="#s-46">6.8 Retensi data pribadi integrasi (jadwal harian; keputusan CEO #120)</a></li><li class="l2"><a href="#s-47">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-48">Bab 7 — Audit Log dan Pemantauan</a></li><li class="l2"><a href="#s-49">7.1 Menyaring</a></li><li class="l2"><a href="#s-50">7.2 Apa yang dicatat</a></li><li class="l2"><a href="#s-51">7.3 Yang perlu ditinjau berkala</a></li><li class="l2"><a href="#s-52">7.4 Peringatan sistem yang harus ditindaklanjuti</a></li><li class="l2"><a href="#s-53">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-54">Bab 8 — Operasional bagi Administrator dan Pemeriksaan Data</a></li><li class="l2"><a href="#s-55">8.1 Yang dapat Anda lakukan di luar administrasi</a></li><li class="l2"><a href="#s-56">8.2 Pemisahan tugas</a></li><li class="l2"><a href="#s-57">8.3 Alat pemeriksaan data di server (hanya-baca)</a></li><li class="l2"><a href="#s-58">8.4 Cadangan dan pemulihan</a></li><li class="l2"><a href="#s-59">8.5 Mengaktifkan notifikasi desktop di server</a></li><li class="l2"><a href="#s-60">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-61">Bab 9 — Buku Akrual &amp; Cara Membaca Dua Laporan</a></li><li class="l2"><a href="#s-62">9.1 Memilih basis: Akrual (resmi) atau Kas (internal)</a></li><li class="l2"><a href="#s-63">9.2 Laporan yang sama di kedua basis</a></li><li class="l2"><a href="#s-64">9.3 Laporan khusus buku akrual</a></li><li class="l2"><a href="#s-65">9.4 Cara membaca Rekonsiliasi Laba Kas ↔ Akrual</a></li><li class="l2"><a href="#s-66">9.5 Status &quot;Seimbang&quot; dan pemeriksaan silang</a></li><li class="l2"><a href="#s-67">9.6 Spanduk &quot;Data perlu ditinjau&quot;</a></li><li class="l2"><a href="#s-68">9.7 Ringkasan buku akrual di Dashboard</a></li><li class="l2"><a href="#s-69">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-70">Bab 10 — Saldo Awal Akrual &amp; Tutup Buku Akrual</a></li><li class="l2"><a href="#s-71">10.1 Urutan besar pekerjaan</a></li><li class="l2"><a href="#s-72">10.2 Membuka halaman Saldo Awal Akrual</a></li><li class="l2"><a href="#s-73">10.3 Bagian-bagian halaman</a></li><li class="l2"><a href="#s-74">10.4 Inventarisasi periode program 2026</a></li><li class="l2"><a href="#s-75">10.5 Impor CSV daftar Gelombang 0</a></li><li class="l2"><a href="#s-76">10.6 Syarat mengunci saldo awal</a></li><li class="l2"><a href="#s-77">10.7 Mengunci saldo awal akrual</a></li><li class="l2"><a href="#s-78">10.8 Membuka kunci saldo awal akrual</a></li><li class="l2"><a href="#s-79">10.9 Tutup buku bulan Januari 2027 dan sesudahnya</a></li><li class="l2"><a href="#s-80">10.10 Bekukan buku akrual (bulan yang kasnya sudah ditutup)</a></li><li class="l2"><a href="#s-81">10.11 Membuka kembali periode</a></li><li class="l2"><a href="#s-82">10.12 Urutan kerja tutup buku bulanan (daftar praktis)</a></li><li class="l2"><a href="#s-83">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-84">Bab 11 — Pengecualian Integrasi: Pembayaran Peserta dari Website</a></li><li class="l2"><a href="#s-85">11.1 Apa itu pengecualian integrasi?</a></li><li class="l2"><a href="#s-86">11.2 Membaca halaman</a></li><li class="l2"><a href="#s-87">11.3 Penyebab dan cara memperbaiki</a></li><li class="l2"><a href="#s-88">11.4 Memperbaiki: Proses ulang</a></li><li class="l2"><a href="#s-89">11.5 Menangani di luar jalur: Tandai selesai</a></li><li class="l2"><a href="#s-90">11.6 Setelah itu: penutupan otomatis dan kiriman ulang website</a></li><li class="l2"><a href="#s-91">11.7 Hasil di menu lain — dan mengapa pendapatan belum muncul</a></li><li class="l2"><a href="#s-92">11.8 Pencocokan settlement Midtrans (harian)</a></li><li class="l2"><a href="#s-93">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-94">Lampiran A — Alur Kerja End-to-End</a></li><li class="l2"><a href="#s-95">Skenario yang menjadi tugas Administrator</a></li><li class="l1"><a href="#s-96">Lampiran B — Rutinitas Kerja</a></li><li class="l1"><a href="#s-97">Lampiran C — Matriks Hak Akses</a></li><li class="l1"><a href="#s-98">Lampiran D — Pesan Galat, Penyebab, dan Solusi</a></li><li class="l2"><a href="#s-99">FAQ</a></li><li class="l1"><a href="#s-100">Lampiran E — Glosarium</a></li></ul></nav><section class="bab"><h1 id="s-0">Tentang Panduan Ini</h1>
+</style></head><body><main><header class="cover"><h1>Panduan Pengguna</h1><p><b>Trilogika Financial Management System</b></p><div class="role">Administrator</div><p class="aud">Untuk Administrator (pemilik sistem): pengguna dan peran, pengaturan, penomoran, pajak, bagan akun dan saldo awal, integrasi, audit log, dan keamanan.</p><p>33 tangkapan layar bernomor · 11 bab + lampiran</p><p>Versi 2026-12-23</p><p class="fam">Panduan ini satu dari tiga, masing-masing untuk satu peran. Panduan lain: <b>Staf Administrasi Keuangan</b> · <b>Finance Manager</b>. Nomor bab disusun per panduan; bagian yang khusus peran lain tidak dimuat.</p></header><nav class="toc"><h2 class="toc-h">Daftar Isi</h2><ul><li class="l1"><a href="#s-0">Tentang Panduan Ini</a></li><li class="l2"><a href="#s-1">Cara membaca panduan</a></li><li class="l2"><a href="#s-2">Prinsip kerja sistem (wajib dipahami)</a></li><li class="l2"><a href="#s-3">Peta menu</a></li><li class="l1"><a href="#s-4">Bab 1 — Memulai: Masuk, Keamanan, dan Mengenal Tampilan</a></li><li class="l2"><a href="#s-5">1.1 Masuk ke aplikasi</a></li><li class="l2"><a href="#s-6">1.2 Mengganti password pertama kali</a></li><li class="l2"><a href="#s-7">1.3 Mengenal kerangka aplikasi</a></li><li class="l2"><a href="#s-8">1.4 Autentikasi dua langkah (2FA)</a></li><li class="l2"><a href="#s-9">1.5 Notifikasi desktop (pop-up di layar komputer)</a></li><li class="l2"><a href="#s-10">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-11">Bab 2 — Pengguna, Peran, dan Keamanan Akun</a></li><li class="l2"><a href="#s-12">2.1 Tiga peran</a></li><li class="l2"><a href="#s-13">2.2 Daftar pengguna</a></li><li class="l2"><a href="#s-14">2.3 Menambah pengguna</a></li><li class="l2"><a href="#s-15">2.4 Mengubah peran</a></li><li class="l2"><a href="#s-16">2.5 Reset password</a></li><li class="l2"><a href="#s-17">2.6 Reset 2FA</a></li><li class="l2"><a href="#s-18">2.7 Menonaktifkan dan mengaktifkan kembali</a></li><li class="l2"><a href="#s-19">2.8 Aturan keamanan yang berlaku</a></li><li class="l2"><a href="#s-20">2.9 Membuat Administrator lewat baris perintah (pemulihan akses)</a></li><li class="l2"><a href="#s-21">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-22">Bab 3 — Perusahaan, Rekening Bank, dan Penomoran Invoice</a></li><li class="l2"><a href="#s-23">3.1 Perusahaan &amp; dokumen</a></li><li class="l2"><a href="#s-24">3.2 Rekening bank</a></li><li class="l2"><a href="#s-25">3.3 Penomoran invoice</a></li><li class="l2"><a href="#s-26">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-27">Bab 4 — Bagan Akun, Akun Kas/Bank, dan Saldo Awal</a></li><li class="l2"><a href="#s-28">4.1 Konsep singkat</a></li><li class="l2"><a href="#s-29">4.2 Akun kas &amp; bank</a></li><li class="l2"><a href="#s-30">4.3 Bagan akun</a></li><li class="l2"><a href="#s-31">4.4 Saldo awal akun non-kas</a></li><li class="l2"><a href="#s-32">4.5 Memeriksa setelah menyiapkan</a></li><li class="l2"><a href="#s-33">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-34">Bab 5 — Konfigurasi Pajak dan Profil Pajak</a></li><li class="l2"><a href="#s-35">5.1 Konfigurasi pajak untuk baris invoice</a></li><li class="l2"><a href="#s-36">5.2 Profil pajak</a></li><li class="l2"><a href="#s-37">5.3 Saklar status PKP (satu-satunya sumber status PKP)</a></li><li class="l2"><a href="#s-38">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-39">Bab 6 — Integrasi dengan Sistem Lain</a></li><li class="l2"><a href="#s-40">6.1 Mengaktifkan</a></li><li class="l2"><a href="#s-41">6.2 Membuat kredensial</a></li><li class="l2"><a href="#s-42">6.3 Rotasi rahasia</a></li><li class="l2"><a href="#s-43">6.4 Mencabut</a></li><li class="l2"><a href="#s-44">6.5 Memantau</a></li><li class="l2"><a href="#s-45">6.6 Menyiapkan penerimaan pembayaran peserta (go-live)</a></li><li class="l2"><a href="#s-46">6.7 Pengecualian integrasi: bagian Administrator</a></li><li class="l2"><a href="#s-47">6.8 Retensi data pribadi integrasi (jadwal harian; keputusan CEO #120)</a></li><li class="l2"><a href="#s-48">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-49">Bab 7 — Audit Log dan Pemantauan</a></li><li class="l2"><a href="#s-50">7.1 Menyaring</a></li><li class="l2"><a href="#s-51">7.2 Apa yang dicatat</a></li><li class="l2"><a href="#s-52">7.3 Yang perlu ditinjau berkala</a></li><li class="l2"><a href="#s-53">7.4 Peringatan sistem yang harus ditindaklanjuti</a></li><li class="l2"><a href="#s-54">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-55">Bab 8 — Operasional bagi Administrator dan Pemeriksaan Data</a></li><li class="l2"><a href="#s-56">8.1 Yang dapat Anda lakukan di luar administrasi</a></li><li class="l2"><a href="#s-57">8.2 Pemisahan tugas</a></li><li class="l2"><a href="#s-58">8.3 Alat pemeriksaan data di server (hanya-baca)</a></li><li class="l2"><a href="#s-59">8.4 Cadangan dan pemulihan</a></li><li class="l2"><a href="#s-60">8.5 Mengaktifkan notifikasi desktop di server</a></li><li class="l2"><a href="#s-61">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-62">Bab 9 — Buku Akrual &amp; Cara Membaca Dua Laporan</a></li><li class="l2"><a href="#s-63">9.1 Memilih basis: Akrual (resmi) atau Kas (internal)</a></li><li class="l2"><a href="#s-64">9.2 Laporan yang sama di kedua basis</a></li><li class="l2"><a href="#s-65">9.3 Laporan khusus buku akrual</a></li><li class="l2"><a href="#s-66">9.4 Cara membaca Rekonsiliasi Laba Kas ↔ Akrual</a></li><li class="l2"><a href="#s-67">9.5 Status &quot;Seimbang&quot; dan pemeriksaan silang</a></li><li class="l2"><a href="#s-68">9.6 Spanduk &quot;Data perlu ditinjau&quot;</a></li><li class="l2"><a href="#s-69">9.7 Ringkasan buku akrual di Dashboard</a></li><li class="l2"><a href="#s-70">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-71">Bab 10 — Saldo Awal Akrual &amp; Tutup Buku Akrual</a></li><li class="l2"><a href="#s-72">10.1 Urutan besar pekerjaan</a></li><li class="l2"><a href="#s-73">10.2 Membuka halaman Saldo Awal Akrual</a></li><li class="l2"><a href="#s-74">10.3 Bagian-bagian halaman</a></li><li class="l2"><a href="#s-75">10.4 Inventarisasi periode program 2026</a></li><li class="l2"><a href="#s-76">10.5 Impor CSV daftar Gelombang 0</a></li><li class="l2"><a href="#s-77">10.6 Syarat mengunci saldo awal</a></li><li class="l2"><a href="#s-78">10.7 Mengunci saldo awal akrual</a></li><li class="l2"><a href="#s-79">10.8 Membuka kunci saldo awal akrual</a></li><li class="l2"><a href="#s-80">10.9 Tutup buku bulan Januari 2027 dan sesudahnya</a></li><li class="l2"><a href="#s-81">10.10 Bekukan buku akrual (bulan yang kasnya sudah ditutup)</a></li><li class="l2"><a href="#s-82">10.11 Membuka kembali periode</a></li><li class="l2"><a href="#s-83">10.12 Urutan kerja tutup buku bulanan (daftar praktis)</a></li><li class="l2"><a href="#s-84">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-85">Bab 11 — Pengecualian Integrasi: Pembayaran Peserta dari Website</a></li><li class="l2"><a href="#s-86">11.1 Apa itu pengecualian integrasi?</a></li><li class="l2"><a href="#s-87">11.2 Membaca halaman</a></li><li class="l2"><a href="#s-88">11.3 Penyebab dan cara memperbaiki</a></li><li class="l2"><a href="#s-89">11.4 Memperbaiki: Proses ulang</a></li><li class="l2"><a href="#s-90">11.5 Menangani di luar jalur: Tandai selesai</a></li><li class="l2"><a href="#s-91">11.6 Setelah itu: penutupan otomatis dan kiriman ulang website</a></li><li class="l2"><a href="#s-92">11.7 Hasil di menu lain — dan mengapa pendapatan belum muncul</a></li><li class="l2"><a href="#s-93">11.8 Pencocokan settlement Midtrans (harian)</a></li><li class="l2"><a href="#s-94">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-95">Lampiran A — Alur Kerja End-to-End</a></li><li class="l2"><a href="#s-96">Skenario yang menjadi tugas Administrator</a></li><li class="l1"><a href="#s-97">Lampiran B — Rutinitas Kerja</a></li><li class="l1"><a href="#s-98">Lampiran C — Matriks Hak Akses</a></li><li class="l1"><a href="#s-99">Lampiran D — Pesan Galat, Penyebab, dan Solusi</a></li><li class="l2"><a href="#s-100">FAQ</a></li><li class="l1"><a href="#s-101">Lampiran E — Glosarium</a></li></ul></nav><section class="bab"><h1 id="s-0">Tentang Panduan Ini</h1>
 <p>Panduan ini menjelaskan <strong>tugas Administrator</strong> pada Trilogika Financial Management System (FMS), lengkap dengan tangkapan layar bernomor: mengelola pengguna dan peran, pengaturan perusahaan, rekening, penomoran, pajak, bagan akun dan saldo awal, integrasi, serta memantau audit log dan keamanan. Administrator juga memiliki <strong>seluruh izin operasional</strong> Finance Manager; bagian operasional diringkas pada Bab 8 dan dirinci pada Panduan Finance Manager.</p>
 <p>Sistem memiliki tiga peran. Tiap peran punya panduan sendiri:</p>
 <table>
@@ -90,7 +90,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 </tr>
 <tr>
 <td>Pengaturan → Pajak</td>
-<td>Profil pajak (PKP, rezim, tarif)</td>
+<td>Profil pajak (rezim, tarif) dan saklar status PKP</td>
 <td>5</td>
 </tr>
 <tr>
@@ -562,8 +562,8 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <h2 id="s-36">5.2 Profil pajak</h2>
 <p>Di menu <strong>Pajak</strong>, tombol <strong>Ubah profil pajak</strong> (hanya Administrator) membuka dialog <em>Profil pajak</em>:</p>
 <ul>
-<li><strong>Perusahaan adalah Pengusaha Kena Pajak (PKP)</strong> — menentukan apakah PPN dihitung.</li>
 <li><strong>Rezim PPh badan</strong> — <em>Tidak dihitung</em>, <em>Tarif umum (tahunan)</em>, atau <em>PPh final (peredaran bruto bulanan)</em>; untuk dua yang terakhir isi <strong>Tarif (%)</strong> sesuai ketentuan.</li>
+<li><strong>Status PKP tidak lagi diubah di sini</strong> (keputusan #137/#149). Dialog hanya menampilkan status saat ini dan merujuk ke <strong>saklar status PKP</strong> (5.3).</li>
 </ul>
 <figure id="fig-tax-profile-admin"><figcaption class="ft">Gambar 29 — Profil pajak (Administrator)</figcaption><img src="img/tax-profile-admin.jpg" alt="Profil pajak (Administrator)" ><p class="cap">Administrator mengatur status PKP, rezim PPh badan, dan tarif sesuai arahan konsultan pajak. Sistem tidak mengasumsikan tarif.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Tidak dihitung / tarif umum / final.</span></li></ol></figure>
 
@@ -572,17 +572,27 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <blockquote>
 <p>Angka pada halaman Pajak adalah <strong>estimasi manajemen</strong> dari pembukuan basis kas, <strong>bukan SPT</strong>.</p>
 </blockquote>
+<h2 id="s-37">5.3 Saklar status PKP (satu-satunya sumber status PKP)</h2>
+<p>Status PKP lembaga dicatat di <strong>Pajak → Penjualan &amp; PKP → Saklar status PKP</strong> (hanya Administrator), <strong>beserta tanggal berlaku dan alasannya</strong>. Riwayatnya tidak dapat diubah atau dihapus; koreksi dicatat sebagai perubahan baru. Sistem <strong>tidak pernah</strong> mengubah status PKP otomatis, termasuk saat omzet mendekati batas Rp4,8 M (indikator omzet hanya informasi, #129).</p>
+<p>Status PKP pada suatu tanggal = perubahan terakhir yang tanggal berlakunya ≤ tanggal itu. Semua bagian FMS membaca saklar ini (#137):</p>
+<ul>
+<li><strong>Profil pajak</strong> dan kartu <em>Status PKP</em> di halaman Pajak — status hari ini.</li>
+<li><strong>Rekap PPN keluaran</strong> — status PKP <strong>per bulan</strong>, menurut tanggal akhir bulan itu.</li>
+<li><strong>Pesanan website dan checkout LMS</strong> — selama PKP berlaku pada <strong>tanggal bayar</strong> (#138), pesanan baru tidak diterbitkan dan masuk <strong>Pengecualian integrasi</strong> (<code>TAX_PROFILE_MISMATCH</code>, Bab 11), karena invoice integrasi diterbitkan tanpa PPN (#110).</li>
+</ul>
+<p><strong>Garis dasar.</strong> Saat pembaruan ini dipasang, FMS mencatat satu baris awal otomatis dari profil pajak lama: status PKP lama, berlaku sejak saldo awal akun kas/bank paling awal (atau 1 Januari 2026), atas nama Administrator pertama. Periksa baris itu di riwayat saklar. Bila keliru, catat koreksi dengan tanggal berlaku yang tepat.</p>
 <blockquote>
-<p><strong>Pengaman integrasi website (keputusan CEO #110).</strong> Invoice dari website diterbitkan <strong>tanpa PPN</strong> karena lembaga non-PKP. Karena itu kotak <strong>PKP</strong> harus <strong>tidak tercentang</strong>: bila tercentang, setiap pesanan website <strong>baru</strong> ditolak dengan alasan <em>Perusahaan berstatus PKP</em> (<code>TAX_PROFILE_MISMATCH</code>) dan masuk <strong>Pengecualian integrasi</strong> (Bab 11), tanpa membuat invoice. Bila centang itu keliru, hilangkan lalu minta Finance menekan <strong>Proses ulang</strong>. Bila lembaga memang sudah PKP, <strong>jangan</strong> menghilangkan centang hanya untuk meloloskan pesanan: integrasi belum mendukung PPN dan butuh keputusan baru.</p>
+<p><strong>Pengaman integrasi (keputusan CEO #110).</strong> Lembaga non-PKP: saklar harus <strong>Bukan PKP</strong>. Bila pesanan website/LMS tertahan <code>TAX_PROFILE_MISMATCH</code> karena status PKP dicatat keliru, catat koreksi <strong>Bukan PKP</strong> lewat saklar (tanggal berlaku ≤ tanggal bayar pesanan), lalu minta Finance menekan <strong>Proses ulang</strong>. Bila lembaga memang sudah PKP, <strong>jangan</strong> mengubah saklar hanya untuk meloloskan pesanan: integrasi belum mendukung PPN dan butuh keputusan baru.</p>
 </blockquote>
-<h2 id="s-37">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-38">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Konsultasikan tarif, rezim, dan DPP dengan konsultan pajak <strong>sebelum</strong> mengaktifkannya.</li>
 <li>Jangan mengedit konfigurasi yang sudah dipakai invoice terbit untuk &quot;memperbaiki&quot; invoice lama; invoice terbit dibekukan.</li>
 <li>Ubah profil pajak di awal tahun buku, bukan di tengah periode yang sudah ditutup.</li>
+<li>Catat perubahan status PKP <strong>segera setelah surat pengukuhan diterima</strong>, dengan tanggal berlaku sesuai surat. Mencatatnya mundur tidak mengubah invoice yang sudah terbit; halaman Penjualan &amp; PKP menghitung invoice integrasi tanpa PPN yang terbit sejak tanggal berlaku agar ditinjau bersama akuntan.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-38">Bab 6 — Integrasi dengan Sistem Lain</h1>
+<section class="bab"><h1 id="s-39">Bab 6 — Integrasi dengan Sistem Lain</h1>
 <blockquote>
 <p><strong>Peran:</strong> hanya <strong>Administrator</strong> (Pengaturan → Integrasi). Pembayaran peserta yang ditolak ditangani Finance Manager <strong>dan</strong> Administrator di menu <em>Pengecualian integrasi</em> (Bab 11).</p>
 </blockquote>
@@ -590,9 +600,9 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <figure id="fig-adm-integration"><figcaption class="ft">Gambar 30 — Pengaturan → Integrasi</figcaption><img src="img/adm-integration.jpg" alt="Pengaturan → Integrasi" ><p class="cap">Kredensial mesin-ke-mesin untuk website dan Portal. Setiap permintaan ditandatangani HMAC, berlaku sekali, dan dibatasi per scope.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Buat kredensial baru.</span></li><li value="2"><span class="n">2</span><span>Rotasi rahasia (rahasia lama dapat tetap berlaku sementara).</span></li><li value="3"><span class="n">3</span><span>Cabut: seluruh permintaan dengan kredensial ini langsung ditolak.</span></li></ol></figure>
 
 
-<h2 id="s-39">6.1 Mengaktifkan</h2>
+<h2 id="s-40">6.1 Mengaktifkan</h2>
 <p>Fitur ini aktif bila <strong>kunci induk integrasi</strong> (<code>INTEGRATION_MASTER_KEY</code>) sudah diisi di server oleh tim teknis. Bila belum, halaman memberi tahu bahwa integrasi belum aktif dan pembuatan kredensial ditolak. <strong>Kunci induk jangan diganti</strong> setelah ada kredensial yang dipakai: semua rahasia diturunkan darinya, sehingga mengganti kunci berarti semua kredensial harus dirotasi.</p>
-<h2 id="s-40">6.2 Membuat kredensial</h2>
+<h2 id="s-41">6.2 Membuat kredensial</h2>
 <ol>
 <li>Klik <strong>Buat kredensial</strong>.</li>
 <li>Isi <strong>Nama</strong> (mis. &quot;Website pendaftaran&quot;) dan <strong>Keterangan</strong>.</li>
@@ -663,15 +673,15 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <p>Tanda kuning berarti pembayaran peserta akan ditolak (atau, untuk butir terakhir, pembayaran bertanggal pada periode tertutup ditolak) sampai dibereskan. Checklist hanya <strong>menyarankan</strong>; yang menegakkan aturan adalah pemrosesan pembayaran itu sendiri.</p>
 <p><strong>Pengguna sistem.</strong> Setiap kredensial otomatis punya satu <strong>pengguna sistem</strong> (peran Finance Manager, tanpa login) yang menjadi pelaku di invoice, pembayaran, dan audit hasil integrasi; tertulis sebagai <code>Integrasi: &lt;nama kredensial&gt;</code>. Ia tidak tampil di daftar Pengguna, tidak dapat masuk, namanya mengikuti nama kredensial, dan ikut nonaktif saat kredensial dicabut (riwayat yang dibuatnya tetap utuh).</p>
 <p><strong>Pesanan terikat ke kredensial pembuatnya.</strong> Pengguna sistem itu juga yang mengikat pesanan website ke kredensialnya: status, PDF, dan pembayaran lanjutan sebuah pesanan <strong>hanya</strong> dapat dibaca dan dilanjutkan oleh kredensial yang pertama kali melaporkannya. Kredensial lain — sekalipun diberi izin baca — mendapat jawaban &quot;invoice belum ada&quot; yang sama persis dengan pesanan yang memang tidak ada, sehingga data pribadi peserta tidak terbaca dan keberadaan pesanan tidak bocor. Percobaan kredensial lain mengirim pembayaran untuk pesanan itu ditolak dan tampil di <strong>Pengecualian integrasi</strong> (alasan <em>Data pendaftaran berbeda</em> atau <em>ID pembayaran dipakai ulang</em>) atas nama kredensial pengirimnya. Keterikatan tidak berubah karena <strong>rotasi rahasia</strong>, ganti nama, atau ubah izin (kredensialnya sama).</p>
-<h2 id="s-41">6.3 Rotasi rahasia</h2>
+<h2 id="s-42">6.3 Rotasi rahasia</h2>
 <p>Lakukan rotasi berkala atau bila rahasia diduga bocor. Pilih <strong>Rotasi rahasia</strong> pada kredensial; opsi <strong>Rahasia lama tetap berlaku</strong> (untuk jangka waktu tertentu) memberi sistem pengirim waktu memasang rahasia baru tanpa henti layanan. Rahasia <strong>tidak disimpan</strong> di database: kebocoran database saja tidak membocorkannya. Untuk mengganti rahasia website, <strong>selalu pakai Rotasi</strong> (dengan <em>Rahasia lama tetap berlaku</em> bila perlu) — jangan membuat kredensial baru: pesanan yang sudah dibuat terikat ke kredensial lama, sehingga kredensial baru tidak dapat membaca atau melanjutkannya.</p>
-<h2 id="s-42">6.4 Mencabut</h2>
+<h2 id="s-43">6.4 Mencabut</h2>
 <p><strong>Cabut</strong> kredensial yang tidak dipakai lagi atau yang bocor. Seluruh permintaan dengan kredensial itu <strong>langsung ditolak</strong> dan tindakannya <strong>tidak dapat dibatalkan</strong>; untuk memakai lagi, buat kredensial baru. Alasan wajib dan tercatat. <strong>Kredensial baru tidak mewarisi pesanan kredensial yang dicabut</strong>: pembayaran lanjutan atas pesanan lama (mis. DP yang belum lunas) tidak dapat dikirim website lewat kredensial baru dan harus ditangani Finance manual di FMS.</p>
 <p>Akibat bagi pembayaran peserta: pengecualian yang masih <em>Menunggu penanganan</em> atas nama kredensial itu <strong>tidak dapat lagi diproses ulang</strong> (tombol <strong>Proses ulang</strong> nonaktif); Finance hanya dapat <strong>Tandai selesai</strong> beserta alasan. Tangani dulu pengecualian yang terbuka <strong>sebelum</strong> mencabut bila pembayarannya masih perlu dibukukan otomatis.</p>
-<h2 id="s-43">6.5 Memantau</h2>
+<h2 id="s-44">6.5 Memantau</h2>
 <p>Daftar kredensial menampilkan <strong>Nama</strong>, <strong>Key ID</strong>, <strong>Scope</strong> (beserta akun penerima dan go-live bila diatur), <strong>Batas</strong> permintaan per menit, <strong>Terakhir dipakai</strong>, dan <strong>Status</strong>; tombol <strong>Ubah</strong>, <strong>Rotasi rahasia</strong>, dan <strong>Cabut</strong> ada pada kolom Aksi. Pembuatan, perubahan (termasuk akun penerima dan go-live), rotasi, dan pencabutan tercatat di Audit Log dengan aksi berawalan <code>integration.</code> (termasuk <code>integration.clearing-account.designate</code> dan <code>.revoke</code> untuk akun penampung) (Bab 7); pembayaran peserta yang diproses atau ditolak tercatat dengan aksi <code>integration.participant-payment.*</code> atas nama <code>api:&lt;Key ID&gt;</code>.</p>
 <p>Pantau juga <strong>lonceng</strong> dan menu <strong>Pengecualian integrasi</strong> (Bab 11): setiap penolakan pembayaran peserta muncul di sana.</p>
-<h2 id="s-44">6.6 Menyiapkan penerimaan pembayaran peserta (go-live)</h2>
+<h2 id="s-45">6.6 Menyiapkan penerimaan pembayaran peserta (go-live)</h2>
 <p>Urutan kerja Administrator sebelum website mulai mengirim pembayaran sungguhan. Uji dulu di <strong>lingkungan staging</strong> — invoice yang sudah terbit tidak dapat dihapus dan nomornya tidak dipakai ulang.</p>
 <blockquote>
 <p><strong>Langkah 0 — pra-deploy: tidak boleh ada produk <code>WEB-&lt;angka&gt;</code> buatan manusia (audit ulang P7R-5).</strong> Website membuat produk <code>WEB-&lt;id program&gt;</code> sendiri. Bila di produksi sudah ada produk buatan manusia berkode <code>WEB-17</code>, pesanan web pertama untuk program 17 <strong>menimpa nama dan harganya</strong>. <strong>Sebelum PR #7 dipasang</strong> dan lagi sebelum go-live, jalankan skrip hanya-baca <code>scripts/sql/pra-deploy-produk-web.sql</code> pada produksi (bersama tim teknis: <code>psql &quot;&lt;DATABASE_URL tanpa ?schema=…&gt;&quot; -f scripts/sql/pra-deploy-produk-web.sql</code>). <strong>Daftar bagian 1 harus kosong.</strong> Bila ada produk yang tercantum, ubah kodenya di <strong>Produk → Edit</strong> (mis. <code>WEB-17</code> menjadi <code>PRG-17</code>; invoice lama tidak berubah) <strong>sebelum</strong> deploy — setelahnya aplikasi mengunci kode <code>WEB-&lt;angka&gt;</code> — lalu jalankan skrip lagi sampai kosong.</p>
@@ -756,8 +766,8 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 <tr>
 <td>15</td>
-<td><strong>Profil pajak (#110):</strong> pastikan <code>isPkp</code> <strong>tidak</strong> tercentang di pengaturan perusahaan <strong>produksi</strong> (lembaga non-PKP). Bila tercentang, setiap pesanan web ditolak <em>Perusahaan berstatus PKP</em>. Bukti konfirmasi konsultan pajak dilampirkan tertulis bersama pengesahan 15 Jan 2027</td>
-<td>Pajak → Ubah profil pajak (Bab 5)</td>
+<td><strong>Status PKP (#110, #137):</strong> pastikan <strong>saklar status PKP</strong> produksi berstatus <strong>Bukan PKP</strong> (periksa baris garis dasar yang dicatat otomatis dari profil lama). Bila PKP, setiap pesanan web ditolak <em>Perusahaan berstatus PKP</em>. Bukti konfirmasi konsultan pajak dilampirkan tertulis bersama pengesahan 15 Jan 2027</td>
+<td>Pajak → Penjualan &amp; PKP → Saklar status PKP (Bab 5.3)</td>
 </tr>
 <tr>
 <td>16</td>
@@ -781,7 +791,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <blockquote>
 <p><strong>Peringatan — snapshot logo, cap, dan tanda tangan.</strong> Gambar dan teks perusahaan diambil sebagai <em>salinan beku</em> <strong>pada saat invoice terbit</strong>, dan invoice yang sudah terbit <strong>tidak dapat diperbaiki</strong>. Karena invoice otomatis terbit tanpa Anda melihatnya lebih dulu, <strong>simpan langkah 5 sebelum pembayaran peserta pertama masuk</strong> — invoice otomatis pertama yang terbit tanpa cap atau tanda tangan akan selamanya tanpa keduanya. Periksa PDF contoh (pratinjau draft) terlebih dahulu.</p>
 </blockquote>
-<h2 id="s-45">6.7 Pengecualian integrasi: bagian Administrator</h2>
+<h2 id="s-46">6.7 Pengecualian integrasi: bagian Administrator</h2>
 <p>Pembayaran peserta yang ditolak aturan pembukuan tidak hilang: ia masuk ke <strong>Pengecualian integrasi</strong> dan ditangani lewat <strong>Proses ulang</strong> atau <strong>Tandai selesai</strong> (Bab 11; Finance Manager dan Administrator sama-sama dapat melakukannya). Penyebab yang <strong>memerlukan Anda</strong>:</p>
 <table>
 <thead>
@@ -812,7 +822,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <p>Setelah diperbaiki, Finance Manager atau Anda menekan <strong>Proses ulang</strong> pada baris yang bersangkutan.</p>
-<h2 id="s-46">6.8 Retensi data pribadi integrasi (jadwal harian; keputusan CEO #120)</h2>
+<h2 id="s-47">6.8 Retensi data pribadi integrasi (jadwal harian; keputusan CEO #120)</h2>
 <p>Kotak <strong>Pengecualian integrasi</strong> menyimpan <strong>isi pembayaran peserta secara lengkap</strong> (termasuk nama, email, telepon, dan instansi) agar Finance dapat menekan <strong>Proses ulang</strong>, dan sistem menyimpan salinan <strong>jawaban</strong> yang dikirim ke website agar kiriman ulang yang sama dapat dijawab sama. Keduanya tidak boleh menumpuk selamanya, jadi sistem menjalankan <strong>pekerja pembersih harian</strong> (dipasang tim teknis sebagai jadwal di server; tidak ada tombolnya di aplikasi):</p>
 <table>
 <thead>
@@ -842,7 +852,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li><strong>Wajib berjalan sebelum go-live.</strong> Jangan mengisi <strong>Tanggal go-live</strong> (langkah 18 pada Bagian 20.6) sebelum jadwalnya terpasang dan satu baris audit pertamanya terlihat.</li>
 <li><strong>Di luar cakupan keputusan #120:</strong> Audit Log, catatan penyelesaian yang diketik Finance, dan arsip backup lama masih memuat data peserta sampai umurnya melewati masa simpannya. Hindari mengetik nama atau email peserta pada <strong>alasan</strong> Tandai selesai.</li>
 </ul>
-<h2 id="s-47">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-48">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Satu kredensial per sistem pengirim, dengan scope sesempit mungkin.</li>
 <li>Beri tahu pengembang bahwa tanda tangan harus dihitung atas <strong>badan permintaan yang persis sama</strong> dengan yang dikirim; contoh klien PHP tersedia di <code>docs/examples/</code>.</li>
@@ -857,7 +867,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Mengubah <strong>Tanggal go-live</strong> ke tanggal yang lebih akhir membuat pembayaran sebelum tanggal itu ditolak (<em>sebelum go-live</em>) — termasuk pada <strong>Proses ulang</strong> pengecualian yang sudah ada.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-48">Bab 7 — Audit Log dan Pemantauan</h1>
+<section class="bab"><h1 id="s-49">Bab 7 — Audit Log dan Pemantauan</h1>
 <blockquote>
 <p><strong>Peran:</strong> hanya <strong>Administrator</strong> (menu Audit Log)</p>
 </blockquote>
@@ -865,7 +875,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <figure id="fig-audit-admin"><figcaption class="ft">Gambar 33 — Audit Log (Administrator)</figcaption><img src="img/audit-admin.jpg" alt="Audit Log (Administrator)" ><p class="cap">Seluruh aksi penting tercatat (siapa, kapan, apa). Menu ini hanya untuk Administrator.</p></figure>
 
 
-<h2 id="s-49">7.1 Menyaring</h2>
+<h2 id="s-50">7.1 Menyaring</h2>
 <table>
 <thead>
 <tr>
@@ -891,9 +901,9 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <p>Klik <strong>Terapkan</strong>. Pada tiap baris, <strong>Sebelum / sesudah</strong> membuka nilai yang berubah.</p>
-<h2 id="s-50">7.2 Apa yang dicatat</h2>
+<h2 id="s-51">7.2 Apa yang dicatat</h2>
 <p>Pembuatan dan perubahan data master (pelanggan, produk, pengaturan, rekening, penomoran, pajak, pengguna), seluruh transisi invoice (diajukan, dikembalikan, diterbitkan, dibatalkan), pembayaran dan pembaliknya, refund, pengaitan akun dan konfirmasi pemeriksaan pembayaran, keputusan klasifikasi pembalikan, finalisasi dan pembukaan kembali rekonsiliasi, penutupan buku, pembukaan bukti (Lihat/Unduh), ekspor laporan, serta kredensial integrasi. Tindakan lewat baris perintah tercatat dengan pelaku <code>cli</code>.</p>
-<h2 id="s-51">7.3 Yang perlu ditinjau berkala</h2>
+<h2 id="s-52">7.3 Yang perlu ditinjau berkala</h2>
 <ul>
 <li><strong>Login gagal berulang</strong> (<code>auth.login_failed</code>) dan akun terkunci: kemungkinan percobaan masuk tidak sah.</li>
 <li><strong>Perubahan peran, reset password/2FA, nonaktivasi</strong>: cocokkan dengan permintaan yang sah.</li>
@@ -901,7 +911,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li><strong>Kredensial integrasi</strong>: dibuat, dirotasi, dicabut oleh siapa.</li>
 <li><strong>Pembukaan kembali</strong> periode atau rekonsiliasi, dan <strong>pembalikan</strong> bernilai besar.</li>
 </ul>
-<h2 id="s-52">7.4 Peringatan sistem yang harus ditindaklanjuti</h2>
+<h2 id="s-53">7.4 Peringatan sistem yang harus ditindaklanjuti</h2>
 <table>
 <thead>
 <tr>
@@ -926,18 +936,18 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <td>Arahkan Finance Manager ke Kas &amp; Bank → Pemeriksaan pembayaran; jangan membalik/mencatat ulang manual</td>
 </tr>
 </tbody></table>
-<h2 id="s-53">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-54">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Audit Log tidak dapat dihapus; <strong>jangan</strong> menuliskan data sensitif (password) di kolom alasan.</li>
 <li>Sebelum menghubungi pengembang, catat waktu dan ringkasan kejadian dari Audit Log.</li>
 <li>Halaman ini hanya untuk dibaca dan disaring; tidak ada tombol ubah atau hapus. Untuk kebutuhan auditor, saring sesuai rentang dan objek lalu sertakan tangkapan layarnya, atau minta tim teknis mengekspor dari basis data.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-54">Bab 8 — Operasional bagi Administrator dan Pemeriksaan Data</h1>
+<section class="bab"><h1 id="s-55">Bab 8 — Operasional bagi Administrator dan Pemeriksaan Data</h1>
 <blockquote>
 <p><strong>Peran:</strong> Administrator memiliki <strong>seluruh izin operasional</strong> Finance Manager. Bab ini meringkasnya dan menjelaskan alat pemeriksaan data di server.</p>
 </blockquote>
-<h2 id="s-55">8.1 Yang dapat Anda lakukan di luar administrasi</h2>
+<h2 id="s-56">8.1 Yang dapat Anda lakukan di luar administrasi</h2>
 <p>Administrator dapat membuka semua menu dan melakukan semua aksi Finance Manager. Cara kerja rinci tiap modul ada di <strong>Panduan Finance Manager</strong> (dan Panduan Staf Administrasi Keuangan untuk sisi input); ringkasannya:</p>
 <table>
 <thead>
@@ -998,14 +1008,14 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <td>bab Tutup Buku</td>
 </tr>
 </tbody></table>
-<h2 id="s-56">8.2 Pemisahan tugas</h2>
+<h2 id="s-57">8.2 Pemisahan tugas</h2>
 <p>Walau Anda mampu melakukan semuanya, <strong>kendali internal</strong> bergantung pada pemisahan peran:</p>
 <ul>
 <li>Sistem melarang <strong>pencatat menyetujui entrinya sendiri</strong>. Bila Anda mencatat pengeluaran atau penerimaan yang memerlukan persetujuan, mintalah Finance Manager menyetujuinya.</li>
 <li>Hindari mengerjakan <strong>seluruh</strong> siklus (mencatat → menyetujui → menutup buku) sendirian; itu menghilangkan lapisan pemeriksaan yang dirancang sistem.</li>
 <li>Gunakan akun Administrator untuk <strong>administrasi</strong>, dan biarkan pekerjaan harian dilakukan akun Staf Administrasi Keuangan dan Finance Manager.</li>
 </ul>
-<h2 id="s-57">8.3 Alat pemeriksaan data di server (hanya-baca)</h2>
+<h2 id="s-58">8.3 Alat pemeriksaan data di server (hanya-baca)</h2>
 <p>Tim teknis atau Administrator dengan akses server dapat menjalankan tiga alat berikut. Ketiganya <strong>hanya membaca</strong>: tidak ada data yang diubah. Hasilnya diserahkan kepada Finance Manager untuk diputuskan lewat aplikasi (dengan alasan dan jejak audit).</p>
 <table>
 <thead>
@@ -1028,9 +1038,9 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <p>Jalankan alat ini pada <strong>salinan data</strong> untuk analisis, dan jangan membalik atau mencatat ulang pembayaran secara manual berdasarkan hasilnya: pengaitan akun, konfirmasi, penandaan <strong>data uji</strong>, dan klasifikasi dilakukan Finance Manager atau Administrator di aplikasi (Kas &amp; Bank → Pemeriksaan pembayaran / Pembalikan perlu klasifikasi). Migrasi tidak menandai transaksi apa pun.</p>
-<h2 id="s-58">8.4 Cadangan dan pemulihan</h2>
+<h2 id="s-59">8.4 Cadangan dan pemulihan</h2>
 <p>Cadangan basis data dan pemulihannya dijalankan dengan skrip <code>backup.sh</code> dan <code>restore.sh</code> di server; runbook lengkap dan daftar periksa sebelum produksi (≥ 2 Administrator, 2FA aktif dengan kode pemulihan tersimpan, uji pemulihan) ada di <code>docs/STAGING.md</code>. Simpan kunci enkripsi dan kunci induk integrasi <strong>terpisah</strong> dari cadangan basis data.</p>
-<h2 id="s-59">8.5 Mengaktifkan notifikasi desktop di server</h2>
+<h2 id="s-60">8.5 Mengaktifkan notifikasi desktop di server</h2>
 <p>Notifikasi desktop (Bab 1.5) <strong>nonaktif sampai Anda mengisi kunci VAPID</strong> di environment server. Langkahnya:</p>
 <ol>
 <li>Di server, jalankan <code>npm run push:keys</code>. Perintah mencetak <code>VAPID_PUBLIC_KEY</code> dan <code>VAPID_PRIVATE_KEY</code>.</li>
@@ -1045,7 +1055,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Tidak ada layar khusus status antrean: bila pengguna melaporkan tidak menerima pop-up, periksa (a) izin peramban, (b) halaman Notifikasi desktop pengguna itu — kolom <em>terkirim terakhir</em> dan jumlah kegagalan beruntun per perangkat, (c) akses keluar server ke layanan push.</li>
 <li>Perangkat yang izinnya dicabut atau yang sudah tidak berlaku dibersihkan otomatis.</li>
 </ul>
-<h2 id="s-60">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-61">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Jadwalkan <code>db:reconcile</code> harian dan tindak lanjuti setiap hasil tidak nol.</li>
 <li>Bila integrasi website dipakai, jadwalkan juga <code>db:integration-retention</code> harian (Bab 6.8). Berbeda dengan ketiga alat di Bagian 22.3, alat ini <strong>mengubah</strong> data — mengaburkan data pribadi peserta pada pengecualian yang sudah lama ditutup (keputusan #120) — dan wajib berjalan sebelum go-live integrasi.</li>
@@ -1053,7 +1063,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Uji pemulihan cadangan secara berkala; cadangan yang tidak pernah diuji belum tentu dapat dipulihkan.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-61">Bab 9 — Buku Akrual &amp; Cara Membaca Dua Laporan</h1>
+<section class="bab"><h1 id="s-62">Bab 9 — Buku Akrual &amp; Cara Membaca Dua Laporan</h1>
 <blockquote>
 <p><strong>Peran:</strong> Administrator ✔ lihat &amp; ekspor kedua basis, ✔ Dashboard (ringkasan buku akrual), ✔ memeriksa data di server bila muncul &quot;Data perlu ditinjau&quot;</p>
 </blockquote>
@@ -1098,7 +1108,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <p>Buku akrual <strong>tidak diisi terpisah</strong>: Anda tidak perlu mencatat apa pun dua kali. Pekerjaan harian tetap sama; buku akrual memakai beberapa isian tambahan (periode pelaksanaan program pada invoice, nota kredit, tagihan pemasok, dan jadwal manfaat pada pengeluaran).</p>
-<h2 id="s-62">9.1 Memilih basis: Akrual (resmi) atau Kas (internal)</h2>
+<h2 id="s-63">9.1 Memilih basis: Akrual (resmi) atau Kas (internal)</h2>
 <p>Di halaman <strong>Laporan Keuangan</strong> ada pengalih <strong>Basis</strong> dengan dua tombol: <strong>Akrual (resmi)</strong> dan <strong>Kas (internal)</strong>. Di halaman <strong>Jurnal</strong> pengalih yang sama berlabel <strong>Buku</strong>. Pengalih ini hanya tampil setelah buku akrual diaktifkan.</p>
 <ol>
 <li>Buka <strong>Laporan Keuangan</strong> (atau <strong>Jurnal</strong>).</li>
@@ -1114,7 +1124,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Jurnal buku akrual <strong>diturunkan otomatis</strong> dari transaksi sumbernya (saldo awal akrual, invoice terbit, pengakuan pendapatan, nota kredit, pembatalan invoice, tagihan pemasok, amortisasi beban dibayar di muka, pembayaran, dan seluruh jurnal kas lain). Jurnal ini <strong>tidak dapat diubah langsung</strong>; perbaikan selalu dilakukan pada transaksi sumbernya.</li>
 <li>Pengecualian: <strong>jurnal penyesuaian akrual</strong> (beban/pendapatan masih harus dibayar/diterima) dicatat oleh Finance Manager/Administrator di halaman <strong>Jurnal Penyesuaian Akrual</strong>; tautannya ada pada pemberitahuan di halaman Jurnal.</li>
 </ul>
-<h2 id="s-63">9.2 Laporan yang sama di kedua basis</h2>
+<h2 id="s-64">9.2 Laporan yang sama di kedua basis</h2>
 <p>Pada basis akrual, kelima laporan biasa tetap ada. Laba Rugi, Neraca, Neraca Saldo, dan Buku Besar judulnya bertanda &quot;(Basis Akrual)&quot;; Arus Kas tetap dari buku kas:</p>
 <table>
 <thead>
@@ -1145,7 +1155,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <p><strong>Pembanding</strong> (periode sebelumnya / tahun lalu) tetap tersedia untuk Laba Rugi dan Neraca basis akrual. Bila periode pembandingnya sebelum 1 Januari 2027, kolom pembanding ditandai tidak tersedia.</p>
-<h2 id="s-64">9.3 Laporan khusus buku akrual</h2>
+<h2 id="s-65">9.3 Laporan khusus buku akrual</h2>
 <p>Lima tab tambahan <strong>hanya tampil saat basis Akrual (resmi) dipilih</strong>. Laporan &quot;per tanggal&quot; memakai kotak <strong>Per tanggal</strong>; Rekonsiliasi Laba memakai <strong>Dari tanggal</strong> – <strong>Sampai tanggal</strong>.</p>
 <table>
 <thead>
@@ -1188,7 +1198,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Jadwal beban dibayar di muka pada pengeluaran yang <strong>masih menunggu persetujuan</strong> belum dibukukan.</li>
 <li>Uang muka pelanggan termasuk PPh yang dipotong pelanggan.</li>
 </ul>
-<h2 id="s-65">9.4 Cara membaca Rekonsiliasi Laba Kas ↔ Akrual</h2>
+<h2 id="s-66">9.4 Cara membaca Rekonsiliasi Laba Kas ↔ Akrual</h2>
 <p>Laporan ini menjawab pertanyaan: <em>&quot;Laba bulan ini menurut laporan resmi berbeda dari laporan kas — dari mana selisihnya?&quot;</em> Bacalah dari atas ke bawah:</p>
 <ol>
 <li><p><strong>Laba (rugi) bersih menurut kedua buku</strong> — baris <em>Laba (rugi) bersih — buku akrual</em> dan <em>Laba (rugi) bersih — buku kas</em>, lalu <strong>Selisih laba akrual − laba kas</strong>.</p>
@@ -1248,7 +1258,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <h3>Baris informasi selisih pembulatan PPN nota kredit</h3>
 <p>Bila pelanggan mendapat <strong>nota kredit</strong> lalu melunasi sisanya dengan transfer, PPN pada pembayaran terakhir di buku kas bisa kurang <strong>paling banyak Rp1 per invoice</strong> dibanding buku akrual. Akibatnya saldo <strong>2-1210 Utang PPN</strong> di kedua buku dapat berbeda Rp1. Ini <strong>disengaja</strong> (keputusan #91: buku kas tidak diubah).</p>
 <p>Pada periode ketika invoice seperti itu lunas, Rekonsiliasi Laba menampilkan baris yang diawali <strong>&quot;Informasi: selisih pembulatan PPN nota kredit pada invoice yang lunas di periode ini&quot;</strong> beserta jumlah dan nomor invoicenya (paling banyak lima nomor ditampilkan, sisanya &quot;…&quot;). Baris ini hanya informasi dan <strong>tidak perlu dikoreksi</strong>.</p>
-<h2 id="s-66">9.5 Status &quot;Seimbang&quot; dan pemeriksaan silang</h2>
+<h2 id="s-67">9.5 Status &quot;Seimbang&quot; dan pemeriksaan silang</h2>
 <p>Setiap laporan akrual memeriksa dirinya sendiri. Yang harus Anda lihat:</p>
 <table>
 <thead>
@@ -1280,7 +1290,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <p>Pemeriksaan silang pada Neraca akrual membandingkan: saldo kas &amp; bank buku akrual vs buku kas, piutang usaha (1-1300) vs sub-buku invoice, utang usaha (2-1100) vs sub-buku tagihan pemasok, beban dibayar di muka (1-1500) vs jadwal prabayar, dan <strong>PPN keluaran (2-1210) vs sub-buku PPN per sumber</strong> (invoice terbit, nota kredit, pembatalan, saldo awal, setoran PPN). Baris PPN ini menangkap PPN yang terposting ke akun yang salah (mis. ke pendapatan). Kas di kedua buku <strong>selalu sama</strong> — buku akrual hanya menggeser waktu pengakuan, tidak mengubah uang.</p>
-<h2 id="s-67">9.6 Spanduk &quot;Data perlu ditinjau&quot;</h2>
+<h2 id="s-68">9.6 Spanduk &quot;Data perlu ditinjau&quot;</h2>
 <p>Bila ada data sumber yang tidak dapat dibukukan apa adanya di buku akrual, laporan basis akrual menampilkan spanduk merah:</p>
 <blockquote>
 <p><em>&quot;Data perlu ditinjau: N masalah — … Angka laporan memakai perlakuan aman sementara; hubungi Administrator.&quot;</em></p>
@@ -1293,7 +1303,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </ul>
 <p>Peringatan yang sama juga dapat muncul di bagian <em>Ringkasan buku akrual</em> pada Dashboard.</p>
 <p><strong>Yang Anda lakukan:</strong> jalankan pemeriksaan data di server (<code>npm run db:reconcile</code>) dan lihat temuan pemeriksaan butir 12 (buku akrual berjalan). Temuan <em>&quot;buku akrual berjalan: data tidak sah (…)&quot;</em> menunjuk ID transaksi sumbernya. Teruskan ID itu kepada Finance Manager dan perbaiki datanya bersama lewat aplikasi. Baris yang diawali <strong>⚠ PERINGATAN</strong> tidak menggagalkan pemeriksaan, tetapi tetap ditinjau bersama Finance Manager.</p>
-<h2 id="s-68">9.7 Ringkasan buku akrual di Dashboard</h2>
+<h2 id="s-69">9.7 Ringkasan buku akrual di Dashboard</h2>
 <p>Setelah buku akrual aktif, Dashboard menampilkan bagian <strong>Ringkasan buku akrual</strong> tepat di bawah tile ringkasan keuangan yang lama (tile lama tidak berubah). Bagian ini dimuat sesaat setelah tile lama tampil.</p>
 <table>
 <thead>
@@ -1340,7 +1350,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <td>Gangguan saat menghitung; bagian lain dashboard tetap benar. Laporkan bila berulang</td>
 </tr>
 </tbody></table>
-<h2 id="s-69">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-70">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Untuk pihak luar (bank, mitra, tender), selalu kirim laporan <strong>Akrual (resmi)</strong>. Laporan <strong>Kas (internal)</strong> hanya untuk keperluan manajemen.</li>
 <li>Laba akrual dan laba kas <strong>memang berbeda</strong>; itu bukan kesalahan. Gunakan <strong>Rekonsiliasi Laba Kas ↔ Akrual</strong> untuk menjelaskannya — yang penting baris terakhir <strong>✓ cocok</strong>.</li>
@@ -1350,7 +1360,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Melihat <strong>TIDAK SEIMBANG</strong>, <strong>TIDAK COCOK</strong>, atau spanduk <strong>Data perlu ditinjau</strong>? Jangan diperbaiki sendiri dengan jurnal; hubungi Administrator.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-70">Bab 10 — Saldo Awal Akrual &amp; Tutup Buku Akrual</h1>
+<section class="bab"><h1 id="s-71">Bab 10 — Saldo Awal Akrual &amp; Tutup Buku Akrual</h1>
 <blockquote>
 <p><strong>Peran:</strong> Administrator ✔ semua hak Finance Manager di bab ini (termasuk <strong>buka kunci</strong> saldo awal akrual). Menurut pembagian tugas, penutupan buku dikerjakan <strong>Finance Manager</strong>; Administrator terutama membantu saat ada pesan &quot;hubungi Administrator&quot;, foto yang berubah, atau kunci saldo awal yang perlu dibuka.</p>
 </blockquote>
@@ -1360,7 +1370,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li><strong>Setiap bulan mulai Januari 2027:</strong> <strong>tutup buku</strong> seperti biasa di halaman <strong>Tutup Buku</strong> — setelah saldo awal akrual dikunci, penutupan ini sekaligus <strong>membekukan buku akrual</strong> bulan itu.</li>
 </ol>
 <p>Buku kas tidak berubah oleh kedua pekerjaan ini. Buku kas tetap berjalan sebagai laporan manajemen internal; buku akrual menjadi dasar laporan resmi.</p>
-<h2 id="s-71">10.1 Urutan besar pekerjaan</h2>
+<h2 id="s-72">10.1 Urutan besar pekerjaan</h2>
 <table>
 <thead>
 <tr>
@@ -1405,7 +1415,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <blockquote>
 <p>Bulan Januari 2027 dst. <strong>boleh ditutup buku kasnya lebih dulu</strong> walau saldo awal akrual belum dikunci. Buku akrual bulan itu lalu <strong>dibekukan menyusul</strong> dengan tombol <strong>Bekukan buku akrual</strong>, yang baru muncul <strong>setelah</strong> saldo awal akrual dikunci (lihat 10.9).</p>
 </blockquote>
-<h2 id="s-72">10.2 Membuka halaman Saldo Awal Akrual</h2>
+<h2 id="s-73">10.2 Membuka halaman Saldo Awal Akrual</h2>
 <p>Halaman ini tidak ada di menu samping. Bukalah lewat menu <strong>Tutup Buku</strong> → tautan <strong>Saldo Awal Akrual</strong> pada kotak keterangan <strong>Buku akrual</strong> di bagian atas halaman. Tautan ini tampil <strong>selama saldo awal akrual belum dikunci</strong>.</p>
 <p>Anda juga dapat membukanya dari halaman <strong>Jurnal Penyesuaian Akrual</strong> → tautan <strong>Saldo Awal Akrual</strong> pada kotak keterangan di bagian atas. Tautan ini tetap ada setelah saldo awal dikunci.</p>
 <p>Di bagian atas halaman ada kotak status:</p>
@@ -1430,7 +1440,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <p>Bunyi kotak <strong>Pratinjau</strong> untuk Anda: <em>&quot;Tombol kunci aktif setelah … syarat di bagian 9 terpenuhi.&quot;</em>, atau <em>&quot;Semua syarat terpenuhi; saldo awal dapat dikunci.&quot;</em></p>
-<h2 id="s-73">10.3 Bagian-bagian halaman</h2>
+<h2 id="s-74">10.3 Bagian-bagian halaman</h2>
 <p>Halaman terdiri dari sembilan bagian bernomor:</p>
 <table>
 <thead>
@@ -1497,7 +1507,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 </tbody></table>
 <p><strong>Jurnal manual yang menyentuh piutang/utang usaha.</strong> Bila ada jurnal manual kas 2026 yang menyentuh 1-1300 atau 2-1100, bagian 2 menampilkan peringatan kuning beserta daftarnya. Saldonya diganti saldo sub-buku, dan Finance Manager mengonfirmasi satu per satu saat mengunci. Koreksi atas jurnal seperti ini sebaiknya diselesaikan <strong>sebelum tutup buku Desember 2026</strong>; pembalikan pada atau sesudah 1 Januari 2027 dicatat buku akrual sebagai <strong>koreksi saldo awal</strong> (3-2100), bukan laba rugi 2027.</p>
-<h2 id="s-74">10.4 Inventarisasi periode program 2026</h2>
+<h2 id="s-75">10.4 Inventarisasi periode program 2026</h2>
 <p>Invoice 2026 dulu tidak wajib punya periode program. Untuk buku akrual, program yang <strong>masih atau akan berlangsung pada/setelah 1 Januari 2027</strong> perlu diberi periode, agar bagian programnya yang belum terlaksana menjadi <strong>Pendapatan diterima di muka</strong>.</p>
 <p>Aturan pokok:</p>
 <ul>
@@ -1535,7 +1545,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </ol>
 <p>Sebelum saldo awal dikunci, periode invoice 2026 <strong>boleh dikoreksi</strong> dan koreksinya berlaku sejak tanggal invoice (mengubah pendapatan diterima di muka per 1 Jan 2027). Setelah dikunci, periode invoice 2026 tidak dapat diubah lagi di sini; perubahan hanya dapat berlaku mulai 1 Jan 2027 lewat <strong>Ubah jadwal</strong> di halaman invoice. Baris invoice 2027 yang belum berperiode tetap dapat diisi di sini setelah dikunci.</p>
 <p>Untuk banyak baris sekaligus, gunakan <strong>Impor G0-1</strong> (lihat 10.5). Tabel menampilkan paling banyak 300 baris.</p>
-<h2 id="s-75">10.5 Impor CSV daftar Gelombang 0</h2>
+<h2 id="s-76">10.5 Impor CSV daftar Gelombang 0</h2>
 <p>Daftar G0 diimpor dengan berkas CSV. Format semua berkas: <strong>UTF-8</strong>, pemisah <strong>titik koma (<code>;</code>)</strong>, tanggal <strong><code>YYYY-MM-DD</code></strong>, nominal <strong>tanpa titik/koma</strong>. Baris pertama harus berisi kepala kolom <strong>persis</strong> seperti di tabel.</p>
 <table>
 <thead>
@@ -1587,7 +1597,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </ol>
 <p>Semua baris diterapkan <strong>sekaligus atau tidak sama sekali</strong>. Baris G0-1 yang periodenya sama dengan yang sudah tercatat dilewati (&quot;Sama dengan periode tercatat (dilewati)&quot;).</p>
 <p>Siapa yang dapat mengimpor: G0-1 oleh pemegang hak inventarisasi program (Finance Manager, Administrator); G0-3/G0-4/G0-5 oleh pemegang hak saldo awal akrual (Finance Manager, Administrator). Setelah saldo awal dikunci, tombol impor tidak tampil lagi.</p>
-<h2 id="s-76">10.6 Syarat mengunci saldo awal</h2>
+<h2 id="s-77">10.6 Syarat mengunci saldo awal</h2>
 <p>Semua syarat di bagian 9 bersifat <strong>WAJIB</strong> — tombol kunci baru aktif bila semuanya ✓.</p>
 <table>
 <thead>
@@ -1643,7 +1653,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>menyatakan <strong>inventarisasi periode program sudah lengkap</strong>;</li>
 <li>menyatakan <strong>&quot;tidak ada&quot;</strong> untuk bagian 5, 6, atau 7 yang kosong (mis. <em>&quot;Tidak ada tagihan pemasok belum dibayar per tanggal saldo awal.&quot;</em>).</li>
 </ul>
-<h2 id="s-77">10.7 Mengunci saldo awal akrual</h2>
+<h2 id="s-78">10.7 Mengunci saldo awal akrual</h2>
 <ol>
 <li>Periksa bagian 8 (<strong>Ringkasan</strong>): saldo awal akrual berlabel <strong>Seimbang</strong>, dan selisih ekuitas per pos masuk akal.</li>
 <li>Pastikan semua syarat di bagian 9 bertanda ✓.</li>
@@ -1654,7 +1664,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </ol>
 <p>Bila muncul <em>&quot;Angka saldo awal akrual berubah sejak halaman dibuka. Muat ulang, periksa kembali, lalu kunci.&quot;</em>, berarti ada data yang berubah saat Anda memeriksa — muat ulang halaman dan ulangi.</p>
 <p><strong>Setelah dikunci</strong>, yang menjadi beku: tanggal mulai buku akrual, tagihan pemasok pembuka, jurnal beban masih harus dibayar pembuka, jadwal prabayar pada pengeluaran 2026, dan periode program invoice 2026. Periode kas Desember 2026 (dan sebelumnya) juga <strong>tidak dapat dibuka kembali</strong> selama saldo awal terkunci. Upaya mengubahnya ditolak dengan pesan yang diawali <em>&quot;Saldo awal akrual sudah dikunci: …&quot;</em> (misalnya <em>&quot;… tidak dapat diubah (buka kunci saldo awal akrual dulu)&quot;</em>).</p>
-<h2 id="s-78">10.8 Membuka kunci saldo awal akrual</h2>
+<h2 id="s-79">10.8 Membuka kunci saldo awal akrual</h2>
 <p>Dipakai bila ternyata ada data pembuka yang keliru.</p>
 <ol>
 <li>Pada halaman Saldo Awal Akrual klik <strong>Buka kunci</strong> (kanan atas halaman).</li>
@@ -1664,7 +1674,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <p>Buka kunci <strong>ditolak</strong> bila buku akrual sudah dibekukan untuk bulan mana pun: <em>&quot;Saldo awal akrual tidak dapat dibuka kembali: buku akrual sudah ditutup sampai … Buka kembali periode-periodenya dulu (mulai dari yang terakhir) di halaman Tutup Buku.&quot;</em> Dalam hal itu, buka kembali periode di halaman Tutup Buku satu per satu dari yang paling akhir (10.11), baru buka kunci saldo awal.</p>
 <p>Setelah koreksi selesai, <strong>kunci ulang</strong> — semua syarat diperiksa lagi. Riwayat kunci dan buka kunci tetap tampil di bagian 9 (<strong>Riwayat kunci</strong>).
 Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<code>npm run db:reconcile</code>, lihat 8.3) dan pastikan hasilnya bersih.</p>
-<h2 id="s-79">10.9 Tutup buku bulan Januari 2027 dan sesudahnya</h2>
+<h2 id="s-80">10.9 Tutup buku bulan Januari 2027 dan sesudahnya</h2>
 <p>Halaman <strong>Tutup Buku</strong> tetap dipakai seperti biasa. Mulai Januari 2027:</p>
 <ul>
 <li>Kotak <strong>Buku akrual</strong> di atas halaman menampilkan tanggal mulai buku akrual, sampai tanggal berapa buku akrual sudah <strong>dibekukan</strong>, dan status saldo awal akrual.</li>
@@ -1795,7 +1805,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <li>Klik <strong>Tutup <bulan></strong>.</li>
 </ol>
 <p>Peringatan akrual yang diakui tersimpan bersama foto buku akrual dan tampil di kolom <strong>Buku akrual</strong> sebagai <strong>Diakui: …</strong>.</p>
-<h2 id="s-80">10.10 Bekukan buku akrual (bulan yang kasnya sudah ditutup)</h2>
+<h2 id="s-81">10.10 Bekukan buku akrual (bulan yang kasnya sudah ditutup)</h2>
 <p>Tombol <strong>Bekukan buku akrual</strong> muncul <strong>setelah saldo awal akrual dikunci</strong>, pada bulan ≥ Januari 2027 yang buku kasnya <strong>sudah ditutup</strong> tetapi buku akrualnya belum dibekukan (biasanya karena ditutup sebelum saldo awal dikunci).</p>
 <ol>
 <li>Bekukan <strong>berurutan</strong> mulai Januari 2027 — tombol hanya muncul pada bulan tertua yang belum dibekukan.</li>
@@ -1806,10 +1816,10 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 </ol>
 <p>Buku kas bulan itu tidak berubah. Setelah saldo awal dikunci, selama masih ada bulan kas tertutup yang belum dibekukan buku akrualnya, <strong>bulan berikutnya tidak dapat ditutup</strong> (butir <strong>Buku akrual bulan sebelumnya sudah dibekukan</strong> gagal).</p>
 <p><strong>Setelah dibekukan</strong> (baik lewat Tutup bulan maupun Bekukan buku akrual), transaksi akrual bertanggal sampai akhir bulan itu ditolak: jadwal program, nota kredit, tagihan pemasok, jadwal prabayar, dan jurnal penyesuaian akrual. Perubahan jadwal berlaku mulai hari sesudah tanggal beku.</p>
-<h2 id="s-81">10.11 Membuka kembali periode</h2>
+<h2 id="s-82">10.11 Membuka kembali periode</h2>
 <p>Seperti sebelumnya, hanya <strong>periode terakhir yang ditutup</strong> yang dapat dibuka kembali (tombol <strong>Buka kembali</strong>, alasan wajib minimal 5 karakter). Bila buku akrual bulan itu sudah dibekukan, dialog menyebutkan bahwa <strong>buku akrual bulan ini ikut dibuka</strong>: fotonya ditandai tidak berlaku dan dibuat ulang saat bulan itu ditutup lagi. Foto lama tetap tercatat di audit log.</p>
 <p>Periode kas <strong>Desember 2026 dan sebelumnya</strong> tidak dapat dibuka kembali selama saldo awal akrual terkunci — buka kunci saldo awal dulu (10.8).</p>
-<h2 id="s-82">10.12 Urutan kerja tutup buku bulanan (daftar praktis)</h2>
+<h2 id="s-83">10.12 Urutan kerja tutup buku bulanan (daftar praktis)</h2>
 <p>Lakukan pada awal bulan berikutnya, untuk <strong>bulan terlama</strong> yang belum ditutup:</p>
 <ul>
 <li><input disabled="" type="checkbox"> <strong>Persetujuan tuntas:</strong> tidak ada pengeluaran, tagihan pemasok, atau nota kredit bertanggal ≤ akhir bulan yang masih menunggu (cek lonceng notifikasi).</li>
@@ -1824,7 +1834,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <li><input disabled="" type="checkbox"> Periksa kolom tabel: <strong>Foto cocok</strong> dan <strong>Buku akrual dibekukan</strong> · <strong>Foto akrual cocok</strong>.</li>
 </ul>
 <p>Untuk Januari 2027 saja, tambahkan di depan daftar ini: saldo awal akrual <strong>sudah dikunci</strong> (10.7). Bila belum, bulan Januari boleh ditutup buku kasnya dulu, lalu buku akrualnya dibekukan menyusul setelah saldo awal dikunci (10.10).</p>
-<h2 id="s-83">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-84">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Desember 2026 ditutup seperti bulan biasa (hanya buku kas). Tutuplah paling lambat <strong>10 Januari 2027</strong> — tanpa itu saldo awal akrual tidak dapat dikunci.</li>
 <li>Halaman Saldo Awal Akrual selalu menghitung ulang sampai dikunci; angka yang Anda lihat hari ini dapat berubah bila ada transaksi 2026 yang masih dicatat atau dikoreksi.</li>
@@ -1835,13 +1845,13 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <li>Bila halaman Tutup Buku menampilkan <strong>Foto akrual berubah!</strong> atau halaman Saldo Awal Akrual menyatakan hash <strong>TIDAK cocok</strong>, jalankan <code>npm run db:reconcile</code> dan periksa Audit Log sebelum ada yang membuka kunci atau periode.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-84">Bab 11 — Pengecualian Integrasi: Pembayaran Peserta dari Website</h1>
+<section class="bab"><h1 id="s-85">Bab 11 — Pengecualian Integrasi: Pembayaran Peserta dari Website</h1>
 <blockquote>
 <p><strong>Peran:</strong> Finance Manager ✔ · Administrator ✔ (lihat, <strong>Proses ulang</strong>, <strong>Tandai selesai</strong>) · Staf Administrasi Keuangan: tidak ada menu maupun akses</p>
 </blockquote>
 <p>Website pendaftaran program mengirim setiap <strong>pembayaran peserta yang sudah terverifikasi</strong> (Midtrans) ke FMS. FMS mengerjakannya <strong>otomatis</strong>: membuat atau memakai pelanggan peserta, menerbitkan invoice bernomor, lalu mencatat pembayarannya ke akun penerima (mis. &quot;Midtrans (dalam penyelesaian)&quot;). Pada keadaan normal <strong>Anda tidak perlu berbuat apa-apa</strong>.</p>
 <p>Bab ini membahas yang terjadi bila FMS <strong>menolak</strong> sebuah pembayaran karena aturan pembukuan, dan apa yang Anda lakukan. Sejak buku akrual berlaku (1 Januari 2027) ada tiga alasan penolakan tambahan — jadwal program dan nota kredit — dan, atas keputusan CEO, dua alasan pengaman: <strong>status kartu</strong> (#113; pembayaran kartu yang belum lolos pemeriksaan fraud Midtrans) dan <strong>profil pajak</strong> (#110; perusahaan berstatus PKP). Bagian 29.8 membahas <strong>pencocokan settlement Midtrans harian</strong> (keputusan CEO #113): pembayaran web baru terbukti setelah cocok dengan laporan settlement. Ada juga satu hal yang perlu Anda pahami lebih dulu: <strong>laporan resmi memakai basis akrual, sehingga pembayaran peserta tidak langsung menjadi pendapatan</strong> (bagian 29.7).</p>
-<h2 id="s-85">11.1 Apa itu pengecualian integrasi?</h2>
+<h2 id="s-86">11.1 Apa itu pengecualian integrasi?</h2>
 <p>Bila sebuah pembayaran peserta tidak dapat dibukukan (misalnya buku periodenya sudah ditutup, atau penomoran invoice belum dikonfirmasi), FMS <strong>tidak membuat apa pun</strong> — tidak ada invoice, tidak ada pembayaran, tidak ada nomor yang terpakai. Pembayaran itu masuk ke <strong>Pengecualian integrasi</strong>. <strong>Uang peserta tidak hilang:</strong> seluruh data kiriman tersimpan penuh di FMS sampai Anda menanganinya.</p>
 <p>Anda diberi tahu lewat tiga cara:</p>
 <ul>
@@ -1850,7 +1860,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <li><strong>notifikasi desktop</strong> &quot;Pengecualian integrasi baru&quot; bila Anda mengaktifkannya (Bab 1.5). Isinya singkat dan tidak memuat nama peserta maupun nominal.</li>
 </ul>
 <p>Tidak semua penolakan masuk ke sini. <strong>Yang tidak masuk</strong> (cukup tercatat di audit log): pembayaran <strong>sebelum tanggal go-live</strong> (memang tidak dibuatkan invoice; website seharusnya sudah menyaringnya), dua kiriman yang bertabrakan bersamaan (website mengirim ulang dan berhasil), serta kiriman yang bentuk datanya salah (kesalahan program website, bukan masalah pembukuan).</p>
-<h2 id="s-86">11.2 Membaca halaman</h2>
+<h2 id="s-87">11.2 Membaca halaman</h2>
 <p>Buka <strong>Pengecualian integrasi</strong>. Tiga tab menunjukkan jumlahnya:</p>
 <table>
 <thead>
@@ -1879,7 +1889,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <li><strong>Alasan &amp; cara memperbaiki</strong>: lencana alasan, pesan penolakan dari FMS, dan lipatan <em>Penyebab &amp; cara memperbaiki</em> (terbuka otomatis pada yang menunggu).</li>
 </ul>
 <p>Nomor telepon, instansi, dan kode promo peserta <strong>tidak</strong> ditampilkan, meskipun tersimpan di server untuk keperluan Proses ulang.</p>
-<h2 id="s-87">11.3 Penyebab dan cara memperbaiki</h2>
+<h2 id="s-88">11.3 Penyebab dan cara memperbaiki</h2>
 <p>Tabel ini sama dengan teks yang tampil di halaman. Kolom terakhir menunjukkan apakah <strong>Proses ulang</strong> dapat berhasil setelah penyebabnya diperbaiki <strong>di FMS</strong>; bila tidak, perbaikannya di website (mereka mengirim ulang) atau Anda menangani manual lalu <strong>Tandai selesai</strong>.</p>
 <table>
 <thead>
@@ -2001,7 +2011,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 </tbody></table>
 <p>Langkah Administrator pada tabel di atas ada di: Pengaturan → <strong>Integrasi</strong> (Bab 6), Pengaturan → <strong>Penomoran invoice</strong> (Bab 3.3), dan Pengaturan → <strong>Keuangan</strong> untuk saldo awal akun (Bab 4.2). Membuka kembali periode, mencatat pembayaran manual, dan refund dapat Anda lakukan sendiri atau diteruskan ke Finance Manager.</p>
 <p>Alasan di luar daftar ini kadang muncul pada baris yang sudah ada (mis. <strong>Proses ulang</strong> gagal karena tanggal go-live digeser ke setelah tanggal pembayaran — <code>BEFORE_GO_LIVE</code>). Halaman selalu menampilkan pesan penolakan FMS dan petunjuk umum untuk kasus itu.</p>
-<h2 id="s-88">11.4 Memperbaiki: Proses ulang</h2>
+<h2 id="s-89">11.4 Memperbaiki: Proses ulang</h2>
 <p><strong>Proses ulang</strong> menjalankan <strong>kembali pemrosesan yang sama persis</strong> seperti saat kiriman asli datang: pelanggan, produk, invoice terbit, lalu pembayaran dicatat ke akun penerima. Datanya diambil dari kiriman yang tersimpan, atas nama kredensial pengirim (pelakunya tampil sebagai <code>Integrasi: &lt;nama kredensial&gt;</code>), dengan <strong>pengaturan kredensial saat ini</strong> (akun penerima dan go-live yang baru Anda perbaiki).</p>
 <ol>
 <li>Pastikan penyebabnya sudah diperbaiki (tabel 29.3).</li>
@@ -2032,7 +2042,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <li>Setiap Proses ulang — berhasil atau gagal — tercatat di <strong>Audit Log</strong> (siapa, kapan, hasil).</li>
 <li><strong>FMS tidak memberi tahu website</strong> secara otomatis. Bila website menunggu untuk mengirim email invoice ke peserta, sampaikan kepada admin website bahwa pengecualian sudah diproses agar mereka menekan <em>Kirim ulang</em> (kiriman ulang itu dijawab &quot;sudah tercatat&quot; tanpa membuat apa pun yang baru).</li>
 </ul>
-<h2 id="s-89">11.5 Menangani di luar jalur: Tandai selesai</h2>
+<h2 id="s-90">11.5 Menangani di luar jalur: Tandai selesai</h2>
 <p>Pakai <strong>Tandai selesai</strong> bila pembayaran itu sudah Anda tangani <strong>di luar</strong> jalur otomatis, atau memang tidak perlu dibukukan — misalnya sudah dicatat manual pada invoice yang benar, pelunasan DP yang Anda catat sendiri, atau kiriman yang keliru sementara pembayaran pertamanya sudah benar.</p>
 <ol>
 <li>Klik <strong>Tandai selesai</strong> pada barisnya.</li>
@@ -2080,7 +2090,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <h3>Penolakan <code>BOOKS_CLOSED</code> dan tutup buku bulan berikutnya</h3>
 <p>Pembayaran yang ditolak karena <strong>bulannya sudah ditutup</strong> (<code>BOOKS_CLOSED</code>) tidak hilang: ia masuk kotak sebagai pengecualian <em>Menunggu penanganan</em> yang <strong>bertanggal bayar di bulan yang sudah tertutup</strong>. Bulan yang sudah tertutup itu <strong>tetap tertutup</strong>, tetapi baris tersebut <strong>memblokir tutup buku bulan-bulan berikutnya</strong>: butir wajib <em>pengecualian integrasi menunggu penanganan bertanggal ≤ akhir bulan</em> menghitung <strong>semua</strong> pengecualian terbuka yang bertanggal bayar sampai akhir bulan yang akan ditutup, termasuk yang berasal dari bulan lama. Jadi tutup buku bulan berikutnya <strong>ditolak sampai baris itu selesai</strong> — <strong>Tandai selesai</strong> beserta alasan (setelah pembayarannya Anda catat manual pada tanggal di periode yang masih terbuka, bila memang perlu dibukukan), atau buka kembali bulan yang tertutup, <strong>Proses ulang</strong>, lalu tutup lagi.</p>
 <p>Hal yang sama berlaku bagi pengecualian apa pun (bukan hanya <code>BOOKS_CLOSED</code>) yang <strong>tercatat sesudah</strong> bulannya ditutup. Bila sebuah penolakan datang <strong>tepat saat</strong> tutup buku bulan itu sedang berjalan, FMS menahannya sampai penutupan selesai lalu mencatatnya — pengecualian tidak pernah terselip di antara pemeriksaan dan penyimpanan penutupan. Urutannya selalu jelas: tercatat lebih dulu ⇒ penutupan ditolak; penutupan lebih dulu ⇒ pengecualian tercatat sesudahnya dan berlaku seperti di atas.</p>
-<h2 id="s-90">11.6 Setelah itu: penutupan otomatis dan kiriman ulang website</h2>
+<h2 id="s-91">11.6 Setelah itu: penutupan otomatis dan kiriman ulang website</h2>
 <ul>
 <li>Bila website <strong>mengirim ulang</strong> pembayaran yang sama dan <strong>berhasil</strong> (mis. setelah Anda memperbaiki penyebabnya), baris <em>Menunggu penanganan</em> menutup <strong>sendiri</strong> menjadi <em>Sudah diproses</em> (tertulis &quot;kiriman ulang web&quot;).</li>
 <li>Baris <em>Ditandai selesai</em> <strong>tidak berubah</strong> oleh kiriman yang berhasil — keputusan Anda dihormati.</li>
@@ -2088,7 +2098,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <li>Satu pembayaran hanya satu baris, berapa pun kali dikirim ulang.</li>
 <li><strong>Data pribadi pada baris lama dikaburkan (keputusan #120).</strong> Lebih dari <strong>90 hari</strong> sesudah sebuah baris ditutup (<em>Sudah diproses</em> atau <em>Ditandai selesai</em>), nama, email, telepon, dan instansi peserta di dalamnya diganti <code>[dikaburkan]</code> oleh pekerja harian; ID pesanan, nominal, tanggal bayar, dan program tetap terlihat, dan pencarian nama atau email tidak lagi menemukan baris itu. Baris yang masih <em>Menunggu penanganan</em> tidak pernah dikaburkan. Catat hal penting yang Anda perlukan (mis. nomor invoice) di <strong>alasan</strong> Tandai selesai <strong>tanpa</strong> menuliskan nama atau email peserta.</li>
 </ul>
-<h2 id="s-91">11.7 Hasil di menu lain — dan mengapa pendapatan belum muncul</h2>
+<h2 id="s-92">11.7 Hasil di menu lain — dan mengapa pendapatan belum muncul</h2>
 <p>Pembayaran peserta yang berhasil dibukukan tampil seperti biasa:</p>
 <ul>
 <li><strong>Pelanggan:</strong> peserta dibuat otomatis. Daftar Pelanggan secara bawaan menampilkan pelanggan yang Anda input; pilih <strong>Sumber → Web utama</strong> (atau <strong>Semua</strong>) untuk melihat peserta, yang bertanda lencana <strong>Web</strong>. Satu email = satu pelanggan; nama pelanggan yang sudah ada tidak ditimpa.</li>
@@ -2098,7 +2108,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <li><strong>Nota kredit dan refund:</strong> bila invoice pesanan sudah punya <strong>nota kredit</strong>, sisa yang masih dapat dibayar adalah sisa tagihan <strong>dikurangi</strong> nota kredit — pembayaran peserta yang melebihinya ditolak (<em>Pembayaran melebihi sisa tagihan</em> atau <em>Sisa tagihan sudah habis oleh nota kredit</em>). Status pesanan di website membaca nilai ini dari FMS (sisa yang dapat dibayar dan penanda &quot;selesai (nota kredit)&quot;); PDF invoice <strong>tidak berubah</strong> dan tetap menampilkan &quot;Sisa Tagihan&quot; menurut pembayaran.</li>
 <li><strong>Pencairan ke bank:</strong> saat Midtrans mencairkan dana, Finance Manager mencatat <strong>Transfer</strong> dari akun Midtrans ke rekening bank. Pelunasan DP, refund, dan pembatalan dari website <strong>belum otomatis</strong>: dicatat manual di FMS.</li>
 </ul>
-<h2 id="s-92">11.8 Pencocokan settlement Midtrans (harian)</h2>
+<h2 id="s-93">11.8 Pencocokan settlement Midtrans (harian)</h2>
 <p>FMS <strong>tidak memercayai website begitu saja</strong> (keputusan CEO #113): pembayaran peserta dari website berstatus <strong>Belum dicocokkan</strong> sampai FMS melihatnya di <strong>laporan settlement Midtrans</strong> (CSV dari dashboard Midtrans) dengan <strong>nominal bruto yang sama persis</strong>. Pelaksana harian: <strong>Alfina Nur Atika</strong> (Administrator); cadangan: <strong>Elva Aditya</strong> (Finance Manager) saat Alfina berhalangan (#117). Menunya <strong>Pencocokan settlement</strong> (Administrator dan Finance Manager; Staf tidak melihatnya). Pencocokan hanya <strong>bukti</strong> — tidak membuat jurnal dan tidak mengubah invoice atau pembayaran; selisih pencairan ke BCA tetap Anda bereskan di luar halaman ini (Transfer; selisih menurut keputusan #109).</p>
 <p><strong>Mengimpor laporan (setiap hari kerja):</strong></p>
 <ol>
@@ -2153,7 +2163,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <blockquote>
 <p><strong>Format CSV Midtrans belum teruji dengan berkas nyata.</strong> Pembaca berkas memakai daftar nama kolom yang diasumsikan. Sebelum go-live, Alfina Nur Atika menguji dengan <strong>berkas settlement nyata</strong> di staging (syarat go-live, #113). Bila judul kolom tidak dikenali, FMS menolak berkas dengan pesan yang menyebut judul yang terbaca; kirim <strong>hanya baris judul</strong> (tanpa data peserta) ke tim teknis.</p>
 </blockquote>
-<h2 id="s-93">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-94">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Biasakan membuka lonceng setiap hari; pengecualian yang dibiarkan membuat invoice dan penerimaan peserta tertunda.</li>
 <li>Pastikan <strong>checklist kesiapan</strong> di Pengaturan → Integrasi (Bab 6) selalu hijau: akun penerima aktif, go-live terisi, penomoran terkonfirmasi, buku belum ditutup sejak go-live.</li>
@@ -2165,7 +2175,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <li>Pencarian membantu mengaitkan pengecualian dengan pesan peserta: cari dengan email atau delapan karakter pertama ID pesanan.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-94">Lampiran A — Alur Kerja End-to-End</h1>
+<section class="bab"><h1 id="s-95">Lampiran A — Alur Kerja End-to-End</h1>
 <p>Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Administrator <strong>menyiapkan dan menjaga</strong> fondasinya. Ringkasnya:</p>
 <table>
 <thead>
@@ -2202,7 +2212,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 </tr>
 <tr>
 <td>5</td>
-<td>Atur profil pajak (PKP, rezim, tarif)</td>
+<td>Atur profil pajak (rezim, tarif) dan periksa saklar status PKP</td>
 <td>Administrator</td>
 <td>5</td>
 </tr>
@@ -2225,7 +2235,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <td>7</td>
 </tr>
 </tbody></table>
-<h2 id="s-95">Skenario yang menjadi tugas Administrator</h2>
+<h2 id="s-96">Skenario yang menjadi tugas Administrator</h2>
 <table>
 <thead>
 <tr>
@@ -2267,7 +2277,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 </tr>
 </tbody></table>
 <hr>
-<h1 id="s-96">Lampiran B — Rutinitas Kerja</h1>
+<h1 id="s-97">Lampiran B — Rutinitas Kerja</h1>
 <table>
 <thead>
 <tr>
@@ -2293,7 +2303,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 </tr>
 </tbody></table>
 <hr>
-<h1 id="s-97">Lampiran C — Matriks Hak Akses</h1>
+<h1 id="s-98">Lampiran C — Matriks Hak Akses</h1>
 <p>✔ = boleh · ✘ = tidak ada tombol/ditolak sistem.</p>
 <table>
 <thead>
@@ -2585,7 +2595,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <p>Sumber kebenaran: matriks ini mengikuti <code>src/lib/permissions.ts</code>. Bila ada perbedaan antara panduan dan layar, layar (pengaturan terbaru) yang benar; laporkan agar panduan diperbarui.</p>
 </blockquote>
 <hr>
-<h1 id="s-98">Lampiran D — Pesan Galat, Penyebab, dan Solusi</h1>
+<h1 id="s-99">Lampiran D — Pesan Galat, Penyebab, dan Solusi</h1>
 <table>
 <thead>
 <tr>
@@ -3050,7 +3060,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <td>Buka <strong>Pencocokan settlement</strong>, telusuri lalu beri <strong>catatan tinjauan</strong> (atau impor laporan terbaru); baru akui bila memang wajar</td>
 </tr>
 </tbody></table>
-<h2 id="s-99">FAQ</h2>
+<h2 id="s-100">FAQ</h2>
 <p><strong>Mengapa pengeluaran saya belum mengurangi saldo?</strong> Masih <em>Menunggu persetujuan</em>. Saldo berubah setelah Finance Manager menyetujui.</p>
 <p><strong>Bolehkah mengedit pembayaran yang salah?</strong> Tidak. Finance Manager membalikkannya, lalu Anda mencatat ulang.</p>
 <p><strong>Kenapa nomor invoice meloncat?</strong> Nomor dialokasikan saat diterbitkan, tidak pernah dipakai ulang; invoice batal tetap memakai nomornya.</p>
@@ -3069,7 +3079,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <p><strong>Apakah gambar di panduan sama persis dengan layar saya?</strong> Tata letak sama; data pada gambar adalah data contoh, dan menu/tombol mengikuti peran Anda.</p>
 <p><strong>Mengapa nomor bab di panduan saya berbeda dari panduan peran lain?</strong> Nomor bab disusun per panduan; bagian yang khusus peran lain tidak dimuat.</p>
 <hr>
-<h1 id="s-100">Lampiran E — Glosarium</h1>
+<h1 id="s-101">Lampiran E — Glosarium</h1>
 <table>
 <thead>
 <tr>

@@ -134,7 +134,7 @@ export const EXCEPTION_REASONS = {
   TAX_PROFILE_MISMATCH: reason(
     "Perusahaan berstatus PKP, invoice web diterbitkan tanpa PPN",
     "Pengaturan perusahaan menandai lembaga sebagai PKP (Pengusaha Kena Pajak), padahal invoice dari web diterbitkan tanpa PPN (keputusan #110: lembaga non-PKP). Pesanan ini tidak diterbitkan agar tidak ada invoice tanpa PPN pada perusahaan PKP; tidak ada invoice, pelanggan, produk, atau pembayaran yang dibuat.",
-    "Administrator memeriksa menu Pajak → Ubah profil pajak. Bila lembaga memang bukan PKP, hapus centang PKP lalu klik Proses ulang. Bila lembaga sudah PKP, jangan ubah profil: integrasi belum mendukung PPN — tangani pesanan manual (invoice dengan PPN dan catat pembayarannya), klik Tandai selesai beserta alasannya, dan laporkan ke CEO/pengembang untuk keputusan baru.",
+    "Administrator memeriksa saklar status PKP di menu Pajak → Penjualan & PKP (sejak #137/#149 status PKP tidak lagi diubah lewat Pajak → Ubah profil pajak). Bila lembaga memang bukan PKP, catat koreksinya lewat saklar (tanggal berlaku ≤ tanggal bayar) lalu klik Proses ulang. Bila lembaga sudah PKP, jangan ubah saklar: integrasi belum mendukung PPN — tangani pesanan manual (invoice dengan PPN dan catat pembayarannya), klik Tandai selesai beserta alasannya, dan laporkan ke CEO/pengembang untuk keputusan baru.",
     true,
   ),
 } satisfies Record<string, ExceptionReasonInfo>;

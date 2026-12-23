@@ -595,7 +595,7 @@ export function assertFraudAccepted(m: { transactionStatus: "settlement" | "capt
 
 /**
  * Invoice dari web diterbitkan TANPA PPN (baris tanpa pajak, produk `WEB-<id>` tanpa konfigurasi pajak) karena lembaga non-PKP (keputusan CEO #110). Bila
- * pengaturan perusahaan berstatus PKP (`company_settings.isPkp = true`), invoice tanpa PPN akan salah pajak dan jurnal PPN buku akrual hilang — maka pesanan
+ * lembaga berstatus PKP pada tanggal invoice — [#137] menurut saklar PKP (`pkpStatusAt`; dulu `company_settings.isPkp`) — invoice tanpa PPN akan salah pajak dan jurnal PPN buku akrual hilang — maka pesanan
  * BARU tidak diterbitkan: `422 TAX_PROFILE_MISMATCH`, masuk kotak Pengecualian, dapat diproses ulang setelah profil pajak dikoreksi (`fixableInFms`).
  * Pra-cek MURNI: hanya membaca `company_settings`; dipanggil pada event pertama per pesanan (invoice belum ada) SEBELUM pelanggan/produk dibuat dan sebelum
  * nomor invoice dicek/dialokasikan, jadi penolakan ini tidak meninggalkan apa pun (tidak ada invoice, pelanggan, produk `WEB-<id>`, nomor terpakai, pembayaran).
@@ -604,12 +604,13 @@ export function assertFraudAccepted(m: { transactionStatus: "settlement" | "capt
  */
 export async function assertNonPkp(tx: Tx, invoiceDate: string): Promise<void> {
   // [LMS-F7, #129(c)] Selain profil pajak, saklar status PKP manual (tanggal berlaku ≤ tanggal invoice) juga menahan pesanan: gagal-aman, salah satu cukup.
+  // [PKP-2, #137] Saklar saja (garis dasar tersirat = profil pajak lama selama riwayat saklar masih kosong).
   const { pkp, source } = await isPkpForIntegration(tx, invoiceDate);
   if (!pkp) return;
   if (source === "switch") throw pkpSwitchMismatch(invoiceDate);
   throw invalid(
     "TAX_PROFILE_MISMATCH",
-    "Pengaturan perusahaan menandai lembaga sebagai PKP (Pengusaha Kena Pajak), padahal invoice dari web diterbitkan tanpa PPN (keputusan #110: lembaga non-PKP). Pesanan ini tidak diterbitkan agar tidak ada invoice tanpa PPN pada perusahaan PKP; tidak ada yang dibuat di FMS. Administrator memeriksa Pajak → Ubah profil pajak: bila lembaga memang bukan PKP, koreksi lalu Finance klik Proses ulang; bila sudah PKP, integrasi belum mendukung PPN dan perlu keputusan baru.",
+    "Pengaturan perusahaan menandai lembaga sebagai PKP (Pengusaha Kena Pajak), padahal invoice dari web diterbitkan tanpa PPN (keputusan #110: lembaga non-PKP). Pesanan ini tidak diterbitkan agar tidak ada invoice tanpa PPN pada perusahaan PKP; tidak ada yang dibuat di FMS. Saklar status PKP belum punya garis dasar, sehingga status diambil dari profil pajak lama (#137). Administrator memeriksa saklar status PKP di Pajak → Penjualan & PKP (bukan lagi Pajak → Ubah profil pajak, #149): bila lembaga memang bukan PKP, catat “Bukan PKP” lewat saklar lalu Finance klik Proses ulang; bila sudah PKP, integrasi belum mendukung PPN dan perlu keputusan baru.",
   );
 }
 

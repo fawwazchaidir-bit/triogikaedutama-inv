@@ -93,7 +93,7 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
           <Card>
             <CardHeader title="Profil pajak" description="Diisi Administrator. Sistem tidak mengasumsikan tarif atau aturan pajak." />
             <dl className="grid gap-3 px-5 py-4 text-sm sm:grid-cols-3">
-              <div><dt className="text-muted">Status PKP</dt><dd className="font-medium">{prof.isPkp ? "PKP" : "Bukan PKP / belum diisi"}</dd></div>
+              <div><dt className="text-muted">Status PKP (saklar)</dt><dd className="font-medium">{prof.isPkp ? "PKP" : "Bukan PKP"}</dd></div>
               <div><dt className="text-muted">Rezim PPh badan</dt><dd className="font-medium">{prof.regime === "NONE" ? "Tidak dihitung" : prof.regime === "GENERAL" ? "Tarif umum (tahunan)" : "PPh final (bulanan)"}</dd></div>
               <div><dt className="text-muted">Tarif</dt><dd className="font-medium">{prof.rateBps === null ? "—" : `${(prof.rateBps / 100).toFixed(2)}%`}</dd></div>
             </dl>
@@ -112,7 +112,7 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
 
       {vat && (
         <Card>
-          <CardHeader title="Rekap PPN keluaran" description={`${formatDateLong(vat.from)} – ${formatDateLong(vat.to)}${vat.isPkp ? "" : " · profil belum menandai PKP"}`} actions={<ExportLinks base="/api/finance/taxes/vat" params={{ from, to }} size="sm" />} />
+          <CardHeader title="Rekap PPN keluaran" description={`${formatDateLong(vat.from)} – ${formatDateLong(vat.to)}${vat.isPkp ? "" : " · saklar: bukan PKP pada tanggal akhir"}`} actions={<ExportLinks base="/api/finance/taxes/vat" params={{ from, to }} size="sm" />} />
           <TableWrap>
             <Table>
               <thead><tr><Th>Masa</Th><Th align="right">Invoice ber-PPN</Th><Th align="right">DPP (invoice)</Th><Th align="right">PPN (invoice)</Th><Th align="right">PPN diterima kas</Th><Th align="right">Disetor</Th><Th align="right">Penyesuaian</Th><Th align="right">Utang PPN akhir</Th></tr></thead>
@@ -249,15 +249,12 @@ function SalesAndPkp({ pkp, sales, canSwitch }: { pkp: PkpStatusDto; sales: Sale
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label={`Omzet ${sales.year} s.d. ${formatDateShort(sales.asOf)} (estimasi manajemen)`} value={R(ind.amount)} hint={`${pct(ind.bps)} dari batas ${R(ind.threshold)}`} tone={ind.level === "normal" ? undefined : "warn"} />
         <Stat label="Batas peringatan 80%" value={R(ind.warnAt)} hint={ind.level === "normal" ? `Sisa ke batas PKP ${R(ind.remaining)}` : "Peringatan aktif — mulai konsultasi pajak (#129)"} tone={ind.level === "normal" ? undefined : "warn"} />
-        <Stat label="Status PKP (saklar)" value={cur ? (cur.isPkp ? "PKP" : "Bukan PKP") : "Belum dicatat"} hint={cur ? `Berlaku sejak ${formatDateLong(cur.effectiveDate)}` : "Saklar belum pernah dipakai"} tone={cur?.isPkp ? "warn" : undefined} />
-        <Stat label="Profil pajak (PPN invoice manual)" value={pkp.profileIsPkp ? "PKP" : "Bukan PKP"} hint={pkp.mismatch ? "Berbeda dengan saklar — selaraskan profil pajak" : pkp.upcomingMismatch ? `Akan berbeda mulai ${formatDateShort(pkp.upcomingMismatch.effectiveDate)}` : "Sama dengan saklar"} tone={pkp.mismatch || pkp.upcomingMismatch ? "warn" : undefined} />
+        <Stat label="Status PKP (saklar)" value={pkp.inForce ? "PKP" : "Bukan PKP"} hint={cur ? `Berlaku sejak ${formatDateLong(cur.effectiveDate)}` : "Garis dasar belum dicatat — mengikuti profil pajak lama"} tone={pkp.inForce ? "warn" : undefined} />
       </div>
       {ind.level !== "normal" && (
         <Notice tone="warn">Omzet tahun berjalan {ind.level === "over" ? "sudah melewati" : "sudah mencapai 80% dari"} batas pengusaha kecil Rp4,8 M. Ini informasi saja: sistem tidak mengubah status PKP. Bahas dengan konsultan pajak (Nur Sahbir Khan) dan catat status PKP di sini bila sudah dikukuhkan (#129).</Notice>
       )}
-      {pkp.upcomingMismatch && <Notice tone="warn">Mulai {formatDateLong(pkp.upcomingMismatch.effectiveDate)} saklar status PKP akan menjadi {pkp.upcomingMismatch.isPkp ? "PKP" : "bukan PKP"} (perubahan #{pkp.upcomingMismatch.seq}), berbeda dengan profil pajak ({pkp.profileIsPkp ? "PKP" : "bukan PKP"}). Selaraskan profil pajak pada tanggal itu: invoice manual mengikuti profil pajak, sedangkan pesanan web/LMS mengikuti saklar (#137).</Notice>}
       {(pkp.integrationInvoicesWithoutVatSincePkp ?? 0) > 0 && <Notice tone="warn">Ada {pkp.integrationInvoicesWithoutVatSincePkp} invoice web/LMS tanpa PPN yang terbit bertanggal sejak status PKP berlaku ({cur ? formatDateLong(cur.effectiveDate) : "-"}). Sistem tidak mengubahnya; tinjau bersama akuntan/konsultan pajak (mis. perubahan PKP dicatat mundur).</Notice>}
-      {pkp.mismatch && <Notice tone="warn">Saklar status PKP ({cur?.isPkp ? "PKP" : "bukan PKP"}) berbeda dengan profil pajak ({pkp.profileIsPkp ? "PKP" : "bukan PKP"}). Pesanan web/LMS ditahan bila salah satunya PKP; PPN invoice manual mengikuti profil pajak.</Notice>}
       <Card>
         <CardHeader title="Saklar status PKP" description="Diubah manual oleh Administrator dengan tanggal berlaku; tidak pernah otomatis. Selama PKP berlaku, pesanan web dan checkout LMS masuk kotak Pengecualian (#110, #129)."
           actions={canSwitch ? <PkpSwitchButton currentIsPkp={cur?.isPkp ?? null} today={pkp.asOf} /> : undefined} />

@@ -9,6 +9,7 @@ import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import type { ReportTable } from "../export";
 import { loadGl } from "./finance-ledger";
+import { pkpStatusAt } from "./pkp-status";
 import { createHash } from "node:crypto";
 import { createEntryTx, getEntryDtoById, parseEntryInput } from "./cash-entries";
 import { formatRupiah } from "@/lib/finance/money";
@@ -43,24 +44,28 @@ export async function getTaxProfile(actor: Actor): Promise<TaxProfileDto> {
   assertCan(actor, "finance:view");
   return readProfile();
 }
-async function readProfile(db: Pick<typeof prisma, "companySettings"> = prisma): Promise<TaxProfileDto> {
-  const s = await db.companySettings.findUnique({ where: { id: 1 }, select: { isPkp: true, corporateTaxRegime: true, corporateTaxRateBps: true } });
-  return { isPkp: s?.isPkp ?? false, regime: s?.corporateTaxRegime ?? "NONE", rateBps: s?.corporateTaxRateBps ?? null };
+/** [PKP-3, #137] `isPkp` = saklar PKP hari ini (`pkpStatusAt`), bukan `company_settings.isPkp`. Regime dan tarif PPh badan tetap dari pengaturan perusahaan. */
+async function readProfile(db: Tx | typeof prisma = prisma): Promise<TaxProfileDto> {
+  const s = await db.companySettings.findUnique({ where: { id: 1 }, select: { corporateTaxRegime: true, corporateTaxRateBps: true } });
+  return { isPkp: await pkpStatusAt(db, todayIso(env().APP_TIMEZONE)), regime: s?.corporateTaxRegime ?? "NONE", rateBps: s?.corporateTaxRateBps ?? null };
 }
 
 export const taxProfileSchema = z.object({
-  isPkp: z.boolean(),
+  /** [PKP-4, #137] Tidak diterima lagi: status PKP hanya lewat saklar. Ditolak 422 bila dikirim (diperiksa sebelum skema). */
   regime: z.enum(CTAX_REGIMES),
   rateBps: z.preprocess((v) => (v === "" || v === undefined ? null : v), z.number({ error: "Tarif harus berupa angka" }).int("Tarif dalam basis poin (bilangan bulat)").min(0).max(10_000, "Tarif maksimal 100%").nullable()),
 });
 
 export async function updateTaxProfile(actor: Actor, raw: unknown): Promise<TaxProfileDto> {
   assertCan(actor, "finance:manage");
+  if (raw && typeof raw === "object" && "isPkp" in raw) {
+    throw new AppError("VALIDATION", "Status PKP tidak lagi diubah di profil pajak. Administrator mencatatnya lewat saklar status PKP (Pajak → Penjualan & PKP) beserta tanggal berlakunya (#137).", { isPkp: "Diatur lewat saklar status PKP" }, { reason: "PKP_VIA_SWITCH_ONLY" });
+  }
   const input = parseInput(taxProfileSchema, raw);
   if (input.regime !== "NONE" && input.rateBps === null) throw Errors.validation("Tarif wajib diisi bila estimasi PPh badan diaktifkan.", { rateBps: "Wajib diisi" });
   const before = await readProfile();
   await transaction(async (tx) => {
-    await tx.companySettings.update({ where: { id: 1 }, data: { isPkp: input.isPkp, corporateTaxRegime: input.regime, corporateTaxRateBps: input.rateBps } });
+    await tx.companySettings.update({ where: { id: 1 }, data: { corporateTaxRegime: input.regime, corporateTaxRateBps: input.rateBps } });
     await writeAudit(tx, actor, { action: "tax.profile", entityType: "CompanySettings", entityId: "1", summary: "Profil pajak diperbarui", before, after: input });
   });
   return readProfile();
@@ -128,8 +133,11 @@ export interface VatMonthRow {
   month: string;
   invoiceCount: number; invoiceBase: number; invoiceVat: number;
   vatReceived: number; vatRemitted: number; vatAdjustments: number; endingLiability: number;
+  /** [PKP-3, #137] Status PKP menurut saklar pada tanggal akhir bulan itu (dalam rentang), bukan status hari ini. */
+  isPkp: boolean;
 }
 export interface VatSummary {
+  /** Status PKP menurut saklar pada tanggal akhir rentang (`to`). */
   from: string; to: string; isPkp: boolean; rows: VatMonthRow[];
   totals: { invoiceCount: number; invoiceBase: number; invoiceVat: number; vatReceived: number; vatRemitted: number; vatAdjustments: number };
   liabilityNow: number;
@@ -140,7 +148,7 @@ export interface VatSummary {
 export async function getVatSummary(actor: Actor, raw: unknown = {}): Promise<VatSummary> {
   assertCan(actor, "finance:view");
   const { from, to } = period(raw);
-  const [{ lines, coa }, profile] = await Promise.all([loadGl(to), readProfile()]);
+  const { lines, coa } = await loadGl(to);
   const vatId = coa.find((a) => a.code === CODE_VAT_OUT)!.id;
   const vatLines = lines.filter((l) => l.accountId === vatId);
   const inv = await prisma.$queryRaw<{ m: string; n: bigint; base: bigint; vat: bigint }[]>`
@@ -151,7 +159,10 @@ export async function getVatSummary(actor: Actor, raw: unknown = {}): Promise<Va
       FROM invoices i LEFT JOIN (SELECT "invoiceId", SUM("vatAmount") AS v FROM payments GROUP BY 1) p ON p."invoiceId" = i."id"
      WHERE i."status" = 'ISSUED' AND i."taxAmount" > 0`;
   const byInv = new Map(inv.map((r) => [r.m, r]));
-  const rows: VatMonthRow[] = months(from, to).map((m) => {
+  const monthList = months(from, to);
+  const pkpByMonth = new Map<string, boolean>();
+  for (const m of monthList) pkpByMonth.set(m, await pkpStatusAt(prisma, m === to.slice(0, 7) ? to : lastDay(m)));
+  const rows: VatMonthRow[] = monthList.map((m) => {
     const lo = m === from.slice(0, 7) ? from : `${m}-01`, hi = m === to.slice(0, 7) ? to : lastDay(m);
     const mine = vatLines.filter((l) => inRange(l, lo, hi));
     const sum = (src: GlLine["source"]) => mine.filter((l) => l.source === src).reduce((s, l) => s + l.credit - l.debit, 0);
@@ -160,11 +171,12 @@ export async function getVatSummary(actor: Actor, raw: unknown = {}): Promise<Va
       month: m, invoiceCount: Number(i?.n ?? 0n), invoiceBase: Number(i?.base ?? 0n), invoiceVat: Number(i?.vat ?? 0n),
       vatReceived: sum("INVOICE_PAYMENT"), vatRemitted: 0 - sum("CASH_ENTRY"), vatAdjustments: sum("MANUAL"),
       endingLiability: vatLines.filter((l) => l.date <= hi).reduce((s, l) => s + l.credit - l.debit, 0),
+      isPkp: pkpByMonth.get(m)!,
     };
   });
-  const t = (k: keyof Omit<VatMonthRow, "month" | "endingLiability">) => rows.reduce((s, r) => s + r[k], 0);
+  const t = (k: keyof Omit<VatMonthRow, "month" | "endingLiability" | "isPkp">) => rows.reduce((s, r) => s + r[k], 0);
   return {
-    from, to, isPkp: profile.isPkp, rows,
+    from, to, isPkp: pkpByMonth.get(to.slice(0, 7))!, rows,
     totals: { invoiceCount: t("invoiceCount"), invoiceBase: t("invoiceBase"), invoiceVat: t("invoiceVat"), vatReceived: t("vatReceived"), vatRemitted: t("vatRemitted"), vatAdjustments: t("vatAdjustments") },
     liabilityNow: vatLines.reduce((s, l) => s + l.credit - l.debit, 0),
     vatOnUnpaidInvoices: Number(unpaid[0]?.v ?? 0n),
