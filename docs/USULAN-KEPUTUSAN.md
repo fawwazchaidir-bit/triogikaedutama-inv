@@ -18,6 +18,7 @@
 | W-8 | 22 Des 2026 | Batas waktu tes fuzz unit lama dan batas 45 menit job CI agar CI GitHub hijau di PR #7 (#119) | ~~**Menunggu CEO**~~ **Dijawab CEO 23 Des 2026: #135 (opsi A, sudah diterapkan)** — timeout 30 detik pada empat tes fuzz unit dan `timeout-minutes` 45 → 90 pada dua job di `ci.yml`; pengesahan sebagai pengecualian §2.4 (#119) |
 | W-9 | 23 Des 2026 | Pagar akun penampung (R7-F7; audit tahap 2, T2-8): menolak entri kas manual dan pembayaran invoice manual bertabrakan dengan dua prosedur yang sudah ditetapkan | **Menunggu CEO** — paket R7-F7 dihentikan; tidak ada kode |
 | W-10 | 23 Des 2026 | Baris bermasalah biasa yang lebih baru dari baris lengket menahan SELISIH selamanya (R7-F8; audit tahap 2, T2-6) | **Menunggu CEO** — butir T2-6 tidak dikerjakan; T2-9 dan T2-10 dikerjakan |
+| W-11 | 23 Des 2026 | Batas waktu dinding 2 detik pada tes performa parser CSV settlement flaky di runner GitHub (R7-CI; tes milik PR #7; usulan sesi audit 23 Des 2026) | **Menunggu nomor keputusan** — opsi A dijawab CEO di sesi developer pada 23 Des 2026 dan diterapkan; belum dicatat sebagai keputusan bernomor |
 
 > **Catatan penomoran (R7-A1, revisi 21 Des 2026).** Usulan integrasi web utama dinomori mulai **W-3**: dua usulan awal sebelumnya (integrasi fase 1 beserta sembilan pertanyaan kontrak, dan ketetapan WI-1…WI-11 era buku akrual) sudah **dijawab CEO pada 21 Des 2026** dan dicatat sesi audit sebagai keputusan resmi **#104–#117** di [`BUSINESS-DECISIONS.md`](BUSINESS-DECISIONS.md), sehingga tidak ada lagi di daftar ini (lembar keputusan: [`KEPUTUSAN-CEO-PR7-2026-12-21.md`](KEPUTUSAN-CEO-PR7-2026-12-21.md); pemetaan label kontrak → nomor resmi: [`INTEGRASI-WEB-UTAMA.md`](INTEGRASI-WEB-UTAMA.md) §1.1). Nomor W-3 dan W-4 tidak diganti agar rujukan yang sudah beredar tetap berlaku.
 
@@ -379,3 +380,23 @@ Keduanya juga mengubah kalimat aturan di kepala `settlement-match.ts` ("SEMUA ba
 **Rekomendasi developer:** opsi A sekarang; tinjau opsi B bersama W-7(a) setelah UAT berkas nyata.
 
 **Jawaban CEO:** belum ada.
+
+---
+
+## W-11 · Batas waktu dinding 2 detik pada tes performa parser CSV settlement flaky di runner GitHub (R7-CI; tes milik PR #7; usulan sesi audit 23 Des 2026; pola W-8)
+
+> Status: **Menunggu nomor keputusan**. Sesi audit meminta usulan ini (semula bernomor W-9; W-9 dan W-10 sudah dipakai paket R7-F7/F8, jadi nomor bebas berikutnya dipakai) dan CEO menjawab **opsi A** langsung di sesi developer pada 23 Des 2026; opsi A diterapkan di commit "R7-CI". **Belum ada nomor keputusan resmi**: pencatatan bernomor di `BUSINESS-DECISIONS.md` oleh CEO/sesi audit (#98a); jangan dibaca sebagai "disetujui" sebelum itu. Tes milik PR #7 (bukan `main`); tanpa perubahan kode produksi, skema, atau tabel.
+
+**Fakta.** `tests/unit/settlement-csv-review.test.ts` (R7-review; "R-2: berkas berukuran maksimum tidak menahan server") memuat dua tes dengan batas waktu dinding (`Date.now()`) 2.000 ms: "baris yang berisi sejuta tanda kutip di tengah sel" dan "pola patologis lain" (lima kasus, masing-masing dibatasi 2.000 ms). Sesi audit melaporkan dua kegagalan di runner GitHub (2.084 ms dan 2.229 ms; lulus saat diulang). Dari log CI GitHub yang diperiksa developer, tes "pola patologis lain" memakan 1.939 ms (head `7b0ed45`), 1.991 ms (`cda17f4`), dan 2.381 ms (`89d28fc`, run push) per berkas untuk kelima kasus: waktu normalnya sudah dekat batas, sehingga beban CPU runner sesekali melewatinya. Kegagalan itu bukan regresi.
+
+**Tujuan tes.** Menangkap regresi KUADRATIK pada parser (bentuk lama `/^"+|"+$/g`: 80 ribu kutip ≈ 6 detik, 1 juta kutip ≈ 17 menit). Selisihnya dengan bentuk linear sekarang berorde ratusan kali, sehingga batas yang jauh lebih longgar tetap menangkapnya.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (diterapkan; jawaban CEO)** | Batas dinding dua tes menjadi **10 detik** (konstanta `WALL_LIMIT_MS`); timeout tes 120 detik tidak berubah | Regresi kuadratik (menit) tetap tertangkap; variasi beban CPU runner hingga sekitar lima kali tidak lagi menggagalkan CI; tanpa perubahan produksi |
+| B | Median beberapa putaran dengan batas 2 detik | Lebih rumit, CI sedikit lebih lama, tetap bergantung beban CPU |
+| C | Uji rasio skala (waktu 2N dibanding N) tanpa batas absolut ketat | Paling kokoh secara konsep, tetapi tes baru dengan rancangan sendiri |
+
+**Rekomendasi developer:** A (sudah diterapkan).
+
+**Jawaban CEO:** "A", disampaikan langsung oleh CEO di sesi developer, 23 Des 2026 → **opsi A**. Pencatatan sebagai keputusan bernomor di `BUSINESS-DECISIONS.md` dilakukan CEO/sesi audit; usulan tidak dianggap final sebelum nomor itu ada.
