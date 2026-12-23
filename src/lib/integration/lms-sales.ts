@@ -143,12 +143,14 @@ export function amountProblem(sale: Pick<LmsSaleInput, "gross_amount" | "items">
 
 /**
  * Sidik isi penjualan untuk membedakan "kirim ulang isi sama" (200) dari "isi berbeda untuk transaksi yang sama" (409 `LMS_TRANSACTION_CONFLICT`). Hanya bidang yang
- * menentukan pembukuan: order_id, nominal, waktu bayar, dan per item (kode, harga, diskon, nilai bersih, masa akses) beserta email pembeli. Judul kursus dan nama
+ * menentukan pembukuan/pencocokan: order_id, nominal, waktu bayar, metode bayar, ID transaksi Midtrans, dan per item (kode, harga, diskon, nilai bersih, masa akses) beserta email pembeli. Judul kursus dan nama
  * pembeli boleh berubah di antara kirim ulang manual (payload dibangun ulang, kontrak LMS §3) tanpa dianggap konflik.
  */
 export function saleFingerprint(sale: LmsSaleInput): string {
   return JSON.stringify([
     sale.lms_transaction_id, sale.order_id, sale.gross_amount, Date.parse(sale.paid_at), sale.buyer.email,
+    // [LMS-R3, T15-3] metode bayar (huruf kecil) dan ID transaksi Midtrans: kirim ulang "manual" atau dengan ID lain atas penjualan yang sudah tercatat = 409, bukan 200 diam-diam
+    (sale.payment_method ?? "").toLowerCase(), sale.midtrans_transaction_id ?? null,
     sale.items.map((i) => [i.product_code, i.list_price, i.discount, i.net_amount, i.access_start ? Date.parse(i.access_start) : null, i.access_end ? Date.parse(i.access_end) : null]),
   ]);
 }

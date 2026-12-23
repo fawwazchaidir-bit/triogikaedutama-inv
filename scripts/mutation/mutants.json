@@ -3281,5 +3281,52 @@
         "file": "tests/integration/lms-sales-raw-rejections.test.ts"
       }
     ]
+  },
+  {
+    "id": "LMS-R3-fp-method",
+    "why": "metode bayar tidak ikut sidik isi (kirim ulang manual atas penjualan tercatat = 200 diam-diam)",
+    "file": "src/lib/integration/lms-sales.ts",
+    "find": "(sale.payment_method ?? \"\").toLowerCase(), sale.midtrans_transaction_id ?? null,",
+    "replace": "sale.midtrans_transaction_id ?? null,",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/lms-sales.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R3-fp-midtrans",
+    "why": "ID transaksi Midtrans tidak ikut sidik isi",
+    "file": "src/lib/integration/lms-sales.ts",
+    "find": "(sale.payment_method ?? \"\").toLowerCase(), sale.midtrans_transaction_id ?? null,",
+    "replace": "(sale.payment_method ?? \"\").toLowerCase(),",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/lms-sales.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R3-order",
+    "why": "aturan isi kembali dinilai SEBELUM pemeriksaan sudah tercatat",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "  try {\n    return await db.$transaction((tx) => processInTx(tx, s, ctx), TX_OPTIONS);",
+    "replace": "  assertLmsSaleContent(s);\n  try {\n    return await db.$transaction((tx) => processInTx(tx, s, ctx), TX_OPTIONS);",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
   }
 ]

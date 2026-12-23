@@ -195,14 +195,13 @@ export const lmsExternalId = (s: Pick<LmsSaleInput, "lms_transaction_id">) => `l
 
 /**
  * Proses SATU penjualan LMS (endpoint mesin dan "Proses ulang" Finance). Seluruhnya satu transaksi. Tidak mencatat pengecualian (tugas `receiveLmsSale`/reprocess).
- * Urutan: isi (`assertLmsSaleContent`) → [kunci per transaksi LMS] kredensial aktif & berscope → dedupe (invoice transaksi ini: isi sama → 200, beda → 409; order_id
- * dipakai transaksi lain → 409) → pra-cek mesin (akun penampung, go-live → BEFORE_START_DATE, paid_at masa depan, penomoran, buku → PERIOD_CLOSED, saldo awal akun)
+ * Urutan: [kunci per transaksi LMS & order_id] kredensial aktif & berscope → dedupe (invoice transaksi ini: isi sama → 200, beda → 409; order_id dipakai transaksi lain
+ * → 409) → isi (`assertLmsSaleContent`; LMS-R3: SESUDAH dedupe) → pra-cek mesin (akun penampung, go-live → BEFORE_START_DATE, paid_at masa depan, penomoran, buku → PERIOD_CLOSED, saldo awal akun)
  * → PKP pada tanggal bayar (TAX_PROFILE_MISMATCH) → produk EL- ada & aktif (PRODUCT_CODE_UNKNOWN) → periode per baris (era akrual) → nomor seri bentrok → buat+terbit → bayar penuh.
  */
 export async function processLmsSale(db: PrismaClient, s: LmsSaleInput, ctx: LmsProcessContext): Promise<LmsSaleResult> {
-  const { periods } = assertLmsSaleContent(s);
   try {
-    return await db.$transaction((tx) => processInTx(tx, s, periods, ctx), TX_OPTIONS);
+    return await db.$transaction((tx) => processInTx(tx, s, ctx), TX_OPTIONS);
   } catch (e) {
     const unique = uniqueViolationOf(e);
     if (unique) {
@@ -235,7 +234,7 @@ function assertSameSale(inv: Invoice, payments: Payment[], s: LmsSaleInput, syst
   }
 }
 
-async function processInTx(tx: Tx, s: LmsSaleInput, periods: { programStart: string; programEnd: string }[], ctx: LmsProcessContext): Promise<LmsSaleResult> {
+async function processInTx(tx: Tx, s: LmsSaleInput, ctx: LmsProcessContext): Promise<LmsSaleResult> {
   const now = ctx.now ?? new Date();
   const tz = env().APP_TIMEZONE;
   const paidAt = new Date(s.paid_at);
@@ -267,6 +266,10 @@ async function processInTx(tx: Tx, s: LmsSaleInput, periods: { programStart: str
   }
   const orderTaken = await tx.payment.findUnique({ where: { externalSource_externalRef: { externalSource: LMS_SOURCE, externalRef: s.order_id } }, select: { id: true } });
   if (orderTaken) throw transactionConflict(`order_id Midtrans ${s.order_id} sudah tercatat untuk transaksi LMS lain; satu pembayaran Midtrans hanya dapat menjadi satu penjualan.`);
+
+  // [LMS-R3, audit PR #15 T15-3] Aturan isi dinilai SESUDAH pemeriksaan "sudah tercatat" (di bawah kunci): kirim ulang atas penjualan yang sudah berkwitansi dijawab
+  // 200/409 menurut sidik isi, tidak pernah 422 yang membuka pengecualian untuk penjualan yang sudah tercatat. Tidak ada yang ditulis sebelum baris ini.
+  const { periods } = assertLmsSaleContent(s);
 
   // ── Pra-cek mesin bersama (akun penampung #108/#130, go-live, masa depan, penomoran, buku, saldo awal akun) ──
   const account = await precheckAccount(tx, client, { paidDate, paidAt, now, date });

@@ -195,6 +195,33 @@ describe("LMS-F1: idempotensi dan kode respons (kontrak LMS §3, L-7)", () => {
   });
 });
 
+describe("LMS-R3: kirim ulang atas penjualan yang SUDAH berkwitansi — dedupe sebelum aturan penolakan (audit PR #15 T15-3)", () => {
+  it.each([
+    ["pelunasan manual", { payment_method: "manual", midtrans_transaction_id: null }],
+    ["di atas Rp5 jt", { gross_amount: 6_000_000, items: [lmsItem({ list_price: 6_000_000, net_amount: 6_000_000 })] }],
+    ["ID transaksi Midtrans berbeda", { midtrans_transaction_id: "mt-lain" }],
+    ["metode bayar berbeda", { payment_method: "gopay" }],
+  ])(":r1 dengan %s → 409 LMS_TRANSACTION_CONFLICT (bukan 422/200), tanpa pengecualian bisnis baru selain konflik", async (_n, over) => {
+    const p = lmsSale();
+    expect((await postLms(p)).status).toBe(201);
+    const r = await postLms({ ...p, ...over }, { idem: keyOf(p, 1) });
+    expect([r.status, r.body.error?.code]).toEqual([409, "LMS_TRANSACTION_CONFLICT"]);
+    expect((await eventOf(p))?.reason).toBe("LMS_TRANSACTION_CONFLICT");
+    expect(await prisma.invoice.count({ where: { externalSource: "lms-checkout" } })).toBe(1);
+  });
+
+  it(":r1 isi sama sesudah keadaan FMS berubah (produk diarsipkan, profil PKP, buku ditutup) → tetap 200 nomor sama, tanpa pengecualian", async () => {
+    const p = lmsSale();
+    expect((await postLms(p)).status).toBe(201);
+    await prisma.product.update({ where: { code: "EL-PTOT-L4" }, data: { isActive: false } });
+    await prisma.companySettings.update({ where: { id: 1 }, data: { isPkp: true } });
+    await lockBooksThrough(PAID_DATE);
+    const r = await postLms(p, { idem: keyOf(p, 1) });
+    expect([r.status, (r.body.data as { receipt_number: string }).receipt_number]).toEqual([200, KW(1)]);
+    expect(await prisma.integrationEvent.count()).toBe(0);
+  });
+});
+
 describe("LMS-F5: penolakan bisnis → 422 + reason → kotak Pengecualian (sumber LMS), tidak ada yang tersimpan", () => {
   async function expectRejected(p: Json, reason: string, opts: { exception?: boolean; status?: number } = {}) {
     const before = await counts();

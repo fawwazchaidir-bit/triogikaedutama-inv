@@ -85,3 +85,12 @@ describe("sidik isi (200 vs 409 LMS_TRANSACTION_CONFLICT)", () => {
     for (const over of [{ gross_amount: 300_000 }, { order_id: "TRX-B" }, { paid_at: "2027-01-12T14:03:23+07:00" }]) expect(saleFingerprint(sale(over))).not.toBe(saleFingerprint(a));
   });
 });
+
+describe("LMS-R3: sidik isi memuat metode bayar dan ID transaksi Midtrans (T15-3)", () => {
+  it("metode (tanpa beda huruf) dan ID Midtrans menentukan sidik", () => {
+    const a = sale();
+    expect(saleFingerprint(sale({ payment_method: "QRIS" }))).toBe(saleFingerprint(a));
+    expect(saleFingerprint(sale({ payment_method: "manual" }))).not.toBe(saleFingerprint(a));
+    expect(saleFingerprint(sale({ midtrans_transaction_id: "mt-2" }))).not.toBe(saleFingerprint(a));
+  });
+});
