@@ -3522,5 +3522,187 @@
         "file": "tests/integration/integration-settlement.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-F4-no-rejection",
+    "why": "R7-F4 (T2-4): akun kas lain berbagi akun bagan ditemukan tetapi penandaan tidak ditolak (pemeriksaan keberbagian dinonaktifkan) — saldo Midtrans bercampur dengan saldo bank",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "if (sharers.length > 0) {",
+    "replace": "if (false as boolean) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-ignore-inactive-sharers",
+    "why": "R7-F4 (T2-4): hanya akun kas lain yang AKTIF dihitung berbagi — rekening lama nonaktif pada akun bagan yang sama lolos (saldo/jejaknya tetap tercampur di buku besar)",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "where: { coaAccountId: a.coaAccountId, NOT: { id: a.id } }",
+    "replace": "where: { coaAccountId: a.coaAccountId, isActive: true, NOT: { id: a.id } }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-same-kind-only-ignored",
+    "why": "R7-F4 (T2-4): akun kas lain berjenis KAS tidak dihitung berbagi (hanya BANK) — Kas Kecil pada 1-1100 tidak menghalangi akun penampung memakai 1-1100",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "where: { coaAccountId: a.coaAccountId, NOT: { id: a.id } }",
+    "replace": "where: { coaAccountId: a.coaAccountId, kind: \"BANK\", NOT: { id: a.id } }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-ignore-marked-sharers",
+    "why": "R7-F4 (T2-4): akun kas lain yang sudah bertanda akun penampung tidak dihitung berbagi — dua akun penampung dapat berbagi satu akun bagan",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "where: { coaAccountId: a.coaAccountId, NOT: { id: a.id } }",
+    "replace": "where: { coaAccountId: a.coaAccountId, clearingMark: null, NOT: { id: a.id } }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-self-counts-as-sharer",
+    "why": "R7-F4 (T2-4): akun calon dihitung sebagai akun yang berbagi dengan dirinya sendiri (pengecualian id dihapus) — akun bagan baru khusus pun ditolak",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "where: { coaAccountId: a.coaAccountId, NOT: { id: a.id } }",
+    "replace": "where: { coaAccountId: a.coaAccountId }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-no-coa-lock",
+    "why": "R7-F4 (T2-4): baris akun bagan tidak dikunci — akun kas lain yang SEDANG dibuat dengan akun bagan itu (belum commit) tidak ditunggu dan lolos dari pemeriksaan (balapan)",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "await tx.$queryRaw`SELECT id FROM coa_accounts WHERE id = ${a.coaAccountId}::uuid FOR UPDATE`;",
+    "replace": "/* tanpa kunci akun bagan */",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-coa-lock-too-weak",
+    "why": "R7-F4 (T2-4): baris akun bagan dikunci FOR NO KEY UPDATE yang TIDAK bertabrakan dengan FOR KEY SHARE (kunci FK pembuatan akun kas) — pembuatan akun kas bersamaan tidak ditunggu",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "FROM coa_accounts WHERE id = ${a.coaAccountId}::uuid FOR UPDATE`",
+    "replace": "FROM coa_accounts WHERE id = ${a.coaAccountId}::uuid FOR NO KEY UPDATE`",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-wrong-reason-code",
+    "why": "R7-F4 (T2-4): penolakan memakai kode alasan jejak (CLEARING_ACCOUNT_HAS_ACTIVITY), bukan kode berbagi akun bagan — penelepon tidak dapat membedakan penyebabnya",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "reason: \"CLEARING_ACCOUNT_SHARES_COA\"",
+    "replace": "reason: \"CLEARING_ACCOUNT_HAS_ACTIVITY\"",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-shared-with-first-only",
+    "why": "R7-F4 (T2-4): daftar terstruktur sharedWith hanya memuat akun pertama yang berbagi — akun lain yang berbagi tidak terlihat penelepon",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "sharedWith: sharers.map(",
+    "replace": "sharedWith: sharers.slice(0, 1).map(",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-message-first-sharer-only",
+    "why": "R7-F4 (T2-4): pesan galat hanya menyebut akun pertama yang berbagi akun bagan — Administrator tidak melihat semua akun yang harus dipisahkan",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const labels = sharers.map((s) =>",
+    "replace": "const labels = sharers.slice(0, 1).map((s) =>",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-message-hides-inactive",
+    "why": "R7-F4 (T2-4): pesan galat tidak menandai akun yang berbagi sebagai nonaktif — Administrator tidak tahu mengapa akun yang tak terlihat di daftar aktif memblokir",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "${s.isActive ? \"\" : \" (nonaktif)\"}",
+    "replace": "${\"\"}",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-message-without-coa-code",
+    "why": "R7-F4 (T2-4): pesan galat tidak menyebut akun bagan yang berbagi (kode dan nama) — Administrator tidak tahu akun bagan mana yang harus diganti",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "memakai akun bagan ${coa.code} (${coa.name}) yang juga dipakai",
+    "replace": "memakai akun bagan yang juga dipakai",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-message-without-remedy",
+    "why": "R7-F4 (T2-4): pesan galat tidak menyebut jalan keluarnya (buat akun bagan aset lancar BARU khusus Midtrans) — hanya melarang tanpa petunjuk",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "Buat akun bagan aset lancar BARU khusus Midtrans",
+    "replace": "Pilih akun bagan lain",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F4-check-skipped-when-traces-empty-only",
+    "why": "R7-F4 (T2-4): pemeriksaan keberbagian hanya dijalankan bila ada jejak — akun kosong yang berbagi akun bagan (kasus utama T2-4: akun baru) lolos",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const sharers = await findCoaSharers(tx, { id: cashAccountId, coaAccountId: a.coaAccountId });",
+    "replace": "const sharers = traces.length > 0 ? await findCoaSharers(tx, { id: cashAccountId, coaAccountId: a.coaAccountId }) : [];",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-shared-coa.test.ts"
+      }
+    ]
   }
 ]

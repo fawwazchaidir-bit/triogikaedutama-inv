@@ -44,6 +44,7 @@ Kartu **Bagan akun** berisi daftar akun beserta kodenya. Klik **Tambah akun** pa
 - **Kode** berformat `d-dddd`, mis. `6-1250`. **Digit pertama** menentukan jenis: 1 aset, 2 liabilitas, 3 ekuitas, 4 penghasilan, 5–7 beban.
 - **Jenis** dan **Nama** menentukan posisi di laporan laba rugi dan neraca. Pilih kode dalam deret yang sesuai.
 - Akun bertanda **sistem** dicadangkan oleh sistem (mis. akun penampung dan akun pajak); jangan dijadikan kategori biasa.
+- **Akun penampung payment gateway (Midtrans) wajib punya akun bagan sendiri.** Sebelum membuat akun kas/bank "Midtrans (dalam penyelesaian)", tambahkan akun bagan **aset** baru yang khusus untuk itu (mis. `1-1210`, nama "Midtrans (dalam penyelesaian)", **tanpa** centang "Dapat dipilih pada pencatatan kas manual"). Jangan memakai `1-1100 Kas`, `1-1200 Bank`, atau akun bagan rekening yang sudah ada: laporan neraca menghitung saldo per akun bagan, sehingga saldo Midtrans akan bercampur dengan saldo bank, dan sistem menolak menetapkan akun penampung yang berbagi akun bagan dengan akun kas/bank lain (Bab {{ref:20.2}}).
 
 ## 18.4 Saldo awal akun non-kas
 

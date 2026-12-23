@@ -41,7 +41,7 @@ Laba **kas** 10 Jan = 1.000.000; laba **akrual** 10 Jan = **0** (diakui saat pro
 | Elva | Hitung tangan di atas cocok dengan layar (invoice, pembayaran, buku besar akrual, kas vs akrual) | | | |
 | Elva | Proses ulang dan Tandai selesai berjalan; **tutup buku ditolak saat ada pengecualian terbuka**, lolos setelah bersih | | | |
 | Elva | **Tinjau** settlement: lonceng turun, menyala lagi saat alasan berubah; SOP mingguan dapat dijalankan | | | |
-| Alfina | Migrasi (5) pada salinan data produksi; `db:reconcile` bersih; **akun penampung menolak rekening berjejak**; kueri `WEB-` kosong | | | |
+| Alfina | Migrasi (5) pada salinan data produksi; `db:reconcile` bersih; **akun penampung menolak rekening berjejak dan akun yang berbagi akun bagan dengan akun kas/bank lain (R7-F4)**; kueri `WEB-` kosong | | | |
 | Alfina | **Pekerja retensi**: `--dry-run` dibaca, `--status` OK, satu baris Audit Log per hari | | | |
 | Alfina | Impor berkas nyata: kolom terbaca, Cocok/Selisih, status kosong, berkas ganda ditolak; webhook server disaksikan | | | |
 

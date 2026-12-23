@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { login, logout } from "./helpers";
+import { createClearingCoa } from "./clearing-coa";
 import { HEADER, signedHeaders } from "../../src/lib/integration/signing";
 
 /** Kirim permintaan bertanda tangan ke server SUNGGUHAN (build produksi) — persis seperti yang dilakukan website/Portal. */
@@ -19,9 +20,16 @@ test.describe("integrasi mesin-ke-mesin (UI admin + API bertanda tangan)", () =>
     const origin = { Origin: "http://127.0.0.1:3100" };
     const demoAccounts = (await (await page.request.get("/api/finance/cash-accounts")).json()).data as { name: string; openingDate: string }[];
     const mandiriOpening = demoAccounts.find((a) => a.name === "Bank Mandiri IDR")!.openingDate;
-    const coa = ((await (await page.request.get("/api/finance/coa")).json()).data as { id: string; code: string }[]).find((x) => x.code === "1-1200")!;
-    const gateway = await page.request.post("/api/finance/cash-accounts", { headers: origin, data: { name: GATEWAY, kind: "BANK", coaAccountId: coa.id, openingBalance: 0, openingDate: mandiriOpening, isDefault: false } });
+    // R7-F4 (T2-4): akun penampung memakai akun bagan aset lancar BARU khusus (bukan 1-1200 milik Bank Mandiri IDR, yang ditolak karena saldonya akan bercampur dengan saldo bank).
+    const gatewayCoa = await createClearingCoa(page.request, `${GATEWAY} (akun bagan)`);
+    const gateway = await page.request.post("/api/finance/cash-accounts", { headers: origin, data: { name: GATEWAY, kind: "BANK", coaAccountId: gatewayCoa, openingBalance: 0, openingDate: mandiriOpening, isDefault: false } });
     expect(gateway.status(), await gateway.text()).toBe(201);
+    // Akun kas BARU yang kosong tetapi memakai akun bagan 1-1200 (sama dengan Bank Mandiri IDR): ditolak penandaannya di bawah; dinonaktifkan sesudahnya (saldo 0) agar tidak mengganggu spesifikasi lain.
+    const coaBank = ((await (await page.request.get("/api/finance/coa")).json()).data as { id: string; code: string }[]).find((x) => x.code === "1-1200")!;
+    const SHARED = `Rekening kosong berbagi akun bagan ${Date.now().toString(36)}`; // nama TIDAK memuat teks GATEWAY (pemilih opsi di bawah mencocokkan sebagian teks)
+    const sharedRes = await page.request.post("/api/finance/cash-accounts", { headers: origin, data: { name: SHARED, kind: "BANK", coaAccountId: coaBank.id, openingBalance: 0, openingDate: mandiriOpening, isDefault: false } });
+    expect(sharedRes.status(), await sharedRes.text()).toBe(201);
+    const sharedId = (await sharedRes.json()).data.id as string;
     await page.goto("/settings?tab=integration");
     await expect(page.getByRole("heading", { name: "Integrasi sistem lain" })).toBeVisible();
     await expect(page.getByText("Belum ada kredensial.")).toBeVisible();
@@ -104,7 +112,17 @@ test.describe("integrasi mesin-ke-mesin (UI admin + API bertanda tangan)", () =>
     await expect(designate.getByRole("alert").first()).toContainText("saldo awal tidak nol");
     await expect(designate.getByRole("alert").first()).toContainText("Hanya akun BARU khusus payment gateway");
     await expect(clearing.getByRole("row", { name: /Bank Mandiri IDR/ })).toHaveCount(0);
-    // akun baru yang kosong diterima
+    // R7-F4 (T2-4): akun kosong yang memakai akun bagan yang sama dengan rekening bank DITOLAK (409), pesan menyebut akun bagan, rekening yang berbagi, dan jalan keluarnya; tidak ada baris penanda
+    await candidate.selectOption(await candidate.locator("option", { hasText: SHARED }).getAttribute("value"));
+    await designate.getByRole("button", { name: "Tetapkan", exact: true }).click();
+    await expect(designate.getByRole("alert").first()).toContainText(`Akun "${SHARED}" memakai akun bagan 1-1200`);
+    await expect(designate.getByRole("alert").first()).toContainText('"Bank Mandiri IDR"');
+    await expect(designate.getByRole("alert").first()).toContainText("bercampur");
+    await expect(designate.getByRole("alert").first()).toContainText("akun bagan aset lancar BARU");
+    await expect(clearing.getByRole("row", { name: new RegExp(SHARED) })).toHaveCount(0);
+    const offShared = await page.request.patch(`/api/finance/cash-accounts/${sharedId}`, { headers: origin, data: { isActive: false } });
+    expect(offShared.status(), await offShared.text()).toBe(200);
+    // akun baru yang kosong pada akun bagan khusus diterima
     await candidate.selectOption(await candidate.locator("option", { hasText: GATEWAY }).getAttribute("value"));
     await designate.getByRole("button", { name: "Tetapkan", exact: true }).click();
     const clearingRow = clearing.getByRole("row", { name: new RegExp(GATEWAY) });

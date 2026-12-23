@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type APIResponse, type Page } fro
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { login, USERS } from "./helpers";
+import { createClearingCoa } from "./clearing-coa";
 import { worstContrast } from "./contrast";
 import { HEADER, signedHeaders } from "../../src/lib/integration/signing";
 
@@ -101,8 +102,8 @@ test("siapkan: akun penampung Midtrans + kredensial web, tiga pembayaran peserta
   const actx = await browser.newContext();
   const ap = await actx.newPage();
   await login(ap, "admin");
-  const coa = ((await (await ap.request.get("/api/finance/coa")).json()).data as { id: string; code: string }[]).find((x) => x.code === "1-1200")!;
-  const acct = await ap.request.post("/api/finance/cash-accounts", { headers: ORIGIN, data: { name: `Midtrans (dalam penyelesaian) E2E-SET ${TAG}`, kind: "BANK", coaAccountId: coa.id, openingBalance: 0, openingDate: first.start, isDefault: false } });
+  const coaId = await createClearingCoa(ap.request, `Midtrans (dalam penyelesaian) E2E-SET ${TAG}`); // R7-F4 (T2-4): akun penampung wajib akun bagan aset lancar BARU khusus, bukan 1-1200 milik rekening bank
+  const acct = await ap.request.post("/api/finance/cash-accounts", { headers: ORIGIN, data: { name: `Midtrans (dalam penyelesaian) E2E-SET ${TAG}`, kind: "BANK", coaAccountId: coaId, openingBalance: 0, openingDate: first.start, isDefault: false } });
   expect(acct.status(), await acct.text()).toBe(201);
   const acctId = (await acct.json()).data.id as string;
   const mark = await ap.request.post("/api/integration/clearing-accounts", { headers: ORIGIN, data: { cashAccountId: acctId } });
