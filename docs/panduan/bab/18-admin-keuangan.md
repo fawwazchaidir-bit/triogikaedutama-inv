@@ -34,6 +34,7 @@ Aturan penting:
 - Saat mencatat pembayaran, penerimaan, atau refund, pengguna **wajib memilih akun**; akun default menurut metode (Tunai → kas, lainnya → bank) hanya dipakai sebagai **saran**.
 - Tanggal transaksi **sebelum** saldo awal akun ditolak, dan yang **tepat pada** tanggal saldo awal meminta konfirmasi bahwa saldo awal belum memuat transaksi hari itu — supaya tidak terhitung dua kali.
 - **Nonaktifkan** akun yang tidak dipakai lagi (tidak dihapus). Akun nonaktif tidak dapat menerima transaksi baru.
+- **Akun bagan yang sudah dipakai akun penampung payment gateway (Midtrans) tidak dapat dipilih.** Bila Anda memilih akun bagan seperti itu untuk akun kas/bank baru, **Simpan** ditolak dan pesan merah muncul di bawah **Akun bagan akun**: *"Dipakai akun penampung payment gateway "…": saldo akan bercampur (keputusan CEO #108). Buat akun bagan aset lancar BARU lalu pilih akun itu."* Jalan keluarnya: tambahkan akun bagan aset lancar baru (Bab {{ref:18.3}}), lalu pilih akun itu. Akun bagan yang dipakai akun kas biasa tetap boleh.
 
 ## 18.3 Bagan akun
 
@@ -44,7 +45,7 @@ Kartu **Bagan akun** berisi daftar akun beserta kodenya. Klik **Tambah akun** pa
 - **Kode** berformat `d-dddd`, mis. `6-1250`. **Digit pertama** menentukan jenis: 1 aset, 2 liabilitas, 3 ekuitas, 4 penghasilan, 5–7 beban.
 - **Jenis** dan **Nama** menentukan posisi di laporan laba rugi dan neraca. Pilih kode dalam deret yang sesuai.
 - Akun bertanda **sistem** dicadangkan oleh sistem (mis. akun penampung dan akun pajak); jangan dijadikan kategori biasa.
-- **Akun penampung payment gateway (Midtrans) wajib punya akun bagan sendiri.** Sebelum membuat akun kas/bank "Midtrans (dalam penyelesaian)", tambahkan akun bagan **aset** baru yang khusus untuk itu (mis. `1-1210`, nama "Midtrans (dalam penyelesaian)", **tanpa** centang "Dapat dipilih pada pencatatan kas manual"). Jangan memakai `1-1100 Kas`, `1-1200 Bank`, atau akun bagan rekening yang sudah ada: laporan neraca menghitung saldo per akun bagan, sehingga saldo Midtrans akan bercampur dengan saldo bank, dan sistem menolak menetapkan akun penampung yang berbagi akun bagan dengan akun kas/bank lain (Bab {{ref:20.2}}).
+- **Akun penampung payment gateway (Midtrans) wajib punya akun bagan sendiri.** Sebelum membuat akun kas/bank "Midtrans (dalam penyelesaian)", tambahkan akun bagan **aset** baru yang khusus untuk itu (mis. `1-1210`, nama "Midtrans (dalam penyelesaian)", **tanpa** centang "Dapat dipilih pada pencatatan kas manual"). Jangan memakai `1-1100 Kas`, `1-1200 Bank`, atau akun bagan rekening yang sudah ada: laporan neraca menghitung saldo per akun bagan, sehingga saldo Midtrans akan bercampur dengan saldo bank, dan sistem menolak menetapkan akun penampung yang berbagi akun bagan dengan akun kas/bank lain — serta, sesudah akun penampung ditetapkan, menolak akun kas/bank baru yang memilih akun bagan itu (Bab {{ref:20.2}}).
 
 ## 18.4 Saldo awal akun non-kas
 

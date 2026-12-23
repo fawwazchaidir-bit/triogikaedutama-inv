@@ -27,7 +27,7 @@ Format dan urutan nomor berikutnya.
 
 ## 15.4 Keuangan
 
-Akun kas/bank, saldo awal, dan bagan akun. Bila akun kas belum ada, menu Kas & Bank memintanya dibuat Administrator.
+Akun kas/bank, saldo awal, dan bagan akun. Bila akun kas belum ada, menu Kas & Bank memintanya dibuat Administrator. Akun bagan yang sudah dipakai akun penampung payment gateway (Midtrans) tidak dapat dipakai akun kas/bank baru; bila Administrator menyampaikan penolakan itu, itu aturan sistem (saldo Midtrans tidak boleh bercampur), bukan kesalahan data.
 
 {{fig:set-finance}}
 
