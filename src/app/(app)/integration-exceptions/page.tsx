@@ -3,7 +3,7 @@ import Link from "next/link";
 import { z } from "zod";
 import { requirePagePermission } from "@/server/auth/current";
 import { listIntegrationExceptions } from "@/server/services/integration-exceptions";
-import { listLmsSaleNotices } from "@/server/services/lms-sales";
+import { listLmsInfoEvents, listLmsSaleNotices } from "@/server/services/lms-sales";
 import { Card, EmptyState, Notice, PageHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
@@ -32,7 +32,7 @@ export default async function IntegrationExceptionsPage({ searchParams }: { sear
   const reason = one(sp.reason)?.slice(0, 60);
   const q = one(sp.q)?.slice(0, 100);
   const page = Math.max(1, Math.floor(Number(one(sp.page))) || 1);
-  const [list, lmsNotices] = await Promise.all([listIntegrationExceptions(user, { status, reason, q, page, pageSize: 25 }), listLmsSaleNotices(user)]);
+  const [list, lmsNotices, lmsInfo] = await Promise.all([listIntegrationExceptions(user, { status, reason, q, page, pageSize: 25 }), listLmsSaleNotices(user), listLmsInfoEvents(user)]);
   const href = (over: Record<string, string | number | undefined>) => `/integration-exceptions${buildQuery({ status, reason, q, ...over })}`;
   return (
     <div>
@@ -125,6 +125,24 @@ export default async function IntegrationExceptionsPage({ searchParams }: { sear
               <tbody>
                 {lmsNotices.map((n) => (
                   <tr key={n.invoiceId}><Td><Link href={`/invoices/${n.invoiceId}`} className="text-brand-700 hover:underline">{n.receiptNumber}</Link></Td><Td>{n.paymentDate}</Td><Td>{n.orderId}</Td><Td>{n.method}</Td><Td align="right">{R(n.amount)}</Td><Td>{n.notices.includes("METODE_TIDAK_DIKENAL") && <Badge tone="amber">Metode tidak dikenal</Badge>}</Td></tr>
+                ))}
+              </tbody>
+            </Table>
+          </TableWrap>
+        </Card>
+      )}
+      {lmsInfo.length > 0 && (
+        <Card className="mt-4" data-testid="lms-info">
+          <div className="border-b border-line px-5 py-3">
+            <h2 className="text-sm font-semibold">Kiriman LMS atas penjualan yang sudah berkwitansi (informasi)</h2>
+            <p className="text-xs text-muted">Penjualan ini sudah tercatat dan kwitansinya tidak diubah; kiriman lanjutan yang ditolak hanya dicatat di sini (bukan pengecualian, tidak menghalangi tutup buku). Bila isinya memang berbeda, minta tim LMS memeriksa transaksinya.</p>
+          </div>
+          <TableWrap>
+            <Table>
+              <thead><tr><Th>Waktu</Th><Th>Kwitansi</Th><Th>Transaksi LMS</Th><Th>Order Midtrans</Th><Th>Catatan</Th></tr></thead>
+              <tbody>
+                {lmsInfo.map((n) => (
+                  <tr key={n.id} data-testid="lms-info-row" data-kind={n.kind}><Td className="whitespace-nowrap">{formatDateTime(n.at)}</Td><Td>{n.invoiceId ? <Link href={`/invoices/${n.invoiceId}`} className="text-brand-700 hover:underline">{n.receiptNumber ?? "—"}</Link> : "—"}</Td><Td>{n.lmsTransactionId ?? "—"}</Td><Td>{n.orderId ?? "—"}</Td><Td className="max-w-md"><Badge tone="gray">{n.label}</Badge><p className="mt-1 text-xs">{n.message}</p></Td></tr>
                 ))}
               </tbody>
             </Table>

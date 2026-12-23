@@ -492,6 +492,15 @@ export async function receiveLmsSale(principal: MachinePrincipal, req: { idempot
     return await processLmsSale(prisma, s, { principal });
   } catch (e) {
     await auditRejected(principal, { orderId: s.order_id, lmsTransactionId: s.lms_transaction_id }, e);
+    // [LMS-R8, audit PR #15 T15-13] 409 atas penjualan yang SUDAH berkwitansi bukan pekerjaan Finance: uangnya sudah tercatat. Tidak boleh membuka ulang baris
+    // Pengecualian penjualan itu (yang sudah RESOLVED) dan tidak menghalangi tutup buku → hanya catatan informasi (audit), tampil di halaman Pengecualian.
+    if (e instanceof AppError && e.extra?.reason === "LMS_TRANSACTION_CONFLICT") {
+      const inv = await prisma.invoice.findUnique({ where: { externalSource_externalRef: { externalSource: LMS_SOURCE, externalRef: lmsInvoiceRef(s) } }, select: { id: true } });
+      if (inv) {
+        await recordLmsInfo(principal, { kind: "CONFLICT_ON_RECORDED", lmsTransactionId: s.lms_transaction_id, orderId: s.order_id, invoiceId: inv.id, message: e.message });
+        throw publicError(e);
+      }
+    }
     if (e instanceof AppError) {
       await recordIntegrationException(prisma, {
         clientId: principal.clientId, requestId: principal.requestId, externalId: lmsExternalId(s), orderId: s.order_id, requestBody: s, error: e, source: lmsExceptionSource(s),
@@ -499,6 +508,49 @@ export async function receiveLmsSale(principal: MachinePrincipal, req: { idempot
     }
     throw publicError(e);
   }
+}
+
+// ───────────────────────────── Catatan informasi atas penjualan yang sudah berkwitansi (LMS-R8, T15-13/T15-14) ─────────────────────────────
+
+export const LMS_INFO_ACTION = "integration.lms-sale.info";
+export type LmsInfoKind = "CONFLICT_ON_RECORDED" | "RAW_REJECTION_ON_RECORDED";
+const LMS_INFO_LABEL: Record<LmsInfoKind, string> = {
+  CONFLICT_ON_RECORDED: "Kiriman berbeda isi untuk penjualan yang sudah tercatat",
+  RAW_REJECTION_ON_RECORDED: "Kiriman rusak/berulang untuk penjualan yang sudah tercatat",
+};
+
+/** Catatan informasi (bukan baris Pengecualian, tidak menghalangi tutup buku): kiriman LMS ditolak padahal penjualannya sudah berkwitansi. Tidak pernah melempar. */
+async function recordLmsInfo(principal: MachinePrincipal, i: { kind: LmsInfoKind; lmsTransactionId: number | null; orderId: string | null; invoiceId: string; message: string }): Promise<void> {
+  try {
+    await writeMachineAudit(prisma, principal, {
+      action: LMS_INFO_ACTION, entityType: "Invoice", entityId: i.invoiceId,
+      summary: `Penjualan LMS ${i.lmsTransactionId ?? "(tanpa id)"}: ${LMS_INFO_LABEL[i.kind]} (informasi)`,
+      after: { requestId: principal.requestId, kind: i.kind, lmsTransactionId: i.lmsTransactionId, orderId: i.orderId, message: i.message.slice(0, 2_000) },
+    });
+  } catch (err) {
+    console.error("[integration] gagal mencatat informasi LMS:", err);
+  }
+}
+
+export interface LmsInfoEvent { id: string; at: string; kind: LmsInfoKind; label: string; lmsTransactionId: number | null; orderId: string | null; invoiceId: string | null; receiptNumber: string | null; message: string }
+
+/** Catatan informasi LMS terbaru (90 hari). Hanya membaca; pemegang `integration:exceptions`. */
+export async function listLmsInfoEvents(actor: Actor, opts: { limit?: number } = {}): Promise<LmsInfoEvent[]> {
+  assertCan(actor, "integration:exceptions");
+  const rows = await prisma.auditLog.findMany({
+    where: { action: LMS_INFO_ACTION, createdAt: { gte: new Date(Date.now() - 90 * 86_400_000) } }, orderBy: { createdAt: "desc" }, take: opts.limit ?? 50,
+  });
+  const ids = [...new Set(rows.map((r) => r.entityId).filter((x): x is string => !!x))];
+  const invs = ids.length ? await prisma.invoice.findMany({ where: { id: { in: ids } }, select: { id: true, number: true } }) : [];
+  const num = new Map(invs.map((x) => [x.id, x.number]));
+  return rows.map((r) => {
+    const a = (r.after ?? {}) as { kind?: LmsInfoKind; lmsTransactionId?: number | null; orderId?: string | null; message?: string };
+    const kind = a.kind ?? "CONFLICT_ON_RECORDED";
+    return {
+      id: String(r.id), at: r.createdAt.toISOString(), kind, label: LMS_INFO_LABEL[kind] ?? kind, lmsTransactionId: a.lmsTransactionId ?? null, orderId: a.orderId ?? null,
+      invoiceId: r.entityId, receiptNumber: r.entityId ? num.get(r.entityId) ?? null : null, message: a.message ?? "",
+    };
+  });
 }
 
 // ───────────────────────────── Daftar catatan penjualan LMS yang DITERIMA (fixture C18) ─────────────────────────────

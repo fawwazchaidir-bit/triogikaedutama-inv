@@ -157,7 +157,9 @@ describe("LMS-F1: idempotensi dan kode respons (kontrak LMS §3, L-7)", () => {
     expect(diff.status).toBe(409);
     expect(diff.body.error).toMatchObject({ code: "LMS_TRANSACTION_CONFLICT", reason: "LMS_TRANSACTION_CONFLICT" });
     expect(await prisma.invoice.count({ where: { externalSource: "lms-checkout" } })).toBe(1);
-    expect((await eventOf(p))?.reason).toBe("LMS_TRANSACTION_CONFLICT");
+    // [LMS-R8, T15-13] penjualan sudah berkwitansi → bukan pengecualian, hanya informasi.
+    expect(await eventOf(p)).toBeNull();
+    expect(await prisma.auditLog.count({ where: { action: "integration.lms-sale.info" } })).toBe(1);
   });
 
   it("order_id yang sama pada transaksi LMS lain → 409 LMS_TRANSACTION_CONFLICT, tanpa invoice kedua", async () => {
@@ -168,6 +170,33 @@ describe("LMS-F1: idempotensi dan kode respons (kontrak LMS §3, L-7)", () => {
     expect(r.status).toBe(409);
     expect(r.body.error?.code).toBe("LMS_TRANSACTION_CONFLICT");
     expect(await prisma.invoice.count({ where: { externalSource: "lms-checkout" } })).toBe(1);
+    // Transaksi q BELUM tercatat → tetap pekerjaan Finance (kotak), bukan informasi.
+    expect((await eventOf(q))?.reason).toBe("LMS_TRANSACTION_CONFLICT");
+    expect(await prisma.auditLog.count({ where: { action: "integration.lms-sale.info" } })).toBe(0);
+  });
+
+  it("[LMS-R8, T15-13] 409 atas penjualan berkwitansi tidak membuka ulang baris Pengecualian yang sudah RESOLVED; tercatat sebagai informasi; tutup buku tidak terhalang", async () => {
+    await lockBooksThrough(PAID_DATE);
+    const p = lmsSale();
+    expect((await postLms(p)).status).toBe(422); // PERIOD_CLOSED → baris OPEN
+    expect((await eventOf(p))?.status).toBe("OPEN");
+    await lockBooksThrough(null);
+    expect((await postLms(p, { idem: keyOf(p, 1) })).status).toBe(201); // kiriman ulang menutup baris
+    const resolved = await eventOf(p);
+    expect(resolved).toMatchObject({ status: "RESOLVED", resolution: "PROCESSED" });
+    const r = await postLms({ ...p, gross_amount: 300_000, items: [lmsItem({ list_price: 300_000, net_amount: 300_000 })] }, { idem: keyOf(p, 2) });
+    expect([r.status, r.body.error?.code]).toEqual([409, "LMS_TRANSACTION_CONFLICT"]);
+    const after = await eventOf(p);
+    expect(after).toMatchObject({ status: "RESOLVED", resolution: "PROCESSED", attempts: resolved!.attempts, lastSeenAt: resolved!.lastSeenAt });
+    expect(await prisma.integrationEvent.count({ where: { status: "OPEN" } })).toBe(0);
+    const { listLmsInfoEvents } = await import("@/server/services/lms-sales");
+    const info = await listLmsInfoEvents(fx.finance);
+    expect(info).toHaveLength(1);
+    expect(info[0]).toMatchObject({ kind: "CONFLICT_ON_RECORDED", lmsTransactionId: p.lms_transaction_id, orderId: p.order_id, receiptNumber: KW(1) });
+    const { getPeriodChecklist } = await import("@/server/services/periods");
+    const [y, m] = PAID_DATE.split("-").map(Number);
+    const ck = await getPeriodChecklist(fx.admin, { year: y, month: m });
+    expect(ck.checks.find((c) => c.id === "integration-exceptions")?.ok).toBe(true);
   });
 
   it("Idempotency-Key tidak cocok dengan lms_transaction_id → 400 (konfigurasi pengirim; tanpa pengecualian)", async () => {
@@ -206,7 +235,7 @@ describe("LMS-R3: kirim ulang atas penjualan yang SUDAH berkwitansi — dedupe s
     expect((await postLms(p)).status).toBe(201);
     const r = await postLms({ ...p, ...over }, { idem: keyOf(p, 1) });
     expect([r.status, r.body.error?.code]).toEqual([409, "LMS_TRANSACTION_CONFLICT"]);
-    expect((await eventOf(p))?.reason).toBe("LMS_TRANSACTION_CONFLICT");
+    expect(await eventOf(p)).toBeNull(); // [LMS-R8, T15-13] informasi, bukan pengecualian
     expect(await prisma.invoice.count({ where: { externalSource: "lms-checkout" } })).toBe(1);
   });
 

@@ -3393,5 +3393,18 @@
         "file": "tests/integration/lms-sales-raw-rejections.test.ts"
       }
     ]
+  },
+  {
+    "id": "LMS-R8-conflict-reopens",
+    "why": "409 atas penjualan berkwitansi kembali membuka ulang baris Pengecualian (T15-13)",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "if (e instanceof AppError && e.extra?.reason === \"LMS_TRANSACTION_CONFLICT\") {",
+    "replace": "if (e instanceof AppError && e.extra?.reason === \"LMS_TRANSACTION_CONFLICT_X\") {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
   }
 ]
