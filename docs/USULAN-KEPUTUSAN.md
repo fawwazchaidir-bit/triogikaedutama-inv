@@ -316,7 +316,7 @@ Penyebab semua perubahan assertion lama sama: **satu izin baru** (`integration:e
 
 ## L-1 … L-9 · Penerima penjualan checkout LMS (`POST /api/integration/v1/lms-sales`): selisih kontrak final LMS terhadap keputusan FMS
 
-> Status: **Menunggu CEO** (diajukan 23 Des 2026, branch `claude/lms-sales-receiver`, ditumpuk di atas PR #7). Nomor `L-…` di sini adalah nomor **usulan FMS**, bukan tugas LMS L-1…L-7 di kontrak v2 §4.
+> Status: ~~Menunggu CEO~~ **Dijawab CEO 23 Des 2026 → #136** (dicatat sesi audit di branch audit `claude/wonderful-archimedes-hj018u`): **L-1 = B** (seri `KW-LMS-YYYY-NNNNNN`), **L-2 = A**, **L-3 = A**, **L-4 = A**, **L-5 = B** (pelunasan manual LMS ditolak `422 MANUAL_PAYMENT_NOT_SUPPORTED` → kotak Pengecualian; Finance mencatat manual ke akun tempat uang diterima, bukan akun penampung), **L-6 = A**; tafsiran L-7, L-8, L-9 diterima. (Diajukan 23 Des 2026, branch `claude/lms-sales-receiver`, ditumpuk di atas PR #7). Nomor `L-…` di sini adalah nomor **usulan FMS**, bukan tugas LMS L-1…L-7 di kontrak v2 §4.
 > **Dasar:** #133 (bentuk kiriman, kode respons, dan `reason` mengikuti kontrak final LMS; bila bertentangan dengan keputusan FMS #104–#135, yang berlaku keputusan FMS dan selisihnya dicatat sebagai usulan). Kontrak final LMS = `docs/KONTRAK-INTEGRASI-LMS-FMS-v1.md` di `main` repo LMS (status FINAL, dikunci 22 Des 2026) beserta kode pengirimnya (`app/Services/Fms/SalePayloadBuilder.php`, `FmsClient.php`, `main` @ `c6300d5`). Kontrak FMS: `KONTRAK-INTEGRASI-LMS-FMS-v2.md` (branch audit).
 > **Aturan kerja:** bagian kode yang bergantung pada L-1…L-6 **tidak dikodekan** sampai dijawab. L-7…L-9 tidak bertentangan dengan keputusan bernomor; dicatat agar sesi audit melihat tafsirannya dan dapat dikoreksi.
 
@@ -380,4 +380,4 @@ Awalan ditetapkan sebelum nomor pertama terbit; sesudah itu tidak dapat diganti 
 
 **Rekomendasi developer:** L-1…L-6 opsi A semuanya.
 
-**Jawaban CEO:** belum ada.
+**Jawaban CEO:** 23 Des 2026, disampaikan lewat sesi audit → **#136**: L-1 = B, L-2 = A, L-3 = A, L-4 = A, L-5 = B, L-6 = A; L-7…L-9 diterima. Teks usulan di atas tidak diubah.
