@@ -80,9 +80,9 @@ describe("LMS-F7 (a): saklar status PKP manual", () => {
     expect(s.current).toMatchObject({ seq: 2, isPkp: false });
     expect(s.upcoming.map((u) => u.seq)).toEqual([3]);
     expect(s.history.map((h) => h.seq)).toEqual([3, 2, 1]);
-    expect(s.mismatch).toBe(false);
+    expect(s.inForce).toBe(false);
     await prisma.companySettings.update({ where: { id: 1 }, data: { isPkp: true } });
-    expect((await getPkpStatus(fx.staff)).mismatch).toBe(true);
+    expect((await getPkpStatus(fx.staff)).inForce).toBe(false); // [PKP-3, #137] profil lama tidak dibaca lagi
     // [PKP-2, #137] Saklar TIDAK mengubah profil pajak lama, dan profil lama TIDAK lagi dibaca begitu riwayat saklar berisi (sebelum garis dasar = bukan PKP).
     expect(await prisma.$transaction((tx) => isPkpForIntegration(tx, D(20)))).toEqual({ pkp: false, source: "before-baseline" });
     expect(await prisma.$transaction((tx) => isPkpForIntegration(tx, D(-5)))).toEqual({ pkp: true, source: "switch" });
@@ -132,24 +132,16 @@ describe("LMS-F7 (c): saklar PKP menahan pesanan web bertanggal sejak tanggal be
   });
 });
 
-describe("LMS-R6 (#137 sementara): spanduk ketidaksesuaian memeriksa perubahan saklar bertanggal ke depan", () => {
-  it("PKP berlaku D(-10) (profil bukan PKP) → upcomingMismatch tanggal itu; profil diselaraskan → hilang; perubahan ke depan yang SAMA dengan profil tidak memicu", async () => {
-    expect((await getPkpStatus(fx.finance)).upcomingMismatch).toBeNull();
+describe("PKP-3 (#137): status yang ditampilkan hanya dari saklar (spanduk ketidaksesuaian LMS-R6 dihapus)", () => {
+  it("perubahan PKP ke depan tidak mengubah status hari ini; profil pajak lama tidak memengaruhi inForce begitu riwayat berisi", async () => {
+    expect((await getPkpStatus(fx.finance)).inForce).toBe(false); // riwayat kosong, profil bukan PKP (garis dasar tersirat)
     await recordPkpStatusChange(fx.admin, change({ effectiveDate: D(-10), reason: "Pengukuhan PKP akan berlaku" }));
     const s = await getPkpStatus(fx.finance);
-    expect(s.mismatch).toBe(false);
-    expect(s.upcomingMismatch).toEqual({ effectiveDate: D(-10), isPkp: true, seq: 1 });
+    expect([s.inForce, s.current, s.upcoming.map((u) => u.seq)]).toEqual([false, null, [1]]);
     await prisma.companySettings.update({ where: { id: 1 }, data: { isPkp: true } });
-    const t = await getPkpStatus(fx.finance);
-    expect(t.upcomingMismatch).toBeNull();
-    expect(t.mismatch).toBe(false); // hari ini saklar belum berlaku (null) → tidak dibandingkan
-  });
-
-  it("dua perubahan ke depan: yang pertama sama dengan profil, yang kedua berbeda → yang kedua dilaporkan", async () => {
-    await recordPkpStatusChange(fx.admin, change({ effectiveDate: D(-5), reason: "Rencana PKP" }));
-    await recordPkpStatusChange(fx.admin, change({ isPkp: false, effectiveDate: D(-5), reason: "Rencana dibatalkan" }));
-    await recordPkpStatusChange(fx.admin, change({ effectiveDate: D(-20), reason: "Pengukuhan baru" }));
-    expect((await getPkpStatus(fx.finance)).upcomingMismatch).toEqual({ effectiveDate: D(-20), isPkp: true, seq: 3 });
+    expect((await getPkpStatus(fx.finance)).inForce).toBe(false);
+    await recordPkpStatusChange(fx.admin, change({ effectiveDate: D(2), reason: "Pengukuhan PKP mundur" }));
+    expect((await getPkpStatus(fx.finance)).inForce).toBe(true);
   });
 });
 

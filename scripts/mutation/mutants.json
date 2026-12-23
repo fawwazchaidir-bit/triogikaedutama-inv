@@ -3137,8 +3137,8 @@
     "id": "LMS-F7-switch",
     "why": "saklar PKP tidak lagi menahan pesanan integrasi (#129c)",
     "file": "src/server/services/pkp-status.ts",
-    "find": "if ((await pkpSwitchAt(db, date)) === true) return",
-    "replace": "if (false) return",
+    "find": "  if (v !== null) return { pkp: v, source: \"switch\" };",
+    "replace": "  if (v !== null) return { pkp: false, source: \"switch\" };",
     "targets": [
       {
         "project": "integration",
@@ -3307,7 +3307,7 @@
     "id": "LMS-R4-lock",
     "why": "saklar PKP dibaca tanpa kunci (pesanan lolos di sela pencatatan PKP)",
     "file": "src/server/services/pkp-status.ts",
-    "find": "  await db.$executeRaw`LOCK TABLE \"pkp_status_changes\" IN SHARE MODE`;\n",
+    "find": "  if (!(\"$transaction\" in db)) await db.$executeRaw`LOCK TABLE \"pkp_status_changes\" IN SHARE MODE`;\n",
     "replace": "",
     "targets": [
       {
@@ -3450,8 +3450,8 @@
     "id": "PKP-2-no-lock",
     "why": "pkpStatusAt membaca tanpa kunci: perubahan saklar dapat menyelip di sela baca dan commit (T15-4)",
     "file": "src/server/services/pkp-status.ts",
-    "find": "  await db.$executeRaw`LOCK TABLE \"pkp_status_changes\" IN SHARE MODE`;\n  const v = await pkpSwitchAt(db, date);",
-    "replace": "  const v = await pkpSwitchAt(db, date);",
+    "find": "  if (!(\"$transaction\" in db)) await db.$executeRaw`LOCK TABLE \"pkp_status_changes\" IN SHARE MODE`;\n",
+    "replace": "",
     "targets": [
       {
         "project": "integration",
@@ -3491,6 +3491,32 @@
     "file": "src/server/services/pkp-status.ts",
     "find": "orderBy: [{ effectiveDate: \"desc\" }, { seq: \"desc\" }], select: { isPkp: true }",
     "replace": "orderBy: [{ effectiveDate: \"desc\" }, { seq: \"asc\" }], select: { isPkp: true }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "PKP-3-profile-old",
+    "why": "profil pajak kembali membaca company_settings.isPkp (dua sumber, #137)",
+    "file": "src/server/services/finance-tax.ts",
+    "find": "  return { isPkp: await pkpStatusAt(db, todayIso(env().APP_TIMEZONE)), regime:",
+    "replace": "  return { isPkp: !!(await db.companySettings.findUnique({ where: { id: 1 } }))?.isPkp, regime:",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "PKP-3-vat-today",
+    "why": "rekap PPN memakai status PKP hari ini untuk semua bulan, bukan akhir bulan",
+    "file": "src/server/services/finance-tax.ts",
+    "find": "await pkpStatusAt(prisma, m === to.slice(0, 7) ? to : lastDay(m))",
+    "replace": "await pkpStatusAt(prisma, to)",
     "targets": [
       {
         "project": "integration",

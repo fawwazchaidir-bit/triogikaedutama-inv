@@ -595,7 +595,7 @@ export function assertFraudAccepted(m: { transactionStatus: "settlement" | "capt
 
 /**
  * Invoice dari web diterbitkan TANPA PPN (baris tanpa pajak, produk `WEB-<id>` tanpa konfigurasi pajak) karena lembaga non-PKP (keputusan CEO #110). Bila
- * pengaturan perusahaan berstatus PKP (`company_settings.isPkp = true`), invoice tanpa PPN akan salah pajak dan jurnal PPN buku akrual hilang — maka pesanan
+ * lembaga berstatus PKP pada tanggal invoice — [#137] menurut saklar PKP (`pkpStatusAt`; dulu `company_settings.isPkp`) — invoice tanpa PPN akan salah pajak dan jurnal PPN buku akrual hilang — maka pesanan
  * BARU tidak diterbitkan: `422 TAX_PROFILE_MISMATCH`, masuk kotak Pengecualian, dapat diproses ulang setelah profil pajak dikoreksi (`fixableInFms`).
  * Pra-cek MURNI: hanya membaca `company_settings`; dipanggil pada event pertama per pesanan (invoice belum ada) SEBELUM pelanggan/produk dibuat dan sebelum
  * nomor invoice dicek/dialokasikan, jadi penolakan ini tidak meninggalkan apa pun (tidak ada invoice, pelanggan, produk `WEB-<id>`, nomor terpakai, pembayaran).

@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, type Fixtures } from "../helpers/db";
 import { D } from "../helpers/participant-payload";
-import { isPkpForIntegration, pkpStatusAt, recordPkpStatusChange, seedPkpBaseline } from "@/server/services/pkp-status";
+import { getPkpStatus, isPkpForIntegration, pkpStatusAt, recordPkpStatusChange, seedPkpBaseline } from "@/server/services/pkp-status";
+import { getTaxProfile, getVatSummary } from "@/server/services/finance-tax";
+import { TODAY } from "../helpers/participant-payload";
 
 /**
  * PKP-2 (keputusan CEO #137): satu fungsi baca `pkpStatusAt(db, date)` dengan kunci baca; `isPkpForIntegration` = saklar saja (acuan tanggal bayar, #138).
@@ -71,3 +73,33 @@ describe("PKP-2: pkpStatusAt — satu sumber, menurut tanggal", () => {
     expect(await at(D(1))).toBe(true);
   });
 });
+
+const monthStartOf = (iso: string, back: number) => { const d = new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1 - back, 1)); return d.toISOString().slice(0, 10); };
+const lastDayOf = (ym: string) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).toISOString().slice(0, 10);
+
+describe("PKP-3: semua pembaca beralih ke saklar", () => {
+  it("getTaxProfile.isPkp = saklar hari ini (bukan company_settings.isPkp); regime & tarif tetap dari pengaturan perusahaan", async () => {
+    await seedPkpBaseline();
+    await prisma.companySettings.update({ where: { id: 1 }, data: { isPkp: true, corporateTaxRegime: "GENERAL", corporateTaxRateBps: 2200 } });
+    expect(await getTaxProfile(fx.staff)).toEqual({ isPkp: false, regime: "GENERAL", rateBps: 2200 });
+    await change(true, D(0));
+    await prisma.companySettings.update({ where: { id: 1 }, data: { isPkp: false } });
+    expect(await getTaxProfile(fx.finance)).toEqual({ isPkp: true, regime: "GENERAL", rateBps: 2200 });
+    expect((await getPkpStatus(fx.finance)).inForce).toBe(true);
+  });
+
+  it("rekap PPN: status PKP PER BULAN menurut saklar pada tanggal akhir bulan itu (hitung tangan: PKP berlaku tanggal terakhir bulan lalu)", async () => {
+    const m2 = monthStartOf(TODAY, 2), m1 = monthStartOf(TODAY, 1);
+    await recordPkpStatusChange(fx.admin, { isPkp: false, effectiveDate: m2, reason: "Garis dasar bukan PKP" });
+    await change(true, lastDayOf(m1.slice(0, 7)), "Pengukuhan PKP akhir bulan");
+    const v = await getVatSummary(fx.finance, { from: m2, to: TODAY });
+    expect(v.rows.map((r) => [r.month, r.isPkp])).toEqual([[m2.slice(0, 7), false], [m1.slice(0, 7), true], [TODAY.slice(0, 7), true]]);
+    expect(v.isPkp).toBe(true);
+    // Hari sebelum tanggal berlaku: bulan lalu dipotong pada hari sebelumnya → bukan PKP (rentang berakhir sebelum tanggal berlaku).
+    const before = await getVatSummary(fx.finance, { from: m2, to: addDaysIso(lastDayOf(m1.slice(0, 7)), -1) });
+    expect(before.rows.map((r) => r.isPkp)).toEqual([false, false]);
+    expect(before.isPkp).toBe(false);
+  });
+});
+
+function addDaysIso(iso: string, n: number) { return new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10); }

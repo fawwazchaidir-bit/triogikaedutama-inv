@@ -19,7 +19,8 @@ import { isoDate, requiredText } from "@/lib/validation/common";
 /**
  * ═══════════ KESIAPAN PKP (keputusan CEO #129; kontrak LMS→FMS v2 F-7) ═══════════
  *  • SAKLAR status PKP manual: Administrator (`tax:manage`) mencatat status PKP beserta TANGGAL BERLAKU dan alasannya; append-only (trigger), diaudit, tidak pernah
- *    diubah otomatis. `company_settings.isPkp` (profil pajak lama) TIDAK diubah oleh saklar ini: pengaman integrasi memeriksa keduanya (gagal-aman, `isPkpForIntegration`).
+ *    diubah otomatis. [#137] Saklar = SATU-SATUNYA sumber status PKP (`pkpStatusAt`): profil pajak, rekap PPN, pengaman integrasi, dan pagar PPN invoice manual membacanya.
+ *    `company_settings.isPkp` (profil lama) hanya dibaca sekali sebagai garis dasar (PKP-1) dan tidak diubah.
  *  • INDIKATOR omzet kumulatif tahun berjalan vs Rp4,8 M (peringatan 80%) — informasi saja.
  *  • LAPORAN PENJUALAN bulanan di samping Pendapatan Diakui (buku akrual) — ESTIMASI MANAJEMEN (#139, definisi sementara sampai dikonfirmasi konsultan pajak): Σ (total − PPN)
  *    invoice yang pernah terbit menurut TANGGAL INVOICE, dikurangi pembatalan pada TANGGAL BATAL dan nota kredit pada tanggalnya (LMS-R5) — bulan lampau tidak berubah mundur. Untuk penjualan web/LMS tanggal invoice = tanggal
@@ -41,15 +42,11 @@ export interface PkpStatusDto {
   upcoming: PkpChangeDto[];
   /** Seluruh riwayat (terbaru dulu). */
   history: PkpChangeDto[];
-  /** Profil pajak lama (`company_settings.isPkp`). */
-  profileIsPkp: boolean;
-  /** Saklar dan profil pajak berbeda pada hari ini — Administrator perlu menyelaraskan profil pajak (PPN invoice manual mengikuti profil). */
-  mismatch: boolean;
   /**
-   * [LMS-R6, #137 sementara] Perubahan saklar bertanggal ke depan yang AKAN membuat saklar berbeda dengan profil pajak (yang pertama), atau null. Sampai profil diturunkan dari
-   * saklar (paket terpisah #137), spanduk mengingatkan Administrator sebelum tanggal itu tiba.
+   * [PKP-3, #137] Status PKP yang BERLAKU hari ini menurut `pkpStatusAt` (satu-satunya sumber). Sama dengan `current.isPkp` bila riwayat berisi; selama riwayat kosong
+   * (garis dasar belum dibuat) = garis dasar tersirat dari profil pajak lama.
    */
-  upcomingMismatch: { effectiveDate: string; isPkp: boolean; seq: number } | null;
+  inForce: boolean;
   /**
    * [LMS-R7, T15-11b] Bila saklar PKP berlaku hari ini: jumlah invoice integrasi (web/LMS) TANPA PPN yang sudah terbit bertanggal sejak tanggal berlaku itu (mis. perubahan
    * PKP dicatat mundur). Finance/akuntan meninjaunya; sistem tidak mengubahnya. null bila saklar tidak PKP hari ini.
@@ -98,7 +95,8 @@ export async function pkpStatusAt(db: Pick<Tx, "$executeRaw" | "pkpStatusChange"
 
 /** Seperti `pkpStatusAt`, beserta asal nilainya (untuk pesan): `switch` = baris saklar, `implicit-baseline` = riwayat kosong, `before-baseline` = sebelum garis dasar. */
 export async function pkpStatusDetailAt(db: Pick<Tx, "$executeRaw" | "pkpStatusChange" | "companySettings">, date: string): Promise<{ pkp: boolean; source: "switch" | "implicit-baseline" | "before-baseline" }> {
-  await db.$executeRaw`LOCK TABLE "pkp_status_changes" IN SHARE MODE`;
+  // Kunci hanya bermakna (dan hanya sah) di dalam transaksi: klien tingkat atas (punya `$transaction`) = pembacaan tampilan, tanpa kunci.
+  if (!("$transaction" in db)) await db.$executeRaw`LOCK TABLE "pkp_status_changes" IN SHARE MODE`;
   const v = await pkpSwitchAt(db, date);
   if (v !== null) return { pkp: v, source: "switch" };
   if ((await db.pkpStatusChange.count()) > 0) return { pkp: false, source: "before-baseline" };
@@ -117,28 +115,16 @@ export async function isPkpForIntegration(db: Tx, date: string): Promise<{ pkp: 
 export async function getPkpStatus(actor: Actor): Promise<PkpStatusDto> {
   assertCan(actor, "finance:view");
   const asOf = todayIso(env().APP_TIMEZONE);
-  const [rows, s] = await Promise.all([loadChanges(), prisma.companySettings.findUnique({ where: { id: 1 }, select: { isPkp: true } })]);
+  const [rows, inForce] = await Promise.all([loadChanges(), pkpStatusAt(prisma, asOf)]);
   const history = rows.map(toChangeDto);
   const current = pkpChangeAt(history, asOf);
-  const profileIsPkp = s?.isPkp ?? false;
   return {
     asOf, current, upcoming: history.filter((h) => h.effectiveDate > asOf).sort((a, b) => (a.effectiveDate === b.effectiveDate ? a.seq - b.seq : a.effectiveDate < b.effectiveDate ? -1 : 1)),
-    history, profileIsPkp, mismatch: current !== null && current.isPkp !== profileIsPkp,
-    upcomingMismatch: upcomingMismatchOf(history, asOf, profileIsPkp),
+    history, inForce,
     integrationInvoicesWithoutVatSincePkp: current?.isPkp
       ? await prisma.invoice.count({ where: { externalSource: { not: null }, status: "ISSUED", taxAmount: 0n, invoiceDate: { gte: isoToDate(current.effectiveDate) } } })
       : null,
   };
-}
-
-/** Perubahan bertanggal > `asOf` pertama yang status BERLAKU-nya (pada tanggal itu) berbeda dengan profil pajak; null bila tidak ada. Murni. */
-export function upcomingMismatchOf(history: PkpChangeDto[], asOf: string, profileIsPkp: boolean): PkpStatusDto["upcomingMismatch"] {
-  const dates = [...new Set(history.filter((h) => h.effectiveDate > asOf).map((h) => h.effectiveDate))].sort();
-  for (const d of dates) {
-    const inForce = pkpChangeAt(history, d)!;
-    if (inForce.isPkp !== profileIsPkp) return { effectiveDate: d, isPkp: inForce.isPkp, seq: inForce.seq };
-  }
-  return null;
 }
 
 export const pkpChangeSchema = z.object({
