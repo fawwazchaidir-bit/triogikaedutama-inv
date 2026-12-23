@@ -67,6 +67,15 @@ async function loadChanges(db: Pick<Tx, "pkpStatusChange"> = prisma): Promise<Ch
   return db.pkpStatusChange.findMany({ include: changeInclude, orderBy: [{ seq: "desc" }] });
 }
 
+/**
+ * [PKP-1, #137] Garis dasar saklar dari profil pajak lama bila riwayat masih kosong (fungsi SQL `pkp_seed_baseline`, migrasi `20261227000000_pkp_baseline`):
+ * `isPkp = company_settings.isPkp`, berlaku sejak saldo awal akun kas/bank paling awal (atau 2026-01-01), pelaku Administrator pertama. Idempoten; 1 = dibuat, 0 = tidak.
+ */
+export async function seedPkpBaseline(db: Pick<Tx, "$queryRaw"> = prisma): Promise<number> {
+  const [r] = await db.$queryRaw<{ n: number }[]>`SELECT pkp_seed_baseline() AS n`;
+  return Number(r?.n ?? 0);
+}
+
 /** Status PKP menurut saklar pada tanggal `date` (YYYY-MM-DD): true/false, atau null bila belum ada perubahan yang berlaku. Hanya membaca. */
 export async function pkpSwitchAt(db: Pick<Tx, "pkpStatusChange">, date: string): Promise<boolean | null> {
   const row = await db.pkpStatusChange.findFirst({
