@@ -4546,5 +4546,824 @@
         "file": "tests/unit/settlement-sticky-trx-id.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-G3-no-check-entry",
+    "why": "R7-G3 (#145): pagar (a) dilepas dari `createEntryTx` (panggilan dihapus) — entri kas manual berkategori biasa lolos pada akun penampung dan saldo Midtrans bercampur",
+    "file": "src/server/services/cash-entries.ts",
+    "find": "await assertClearingEntryAllowed(tx, { cashAccountId: acct.id, direction: input.direction, counter });",
+    "replace": "void 0;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "entri kas manual pada akun penampung"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "jalur lain yang membuat entri"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-no-check-payment",
+    "why": "R7-G3 (#145): pagar (b) dilepas dari `recordPayment` (panggilan dihapus) — invoice lokal dapat dibayar manual ke akun penampung",
+    "file": "src/server/services/payments.ts",
+    "find": "await assertClearingPaymentAllowed(tx, { cashAccountId, invoice: { id: inv.id, number: inv.number, externalSource: inv.externalSource }, channel: \"PAYMENT\" });",
+    "replace": "void 0;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "pembayaran invoice manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-no-check-dp",
+    "why": "R7-G3 (#145): pagar (b) dilepas dari DP saat terbit (`assertDpDetails`, panggilan dihapus) — DP invoice lokal dapat dibukukan ke akun penampung",
+    "file": "src/server/services/invoices.ts",
+    "find": "await assertClearingPaymentAllowed(tx, { cashAccountId: acct.id, invoice: { id: inv.id, number: inv.number, externalSource: inv.externalSource }, channel: \"DOWN_PAYMENT\" });",
+    "replace": "void 0;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "DP saat terbit"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-no-check-opening",
+    "why": "R7-G3 (#145): pagar (c) dilepas dari `updateCashAccount` (panggilan dihapus) — saldo awal/tanggal saldo awal akun penampung dapat diubah",
+    "file": "src/server/services/cash-accounts.ts",
+    "find": "await assertClearingOpeningUnchanged(tx, { cashAccountId: id, current: { openingBalance: cur.openingBalance, openingDate: dateToIso(cur.openingDate) }, next: { openingBalance: input.openingBalance !== undefined ? BigInt(input.openingBalance) : undefined, openingDate: input.openingDate } });",
+    "replace": "void 0;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "saldo awal dan tanggal saldo awal akun penampung tidak dapat diubah"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-no-check-allocation",
+    "why": "R7-G3 (#145): penahan pengaitan akun pembayaran lama pada akun penampung dilepas — pembayaran invoice lokal dapat dikaitkan ke akun penampung",
+    "file": "src/server/services/payment-checks.ts",
+    "find": "if (clearingHold) holds.push({ code: CLEARING_PAYMENT_NOT_WEB, message: clearingHold.message });",
+    "replace": "void clearingHold;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "pengaitan akun pembayaran lama"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-entry-no-throw",
+    "why": "R7-G3 (#145): pembungkus pagar (a) menghitung pelanggaran tetapi tidak melempar galat",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const v = clearingEntryViolation({ account: mark, direction: a.direction, counter: a.counter });\n  if (v) throw fenceError(v);",
+    "replace": "const v = clearingEntryViolation({ account: mark, direction: a.direction, counter: a.counter });\n  void v;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "entri kas manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-payment-no-throw",
+    "why": "R7-G3 (#145): pembungkus pagar (b) menghitung pelanggaran tetapi tidak melempar galat",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const v = await clearingPaymentHold(tx, a);\n  if (v) throw fenceError(v);",
+    "replace": "const v = await clearingPaymentHold(tx, a);\n  void v;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "pembayaran invoice manual pada akun penampung"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "DP saat terbit"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-opening-no-throw",
+    "why": "R7-G3 (#145): pembungkus pagar (c) menghitung pelanggaran tetapi tidak melempar galat",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const v = clearingOpeningViolation({ account: mark, current: a.current, next: a.next });\n  if (v) throw fenceError(v);",
+    "replace": "const v = clearingOpeningViolation({ account: mark, current: a.current, next: a.next });\n  void v;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "saldo awal dan tanggal saldo awal akun penampung tidak dapat diubah"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-fence-all-accounts-entry",
+    "why": "R7-G3 (#145): pagar (a) menolak SEMUA akun kas (akun biasa diperlakukan seperti penampung) — perilaku akun biasa berubah",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const mark = await clearingMark(tx, a.cashAccountId);\n  if (!mark) return;\n  const v = clearingEntryViolation(",
+    "replace": "const mark = (await clearingMark(tx, a.cashAccountId)) ?? { id: a.cashAccountId, name: \"x\" };\n  if (!mark) return;\n  const v = clearingEntryViolation(",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "entri kas manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-fence-all-accounts-payment",
+    "why": "R7-G3 (#145): pagar (b) menolak pembayaran manual invoice lokal pada SEMUA akun (akun biasa diperlakukan seperti penampung)",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "return mark ? clearingPaymentViolation({ account: mark, invoice: a.invoice, channel: a.channel }) : null;",
+    "replace": "return clearingPaymentViolation({ account: mark ?? { id: a.cashAccountId, name: \"x\" }, invoice: a.invoice, channel: a.channel });",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "pembayaran invoice manual pada akun penampung"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "DP saat terbit"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "pengaitan akun pembayaran lama"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-fence-all-accounts-opening",
+    "why": "R7-G3 (#145): pagar (c) menolak perubahan saldo awal pada SEMUA akun (akun biasa diperlakukan seperti penampung)",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const mark = await clearingMark(tx, a.cashAccountId);\n  if (!mark) return;\n  const v = clearingOpeningViolation(",
+    "replace": "const mark = (await clearingMark(tx, a.cashAccountId)) ?? { id: a.cashAccountId, name: \"x\" };\n  if (!mark) return;\n  const v = clearingOpeningViolation(",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "saldo awal dan tanggal saldo awal akun penampung tidak dapat diubah"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-active-only",
+    "why": "R7-G3 (#145): penanda hanya dihitung untuk akun penampung AKTIF — akun penampung nonaktif lolos dari pagar",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const row = await db.integrationClearingAccount.findUnique({ where: { cashAccountId }, select: { cashAccount: { select: { id: true, name: true } } } });",
+    "replace": "const row = await db.integrationClearingAccount.findFirst({ where: { cashAccountId, cashAccount: { isActive: true } }, select: { cashAccount: { select: { id: true, name: true } } } });",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "entri kas manual pada akun penampung"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "saldo awal dan tanggal saldo awal akun penampung tidak dapat diubah"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-fence-before-lock-entry",
+    "why": "R7-G3 (#145): pagar (a) dibaca SEBELUM `shareLockCashAccount` — penulis yang menunggu penetapan memakai snapshot lama (penanda belum terlihat) lalu lolos setelah penetapan commit",
+    "file": "src/server/services/cash-entries.ts",
+    "find": "await shareLockCashAccount(tx, input.cashAccountId);\n    const acct = await tx.cashAccount.findUniqueOrThrow({ where: { id: input.cashAccountId } });\n    await assertClearingEntryAllowed(tx, { cashAccountId: acct.id, direction: input.direction, counter });",
+    "replace": "await assertClearingEntryAllowed(tx, { cashAccountId: input.cashAccountId, direction: input.direction, counter });\n    await shareLockCashAccount(tx, input.cashAccountId);\n    const acct = await tx.cashAccount.findUniqueOrThrow({ where: { id: input.cashAccountId } });",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "balapan deterministik"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-fence-before-lock-payment",
+    "why": "R7-G3 (#145): pagar (b) dibaca SEBELUM `requireMoneyAccount` (kunci akun FOR SHARE) — pembayaran manual yang menunggu penetapan lolos dengan snapshot lama",
+    "file": "src/server/services/payments.ts",
+    "find": "const cashAccountId = (await requireMoneyAccount(tx, input.cashAccountId, input.paymentDate, { noun: \"penerimaan pembayaran\", confirmOpeningDate: input.confirmOpeningDate })).id;\n    await assertClearingPaymentAllowed(tx, { cashAccountId, invoice: { id: inv.id, number: inv.number, externalSource: inv.externalSource }, channel: \"PAYMENT\" });",
+    "replace": "await assertClearingPaymentAllowed(tx, { cashAccountId: input.cashAccountId!, invoice: { id: inv.id, number: inv.number, externalSource: inv.externalSource }, channel: \"PAYMENT\" });\n    const cashAccountId = (await requireMoneyAccount(tx, input.cashAccountId, input.paymentDate, { noun: \"penerimaan pembayaran\", confirmOpeningDate: input.confirmOpeningDate })).id;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "balapan deterministik"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-fence-before-lock-opening",
+    "why": "R7-G3 (#145): pagar (c) dibaca dengan baris akun yang dibaca SEBELUM `FOR UPDATE` — ubah saldo awal yang menunggu penetapan lolos dengan snapshot lama",
+    "file": "src/server/services/cash-accounts.ts",
+    "find": "const lock = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM cash_accounts WHERE id = ${id}::uuid FOR UPDATE`;\n    if (lock.length === 0) throw Errors.notFound(\"Akun kas/bank\");\n    const cur = await tx.cashAccount.findUniqueOrThrow({ where: { id } });\n    await assertClearingOpeningUnchanged(tx, { cashAccountId: id, current: { openingBalance: cur.openingBalance, openingDate: dateToIso(cur.openingDate) }, next: { openingBalance: input.openingBalance !== undefined ? BigInt(input.openingBalance) : undefined, openingDate: input.openingDate } });",
+    "replace": "const pre = await tx.cashAccount.findUniqueOrThrow({ where: { id } });\n    await assertClearingOpeningUnchanged(tx, { cashAccountId: id, current: { openingBalance: pre.openingBalance, openingDate: dateToIso(pre.openingDate) }, next: { openingBalance: input.openingBalance !== undefined ? BigInt(input.openingBalance) : undefined, openingDate: input.openingDate } });\n    const lock = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM cash_accounts WHERE id = ${id}::uuid FOR UPDATE`;\n    if (lock.length === 0) throw Errors.notFound(\"Akun kas/bank\");\n    const cur = await tx.cashAccount.findUniqueOrThrow({ where: { id } });",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "balapan deterministik"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-blocks-transfer",
+    "why": "R7-G3 (#145): pagar bocor ke transfer: transfer MASUK ke akun penampung diperlakukan sebagai entri kas manual dan ditolak",
+    "file": "src/server/services/cash-entries.ts",
+    "find": "const floor = [dateToIso(from.openingDate), dateToIso(to.openingDate)].sort().at(-1)!;",
+    "replace": "await assertClearingEntryAllowed(tx, { cashAccountId: to.id, direction: \"IN\", counter: { code: \"TRANSFER\", name: \"Transfer\" } });\n    const floor = [dateToIso(from.openingDate), dateToIso(to.openingDate)].sort().at(-1)!;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "tidak dipagari"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-blocks-machine",
+    "why": "R7-G3 (#145): pagar bocor ke jalur mesin integrasi: pembayaran web (otomatis) pada akun penampung diperlakukan sebagai pembayaran manual dan ditolak",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "const acct = await requireMoneyAccount(tx, a.account.id, a.date, { noun: \"penerimaan pembayaran web utama\" });",
+    "replace": "const acct = await requireMoneyAccount(tx, a.account.id, a.date, { noun: \"penerimaan pembayaran web utama\" });\n  await (await import(\"./integration-clearing-accounts\")).assertClearingPaymentAllowed(tx, { cashAccountId: acct.id, invoice: { id: a.invoiceId, number: a.invoiceNumber, externalSource: null }, channel: \"PAYMENT\" });",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "tidak dipagari"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "pembayaran invoice manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-blocks-refund",
+    "why": "R7-G3 (#145): pagar bocor ke refund: refund yang dibayar dari akun penampung diperlakukan sebagai pembayaran manual invoice lokal dan ditolak",
+    "file": "src/server/services/payments.ts",
+    "find": "const settledOrig = BigInt(orig.amount) + BigInt(orig.withholdingAmount);",
+    "replace": "if (cashAccountId) await assertClearingPaymentAllowed(tx, { cashAccountId, invoice: { id: inv.id, number: inv.number, externalSource: null }, channel: \"PAYMENT\" });\n    const settledOrig = BigInt(orig.amount) + BigInt(orig.withholdingAmount);",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "tidak dipagari"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-blocks-reversal-payment",
+    "why": "R7-G3 (#145): pagar bocor ke pembalikan pembayaran: pembalikan pembayaran pada akun penampung ditolak",
+    "file": "src/server/services/payments.ts",
+    "find": "const origIsPreOpening = !!acct && dateToIso(orig.paymentDate) < dateToIso(acct.openingDate) && today >= dateToIso(acct.openingDate);",
+    "replace": "if (orig.cashAccountId) await assertClearingPaymentAllowed(tx, { cashAccountId: orig.cashAccountId, invoice: { id: inv.id, number: inv.number, externalSource: null }, channel: \"PAYMENT\" });\n    const origIsPreOpening = !!acct && dateToIso(orig.paymentDate) < dateToIso(acct.openingDate) && today >= dateToIso(acct.openingDate);",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "tidak dipagari"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-blocks-reversal-entry",
+    "why": "R7-G3 (#145): pagar bocor ke pembalikan entri kas: baris REVERSAL 4-2100 pada akun penampung diperiksa seperti entri baru (arah terbalik) dan ditolak",
+    "file": "src/server/services/cash-entries.ts",
+    "find": "await shareLockCashAccount(tx, o.cashAccountId);",
+    "replace": "await shareLockCashAccount(tx, o.cashAccountId);\n  await assertClearingEntryAllowed(tx, { cashAccountId: o.cashAccountId, direction: o.direction === \"IN\" ? \"OUT\" : \"IN\", counter: { code: o.counterAccount.code, name: o.counterAccount.name } });",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "jalur lain yang membuat entri"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-entry-direction-always-in",
+    "why": "R7-G3 (#145): titik pasang entri mengirim arah selalu MASUK — uang KELUAR 6-1800 yang sah ditolak (dan uang masuk berkategori 6-1800 diloloskan)",
+    "file": "src/server/services/cash-entries.ts",
+    "find": "await assertClearingEntryAllowed(tx, { cashAccountId: acct.id, direction: input.direction, counter });",
+    "replace": "await assertClearingEntryAllowed(tx, { cashAccountId: acct.id, direction: \"IN\", counter });",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "entri kas manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-payment-always-local",
+    "why": "R7-G3 (#145): titik pasang pembayaran mengirim externalSource selalu kosong — invoice asal website ikut ditolak (pelunasan #143 terblokir)",
+    "file": "src/server/services/payments.ts",
+    "find": "await assertClearingPaymentAllowed(tx, { cashAccountId, invoice: { id: inv.id, number: inv.number, externalSource: inv.externalSource }, channel: \"PAYMENT\" });",
+    "replace": "await assertClearingPaymentAllowed(tx, { cashAccountId, invoice: { id: inv.id, number: inv.number, externalSource: null }, channel: \"PAYMENT\" });",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "pembayaran invoice manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-payment-always-web",
+    "why": "R7-G3 (#145): titik pasang pembayaran selalu mengirim externalSource terisi — invoice lokal lolos",
+    "file": "src/server/services/payments.ts",
+    "find": "await assertClearingPaymentAllowed(tx, { cashAccountId, invoice: { id: inv.id, number: inv.number, externalSource: inv.externalSource }, channel: \"PAYMENT\" });",
+    "replace": "await assertClearingPaymentAllowed(tx, { cashAccountId, invoice: { id: inv.id, number: inv.number, externalSource: \"web-utama\" }, channel: \"PAYMENT\" });",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "pembayaran invoice manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-dp-always-local",
+    "why": "R7-G3 (#145): titik pasang DP mengirim externalSource selalu kosong — DP pada invoice asal website ikut ditolak (aturan DP berbeda dari pembayaran manual)",
+    "file": "src/server/services/invoices.ts",
+    "find": "await assertClearingPaymentAllowed(tx, { cashAccountId: acct.id, invoice: { id: inv.id, number: inv.number, externalSource: inv.externalSource }, channel: \"DOWN_PAYMENT\" });",
+    "replace": "await assertClearingPaymentAllowed(tx, { cashAccountId: acct.id, invoice: { id: inv.id, number: inv.number, externalSource: null }, channel: \"DOWN_PAYMENT\" });",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "DP saat terbit"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-opening-date-not-passed",
+    "why": "R7-G3 (#145): titik pasang ubah akun tidak meneruskan tanggal saldo awal ke pagar — tanggal saldo awal akun penampung dapat diubah",
+    "file": "src/server/services/cash-accounts.ts",
+    "find": "openingDate: input.openingDate } });\n    const hasMv",
+    "replace": "openingDate: undefined } });\n    const hasMv",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "saldo awal dan tanggal saldo awal akun penampung tidak dapat diubah"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-opening-balance-not-passed",
+    "why": "R7-G3 (#145): titik pasang ubah akun tidak meneruskan saldo awal ke pagar — saldo awal akun penampung dapat diubah",
+    "file": "src/server/services/cash-accounts.ts",
+    "find": "next: { openingBalance: input.openingBalance !== undefined ? BigInt(input.openingBalance) : undefined, openingDate: input.openingDate } });\n    const hasMv",
+    "replace": "next: { openingBalance: undefined, openingDate: input.openingDate } });\n    const hasMv",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "saldo awal dan tanggal saldo awal akun penampung tidak dapat diubah"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-entry-allow-any-category",
+    "why": "R7-G3 (#145): kategori apa pun lolos pada akun penampung (hanya arah yang masih berlaku)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "return (a.direction === \"IN\" && a.code === CLEARING_IN_CODE) || (a.direction === \"OUT\" && a.code === CLEARING_OUT_CODE);",
+    "replace": "return a.direction === \"IN\" || a.direction === \"OUT\";",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "entri kas manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-entry-ignore-direction",
+    "why": "R7-G3 (#145): arah tidak diperiksa: 4-2100 atau 6-1800 lolos pada arah apa pun (aturan arah lama dari jenis akun bagan menjadi satu-satunya penjaga)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "return (a.direction === \"IN\" && a.code === CLEARING_IN_CODE) || (a.direction === \"OUT\" && a.code === CLEARING_OUT_CODE);",
+    "replace": "return a.code === CLEARING_IN_CODE || a.code === CLEARING_OUT_CODE;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-entry-swap-codes",
+    "why": "R7-G3 (#145): kode 4-2100 dan 6-1800 tertukar: MASUK hanya 6-1800, KELUAR hanya 4-2100",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "return (a.direction === \"IN\" && a.code === CLEARING_IN_CODE) || (a.direction === \"OUT\" && a.code === CLEARING_OUT_CODE);",
+    "replace": "return (a.direction === \"IN\" && a.code === CLEARING_OUT_CODE) || (a.direction === \"OUT\" && a.code === CLEARING_IN_CODE);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "entri kas manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-payment-allow-local",
+    "why": "R7-G3 (#145): invoice lokal (externalSource kosong) lolos pagar pembayaran manual",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "return typeof a.externalSource === \"string\" && a.externalSource.length > 0;",
+    "replace": "return true;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "pembayaran invoice manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-payment-require-nonweb",
+    "why": "R7-G3 (#145): kebalikan aturan (b): hanya invoice LOKAL yang boleh, invoice asal website ditolak",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "return typeof a.externalSource === \"string\" && a.externalSource.length > 0;",
+    "replace": "return !(typeof a.externalSource === \"string\" && a.externalSource.length > 0);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "pembayaran invoice manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-payment-empty-source-ok",
+    "why": "R7-G3 (#145): externalSource berupa string kosong dianggap asal website",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "return typeof a.externalSource === \"string\" && a.externalSource.length > 0;",
+    "replace": "return typeof a.externalSource === \"string\";",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-opening-balance-only",
+    "why": "R7-G3 (#145): tanggal saldo awal tidak dijaga (hanya saldo awal)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "if (a.next.openingDate !== undefined && a.next.openingDate !== a.current.openingDate) out.push(\"openingDate\");",
+    "replace": "if (false as boolean) out.push(\"openingDate\");",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "saldo awal dan tanggal saldo awal akun penampung tidak dapat diubah"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-opening-date-only",
+    "why": "R7-G3 (#145): saldo awal tidak dijaga (hanya tanggal saldo awal)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "if (a.next.openingBalance !== undefined && a.next.openingBalance !== a.current.openingBalance) out.push(\"openingBalance\");",
+    "replace": "if (false as boolean) out.push(\"openingBalance\");",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "saldo awal dan tanggal saldo awal akun penampung tidak dapat diubah"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-opening-ignores-unchanged",
+    "why": "R7-G3 (#145): saldo awal yang dikirim SAMA dengan yang tersimpan dihitung perubahan — formulir Edit akun penampung selalu ditolak",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "if (a.next.openingBalance !== undefined && a.next.openingBalance !== a.current.openingBalance) out.push(\"openingBalance\");",
+    "replace": "if (a.next.openingBalance !== undefined) out.push(\"openingBalance\");",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "saldo awal dan tanggal saldo awal akun penampung tidak dapat diubah"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-opening-date-ignores-unchanged",
+    "why": "R7-G3 (#145): tanggal saldo awal yang dikirim SAMA dengan yang tersimpan dihitung perubahan — formulir Edit akun penampung selalu ditolak",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "if (a.next.openingDate !== undefined && a.next.openingDate !== a.current.openingDate) out.push(\"openingDate\");",
+    "replace": "if (a.next.openingDate !== undefined) out.push(\"openingDate\");",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "saldo awal dan tanggal saldo awal akun penampung tidak dapat diubah"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-entry-no-direction-field",
+    "why": "R7-G3 (#145): kategori selisih berarah terbalik tidak menandai kolom arah",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "if (a.counter.code === CLEARING_IN_CODE || a.counter.code === CLEARING_OUT_CODE) {",
+    "replace": "if (false as boolean) {",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-reason-entry-wrong",
+    "why": "R7-G3 (#145): kode alasan entri salah (bukan CLEARING_ACCOUNT_ENTRY_CATEGORY)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "export const CLEARING_ENTRY_CATEGORY = \"CLEARING_ACCOUNT_ENTRY_CATEGORY\";",
+    "replace": "export const CLEARING_ENTRY_CATEGORY = \"CLEARING_ACCOUNT_ENTRY\";",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "entri kas manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-reason-payment-wrong",
+    "why": "R7-G3 (#145): kode alasan pembayaran salah (bukan CLEARING_ACCOUNT_PAYMENT_NOT_WEB)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "export const CLEARING_PAYMENT_NOT_WEB = \"CLEARING_ACCOUNT_PAYMENT_NOT_WEB\";",
+    "replace": "export const CLEARING_PAYMENT_NOT_WEB = \"CLEARING_ACCOUNT_PAYMENT_LOCAL\";",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "pembayaran invoice manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-reason-opening-wrong",
+    "why": "R7-G3 (#145): kode alasan saldo awal salah (bukan CLEARING_ACCOUNT_OPENING_LOCKED)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "export const CLEARING_OPENING_LOCKED = \"CLEARING_ACCOUNT_OPENING_LOCKED\";",
+    "replace": "export const CLEARING_OPENING_LOCKED = \"CLEARING_ACCOUNT_OPENING\";",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "saldo awal dan tanggal saldo awal akun penampung tidak dapat diubah"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-reason-collides-exception",
+    "why": "R7-G3 (#145): kode alasan pembayaran bertabrakan dengan kode alasan kotak Pengecualian integrasi (ACCOUNT_NOT_CONFIGURED)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "export const CLEARING_PAYMENT_NOT_WEB = \"CLEARING_ACCOUNT_PAYMENT_NOT_WEB\";",
+    "replace": "export const CLEARING_PAYMENT_NOT_WEB = \"ACCOUNT_NOT_CONFIGURED\";",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-msg-entry-no-decision",
+    "why": "R7-G3 (#145): pesan entri kehilangan rujukan keputusan #145",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "Aturan ini (keputusan CEO #145) menjaga saldo Midtrans agar tidak bercampur dengan uang lain. ",
+    "replace": "Aturan ini menjaga saldo Midtrans agar tidak bercampur dengan uang lain. ",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "entri kas manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-msg-entry-no-way-out",
+    "why": "R7-G3 (#145): pesan entri kehilangan jalan keluar (kategori selisih / akun lain / Transfer)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "Catat selisih pencairan dengan kategori itu, atau pilih akun kas/bank lain; uang antar-rekening dicatat lewat Transfer antar akun, bukan entri kas.",
+    "replace": "Hubungi Administrator.",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "entri kas manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-msg-entry-no-category",
+    "why": "R7-G3 (#145): pesan entri tidak menyebut kategori dan arah yang ditolak",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "sedangkan entri ini ${arah} berkategori ${a.counter.code} (${a.counter.name}). ",
+    "replace": "sedangkan entri ini ditolak. ",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "entri kas manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-msg-field-no-account-name",
+    "why": "R7-G3 (#145): teks kolom kategori tidak menyebut nama akun penampung",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "counterAccountId: `Akun penampung \"${name}\": hanya kategori",
+    "replace": "counterAccountId: `Akun penampung: hanya kategori",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-msg-payment-no-source-rule",
+    "why": "R7-G3 (#145): pesan pembayaran kehilangan aturan asal website (#143)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": " hanya boleh pada invoice asal website — pelunasan yang belum otomatis (keputusan #143) — ",
+    "replace": " hanya boleh pada invoice tertentu — ",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "pembayaran invoice manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-msg-payment-no-way-out",
+    "why": "R7-G3 (#145): pesan pembayaran kehilangan jalan keluar (rekening bank tempat uang masuk)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "Pilih rekening kas/bank tempat uang benar-benar masuk (mis. rekening bank), bukan akun penampung.",
+    "replace": "Hubungi Administrator.",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "pembayaran invoice manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-msg-opening-no-values",
+    "why": "R7-G3 (#145): pesan saldo awal tidak menyebut nilai lama → baru yang ditolak",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "Perubahan yang ditolak: ${parts.join(\"; \")}. ",
+    "replace": "Perubahan ditolak. ",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "saldo awal dan tanggal saldo awal akun penampung tidak dapat diubah"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-msg-opening-field-no-decision",
+    "why": "R7-G3 (#145): teks kolom saldo awal kehilangan rujukan keputusan #145",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "Akun penampung payment gateway: saldo awal tidak dapat diubah (keputusan CEO #145).",
+    "replace": "Akun penampung payment gateway: saldo awal tidak dapat diubah.",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "saldo awal dan tanggal saldo awal akun penampung tidak dapat diubah"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-field-payment-wrong",
+    "why": "R7-G3 (#145): pembayaran manual menandai kolom accountId (bukan cashAccountId yang tampil di dialog pembayaran)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "const FIELD_OF: Record<ClearingPaymentChannel, string> = { PAYMENT: \"cashAccountId\",",
+    "replace": "const FIELD_OF: Record<ClearingPaymentChannel, string> = { PAYMENT: \"accountId\",",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "pembayaran invoice manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-G3-field-dp-wrong",
+    "why": "R7-G3 (#145): DP menandai kolom cashAccountId (bukan dpCashAccountId yang tampil di formulir invoice)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "DOWN_PAYMENT: \"dpCashAccountId\", ALLOCATION",
+    "replace": "DOWN_PAYMENT: \"cashAccountId\", ALLOCATION",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "DP saat terbit"
+      }
+    ]
   }
 ]
