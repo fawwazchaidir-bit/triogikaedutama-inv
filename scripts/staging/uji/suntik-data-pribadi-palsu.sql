@@ -71,4 +71,25 @@ INSERT INTO sessions (id, "userId", "tokenHash", ip, "userAgent", "expiresAt", "
 SELECT gen_random_uuid(), id, md5(random()::text), '203.0.113.9', 'Mozilla/5.0', now() + interval '1 day', now() FROM users;
 INSERT INTO push_subscriptions (id, "userId", endpoint, p256dh, auth, label)
 SELECT gen_random_uuid(), id, 'https://fcm.googleapis.com/fcm/send/rekaan-' || id, 'BRekaanKunciPublikPalsu0123456789', 'rekaan-auth-palsu', 'Laptop kantor' FROM users;
+-- ── T17-2: identitas staf & teks bebas tambahan ──
+WITH n AS (SELECT id, row_number() OVER (ORDER BY email) AS i FROM users)
+UPDATE users u SET name = 'Staf Rekaan Wulandari ' || n.i, email = 'staf' || n.i || '.rekaan@trilogika-rekaan.co.id' FROM n WHERE n.id = u.id;
+UPDATE audit_logs a SET "actorEmail" = u.email FROM users u WHERE a."actorId" = u.id;
+UPDATE audit_logs SET summary = summary || ' (disetujui Staf Rekaan Wulandari 2)' WHERE id IN (SELECT id FROM audit_logs ORDER BY id LIMIT 30);
+UPDATE bank_statements SET label = 'Rekening koran Mandiri a.n. Budi Rekaan Bendahara', note = 'Dicocokkan Staf Rekaan Wulandari 1, telp 0813-2222-3333';
+UPDATE cash_accounts SET notes = 'Dipegang Ibu Sari Rekaan Kasir (0813-4444-5555, sari@rekaan.id)';
+INSERT INTO tax_year_inputs (year, note, "updatedById", "updatedAt")
+SELECT 2025, 'Dihitung konsultan Bapak Rekaan Pajak (pajak@rekaan.id)', id, now() FROM users ORDER BY email LIMIT 1;
+INSERT INTO accrual_templates (id, name, kind, "accountId", "estimatedAmount", description, "createdById", "updatedAt")
+SELECT '00000000-0000-4000-8000-0000000a7001', 'Honor bulanan Bu Lestari Rekaan', 'ACCRUED_EXPENSE', c.id, 1500000, 'Dibayar ke Lestari Rekaan, lestari@rekaan.id',
+       (SELECT id FROM users ORDER BY email LIMIT 1), now()
+  FROM coa_accounts c WHERE c.code = '5-1100';
+UPDATE accrual_openings SET reason = reason || ' — disetujui Staf Rekaan Wulandari 2',
+       statement = statement || jsonb_build_object('catatan', 'Diperiksa Staf Rekaan Wulandari 2 (staf2.rekaan@trilogika-rekaan.co.id)');
+UPDATE company_settings SET "signerName" = 'Elva Rekaan Manajer, S.E.';
+UPDATE invoices SET "companySnapshot" = "companySnapshot" || jsonb_build_object('signerName', 'Elva Rekaan Manajer, S.E.') WHERE "companySnapshot" IS NOT NULL;
+INSERT INTO stored_files (id, kind, "originalName", "mimeType", size, sha256, data, "uploadedById")
+SELECT '00000000-0000-4000-8000-0000000f5001', 'SIGNATURE', 'ttd-elva-rekaan.png', 'image/png', 31,
+       encode(sha256(convert_to('coretan tanda tangan Elva Rekaan', 'UTF8')), 'hex'), convert_to('coretan tanda tangan Elva Rekaan', 'UTF8'),
+       (SELECT id FROM users ORDER BY email LIMIT 1);
 COMMIT;

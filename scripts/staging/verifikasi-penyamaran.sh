@@ -41,12 +41,16 @@ SELECT DISTINCT v FROM (
   UNION ALL SELECT "customerNameSnapshot" FROM invoices
   UNION ALL SELECT unnest(ARRAY["customerSnapshot"->>'contactName', "customerSnapshot"->>'phone', "customerSnapshot"->>'email', "customerSnapshot"->>'address']) FROM invoices
   UNION ALL SELECT payee FROM cash_entries
+  UNION ALL SELECT unnest(ARRAY[name, email]) FROM users WHERE NOT (email LIKE '%.staging@%' OR email LIKE '%+staging@%')
+  UNION ALL SELECT "actorEmail" FROM audit_logs
+  UNION ALL SELECT "signerName" FROM company_settings
+  UNION ALL SELECT "companySnapshot"->>'signerName' FROM invoices
   UNION ALL SELECT "vendorNameSnapshot" FROM vendor_bills
   UNION ALL SELECT e.value #>> '{}' FROM audit_logs a, jsonb_each(COALESCE(a.before, '{}'::jsonb) || COALESCE(a.after, '{}'::jsonb)) e
    WHERE jsonb_typeof(e.value) = 'string' AND (e.key IN ('contactName','customerName','customerNameSnapshot','vendorName','vendorNameSnapshot','payee','phone','email','address')
          OR (e.key IN ('name','vendor') AND a."entityType" IN ('Customer','Vendor','VendorBill')))
 ) x WHERE v IS NOT NULL AND length(btrim(v)) >= 6 AND v !~ '^[0-9 .,/-]+$'
-  AND v !~ '(Pelanggan|Pemasok|Kontak|Penerima)-[0-9A-F]{8}$' AND v NOT LIKE '%@contoh.invalid' AND v NOT LIKE '%disamarkan%' AND v !~ '^0800-';
+  AND v !~ '(Pelanggan|Pemasok|Kontak|Penerima|Pengguna|Penandatangan)-[0-9A-F]{8}$' AND v NOT LIKE '%@contoh.invalid' AND v NOT LIKE '%disamarkan%' AND v !~ '^0800-';
 SQL
 echo "Nilai pribadi asli terkumpul: $(wc -l < "$RAHASIA") (tidak ditulis ke laporan)."
 
@@ -80,6 +84,26 @@ else SISA=0; fi
 cek "baris dump data yang masih memuat nilai pribadi asli: $SISA" [ "$SISA" = 0 ]
 psql_db -At -c "SELECT 'email di luar @contoh.invalid (pelanggan+pemasok): ' || (SELECT count(*) FROM customers WHERE email IS NOT NULL AND email NOT LIKE '%@contoh.invalid') + (SELECT count(*) FROM vendors WHERE email IS NOT NULL AND email NOT LIKE '%@contoh.invalid')" | tee "$LAP/sisa-email.txt"
 cek "semua email pelanggan/pemasok tidak dapat dikirimi (@contoh.invalid)" grep -q ': 0$' "$LAP/sisa-email.txt"
+psql_db -At -c "SELECT 'tanda tangan asli tersisa: ' || count(*) FROM stored_files WHERE kind = 'SIGNATURE' AND \"originalName\" <> 'tanda-tangan-disamarkan.png'" | tee "$LAP/sisa-ttd.txt"
+cek "berkas tanda tangan diganti gambar kosong" grep -q ': 0$' "$LAP/sisa-ttd.txt"
+psql_db -At -c "SELECT 'email staf di luar @contoh.invalid (selain akun tim staging): ' || count(*) FROM users WHERE NOT (email LIKE '%.staging@%' OR email LIKE '%+staging@%') AND email NOT LIKE '%@contoh.invalid'" | tee "$LAP/sisa-staf.txt"
+cek "identitas staf produksi disamarkan" grep -q ': 0$' "$LAP/sisa-staf.txt"
+# Kolom catatan administratif (T17-2) diganti seluruhnya: tidak boleh ada nilai selain teks pengganti (pemindai tidak bergantung daftar nama).
+psql_db -At > "$LAP/sisa-catatan.txt" <<'SQL'
+SELECT 'catatan administratif belum disamarkan: ' || (
+    (SELECT count(*) FROM bank_statements WHERE COALESCE(note, '[catatan disamarkan untuk staging]') <> '[catatan disamarkan untuk staging]'
+        OR COALESCE("reopenReason", '[alasan disamarkan untuk staging]') <> '[alasan disamarkan untuk staging]'
+        OR COALESCE("archiveReason", '[alasan disamarkan untuk staging]') <> '[alasan disamarkan untuk staging]'
+        OR (label IS NOT NULL AND label !~ '^Rekening koran [0-9-]+ s\.d\. [0-9-]+$'))
+  + (SELECT count(*) FROM tax_year_inputs WHERE COALESCE(btrim(note), '') NOT IN ('', '[catatan disamarkan untuk staging]'))
+  + (SELECT count(*) FROM cash_accounts WHERE COALESCE(btrim(notes), '') NOT IN ('', '[catatan disamarkan untuk staging]'))
+  + (SELECT count(*) FROM accrual_templates WHERE name !~ ' #[0-9A-F]{8}$' OR COALESCE(description, '[keterangan disamarkan untuk staging]') <> '[keterangan disamarkan untuk staging]')
+  + (SELECT count(*) FROM accrual_openings WHERE reason <> '[alasan disamarkan untuk staging]'
+        OR jsonb_path_exists(statement, '$.** ? (@.type() == "string" && @ like_regex "\\s")'))
+);
+SQL
+cat "$LAP/sisa-catatan.txt"
+cek "catatan administratif (rekening koran, pajak tahunan, akun kas, templat & saldo awal akrual) disamarkan" grep -q ': 0$' "$LAP/sisa-catatan.txt"
 
 judul "7. Idempoten (penyamaran ke-2 tidak mengubah apa pun)"
 psql_db -v mode=semua < "$DIR/sidik-jari-angka.sql" > "$LAP/sidik-semua-1.txt"

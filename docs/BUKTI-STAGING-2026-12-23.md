@@ -91,6 +91,13 @@ tidak diubah.**
 
 Kesimpulan: temuan U-6 pada repo terkonfirmasi (produksi sampai perlu ditambal); dugaan backup produksi gagal tidak terbukti. Rincian & usulan: USULAN U-6 (pembaruan).
 
+## 4b. Perbaikan audit `AUDIT-PR17-18-19-2026-12-23.md` (23 Des, sesudah #18 di-merge; stack staging = `main` `cc7cecb`)
+
+| Butir | Perubahan | Bukti uji |
+|---|---|---|
+| **T17-1** (STG-R1) | `latihan-rollback.sh` menyamarkan data & mematikan password/2FA produksi **sebelum** aplikasi lama dibangun/dinyalakan; berhenti bila masih ada akun yang dapat login. SQL penyamaran tahan-skema (tabel akrual/pemasok belum ada di skema lama) | arsip berskema `192348a`: penyamaran ✔, `LATIHAN ROLLBACK LULUS` 54 dtk, aplikasi lama melayani nama samaran, login password produksi → 401, `db:reconcile` kode lama bersih |
+| **T17-2** (STG-R2) | + `users.name/email`, `audit_logs.actorEmail`, nama penandatangan (pengaturan + `invoices.companySnapshot`), berkas `SIGNATURE` (PNG kosong); catatan administratif diganti seluruhnya (`bank_statements` label/note/alasan, `tax_year_inputs.note`, `cash_accounts.notes`, `accrual_templates` name/description, `accrual_openings` reason/reopenReason + kalimat di `statement`). Pemindai: daftar nilai asli + staf, cek tanda tangan, cek identitas staf, cek kolom catatan (tidak bergantung daftar nama) | data volume + fixture diperluas: **sidik jari angka 50 tabel identik, reconcile identik, 15 foto kas + 3 foto akrual dihitung ulang cocok** (termasuk saldo awal akrual — `statement`/`reason` tidak di-hash), 0 dari 906 nilai asli tersisa, 0 tanda tangan asli, 0 staf, catatan 6 → 0, idempoten; skema lama ✔. **Temuan selama perbaikan:** pemindai lama LULUS padahal nama yang tak terdaftar ("Budi Rekaan Bendahara" di label rekening koran, dll.) masih ada — karena itu kolom catatan diganti seluruhnya dan diperiksa langsung |
+
 ## 5. Berkas yang ditambahkan (tanpa kode aplikasi)
 
 | Berkas | Isi |

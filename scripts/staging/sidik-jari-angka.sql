@@ -36,6 +36,10 @@ INSERT INTO kecuali VALUES
   ('users','passwordHash'),('users','twoFactorEnabled'),('users','twoFactorSecretEnc'),('users','twoFactorEnabledAt'),('users','twoFactorLastStep'),
   ('api_clients','isActive'),('api_clients','revokedAt'),('api_clients','revokeReason'),('api_clients','lastUsedIp'),
   ('audit_logs','summary'),('audit_logs','reason'),('audit_logs','before'),('audit_logs','after'),('audit_logs','ip'),('audit_logs','userAgent'),
+  ('users','name'),('users','email'),('audit_logs','actorEmail'),
+  ('bank_statements','label'),('bank_statements','reopenReason'),('bank_statements','archiveReason'),('tax_year_inputs','note'),('cash_accounts','notes'),
+  ('accrual_templates','name'),('accrual_templates','description'),('accrual_openings','statement'),('accrual_openings','reason'),('accrual_openings','reopenReason'),
+  ('company_settings','signerName'),('invoices','companySnapshot'),
   ('integration_events','requestBody');
 -- Tabel yang dikosongkan oleh penyamaran (mode=angka saja).
 CREATE TEMP TABLE kecuali_tabel (tbl text);

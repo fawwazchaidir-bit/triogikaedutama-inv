@@ -225,7 +225,8 @@ Yang dilakukan (± detik sampai beberapa menit):
 
 1. **Sebelum:** sidik jari seluruh angka (semua tabel, semua kolom selain kolom pribadi), `db:reconcile`, dan hash **setiap** foto tutup buku dihitung ulang.
 2. **Penyamaran** (satu transaksi): nama/kontak/alamat/telepon/email/NPWP pelanggan & pemasok dan salinannya di invoice, tagihan, audit log, catatan,
-   keterangan mutasi bank; bukti bayar diganti PDF kosong; password & 2FA salinan produksi dimatikan; sesi, langganan notifikasi, dan kredensial
+   keterangan mutasi bank; **nama & email staf** (riwayat tampil sebagai `Pengguna-XXXXXXXX`), nama penandatangan, berkas tanda tangan; catatan
+   administratif (rekening koran, pajak tahunan, akun kas, templat & saldo awal akrual) diganti seluruhnya; bukti bayar diganti PDF kosong; password & 2FA salinan produksi dimatikan; sesi, langganan notifikasi, dan kredensial
    integrasi produksi dinonaktifkan. **Tidak menyentuh** nominal, tanggal, nomor invoice, akun, status, foto/hash tutup buku.
 3. **Sesudah:** sidik jari angka **identik**, `db:reconcile` bersih, hash foto identik & cocok, **0** nilai pribadi asli tersisa, penyamaran kedua tidak
    mengubah apa pun (idempoten).

@@ -8,6 +8,8 @@
 --   • pelanggan: nama, nama ternormalisasi, kontak, alamat, telepon, email, NPWP, catatan internal; salinannya di invoice
 --     (customerNameSnapshot, customerSnapshot) dan nama yang muncul di teks bebas (audit log, catatan, keterangan, mutasi bank, …);
 --   • pemasok: nama, kontak, alamat, telepon, email, NPWP (+ salinan di tagihan pemasok); penerima (payee) entri kas;
+--   • staf: nama & email pengguna (kecuali akun tim staging), email pelaku di audit log, nama penandatangan (pengaturan + salinan di invoice),
+--     berkas tanda tangan (diganti gambar kosong) — audit T17-2;
 --   • email & nomor telepon Indonesia di semua teks bebas; kata-kata nama pada keterangan mutasi rekening koran;
 --   • isi berkas bukti bayar/pengeluaran (diganti PDF kosong; logo/cap/tanda tangan lembaga TIDAK diubah);
 --   • akses produksi yang ikut tersalin: password & 2FA semua pengguna dimatikan, sesi/tantangan login/kode pemulihan/langganan
@@ -72,6 +74,14 @@ $f$;
 
 CREATE FUNCTION pg_temp.isi(asli text, ganti text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$
   SELECT CASE WHEN asli IS NULL OR btrim(asli) = '' THEN asli ELSE ganti END
+$f$;
+
+-- Akun tim staging (dibuat dengan `npm run user:create` sesudah penyamaran) tidak disentuh saat skrip dijalankan ulang.
+CREATE FUNCTION pg_temp.akun_staging(email text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $f$
+  SELECT email LIKE '%.staging@%' OR email LIKE '%+staging@%'
+$f$;
+CREATE FUNCTION pg_temp.email_staf(id uuid) RETURNS text LANGUAGE sql IMMUTABLE AS $f$
+  SELECT 'pengguna-' || lower(pg_temp.hx('Pengguna:' || id::text)) || '@contoh.invalid'
 $f$;
 
 -- Email & telepon di teks bebas. Pengganti konstan yang juga cocok dengan pola → menjalankan ulang tidak mengubah apa pun.
@@ -147,6 +157,13 @@ $q$);
 SELECT pg_temp.bila_ada(ARRAY['vendors'], $q$
 INSERT INTO peta SELECT "contactName", 'Kontak-' || pg_temp.hx('KontakPemasok:' || id::text) FROM vendors WHERE "contactName" IS NOT NULL
 $q$);
+-- Staf (T17-2): nama & email pengguna produksi, nama penandatangan.
+INSERT INTO peta SELECT name, 'Pengguna-' || pg_temp.hx('Pengguna:' || id::text) FROM users WHERE NOT pg_temp.akun_staging(email);
+INSERT INTO peta SELECT email, pg_temp.email_staf(id) FROM users WHERE NOT pg_temp.akun_staging(email) AND email NOT LIKE '%@contoh.invalid';
+INSERT INTO peta SELECT "signerName", 'Penandatangan-' || pg_temp.hx('Penandatangan:' || lower(btrim("signerName"))) FROM company_settings
+  WHERE "signerName" IS NOT NULL AND btrim("signerName") <> '';
+INSERT INTO peta SELECT DISTINCT i."companySnapshot"->>'signerName', 'Penandatangan-' || pg_temp.hx('Penandatangan:' || lower(btrim(i."companySnapshot"->>'signerName')))
+  FROM invoices i WHERE jsonb_typeof(i."companySnapshot") = 'object' AND COALESCE(i."companySnapshot"->>'signerName', '') <> '';
 INSERT INTO peta SELECT DISTINCT payee, 'Penerima-' || pg_temp.hx('Penerima:' || lower(btrim(payee))) FROM cash_entries
   WHERE payee IS NOT NULL AND payee !~ '^Penerima-[0-9A-F]{8}$';
 
@@ -176,7 +193,7 @@ INSERT INTO peta SELECT j.v, 'Penerima-' || pg_temp.hx('Penerima:' || lower(btri
 
 -- Buang entri yang tidak aman/berguna: terlalu pendek, angka saja, sudah samaran, atau termuat di samaran lain (mencegah ulang tanpa akhir).
 DELETE FROM peta WHERE lama IS NULL OR length(btrim(lama)) < 4 OR lama ~ '^[0-9 .,/-]+$' OR lama = baru
-   OR lama LIKE '%disamarkan%' OR lama ~ '(Pelanggan|Pemasok|Kontak|Penerima)-[0-9A-F]{8}$' OR lama LIKE '%@contoh.invalid';
+   OR lama LIKE '%disamarkan%' OR lama LIKE '%@contoh.invalid' OR lama ~ '(Pelanggan|Pemasok|Kontak|Penerima|Pengguna|Penandatangan)-[0-9A-F]{8}$';
 DELETE FROM peta p WHERE EXISTS (SELECT 1 FROM peta q WHERE strpos(q.baru, p.lama) > 0);
 -- Satu nama lama → satu samaran (bila nama sama dipakai dua pelanggan, pakai samaran pertama secara stabil).
 CREATE TEMP TABLE peta_u ON COMMIT DROP AS
@@ -239,15 +256,27 @@ UPDATE stored_files SET
   data = convert_to('%PDF-1.4' || chr(10) || '% Bukti disamarkan untuk staging' || chr(10) || '%%EOF', 'UTF8'),
   "originalName" = 'bukti-disamarkan.pdf', "mimeType" = 'application/pdf'
  WHERE kind IN ('PAYMENT_PROOF', 'EXPENSE_PROOF') AND "originalName" <> 'bukti-disamarkan.pdf';
+-- Tanda tangan (T17-2): gambar PNG transparen 1×1 — PDF tetap dapat dibuat, coretan tangan asli tidak tersalin. Logo & cap lembaga tetap.
+UPDATE stored_files SET
+  data = decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64'),
+  "originalName" = 'tanda-tangan-disamarkan.png', "mimeType" = 'image/png'
+ WHERE kind = 'SIGNATURE' AND "originalName" <> 'tanda-tangan-disamarkan.png';
 UPDATE stored_files SET size = length(data), sha256 = encode(sha256(data), 'hex')
- WHERE kind IN ('PAYMENT_PROOF', 'EXPENSE_PROOF') AND (size <> length(data) OR sha256 <> encode(sha256(data), 'hex'));
+ WHERE kind IN ('PAYMENT_PROOF', 'EXPENSE_PROOF', 'SIGNATURE') AND (size <> length(data) OR sha256 <> encode(sha256(data), 'hex'));
 
 -- ── 3. Akses & kanal keluar yang ikut tersalin dari produksi ───────────────
 -- Password produksi tidak berlaku di staging; 2FA produksi dienkripsi DATA_ENCRYPTION_KEY produksi (tak terbaca di staging) → dimatikan.
 -- Akun tim staging dibuat ulang dengan `npm run user:create` (alamat email khusus staging) — lihat docs/RUNBOOK-STAGING-UAT.md.
 UPDATE users SET "passwordHash" = '!dinonaktifkan-di-staging', "twoFactorEnabled" = false, "twoFactorSecretEnc" = NULL,
                  "twoFactorEnabledAt" = NULL, "twoFactorLastStep" = NULL
- WHERE "passwordHash" <> '!dinonaktifkan-di-staging' AND id NOT IN (SELECT id FROM users WHERE email LIKE '%.staging@%' OR email LIKE '%+staging@%');
+ WHERE "passwordHash" <> '!dinonaktifkan-di-staging' AND NOT pg_temp.akun_staging(email);
+-- Identitas staf (T17-2). Peran, status aktif, dan ID tetap (jejak "siapa menyetujui" tetap terbaca sebagai Pengguna-XXXXXXXX).
+UPDATE audit_logs a SET "actorEmail" = pg_temp.email_staf(u.id)
+  FROM users u WHERE a."actorId" = u.id AND NOT pg_temp.akun_staging(u.email) AND a."actorEmail" IS DISTINCT FROM pg_temp.email_staf(u.id);
+UPDATE audit_logs SET "actorEmail" = 'email@contoh.invalid'
+ WHERE "actorId" IS NULL AND "actorEmail" LIKE '%@%' AND "actorEmail" NOT LIKE '%@contoh.invalid';
+UPDATE users SET name = 'Pengguna-' || pg_temp.hx('Pengguna:' || id::text), email = pg_temp.email_staf(id)
+ WHERE NOT pg_temp.akun_staging(email) AND (name, email) IS DISTINCT FROM ('Pengguna-' || pg_temp.hx('Pengguna:' || id::text), pg_temp.email_staf(id));
 DELETE FROM sessions WHERE "userId" IN (SELECT id FROM users WHERE "passwordHash" = '!dinonaktifkan-di-staging');
 DELETE FROM login_challenges WHERE "userId" IN (SELECT id FROM users WHERE "passwordHash" = '!dinonaktifkan-di-staging');
 DELETE FROM two_factor_recovery_codes WHERE "userId" IN (SELECT id FROM users WHERE "passwordHash" = '!dinonaktifkan-di-staging');
@@ -281,6 +310,10 @@ INSERT INTO sasaran VALUES
   ('accounting_period_accrual_snapshots','note',false), ('accounting_period_accrual_snapshots','acknowledged',true),
   ('payment_account_checks','reason',false), ('payment_account_checks','evidence',true), ('payment_reversal_reviews','reason',false),
   ('payment_test_data_reviews','reason',false), ('payment_test_data_reviews','evidence',true), ('prepaid_schedules','reason',false),
+  ('bank_statements','label',false), ('bank_statements','reopenReason',false), ('bank_statements','archiveReason',false),
+  ('tax_year_inputs','note',false), ('cash_accounts','notes',false), ('accrual_templates','name',false), ('accrual_templates','description',false),
+  ('accrual_openings','statement',true), ('accrual_openings','reason',false), ('accrual_openings','reopenReason',false),
+  ('company_settings','signerName',false), ('invoices','companySnapshot',true),
   ('revenue_recognition_plans','reason',false), ('request_tombstones','summary',false), ('notification_outbox','title',false), ('notification_outbox','body',false);
 -- Tabel modul integrasi yang belum ada di `main` (PR #7/#15) ikut bila sudah terpasang: isi permintaan memuat nama/email/telepon pembeli (#120).
 INSERT INTO sasaran SELECT 'integration_events', 'requestBody', true WHERE to_regclass('public.integration_events') IS NOT NULL
@@ -325,6 +358,50 @@ BEGIN
   RAISE NOTICE '[penyamaran] teks bebas: % pembaruan baris', total;
 END $$;
 
+-- Catatan administratif (T17-2): nama orang yang tidak terdaftar sebagai pelanggan/pemasok/staf tidak dapat dikenali otomatis, dan isi
+-- kolom-kolom ini tidak dibutuhkan untuk mencocokkan angka → DIGANTI SELURUHNYA (teks tetap; memenuhi CHECK panjang minimal).
+SELECT pg_temp.bila_ada(ARRAY['bank_statements'], $q$
+UPDATE bank_statements SET
+  label = CASE WHEN label IS NULL THEN NULL ELSE 'Rekening koran ' || "periodStart" || ' s.d. ' || "periodEnd" END,
+  note = pg_temp.isi(note, '[catatan disamarkan untuk staging]'),
+  "reopenReason" = pg_temp.isi("reopenReason", '[alasan disamarkan untuk staging]'),
+  "archiveReason" = pg_temp.isi("archiveReason", '[alasan disamarkan untuk staging]')
+ WHERE (label, note, "reopenReason", "archiveReason") IS DISTINCT FROM (
+  CASE WHEN label IS NULL THEN NULL ELSE 'Rekening koran ' || "periodStart" || ' s.d. ' || "periodEnd" END,
+  pg_temp.isi(note, '[catatan disamarkan untuk staging]'), pg_temp.isi("reopenReason", '[alasan disamarkan untuk staging]'),
+  pg_temp.isi("archiveReason", '[alasan disamarkan untuk staging]'))
+$q$);
+UPDATE tax_year_inputs SET note = '[catatan disamarkan untuk staging]' WHERE COALESCE(btrim(note), '') <> '' AND note <> '[catatan disamarkan untuk staging]';
+UPDATE cash_accounts SET notes = '[catatan disamarkan untuk staging]' WHERE COALESCE(btrim(notes), '') <> '' AND notes <> '[catatan disamarkan untuk staging]';
+SELECT pg_temp.bila_ada(ARRAY['accrual_templates'], $q$
+UPDATE accrual_templates SET
+  name = CASE kind::text WHEN 'ACCRUED_EXPENSE' THEN 'Beban masih harus dibayar' ELSE 'Pendapatan masih harus diterima' END || ' #' || pg_temp.hx('Templat:' || id::text),
+  description = pg_temp.isi(description, '[keterangan disamarkan untuk staging]')
+ WHERE name !~ ' #[0-9A-F]{8}$' OR description IS DISTINCT FROM pg_temp.isi(description, '[keterangan disamarkan untuk staging]')
+$q$);
+-- Saldo awal akrual: `snapshot`/`snapshotHash` TIDAK disentuh (di-hash). `statement` = pernyataan Finance Manager: nilai teks yang memuat spasi
+-- (kalimat bebas) diganti; id, tanggal, angka, dan boolean tetap. Alasan buka/kunci diganti seluruhnya.
+CREATE FUNCTION pg_temp.json_kalimat(j jsonb) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $f$
+DECLARE r jsonb;
+BEGIN
+  CASE jsonb_typeof(j)
+    WHEN 'string' THEN RETURN CASE WHEN j #>> '{}' ~ '\s' AND j #>> '{}' <> '[disamarkan]' THEN to_jsonb('[disamarkan]'::text) ELSE j END;
+    WHEN 'array' THEN
+      SELECT COALESCE(jsonb_agg(pg_temp.json_kalimat(e) ORDER BY o), '[]'::jsonb) INTO r FROM jsonb_array_elements(j) WITH ORDINALITY AS a(e, o); RETURN r;
+    WHEN 'object' THEN
+      SELECT COALESCE(jsonb_object_agg(k, pg_temp.json_kalimat(v)), '{}'::jsonb) INTO r FROM jsonb_each(j) AS e(k, v); RETURN r;
+    ELSE RETURN j;
+  END CASE;
+END $f$;
+SELECT pg_temp.bila_ada(ARRAY['accrual_openings'], $q$
+UPDATE accrual_openings SET
+  statement = pg_temp.json_kalimat(statement),
+  reason = '[alasan disamarkan untuk staging]',
+  "reopenReason" = pg_temp.isi("reopenReason", '[alasan disamarkan untuk staging]')
+ WHERE statement IS DISTINCT FROM pg_temp.json_kalimat(statement) OR reason <> '[alasan disamarkan untuk staging]'
+    OR "reopenReason" IS DISTINCT FROM pg_temp.isi("reopenReason", '[alasan disamarkan untuk staging]')
+$q$);
+
 -- Kata-kata nama pada keterangan mutasi rekening koran.
 UPDATE bank_statement_lines SET description = pg_temp.mutasi_bank(description) WHERE description IS DISTINCT FROM pg_temp.mutasi_bank(description);
 
@@ -344,7 +421,7 @@ BEGIN
                'buyerEmail','buyerPhone','customerEmail','customerPhone','participantName','participantEmail','participantPhone','nik','vendorNpwp',
                'vendorNpwpSnapshot','customerNpwp')
          OR (sembunyikan_name AND k IN ('name','normalizedName','customerName','customerNameSnapshot','vendorName','vendorNameSnapshot','vendor','fullName')))
-       AND v #>> '{}' NOT LIKE '%disamarkan%' AND v #>> '{}' !~ '(Pelanggan|Pemasok|Kontak|Penerima)-[0-9A-F]{8}$' AND v #>> '{}' NOT LIKE '%@contoh.invalid'
+       AND v #>> '{}' NOT LIKE '%disamarkan%' AND v #>> '{}' !~ '(Pelanggan|Pemasok|Kontak|Penerima|Pengguna|Penandatangan)-[0-9A-F]{8}$' AND v #>> '{}' NOT LIKE '%@contoh.invalid'
        AND v #>> '{}' !~ '^0800-' THEN
       r := r || jsonb_build_object(k, '[disamarkan]');
     ELSE
@@ -376,7 +453,8 @@ SELECT
   (SELECT count(*) FROM customers WHERE email IS NOT NULL AND email NOT LIKE '%@contoh.invalid') AS "email pelanggan tersisa",
   pg_temp.hitung('vendors', $q$SELECT count(*) FROM vendors WHERE name !~ 'Pemasok-[0-9A-F]{8}$'$q$) AS "pemasok tersisa",
   (SELECT count(*) FROM invoices i JOIN customers c ON c.id = i."customerId" WHERE i."customerNameSnapshot" <> c.name) AS "invoice tersisa",
-  (SELECT count(*) FROM users WHERE "passwordHash" <> '!dinonaktifkan-di-staging') AS "pengguna masih bisa login";
+  (SELECT count(*) FROM users WHERE "passwordHash" <> '!dinonaktifkan-di-staging') AS "pengguna masih bisa login",
+  (SELECT count(*) FROM users WHERE NOT pg_temp.akun_staging(email) AND email NOT LIKE '%@contoh.invalid') AS "staf tersisa";
 
 COMMIT;
 \echo '[penyamaran] SELESAI (transaksi di-commit). Lanjutkan: npm run db:reconcile dan scripts/staging/verifikasi-penyamaran.sh.'
