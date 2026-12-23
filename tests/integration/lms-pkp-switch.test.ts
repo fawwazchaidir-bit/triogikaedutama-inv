@@ -80,7 +80,7 @@ describe("LMS-F7 (a): saklar status PKP manual", () => {
     await prisma.companySettings.update({ where: { id: 1 }, data: { isPkp: true } });
     expect((await getPkpStatus(fx.staff)).mismatch).toBe(true);
     // Saklar TIDAK mengubah profil pajak lama, dan profil pajak lama tetap menahan integrasi (gagal-aman).
-    expect(await isPkpForIntegration(prisma, D(20))).toEqual({ pkp: true, source: "profile" });
+    expect(await prisma.$transaction((tx) => isPkpForIntegration(tx, D(20)))).toEqual({ pkp: true, source: "profile" });
   });
 
   it("SQL langsung: UPDATE/DELETE ditolak (append-only); seq berlompat, pelaku Finance Manager, dan pengguna sistem ditolak trigger; alasan pendek ditolak CHECK", async () => {
@@ -124,6 +124,22 @@ describe("LMS-F7 (c): saklar PKP menahan pesanan web bertanggal sejak tanggal be
   it("saklar PKP berlaku di masa depan tidak menahan pesanan hari ini", async () => {
     await recordPkpStatusChange(fx.admin, change({ effectiveDate: D(-3) }));
     expect((await post(payload({ payment: { paidAt: `${D(1)}T09:00:00+07:00` } }))).status).toBe(201);
+  });
+});
+
+describe("LMS-R4: balapan saklar PKP vs pesanan masuk (audit PR #15 T15-4)", () => {
+  it("perubahan PKP berlaku D(1) sedang dicatat (transaksi belum commit) saat pesanan web bertanggal D(1) masuk → pesanan MENUNGGU lalu ditolak TAX_PROFILE_MISMATCH, bukan invoice tanpa PPN", async () => {
+    const holding = prisma.$transaction(async (tx) => {
+      await tx.pkpStatusChange.create({ data: { seq: 1, isPkp: true, effectiveDate: new Date(`${D(1)}T00:00:00Z`), reason: "Pengukuhan PKP (uji balapan)", createdById: fx.admin.userId } });
+      await new Promise((r) => setTimeout(r, 1_500));
+    }, { timeout: 15_000 });
+    await new Promise((r) => setTimeout(r, 300));
+    const p = payload({ payment: { paidAt: `${D(1)}T09:00:00+07:00` } });
+    const r = await post(p);
+    await holding;
+    expect(r.status, JSON.stringify(r.body)).toBe(422);
+    expect(r.body.error?.reason).toBe("TAX_PROFILE_MISMATCH");
+    expect(await prisma.invoice.count({ where: { externalSource: "web-utama" } })).toBe(0);
   });
 });
 

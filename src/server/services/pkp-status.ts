@@ -69,7 +69,10 @@ export async function pkpSwitchAt(db: Pick<Tx, "pkpStatusChange">, date: string)
  * Pengaman integrasi #110/#129(c): lembaga dianggap PKP untuk invoice bertanggal `date` bila profil pajak lama menandai PKP ATAU saklar PKP aktif pada tanggal itu.
  * Gagal-aman: dua sumber, salah satu cukup untuk menolak. `source` menjelaskan sumbernya untuk pesan penolakan.
  */
-export async function isPkpForIntegration(db: Pick<Tx, "companySettings" | "pkpStatusChange">, date: string): Promise<{ pkp: boolean; source: "profile" | "switch" | null }> {
+export async function isPkpForIntegration(db: Tx, date: string): Promise<{ pkp: boolean; source: "profile" | "switch" | null }> {
+  // [LMS-R4, audit PR #15 T15-4] Kunci SHARE pada tabel saklar sampai transaksi pemrosesan selesai: pencatatan perubahan PKP (SHARE ROW EXCLUSIVE / INSERT) yang sedang
+  // berjalan ditunggu dulu, dan perubahan baru menunggu pesanan ini selesai — tidak ada invoice tanpa PPN yang lolos di sela "baca saklar" dan "commit" (#129(c) mutlak).
+  await db.$executeRaw`LOCK TABLE "pkp_status_changes" IN SHARE MODE`;
   const s = await db.companySettings.findUnique({ where: { id: 1 }, select: { isPkp: true } });
   if (s?.isPkp) return { pkp: true, source: "profile" };
   if ((await pkpSwitchAt(db, date)) === true) return { pkp: true, source: "switch" };

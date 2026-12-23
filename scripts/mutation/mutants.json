@@ -3328,5 +3328,18 @@
         "file": "tests/integration/lms-sales.test.ts"
       }
     ]
+  },
+  {
+    "id": "LMS-R4-lock",
+    "why": "saklar PKP dibaca tanpa kunci (pesanan lolos di sela pencatatan PKP)",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "  await db.$executeRaw`LOCK TABLE \"pkp_status_changes\" IN SHARE MODE`;\n",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-pkp-switch.test.ts"
+      }
+    ]
   }
 ]
