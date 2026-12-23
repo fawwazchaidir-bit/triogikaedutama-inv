@@ -11,6 +11,7 @@ import { writeAudit } from "../audit";
 import { lockInvoice } from "./invoice-lock";
 import { findSimilarReceipts, lockReceiptDup, type SimilarReceiptDto } from "./receipt-dup";
 import { requireMoneyAccount } from "./cash-accounts";
+import { assertClearingPaymentAllowed } from "./integration-clearing-accounts";
 import { derivePaymentStatus } from "@/lib/finance/calculate";
 import { vatForPayment } from "@/lib/accounting/tax";
 import { isValidIsoDate } from "@/lib/finance/due-date";
@@ -35,6 +36,8 @@ import type { Paged, PaymentDto } from "@/lib/types";
  *    Kolom cache invoices.paidAmount/balanceAmount/paymentStatus diperbarui di transaksi yang SAMA,
  *    di bawah kunci baris invoice. `npm run db:reconcile` memverifikasi cache == ledger.
  *  • Pembayaran melebihi sisa tagihan DITOLAK (tidak ada mekanisme kelebihan bayar tanpa otorisasi khusus).
+ *  • AKUN PENAMPUNG payment gateway (#108; R7-G3, keputusan CEO #145 (b)): `recordPayment` (pencatatan MANUAL) ke akun penampung hanya untuk invoice asal website (`externalSource` terisi) — `assertClearingPaymentAllowed`,
+ *    sesudah `requireMoneyAccount`. Tidak dipagari: pembayaran mesin integrasi (`insertPaymentRowTx` via `recordWebPayment`), refund, dan pembalikan pembayaran/refund (memperbaiki yang sudah sah).
  */
 
 /** SOP K-11 (8 Des 2026): pelanggan mentransfer melebihi sisa tagihan setelah nota kredit. */
@@ -283,7 +286,11 @@ export async function recordPayment(actor: Actor, raw: unknown, opts: { requireK
       throw Errors.validation("Alasan pencatatan terpisah wajib diisi (minimal 5 karakter).", { duplicateReason: "Wajib diisi, minimal 5 karakter" });
     }
     const overrideReason = anySimilar ? input.duplicateReason!.trim() : null;
+    // R7-G3 (keputusan CEO #145 (b)): pada akun PENAMPUNG payment gateway (#108) pembayaran MANUAL hanya untuk invoice asal website (`externalSource` terisi) — pelunasan yang belum otomatis (#143). Invoice
+    // lokal ditolak 422 (kolom cashAccountId). URUTAN KUNCI: pagar (baris kedua di bawah) SESUDAH `requireMoneyAccount` (mengunci akun FOR SHARE; penetapan memegang baris itu FOR UPDATE) agar penanda dibaca
+    // setelah penetapan yang sedang berjalan selesai (READ COMMITTED) — jangan dipindah ke atas kunci. Pagar ini sengaja di sini, BUKAN di `requireMoneyAccount` (dipakai bersama jalur mesin `recordWebPayment` dan refund yang tidak dipagari).
     const cashAccountId = (await requireMoneyAccount(tx, input.cashAccountId, input.paymentDate, { noun: "penerimaan pembayaran", confirmOpeningDate: input.confirmOpeningDate })).id;
+    await assertClearingPaymentAllowed(tx, { cashAccountId, invoice: { id: inv.id, number: inv.number, externalSource: inv.externalSource }, channel: "PAYMENT" });
     const row = await insertPaymentRowTx(tx, {
       invoiceId: inv.id, settled,
       data: {

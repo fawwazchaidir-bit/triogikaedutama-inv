@@ -655,7 +655,7 @@ describe("pembukuan: jurnal, neraca saldo, kas, pemeriksaan pembayaran, refund/p
 
   it("entri kas manual yang MIRIP → pembayaran mesin tetap tercatat dengan duplicateOverrideReason (AUTO:…) dan masuk audit; mesin pemeriksaan menandainya sebagai kemungkinan ganda (keputusan D7), bukan menolak", async () => {
     const cash = await createEntry(fx.finance, {
-      requestKey: randomUUID(), entryDate: D(4), cashAccountId: acct, counterAccountId: fx.coa["4-2200"], direction: "IN", amount: 1_000_000, description: "Setoran lain yang mirip",
+      requestKey: randomUUID(), entryDate: D(4), cashAccountId: acct, counterAccountId: fx.coa["4-2100"], direction: "IN", amount: 1_000_000, description: "Setoran lain yang mirip",
     }, { requireKey: true });
     const p = payload();
     const r = await post(p);
@@ -679,7 +679,7 @@ describe("pembukuan: jurnal, neraca saldo, kas, pemeriksaan pembayaran, refund/p
   it("sebaliknya: entri kas manual yang mirip dengan pembayaran mesin DITAHAN pengamannya (DUPLICATE_SUSPECTED) — pembayaran mesin ikut dihitung sebagai penerimaan serupa", async () => {
     await post(payload());
     const e = await createEntry(fx.finance, {
-      requestKey: randomUUID(), entryDate: D(2), cashAccountId: acct, counterAccountId: fx.coa["4-2200"], direction: "IN", amount: 1_000_000, description: "Setoran mirip",
+      requestKey: randomUUID(), entryDate: D(2), cashAccountId: acct, counterAccountId: fx.coa["4-2100"], direction: "IN", amount: 1_000_000, description: "Setoran mirip",
     }, { requireKey: true }).then(() => null, (x: unknown) => x as AppError);
     expect(e).toBeInstanceOf(AppError);
     expect(e!.code).toBe("DUPLICATE_SUSPECTED");

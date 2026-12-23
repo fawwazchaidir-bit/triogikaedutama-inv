@@ -9,7 +9,7 @@ import { actorCan, assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import { loadStmtData } from "./finance-data";
-import { assertCoaFreeOfClearingAccounts } from "./integration-clearing-accounts";
+import { assertClearingOpeningUnchanged, assertCoaFreeOfClearingAccounts } from "./integration-clearing-accounts";
 import { accountBalance } from "@/lib/accounting/statements";
 import { isValidIsoDate } from "@/lib/finance/due-date";
 import { formatRupiah } from "@/lib/finance/money";
@@ -23,6 +23,8 @@ import type { CashAccountDto, CashAccountOptionDto } from "@/lib/finance-types";
  * ═══════════ AKUN KAS & BANK ═══════════
  * Saldo = saldo awal (diinput manual) + mutasi bertanggal ≥ tanggal saldo awal. Tanggal saldo awal terkunci setelah ada mutasi.
  * Mengubah saldo awal setelah ada mutasi diizinkan hanya dengan alasan (tercatat di audit log).
+ * AKUN PENAMPUNG payment gateway (#108; R7-G3, keputusan CEO #145 (c)): saldo awal dan tanggal saldo awalnya TIDAK dapat diubah (`assertClearingOpeningUnchanged` di `updateCashAccount`, sesudah `FOR UPDATE` baris akun;
+ * nilai yang sama bukan perubahan). Pagar entri kas/pembayaran manual ada di `createEntryTx` / `recordPayment` / `assertDpDetails`; `requireMoneyAccount` di bawah sengaja TANPA pagar (dipakai bersama jalur mesin dan refund).
  */
 
 const include = { coaAccount: { select: { code: true, name: true } } } satisfies Prisma.CashAccountInclude;
@@ -137,9 +139,14 @@ export async function updateCashAccount(actor: Actor, id: string, raw: unknown):
   const today = todayIso(env().APP_TIMEZONE);
   await transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('cash_account_defaults'))`;
+    // R7-G3 (keputusan CEO #145 (c)): saldo awal dan tanggal saldo awal AKUN PENAMPUNG payment gateway (#108) tidak dapat diubah (nilai yang SAMA dengan yang tersimpan bukan perubahan, jadi formulir Edit yang
+    // selalu mengirim keduanya tetap dapat mengubah nama/catatan/default/aktif). URUTAN KUNCI: pagar (baris keempat di bawah) SESUDAH `FOR UPDATE` baris akun — penetapan (`designateClearingAccount`) memegang
+    // baris yang sama FOR UPDATE, jadi tepat satu menang: ubah dulu → penetapan melihat saldo awal ≠ 0 / jejak lalu menolak; penetapan dulu → di sini penanda sudah terlihat (READ COMMITTED) dan perubahan
+    // ditolak. Hanya membaca penanda. Satu-satunya penulis saldo awal selain pembuatan akun.
     const lock = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM cash_accounts WHERE id = ${id}::uuid FOR UPDATE`;
     if (lock.length === 0) throw Errors.notFound("Akun kas/bank");
     const cur = await tx.cashAccount.findUniqueOrThrow({ where: { id } });
+    await assertClearingOpeningUnchanged(tx, { cashAccountId: id, current: { openingBalance: cur.openingBalance, openingDate: dateToIso(cur.openingDate) }, next: { openingBalance: input.openingBalance !== undefined ? BigInt(input.openingBalance) : undefined, openingDate: input.openingDate } });
     const hasMv = (await movementCount(tx, id)) > 0;
 
     if (input.name && input.name !== cur.name && (await tx.cashAccount.findUnique({ where: { name: input.name }, select: { id: true } }))) {
