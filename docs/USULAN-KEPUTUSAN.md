@@ -396,6 +396,8 @@ Awalan ditetapkan sebelum nomor pertama terbit; sesudah itu tidak dapat diganti 
 | B | Ukur waktu relatif (rasio terhadap berkas acuan berukuran kecil di mesin yang sama) | Tahan beban CPU; perubahan test lebih besar |
 | C | Tanpa perubahan; jalankan ulang job bila gagal | CI kadang merah tanpa sebab di kode |
 
-**Rekomendasi developer:** A, oleh tim PR #7 (pemilik test).
+**Butir kedua (ditemukan di head `d140b23`, run `51225267481`): `tests/integration/integration-retention.test.ts` › "kunci sama + isi BERBEDA sesudah dibersihkan" gagal sekali** (`expected [422, 'VALIDATION'] to deeply equal [422, 'IDEMPOTENCY_KEY_REUSED']`); lulus 3× berturut-turut di lokal dan di run lain. Mekanisme yang cocok: test menggeser `createdAt` baris idempotensi ke 8 hari lalu, sedangkan `machine-route.ts` menjalankan `maybePrune()` secara ACAK (± 0,5% permintaan) yang MENGHAPUS baris `DONE` > 7 hari — bila kebetulan jalan, kunci itu hilang, kiriman berisi beda diproses sebagai kunci baru dan ditolak aturan bisnis (`VALIDATION`). Bukan dari kode LMS. Usul: test itu menstub `Math.random` (atau `maybePrune`) selama kasus kunci kedaluwarsa, oleh tim PR #7.
+
+**Rekomendasi developer:** A untuk butir pertama dan stub acak untuk butir kedua, oleh tim PR #7 (pemilik test).
 
 **Jawaban CEO:** belum ada.
