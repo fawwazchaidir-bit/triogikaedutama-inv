@@ -180,11 +180,15 @@ memberi contoh perintahnya) — keputusan CEO/Administrator.
   membandingkan nilai hash saja (PR #17).
 - **Temuan tambahan (C), paling mendesak:** **tidak ada salinan backup FMS di luar server** (crontab root hanya `hris-backup.sh`; belum diperiksa apakah skrip
   itu juga menyalin FMS). VPS rusak = data dan semua backup hilang bersamaan. STAGING.md §7 mewajibkan salinan luar server.
+  *Diperiksa 23 Des (hanya-baca):* `hris-backup.sh` hanya membackup database HRIS (terenkripsi) ke `/var/backups/trilogika-hris` di server yang sama —
+  **tidak ada salinan luar server untuk FMS maupun HRIS**; alat salin yang terpasang hanya `rsync` (tanpa tujuan). Backup FMS **tidak terenkripsi**
+  (backup HRIS terenkripsi). Di luar cakupan FMS: log HRIS menunjukkan dua proses backup berjalan pada detik yang sama ke nama berkas yang sama
+  (kemungkinan terjadwal ganda: crontab root + `/etc/cron.d/trilogika-hris-backup`) — dilaporkan ke pemilik HRIS, tidak diubah.
 
 **Usulan tambahan untuk CEO:** (1) A tetap direkomendasikan — memasukkan tambalan yang sama ke repo (sesudah pembekuan, audit + CI) agar produksi = repo;
 sampai itu, **dilarang** `git reset --hard`/`stash`/clone ulang di `/opt/trilogika-invoice`, dan setiap deploy memeriksa `git status` (harus tetap ` M Dockerfile`) serta
-log `backup` keesokan harinya; (2) jadwalkan salinan harian `/opt/trilogika-invoice/backups` ke penyimpanan luar server (keputusan Administrator/CEO soal tujuan
-penyimpanan & enkripsi) — tidak menunggu pembekuan karena bukan perubahan aplikasi.
+log `backup` keesokan harinya; (2) jadwalkan salinan harian **terenkripsi** `/opt/trilogika-invoice/backups` (dan backup HRIS) ke penyimpanan luar server — pilihan tujuan:
+object storage S3-kompatibel atau server/NAS kedua lewat `rsync`+SSH (keputusan Administrator/CEO soal tujuan penyimpanan & kunci enkripsi) — tidak menunggu pembekuan karena bukan perubahan aplikasi.
 
 ---
 
