@@ -48,6 +48,10 @@ import { classifyStatus, isFraudAccept, normalizeHeader, type SettlementCsvRow, 
  *     COCOK hanya bila berkas baru juga tidak memuat baris bermasalah. Contoh: riwayat refund 15 Jan + berkas (settlement 20 Jan sah + pending TANPA tanggal) ⇒ SELISIH STATUS_BUKAN_SETTLEMENT, persis
  *     hasil berkas yang sama tanpa riwayat refund. Akibat desain (#134a): pembayaran yang baris lengketnya tergantikan dan yang memuat baris bermasalah biasa mengikuti berkas terakhir, seperti pembayaran
  *     tanpa baris lengket; berkas terakhir yang hanya memuat refund lama yang sudah tergantikan tidak memuat baris bermasalah ⇒ COCOK.
+ *   • URUTAN PENILAIAN SATU BARIS (R7-F5, temuan T2-5, keputusan #134a) — `judgeRow`: refund/chargeback → capture dengan fraud ≠ accept → ID transaksi berbeda → status belum/bukan settlement, tak dikenal,
+ *     atau sel status kosong → nominal. Kabar buruk yang LENGKET (dua pertama) didahulukan atas ID transaksi, sehingga baris refund/chargeback (atau capture challenge/deny) yang membawa ID transaksi LAIN tetap
+ *     REFUND_CHARGEBACK / FRAUD_BUKAN_ACCEPT dan lengket — dulu TRANSAKSI_BERBEDA (non-lengket) sehingga impor ulang laporan lama dapat menghapusnya. Baris selain itu dengan ID berbeda tetap TRANSAKSI_BERBEDA.
+ *     Baris refund ber-ID lain mengikuti semua aturan lengket di atas (peran tanggal F1, penggantian F2, keadaan sama F3) persis seperti refund ber-ID sama.
  *   • Tanpa baris lengket sama sekali, keputusan = `decidePayment` atas baris berkas baru (perilaku lama, tidak berubah).
  *
  * ── KEADAAN SELISIH YANG SAMA (R7-F3, temuan T2-3) — `isSameSelisihState` ──
@@ -94,22 +98,32 @@ export interface RowVerdict { ok: boolean; reason: SettlementReasonCode | null; 
 
 const rp = (n: number) => `Rp${n.toLocaleString("id-ID")}`;
 
-/** Menilai SATU baris laporan terhadap pembayaran yang dikenal. Urutan pemeriksaan = prioritas alasan. */
+/**
+ * Menilai SATU baris laporan terhadap pembayaran yang dikenal. Urutan pemeriksaan = prioritas alasan (R7-F5, temuan T2-5, keputusan #134a):
+ *   1. refund/chargeback            → REFUND_CHARGEBACK  (lengket)
+ *   2. capture dengan fraud ≠ accept → FRAUD_BUKAN_ACCEPT (lengket)
+ *   3. ID transaksi berbeda          → TRANSAKSI_BERBEDA
+ *   4. status belum/bukan settlement, tak dikenal, atau sel status kosong (berkas ber-kolom status)
+ *   5. nominal bruto berbeda
+ * Kabar buruk yang LENGKET (1 dan 2) didahulukan atas ID transaksi: baris refund yang membawa ID transaksi lain tetap kabar refund (sebelumnya TRANSAKSI_BERBEDA, non-lengket, sehingga dapat
+ * terhapus oleh impor ulang laporan lama). Baris selain itu dengan ID berbeda tetap TRANSAKSI_BERBEDA. Rincian alasan 1 dan 2 tidak memuat ID transaksi (sama dengan baris ber-ID sama/tanpa ID).
+ */
 export function judgeRow(expected: ExpectedPayment, row: SettlementCsvRow): RowVerdict {
   const no = (reason: SettlementReasonCode, detail: string): RowVerdict => ({ ok: false, reason, detail });
+  const kind = classifyStatus(row.statusText);
+  if (kind === "REFUND") return no("REFUND_CHARGEBACK", `Status di laporan "${row.statusText}" (nominal ${rp(row.grossAmount)})`);
+  // Kartu: capture hanya sah bila fraud accept (#113). Kolom fraud yang kosong/tidak ada = tidak ada informasi (FMS sudah menolak capture tanpa accept saat menerima kiriman web).
+  // R7-F5: diperiksa sebelum ID transaksi, seperti refund — fraud bukan accept juga alasan lengket.
+  if (kind === "SETTLED" && row.statusText !== null && /^capture/.test(normalizeHeader(row.statusText)) && row.fraudStatusText !== null && !isFraudAccept(row.fraudStatusText)) {
+    return no("FRAUD_BUKAN_ACCEPT", `Status capture dengan fraud status "${row.fraudStatusText}" di laporan`);
+  }
   if (row.transactionId !== null && row.transactionId !== expected.midtransTransactionId) {
     return no("TRANSAKSI_BERBEDA", `ID transaksi di laporan "${row.transactionId}" berbeda dari yang dikirim web "${expected.midtransTransactionId}"`);
   }
-  const kind = classifyStatus(row.statusText);
-  if (kind === "REFUND") return no("REFUND_CHARGEBACK", `Status di laporan "${row.statusText}" (nominal ${rp(row.grossAmount)})`);
   if (kind === "NOT_SETTLED") return no("STATUS_BUKAN_SETTLEMENT", `Status di laporan "${row.statusText}", bukan settlement`);
   if (kind === "UNKNOWN") return no("STATUS_TIDAK_DIKENAL", `Status di laporan "${row.statusText}" tidak dikenali`);
   // R7-E5 (P7R-3): berkas PUNYA kolom status tetapi sel baris ini kosong → baris tidak menyatakan statusnya, bukan bukti. Berkas tanpa kolom status: seperti sebelumnya.
   if (kind === "MISSING" && row.statusColumn) return no("STATUS_TIDAK_DIKENAL", "Sel status kosong pada berkas yang memiliki kolom status (baris ini tidak menyatakan statusnya, bukan bukti)");
-  // Kartu: capture hanya sah bila fraud accept (#113). Kolom fraud yang kosong/tidak ada = tidak ada informasi (FMS sudah menolak capture tanpa accept saat menerima kiriman web).
-  if (kind === "SETTLED" && row.statusText !== null && /^capture/.test(normalizeHeader(row.statusText)) && row.fraudStatusText !== null && !isFraudAccept(row.fraudStatusText)) {
-    return no("FRAUD_BUKAN_ACCEPT", `Status capture dengan fraud status "${row.fraudStatusText}" di laporan`);
-  }
   if (row.grossAmount !== expected.expectedAmount) {
     const hint = expected.programAmount != null && row.grossAmount === expected.programAmount ? " (sama dengan nominal program TANPA biaya layanan — periksa apakah laporan memakai nominal bersih)" : "";
     return no("NOMINAL_BERBEDA", `Nominal di laporan ${rp(row.grossAmount)}, nominal yang dicharge menurut web ${rp(expected.expectedAmount)}, selisih ${rp(row.grossAmount - expected.expectedAmount)}${hint}`);

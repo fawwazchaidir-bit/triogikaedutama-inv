@@ -17,6 +17,7 @@ import { backfillSettlementMatches, importSettlementCsv } from "@/server/service
  *     status asing, ID transaksi lain, sel status kosong) — ada satu ⇒ SELISIH, tidak ada ⇒ COCOK. Berkas terakhir menentukan untuk alasan biasa (#134a), seperti pembayaran tanpa baris lengket.
  *   • Tanpa baris lengket: berkas TERAKHIR yang memuat pembayaran itu menentukan (ada satu baris tidak sah ⇒ SELISIH, selain itu COCOK).
  *   • Pembayaran yang tidak ada di sebuah berkas tidak berubah oleh berkas itu.
+ *   • R7-F5 (T2-5): refund dan capture + challenge yang membawa ID transaksi LAIN (kind RT/CT) adalah baris LENGKET juga (status/fraud didahulukan atas ID transaksi); settlement ber-ID lain (TRX) tetap alasan biasa.
  * Properti yang diperiksa pada banyak permutasi urutan impor atas berkas-berkas yang SAMA: (1) status akhir = oracle; (2) untuk pembayaran yang punya baris lengket di berkas mana pun:
  * (2a) bila bukti seluruhnya TIDAK menggantikan baris lengket ⇒ SELISIH pada SEMUA permutasi; (2b) bila tidak ada baris bermasalah biasa di berkas mana pun ⇒ status akhir IDENTIK pada semua permutasi
  * (tidak bergantung urutan). Pembayaran berbaris lengket TERGANTIKAN yang juga punya baris bermasalah biasa bergantung pada berkas yang terakhir diimpor — itu DESAIN (#134a), bukan cacat: sebelum R7-F2
@@ -24,20 +25,21 @@ import { backfillSettlementMatches, importSettlementCsv } from "@/server/service
  * tersimpan yang berubah) dan jumlah baris tersimpan = jumlah baris berkas.
  */
 
-type Kind = "S" | "C" | "CH" | "CD" | "R" | "CB" | "PR" | "NOM" | "PEND" | "EXP" | "UNK" | "EMP" | "TRX";
+/** R7-F5 (T2-5): RT = refund dan CT = capture + challenge yang membawa ID transaksi LAIN — tetap LENGKET (dipakai hanya oleh uji properti R7-F5 di bawah; daftar KINDS/KINDS2 lama tidak berubah). */
+type Kind = "S" | "C" | "CH" | "CD" | "R" | "CB" | "PR" | "NOM" | "PEND" | "EXP" | "UNK" | "EMP" | "TRX" | "RT" | "CT";
 /** Peran kolom tanggal berkas (R7-F1): S = Settlement Time, T = Transaction Time, U = judul generik "Date" (tak dikenal). */
 type Role = "S" | "T" | "U";
 interface Spec { kind: Kind; date: string | null; role: Role }
-const STICKY: readonly Kind[] = ["CH", "CD", "R", "CB", "PR"];
+const STICKY: readonly Kind[] = ["CH", "CD", "R", "CB", "PR", "RT", "CT"];
 const OK: readonly Kind[] = ["S", "C"];
 const GROSS = 1_004_440;
 
 /** Baris CSV untuk satu spesifikasi: kolom Order ID, Transaction ID, Settlement Time, Gross Amount, Status, Fraud Status. */
 function csvRow(mid: string, s: Spec): string {
-  const trx = s.kind === "TRX" ? `${mid.toLowerCase()}-LAIN` : `${mid.toLowerCase()}-trx`;
+  const trx = s.kind === "TRX" || s.kind === "RT" || s.kind === "CT" ? `${mid.toLowerCase()}-LAIN` : `${mid.toLowerCase()}-trx`;
   const amount = s.kind === "NOM" ? GROSS - 1000 : GROSS;
-  const status = ({ S: "settlement", C: "capture", CH: "capture", CD: "capture", R: "refund", CB: "chargeback", PR: "partial_refund", NOM: "settlement", PEND: "pending", EXP: "expire", UNK: "sedang-diperiksa", EMP: "", TRX: "settlement" } as const)[s.kind];
-  const fraud = ({ C: "accept", CH: "challenge", CD: "deny" } as Partial<Record<Kind, string>>)[s.kind] ?? "";
+  const status = ({ S: "settlement", C: "capture", CH: "capture", CD: "capture", R: "refund", CB: "chargeback", PR: "partial_refund", NOM: "settlement", PEND: "pending", EXP: "expire", UNK: "sedang-diperiksa", EMP: "", TRX: "settlement", RT: "refund", CT: "capture" } as const)[s.kind];
+  const fraud = ({ C: "accept", CH: "challenge", CD: "deny", CT: "challenge" } as Partial<Record<Kind, string>>)[s.kind] ?? "";
   return `${mid},${trx},${s.date ? `${s.date} 03:00:00` : ""},${amount},${status},${fraud}`;
 }
 const DATE_HEADER: Record<Role, string> = { S: "Settlement Time", T: "Transaction Time", U: "Date" };
@@ -236,5 +238,56 @@ describe("properti urutan impor (oracle independen)", () => {
     expect(compared).toBeGreaterThan(300); // semai tetap: 570
     expect(identical).toBeGreaterThan(300); // semai tetap: 449
     expect(byDesign).toBeGreaterThan(2); // semai tetap: 5 (berkas terakhir menentukan terbukti terjangkau)
+  }, 600_000);
+  it("R7-F5 (T2-5, #134a): refund (RT) dan capture + challenge (CT) ber-ID transaksi LAIN lengket seperti yang ber-ID sama — 24 skenario acak × 3 urutan impor (72 permutasi): status akhir = oracle yang sama; tertahan ⇒ SELISIH di semua urutan; tanpa baris bermasalah biasa ⇒ tidak bergantung urutan", async () => {
+    const rand = rng(20261223);
+    // RT/CT sering; TRX (settlement ber-ID lain) tetap alasan BIASA (BAD, non-lengket) sebagai pembanding; daftar KINDS lama di atas tidak diubah
+    const KINDS5: Kind[] = ["S", "S", "S", "C", "C", "RT", "RT", "CT", "R", "CH", "NOM", "TRX"];
+    let permutations = 0, otherIdSticky = 0, held = 0, heldOtherOnly = 0, replacedOtherOnly = 0, plainOnlyOrder = 0;
+    for (let iter = 0; iter < 24; iter++) {
+      const K = 4;
+      const roleRand = rng(930_000 + iter);
+      const fileRoles: Role[] = Array.from({ length: K }, () => pick(roleRand, ROLES));
+      const files: Spec[][][] = mids.map(() => Array.from({ length: K }, (_, f) => {
+        const n = rand() < 0.4 ? 0 : rand() < 0.75 ? 1 : 2;
+        const rows: Spec[] = [];
+        for (let i = 0; i < n; i++) { const sp: Spec = { kind: pick(rand, KINDS5), date: pick(rand, DATES), role: fileRoles[f]! }; if (!rows.some((x) => x.kind === sp.kind)) rows.push(sp); }
+        return rows;
+      }));
+      const texts = Array.from({ length: K }, (_, f) => [hdr(fileRoles[f]!), ...mids.flatMap((m, i) => files[i]![f]!.map((sp) => csvRow(m, sp))), `ASING-F5-${iter}-${f},asing-trx,2027-01-05 03:00:00,1000,settlement,`].join("\n"));
+      const orders = [Array.from({ length: K }, (_, i) => i), shuffle(rand, Array.from({ length: K }, (_, i) => i)), shuffle(rand, Array.from({ length: K }, (_, i) => i))];
+      const results: State[][] = [];
+      for (const order of orders) {
+        await resetSettlement();
+        for (const f of order) await importSettlementCsv(w.fx.admin, { fileName: `f5-iter${iter}-f${f}.csv`, text: texts[f]! });
+        const got = await finalStates();
+        const want = mids.map((_, i) => oracle(files[i]!, order));
+        const bad = got.map((g, i) => (g === want[i] ? null : { mid: mids[i], order, got: g, want: want[i], files: files[i] })).filter(Boolean);
+        expect(bad, `iter ${iter} order ${order.join(",")}`).toEqual([]);
+        results.push(got);
+        permutations++;
+      }
+      mids.forEach((_, i) => {
+        const all = files[i]!.flat();
+        const hasOtherSticky = all.some((sp) => sp.kind === "RT" || sp.kind === "CT");
+        const stickyKinds = all.filter((sp) => verdictOf(sp.kind) === "STICKY");
+        const hasBad = all.some((sp) => verdictOf(sp.kind) === "BAD");
+        if (hasOtherSticky) otherIdSticky++;
+        if (stickyKinds.length === 0) return;
+        const distinct = [...new Set(results.map((r) => r[i]))];
+        const fate = stickyFate(all);
+        // (2a) bukti seluruhnya TIDAK menggantikan baris lengket ⇒ SELISIH pada SEMUA permutasi (juga bila lengketnya hanya refund/fraud ber-ID lain — sebelum R7-F5 itu COCOK pada urutan tertentu)
+        if (fate === "HELD") { held++; if (stickyKinds.every((sp) => sp.kind === "RT" || sp.kind === "CT")) heldOtherOnly++; expect(distinct, `iter ${iter} ${mids[i]} tertahan lengket tetapi tidak SELISIH di semua urutan: ${JSON.stringify(files[i])} → ${results.map((r) => r[i]).join("/")}`).toEqual(["SELISIH"]); }
+        // (2b) tanpa baris bermasalah biasa di berkas mana pun ⇒ identik pada semua permutasi
+        if (!hasBad) { expect(distinct.length, `iter ${iter} ${mids[i]} bergantung urutan: ${JSON.stringify(files[i])} → ${results.map((r) => r[i]).join("/")}`).toBe(1); if (fate === "REPLACED" && stickyKinds.every((sp) => sp.kind === "RT" || sp.kind === "CT")) { replacedOtherOnly++; expect(distinct).toEqual(["COCOK"]); } }
+        else if (distinct.length > 1) plainOnlyOrder++;
+      });
+    }
+    console.log(`[fuzz F5] permutasi=${permutations} pembayaran-dengan-RT/CT=${otherIdSticky} tertahan(2a)=${held} tertahan-hanya-ber-ID-lain=${heldOtherOnly} tergantikan-hanya-ber-ID-lain(COCOK)=${replacedOtherOnly} bergantung-berkas-terakhir(desain)=${plainOnlyOrder}`);
+    expect(permutations).toBe(72);
+    expect(otherIdSticky).toBeGreaterThan(200); // semai tetap: 304
+    expect(held).toBeGreaterThan(200); // semai tetap: 388
+    expect(heldOtherOnly).toBeGreaterThan(60); // semai tetap: 177 — lengketnya HANYA refund/fraud ber-ID lain: inti T2-5 benar-benar terjangkau
+    expect(replacedOtherOnly).toBeGreaterThan(5); // semai tetap: 9 — dan penggantiannya (COCOK) juga terjangkau
   }, 600_000);
 });
