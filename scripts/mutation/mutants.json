@@ -4272,5 +4272,236 @@
         "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-G2-detail-without-id",
+    "why": "R7-G2 (T3-2): rincian REFUND_CHARGEBACK kembali TANPA ID transaksi baris — refund transaksi Y dengan status dan nominal sama dianggap keadaan sama dengan refund transaksi X yang sudah ditinjau Finance; tinjauan lama tetap berlaku padahal ada refund baru yang belum ditinjau",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "detail: isStickyReason(reason) ? `${detail}${stickyIdTag(row)}` : detail });",
+    "replace": "detail: isStickyReason(reason) && reason !== \"REFUND_CHARGEBACK\" ? `${detail}${stickyIdTag(row)}` : detail });",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-fraud-without-id",
+    "why": "R7-G2 (T3-2): rincian FRAUD_BUKAN_ACCEPT kembali TANPA ID transaksi baris — capture challenge transaksi lain dianggap keadaan sama dengan yang sudah ditinjau",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "detail: isStickyReason(reason) ? `${detail}${stickyIdTag(row)}` : detail });",
+    "replace": "detail: isStickyReason(reason) && reason !== \"FRAUD_BUKAN_ACCEPT\" ? `${detail}${stickyIdTag(row)}` : detail });",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-evidence-core-strips-id",
+    "why": "R7-G2 (T3-2): `evidenceCore` membuang tanda ID transaksi dari inti bukti — rincian memuat ID tetapi perbandingan keadaan-sama mengabaikannya, jadi refund/fraud transaksi lain tetap dianggap sama",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "  return s.replace(DETAIL_EXTRA, \"\");",
+    "replace": "  return s.replace(DETAIL_EXTRA, \"\").replace(/, ID transaksi \".*\"$/, \"\");",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-id-only-when-not-web-id",
+    "why": "R7-G2 (T3-2): tanda ID ditulis hanya bila ID baris BERBEDA dari yang dikirim web — refund yang membawa ID web sendiri tidak ikut bukti",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "detail: isStickyReason(reason) ? `${detail}${stickyIdTag(row)}` : detail });",
+    "replace": "detail: isStickyReason(reason) ? `${detail}${row.transactionId === expected.midtransTransactionId ? \"\" : stickyIdTag(row)}` : detail });",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-id-clipped-40",
+    "why": "R7-G2 (T3-2): ID transaksi pada rincian dipotong ke 40 karakter — dua ID berbeda dengan awalan 40 karakter sama dianggap bukti yang sama (pemotongan ID diam-diam)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "evidenceText(row.transactionId)",
+    "replace": "evidenceText(row.transactionId.slice(0, 40))",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-no-escape",
+    "why": "R7-G2 (T3-2): ID ditulis apa adanya tanpa escape tanda pisah panjang — ID yang memuat ' — LENGKET: ' terpotong oleh `evidenceCore` di dalam ID, dan dua ID berbeda dengan awalan sama dianggap bukti yang sama",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "const evidenceText = (s: string): string => s.replace(/\\u2014/g, \"\\\\\\u2014\");",
+    "replace": "const evidenceText = (s: string): string => s;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-no-label-fit",
+    "why": "R7-G2 (T3-2): nama berkas pada penanda letak tidak dipersingkat — nama 200 karakter + ID 100 karakter melampaui 500 karakter dan pemotongan saat disimpan memotong inti bukti/ID atau penanda lengket (bukti sama dianggap berubah, atau ID berbeda dianggap sama)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "const fitLabel = (label: string, room: number): string => (label.length <= room ? label : `${clipText(label, Math.max(room - 1, 0))}…`);",
+    "replace": "const fitLabel = (label: string, room: number): string => label;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-label-room-ignores-count",
+    "why": "R7-G2 (T3-2): sisa tempat nama berkas dihitung tanpa '(+k baris bermasalah lain)' — rincian melampaui 500 karakter pada penanda jumlah/lengket sehingga `evidenceCore` pada rincian tersimpan tidak lagi sama dengan yang utuh",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "${dateText}: ${rep.verdict.detail}${extraText}${DETAIL_LENGKET}`.length)",
+    "replace": "${dateText}: ${rep.verdict.detail}${DETAIL_LENGKET}`.length)",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-label-room-ignores-marker",
+    "why": "R7-G2 (T3-2): sisa tempat nama berkas dihitung tanpa penanda ' — LENGKET: ' (12 karakter) — penanda terpotong di batas 500 sehingga awalan lengket tidak lagi dikenali `evidenceCore`",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "${extraText}${DETAIL_LENGKET}`.length)",
+    "replace": "${extraText}`.length)",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-label-room-off-by-one",
+    "why": "R7-G2 (T3-2): nama berkas dipersingkat ke `room` karakter ditambah '…' (melampaui sisa tempat 1 karakter) — rincian 501 karakter: karakter terakhir penanda lengket terpotong",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "`${clipText(label, Math.max(room - 1, 0))}…`);",
+    "replace": "`${clipText(label, Math.max(room, 0))}…`);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-label-clip-splits-surrogate",
+    "why": "R7-G2 (T3-2): nama berkas dipersingkat dengan `slice` biasa — pasangan surrogate (emoji) terbelah dan rincian tersimpan memuat separuh pasangan (basis data menolak teks UTF-8 tidak sah)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "`${clipText(label, Math.max(room - 1, 0))}…`);",
+    "replace": "`${label.slice(0, Math.max(room - 1, 0))}…`);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-tag-for-all-reasons",
+    "why": "R7-G2 (T3-2): ID transaksi ditulis pada rincian SEMUA alasan, bukan hanya alasan lengket — rincian alasan biasa berubah (tidak ada perubahan perilaku di luar alasan lengket)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "detail: isStickyReason(reason) ? `${detail}${stickyIdTag(row)}` : detail });",
+    "replace": "detail: `${detail}${stickyIdTag(row)}` });",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-tag-for-null-id",
+    "why": "R7-G2 (T3-2): baris tanpa ID transaksi tetap diberi tanda ID kosong (ID \"\") — rincian berkas tanpa kolom ID berbeda dari berkas ber-kolom ID secara tidak perlu dan tanda kosong menyesatkan Finance",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "(row.transactionId === null ? \"\" : `, ID transaksi \"${evidenceText(row.transactionId)}\"`)",
+    "replace": "`, ID transaksi \"${evidenceText(row.transactionId ?? \"\")}\"`",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-rep-oldest-sticky",
+    "why": "R7-G2 (T3-2): baris dasar alasan lengket = baris TERLAMA (bukan terbaru) — refund Y yang lebih baru tidak pernah menjadi baris dasar, jadi ID-nya tidak masuk rincian dan tinjauan atas refund X tetap berlaku",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "(dateOf(b) ?? 0) - (dateOf(a) ?? 0)",
+    "replace": "(dateOf(a) ?? 0) - (dateOf(b) ?? 0)",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-machine-service-reads-settlement-state",
+    "why": "R7-G2 (T3-2): layanan pembayaran peserta (jalur API mesin ke web) mulai mengimpor pembaca status pencocokan settlement — rincian alasan (`reasonDetail`) berisiko keluar lewat respons mesin dan mengubah format kawat v1.2",
+    "file": "src/server/services/participant-payments.ts",
+    "find": "import { createSettlementMatchTx } from \"./integration-settlement\";",
+    "replace": "import { createSettlementMatchTx, loadSettlementStates } from \"./integration-settlement\";",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      }
+    ]
   }
 ]

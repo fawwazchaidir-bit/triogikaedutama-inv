@@ -491,8 +491,13 @@ describe("R7-F5 (T2-5, #134): status refund/chargeback (dan fraud bukan accept) 
     }
     // nominal refund sebagian + ID lain: status tetap didahulukan atas ID dan nominal
     expect(judgeRow(EXP, row({ statusText: "refund", transactionId: OTHER, grossAmount: 500_000 }))).toMatchObject({ ok: false, reason: "REFUND_CHARGEBACK" });
-    // ID sama atau tanpa ID: perilaku lama tidak berubah, dan rincian identik dengan baris ber-ID lain (ID tidak ikut rincian)
-    for (const trx of ["trx-1", null]) expect(judgeRow(EXP, row({ statusText: "refund", transactionId: trx }))).toEqual(judgeRow(EXP, row({ statusText: "refund", transactionId: OTHER })));
+    // ID sama atau tanpa ID: alasannya tetap REFUND_CHARGEBACK (perilaku lama tidak berubah). R7-G2 (T3-2): tes lama milik PR #7 di sini mengunci "rincian identik dengan baris ber-ID lain (ID tidak ikut
+    // rincian)" — itulah cacat T3-2 (refund transaksi Y dianggap keadaan sama dengan refund transaksi X yang sudah ditinjau). Assertion diganti dengan yang SAMA KETATNYA (rincian persis): rincian
+    // lengket memuat ID transaksi baris bila ada, dan tidak memuat apa pun bila baris tanpa ID.
+    const refundBase = 'Status di laporan "refund" (nominal Rp1.004.440)';
+    for (const [trx, tag] of [["trx-1", ', ID transaksi "trx-1"'], [OTHER, `, ID transaksi "${OTHER}"`], [null, ""]] as const) {
+      expect(judgeRow(EXP, row({ statusText: "refund", transactionId: trx })), String(trx)).toEqual({ ok: false, reason: "REFUND_CHARGEBACK", detail: `${refundBase}${tag}` });
+    }
   });
 
   it("judgeRow: baris BUKAN refund dengan ID transaksi lain tetap TRANSAKSI_BERBEDA (non-lengket) — apa pun statusnya, nominalnya, dan kolom fraud-nya", () => {
