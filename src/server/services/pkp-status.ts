@@ -193,12 +193,13 @@ export const salesQuerySchema = z.object({
 /**
  * [LMS-R5, audit PR #15 T15-5, #139] Penjualan per bulan dan asal, dihitung PER TANGGAL KEJADIAN sehingga bulan yang sudah lewat tidak berubah mundur (hanya membaca):
  *  • invoice yang pernah TERBIT (bernomor; status terbit atau batal) dihitung pada tanggal invoicenya;
- *  • pembatalan invoice dikurangkan pada TANGGAL BATAL (WIB; tidak sebelum tanggal invoice — sama dengan buku akrual);
+ *  • pembatalan invoice dikurangkan pada TANGGAL BATAL (APP_TIMEZONE; tidak sebelum tanggal invoice — sama dengan buku akrual);
  *  • nota kredit yang pernah terbit dikurangkan pada tanggal nota kredit, dan pembatalan nota kredit menambah kembali pada tanggal batalnya.
  * Semua nilai di luar PPN. Rentang: 1 Jan – `upTo`.
  */
 async function salesRows(year: number, upTo: string) {
   const from = isoToDate(`${year}-01-01`), to = isoToDate(upTo);
+  const tz = env().APP_TIMEZONE; // [LMS-R8, catatan rendah] zona waktu aplikasi, bukan teks tetap (cancelledAt selalu terisi: CHECK invoices_cancel_info)
   const [sales, cancels, cns, cnCancels] = await Promise.all([
     prisma.$queryRaw<{ month: string; source: string | null; amount: bigint; n: bigint }[]>`
       SELECT to_char("invoiceDate", 'YYYY-MM') AS "month", "externalSource" AS "source", sum("totalAmount" - "taxAmount")::bigint AS "amount", count(*)::bigint AS "n"
@@ -206,7 +207,7 @@ async function salesRows(year: number, upTo: string) {
        GROUP BY 1, 2`,
     prisma.$queryRaw<{ month: string; source: string | null; amount: bigint }[]>`
       SELECT to_char(d, 'YYYY-MM') AS "month", "source", sum("amount")::bigint AS "amount" FROM (
-        SELECT GREATEST(("cancelledAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta')::date, "invoiceDate") AS d, "externalSource" AS "source", "totalAmount" - "taxAmount" AS "amount"
+        SELECT GREATEST(("cancelledAt" AT TIME ZONE 'UTC' AT TIME ZONE ${tz})::date, "invoiceDate") AS d, "externalSource" AS "source", "totalAmount" - "taxAmount" AS "amount"
           FROM invoices WHERE "status" = 'CANCELLED' AND "number" IS NOT NULL AND "cancelledAt" IS NOT NULL) c
        WHERE d BETWEEN ${from} AND ${to} GROUP BY 1, 2`,
     prisma.$queryRaw<{ month: string; amount: bigint }[]>`
