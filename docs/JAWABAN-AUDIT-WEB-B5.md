@@ -285,7 +285,55 @@ Konsekuensi untuk web: **perbaikan dari web wajib memakai kunci baru** (`wp:<ext
 
 ## 5. Koreksi dokumen yang dikerjakan (butir f)
 
-Koreksi dikerjakan pada **commit kedua** paket B5 dan **hanya teks**: tidak ada perubahan kode, katalog `exception-reasons.ts`, atau `docs/panduan/dist` (hasil bangun; dibangun ulang oleh orkestrator). Daftar rinci (berkas, kalimat lama -> baru) ditambahkan di bagian ini bersama commit itu.
+Dikerjakan pada commit kedua paket B5 dan **hanya teks**: tidak ada perubahan kode, katalog `src/lib/integration/exception-reasons.ts`, atau `docs/panduan/dist` (hasil bangun; dibangun ulang oleh orkestrator). Nomor baris dokumen sengaja tidak dikutip karena bergeser; lokasi dinyatakan dengan bagian dan isi. Dasar kode ada di bagian 1 dan 2.
+
+### 5.1 `docs/INTEGRASI-WEB-UTAMA.md` (kontrak)
+
+| No | Lokasi | Lama | Baru |
+|---|---|---|---|
+| K1 | §11 checklist go-live, butir "Kebijakan pengakuan pendapatan per produk diputuskan" | "Bila ya, **Administrator membuat produk `WEB-<id>`** (kode `WEB-` + id program di web; nama, satuan "Peserta", tanpa pajak) **dan menandainya** "Bukan program — diakui saat invoice terbit" (Produk → Pengakuan pendapatan, izin `revenue:reschedule`) **sebelum** pesanan pertama; pembaruan produk oleh web tidak menimpa penanda itu." | "Bila ya, **Administrator atau Finance Manager menandai produk `WEB-<id>`** ... (Produk → `WEB-<id>` → **Edit** → Pengakuan pendapatan → Simpan, izin `revenue:reschedule`) **sesudah produk itu ada**. Produk **tidak dapat dibuat manual** (awalan `WEB-` dicadangkan, R7-C7(b); §8.10 butir 6) ...; urutan yang berlaku **(i)** pesanan pertama program tanpa jadwal ditolak lalu produk ditandai lalu Proses ulang (satu kali per program), atau **(ii)** program yang sudah punya pesanan era kas: produk ditandai sebelum pesanan era akrual pertama. Tidak ada jalur resmi untuk program yang belum pernah terjual (usulan W-12, menunggu CEO) ..." Kalimat berikutnya ("Tanpa keputusan, pesanan program itu masuk Pengecualian `PROGRAM_PERIOD_REQUIRED` ... produknya tetap tersimpan sehingga dapat ditandai kemudian lalu di-**Proses ulang**") **dipertahankan** karena benar. Jadi butir itu **sebagian** benar: hanya bagian membuat atau menandai produk **sebelum** pesanan pertama yang tidak dapat dipenuhi (butir 10 pada tabel Bab 20 menyatakan hal yang sama dan diluruskan di P2) |
+| K2 | §6 "Kebijakan WI-1", butir 1 | "membuka **Produk → `WEB-<id>`** dan mengubah **Pengakuan pendapatan (buku akrual)**" | "membuka **Produk → `WEB-<id>` → Edit** dan mengubah ..." (label tombol) |
+| K3 | §11 butir "Tidak ada produk berawalan `WEB-` buatan manusia" | "(Produk → Ubah, mis. `WEB-17` → `PRG-17`, ..." | "(Produk → Edit, mis. ..." |
+| K4 | §17.6 skenario 21 | "Administrator/Finance Manager mengubah **Pengakuan pendapatan** produk menjadi "diakui saat terbit", lalu **Proses ulang**" | "... membuka **Produk → `WEB-<id>` → Edit**, mengubah **Pengakuan pendapatan** menjadi ..." |
+| K5 | §7 tabel galat, baris `PROGRAM_PERIOD_INVALID` | "... Perbaiki di web lalu kirim ulang dengan kunci baru" | + "Bendera katalog "dapat diperbaiki di FMS" = tidak, tetapi **Proses ulang berhasil bila Finance menandai produk "diakui saat terbit"** (cabang `AT_ISSUE` mendahului cabang terbalik; jadwal terbaliknya lalu diabaikan)" |
+| K6 | §17.6 skenario 23 | "`422 PROGRAM_PERIOD_INVALID` (**tidak** dapat diperbaiki lewat Proses ulang)" | "(bila produk **bukan** "diakui saat terbit": **tidak** dapat diperbaiki lewat Proses ulang; bila produk ditandai, Proses ulang **berhasil** dan baris diakui saat terbit)" |
+| K7 | §17.7 baris `PROGRAM_PERIOD_INVALID` | "... **Kirim ulang** dengan kunci baru (Proses ulang tidak membantu)" | "... **Kirim ulang** dengan kunci baru. **Proses ulang tidak membantu bila produk `WEB-<id>` BUKAN "diakui saat terbit"** (jadwal tersimpan tidak dapat diperbaiki lewat Proses ulang); bila Finance menandai produk itu "diakui saat terbit", Proses ulang **berhasil** (penanda mendahului pemeriksaan terbalik; baris diakui penuh saat terbit)" |
+| K8 | §4 perilaku idempotensi, butir "Hasil handler — termasuk semua error bisnis 4xx" | "Setelah penyebab penolakan diperbaiki (mis. Finance membuka periode), mengirim ulang dengan kunci **yang sama** hanya memutar error lama; wajib pakai kunci baru (`…:r2`)." | "Setelah penyebab penolakan diperbaiki **di FMS** ... dan web mengirim ulang **badan yang identik byte demi byte**, kunci yang sama hanya memutar error lama (`Idempotent-Replay: true`); bila web memperbaiki **badan** (mis. jadwal) tetapi memakai kunci yang sama, jawabannya `422 IDEMPOTENCY_KEY_REUSED` (bukan putar ulang; sidik dari badan mentah). Dalam kedua kasus wajib pakai kunci baru (`…:r2`)." |
+| K9 | §17.8 baris "`PROGRAM_PERIOD_REQUIRED` berulang setelah produk ditandai" | "Mengirim ulang dengan kunci yang sama (memutar galat lama) — pakai `…:r<n>`, atau Finance menekan **Proses ulang**" | "Mengirim ulang **badan yang sama** dengan kunci yang sama (memutar galat lama; badan yang sudah diperbaiki dengan kunci yang sama = `422 IDEMPOTENCY_KEY_REUSED`) — pakai `…:r<n>`, atau ..." |
+| K10 | Kepala dokumen, tabel riwayat versi | (baris terakhir "v1.2 (tahap 3)") | baris baru "v1.2 (B5)": tanpa perubahan kabel, kode, atau migrasi; ringkasan K1-K9 |
+
+### 5.2 `docs/panduan/bab/20-admin-integrasi.md` (Panduan Administrator)
+
+| No | Lokasi | Lama | Baru |
+|---|---|---|---|
+| P1 | 20.6, kotak "Langkah 0" | "ubah kodenya di **Produk → Ubah**" | "**Produk → Edit**" |
+| P2 | 20.6, tabel langkah 10 | "bila pendapatannya diakui saat terbit, **buat produk `WEB-<id program>` lebih dulu** (nama, satuan "Peserta", tanpa pajak) dan **tandai** "Bukan program — diakui saat invoice terbit" **sebelum pesanan pertama**" dan kolom "Menu Produk → Ubah → Pengakuan pendapatan" | "putuskan sebelum go-live apakah pendapatannya diakui saat terbit. **Jangan membuat produk `WEB-<id program>` sendiri** (awalan dicadangkan, Langkah 0): produk lahir otomatis dari pesanan pertama program itu. Bila diakui saat terbit, **tandai** produk itu **SESUDAH** pesanan pertama program tanpa jadwal ditolak ke Pengecualian, lalu **Proses ulang** (satu kali per program). Bila program sudah punya pesanan lolos pada era kas, produknya sudah ada dan dapat ditandai sebelum pesanan era akrual pertama. Usulan W-12 menunggu CEO"; kolom "Menu Produk → **Edit** → Pengakuan pendapatan". Ini meluruskan pertentangan dengan Langkah 0 (R7-E6: tidak boleh ada produk `WEB-<angka>` buatan manusia) |
+| P3 | 20.7, tabel alasan, baris "Jadwal program tidak ada/tidak lengkap" | "(Produk → Pengakuan pendapatan)" | "(Produk → Edit → Pengakuan pendapatan)" |
+
+### 5.3 `docs/panduan/bab/29-pengecualian-integrasi.md` (Panduan Finance Manager dan Administrator)
+
+| No | Lokasi | Lama | Baru |
+|---|---|---|---|
+| P4 | 29.3, baris `PROGRAM_PERIOD_REQUIRED` | "(Produk → ubah **Pengakuan pendapatan (buku akrual)** menjadi ...)" | "(Produk → **Edit** → ubah **Pengakuan pendapatan (buku akrual)** menjadi ...)" |
+| P5 | 29.4, langkah 2 | "... jadi Anda dapat langsung menandainya), memilih **Ubah**, lalu ..." | "... jadi Anda dapat langsung menandainya; ia baru ada setelah pesanan pertama program itu tiba, dan Anda tidak dapat membuatnya lebih dulu karena awalan `WEB-` dicadangkan), memilih **Edit**, lalu ..." |
+| P6 | 29.4, "Hal yang perlu diketahui", butir pertama | (berakhir di "... atau **Tandai selesai**.") | + catatan: untuk *Jadwal program terbalik* (`PROGRAM_PERIOD_INVALID`) Proses ulang ditolak lagi selama produknya bukan "diakui saat terbit"; bila produk ditandai, Proses ulang **berhasil** karena penanda mengalahkan jadwal |
+
+### 5.4 `docs/CATATAN-RILIS-INTEGRASI-WEB.md` (dokumen status: pola coretan)
+
+| No | Lokasi | Lama | Baru |
+|---|---|---|---|
+| C1 | Bagian 3, baris "Keputusan pengakuan pendapatan per produk" | "... **sebelum** pesanan pertama; tanpa itu ..." | "~~**sebelum** pesanan pertama~~ **[koreksi paket B5, 23 Des 2026: ...]**" (kebijakan diputuskan sebelum go-live; produk tidak dapat dibuat atau ditandai sebelum pesanan pertama program yang belum pernah terjual; urutan yang benar; W-12) |
+| C2 | Bagian 7, baris 0b | "(Produk → Ubah, mis. `WEB-17` → `PRG-17`)" | "(~~Produk → Ubah~~ Produk → **Edit**, ...)" |
+| C3 | Bagian 10, butir 19 (baru; commit pertama) | (tidak ada) | butir yang merujuk W-12 dan dokumen ini |
+
+### 5.5 Sengaja tidak diubah (dan alasannya)
+
+- **Katalog `exception-reasons.ts`** (`PROGRAM_PERIOD_INVALID`: `fixableInFms = false`, dan teks perbaikannya): kode; dilarang disentuh paket ini. Pertentangannya diselesaikan di dokumen (K5-K7, P6).
+- **Kontrak §8.10 butir 5** ("`PROGRAM_PERIOD_INVALID` (tidak)"): menyatakan bendera katalog, yang benar; tidak diubah.
+- **Panduan Bab 29, baris `PROGRAM_PERIOD_INVALID` dan kolom "Proses ulang?" = tidak**, serta lampiran Bab 90 (baris `PROGRAM_PERIOD_INVALID`): meniru katalog dan tidak menyatakan "tidak membantu"; ditambah catatan P6, tanpa mengubah barisnya.
+- **`docs/STAGING.md`** (butir pra-deploy PR #7: "Produk → Ubah") dan **komentar kepala `scripts/sql/pra-deploy-produk-web.sql`** ("menu Produk → Ubah"): masih menulis label lama. STAGING.md di luar daftar berkas paket ini dan skrip termasuk `scripts/` (dilarang disentuh); **disarankan dikoreksi pada paket berikutnya**.
+- **`docs/API.md`** ("kunci SAMA memutar jawaban asli"): benar untuk badan identik; tidak diubah.
+- **`docs/panduan/dist/*`** (hasil bangun): tidak disentuh. Bab yang berubah dan menuntut bangun ulang: **Bab 20** (`20-admin-integrasi.md`; hanya Panduan Administrator) dan **Bab 29** (`29-pengecualian-integrasi.md`; Panduan Finance Manager dan Panduan Administrator).
 
 ---
 
