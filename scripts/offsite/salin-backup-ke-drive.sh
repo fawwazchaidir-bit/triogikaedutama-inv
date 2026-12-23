@@ -28,6 +28,7 @@ COBA=0; [ "${1:-}" = "--coba" ] && COBA=1
 : "${RCLONE_CONFIG:?isi RCLONE_CONFIG di $KONFIG}" "${REMOTE:?isi REMOTE di $KONFIG}" "${PENERIMA_AGE:?isi PENERIMA_AGE di $KONFIG}" "${SUMBER:?isi SUMBER di $KONFIG}"
 RETENSI_HARI="${RETENSI_HARI:-30}"; BATAS_UMUR_JAM="${BATAS_UMUR_JAM:-26}"; SIMPAN_MIN="${SIMPAN_MIN:-7}"
 STATUS_FILE="${STATUS_FILE:-/var/lib/trilogika-offsite/status}"; KERJA="${KERJA:-/var/lib/trilogika-offsite/kerja}"
+HASH_TERKIRIM="${HASH_TERKIRIM:-$(dirname "$STATUS_FILE")/hash-terkirim.txt}"
 export RCLONE_CONFIG
 mkdir -p "$(dirname "$STATUS_FILE")" "$KERJA"
 # shellcheck source=scripts/offsite/_notifikasi.sh
@@ -85,6 +86,12 @@ IFS=';' read -r -a DAFTAR <<< "$SUMBER"
 for entri in "${DAFTAR[@]}"; do
   entri="$(echo "$entri" | xargs)"; [ -n "$entri" ] || continue
   IFS='|' read -r NAMA FOLDER POLA <<< "$entri"
+  NAMA="$(echo "$NAMA" | xargs)"; FOLDER="$(echo "$FOLDER" | xargs)"; POLA="$(echo "$POLA" | xargs)"
+  # NAMA menjadi nama subfolder di Drive; kosong/aneh dapat membuat retensi berjalan di akar folder backup → tolak.
+  if ! [[ "$NAMA" =~ ^[a-z0-9-]+$ ]] || [ -z "$FOLDER" ] || [ -z "$POLA" ]; then
+    catat_gagal "entri SUMBER '${entri}' tidak sah: NAMA harus huruf kecil/angka/tanda hubung (mis. fms, hris), folder & pola wajib diisi — dilewati"
+    continue
+  fi
   TUJUAN="${REMOTE%/}/${NAMA}"
   GAGAL_AWAL=${#GAGAL[@]}; TERKIRIM=0
   log "── ${NAMA}: ${FOLDER}/${POLA} → ${TUJUAN}"
@@ -126,6 +133,9 @@ for entri in "${DAFTAR[@]}"; do
     if rclone copy "$SEMENTARA" "$TUJUAN" --immutable --retries 5 --low-level-retries 10 \
        && rclone check "$SEMENTARA" "$TUJUAN" --one-way; then
       log "${NAMA}: ${BARU} arsip baru terkirim & cocok di Drive"; TERKIRIM=$BARU
+      # Catatan hash di LUAR Drive (server ini): SHA-256 setiap berkas .age terkirim — dipakai pulihkan-dari-drive.sh untuk mendeteksi
+      # pasangan .age/.sha256 yang ditanam/diganti di Drive (audit, disarankan). Salin berkas ini ke CEO secara berkala (runbook 8b).
+      ( cd "$SEMENTARA" && for f in *.age; do printf '%s  %s/%s\n' "$(sha256sum "$f" | cut -d' ' -f1)" "$NAMA" "$f"; done ) >> "$HASH_TERKIRIM"
     else
       catat_gagal "${NAMA}: pengiriman/pemeriksaan ke Drive gagal (salinan sementara disimpan di ${SEMENTARA} untuk diperiksa)"; continue
     fi

@@ -62,6 +62,10 @@ Berkas itu berisi tiga baris: tanggal, `# public key: age1…`, dan `AGE-SECRET-
    Berkas JSON terunduh = **kunci akses**; kirim langsung ke server lewat `scp` (langkah 3), lalu hapus dari laptop.
 3. Tambahkan **alamat email akun layanan** (`backup-fms-hris@…iam.gserviceaccount.com`) sebagai anggota Shared Drive dengan peran
    **Pengelola konten** (*Content manager*). Jangan tambahkan ke folder/drive lain.
+   **Peran ini sengaja bukan *Pengelola*:** menurut tabel peran Shared Drive Google, *Pengelola konten* dapat menambah/mengubah dan memindahkan
+   berkas ke Sampah, sedangkan **menghapus permanen** dari Sampah dan mengubah keanggotaan hanya untuk *Pengelola*. Jadi bila kunci akun layanan
+   bocor, berkas yang "dihapus" penyerang masih dapat dipulihkan dari Sampah oleh CEO/Alfina (Sampah Shared Drive dikosongkan otomatis setelah
+   30 hari — CEO/Alfina memeriksa Sampah bila ada keanehan). Perilaku ini **dibuktikan** saat pemasangan (langkah 4, uji hapus permanen).
 4. Kapasitas: ±10 MB (FMS) + ±160 MB (HRIS) per hari × 30 hari ≈ **5 GB** dari kuota Workspace.
 
 *Tanpa Workspace (Gmail biasa):* buat akun Google khusus `backup.server.trilogika@gmail.com` (password & 2FA di pengelola rahasia CEO), folder
@@ -106,6 +110,15 @@ sudo rclone --config /etc/trilogika-offsite/rclone.conf lsd drive-backup:      #
 ```
 
 Galat `403`/`notFound` = akun layanan belum menjadi anggota Shared Drive atau ID salah (langkah 2.3).
+
+**Uji: akun layanan TIDAK dapat menghapus permanen** (wajib sekali saat pemasangan; catat hasilnya):
+```bash
+C="sudo rclone --config /etc/trilogika-offsite/rclone.conf"
+echo uji | $C rcat drive-backup:backup-server/uji-hapus.txt
+$C deletefile --drive-use-trash=false drive-backup:backup-server/uji-hapus.txt && echo "✘ BISA hapus permanen — peran terlalu tinggi, turunkan ke Pengelola konten" || echo "✔ hapus permanen ditolak"
+$C deletefile drive-backup:backup-server/uji-hapus.txt      # pindah ke Sampah (boleh)
+```
+Bila hasilnya ✘, perbaiki peran (langkah 2.3) sebelum melanjutkan.
 
 ## 5. Konfigurasi skrip & kunci publik (Alfina)
 
@@ -181,6 +194,13 @@ Pemberitahuan dikirim saat putaran salin **GAGAL** atau `cek-status.sh` (pukul 0
 Uji: `sudo touch -d '30 hours ago' /var/lib/trilogika-offsite/status && sudo /opt/trilogika-offsite/scripts/offsite/cek-status.sh` → pesan
 "GAGAL / basi" harus diterima; lalu jalankan skrip salin sekali agar status kembali SUKSES.
 
+### 8b. Daftar hash di luar Drive (disarankan, bulanan)
+
+Setiap berkas `.age` yang terkirim dicatat SHA-256-nya di server: `/var/lib/trilogika-offsite/hash-terkirim.txt`. Daftar ini **tidak** berada di
+Drive, sehingga pihak yang menguasai akun Drive tidak dapat sekaligus memalsukannya. Saat uji pemulihan bulanan (langkah 9) Alfina menyalin berkas
+itu ke staging dan ke pengelola rahasia/brankas digital CEO (bukan Drive yang sama). Pemulihan dengan daftar ini menolak arsip yang diganti di
+Drive. Penguatan berikutnya (belum dipasang): tanda tangan digital (mis. `minisign`) atas setiap arsip dengan kunci yang hanya ada di server.
+
 Mingguan (CEO, dari peramban): Shared Drive → `backup-server/fms` dan `/hris` → berkas terbaru bertanggal **kemarin/hari ini**.
 Tanpa langkah 8a tidak ada peringatan otomatis — status harus dibaca. Bila `GAGAL`, baris di bawahnya menyebut penyebab:
 
@@ -218,7 +238,10 @@ Membuktikan salinan di Drive benar-benar dapat dibuka dan berisi buku yang utuh.
    database HRIS mengikuti prosedur HRIS dan membutuhkan passphrase HRIS dari pengelola rahasia.
 5. Catat di tabel bawah. **Gagal = laporkan ke CEO hari itu** (salinan luar server tidak dapat diandalkan sampai diperbaiki).
 
-Alternatif tanpa peramban (bila staging diberi akses baca ke Shared Drive): `bash scripts/offsite/pulihkan-dari-drive.sh ambil fms terbaru /srv/uji-pulih /dev/shm/kunci.txt`.
+Langkah 2 + pemeriksaan daftar hash (8b), bila staging diberi akses baca ke Shared Drive:
+`bash scripts/offsite/pulihkan-dari-drive.sh ambil fms terbaru /srv/uji-pulih /dev/shm/kunci.txt /srv/uji-pulih/hash-terkirim.txt` — menolak arsip
+yang SHA-256-nya tidak tercatat, nama arsip yang tidak ada, kunci salah, dan menghapus sisa berkas bila gagal. Tanpa akses rclone (unduh lewat
+peramban), cocokkan manual: `sha256sum trilogika_….dump.age` harus ada di `hash-terkirim.txt`.
 
 | Bulan | Arsip FMS (tanggal) | SHA-256 | `verifikasi-penyamaran` | Arsip HRIS dibuka | Oleh | Paraf |
 |---|---|---|---|---|---|---|

@@ -131,5 +131,19 @@ bash "$PULIH" ambil fms trilogika_baru.dump "$U/pulih3" "$U/kunci/salah.txt" > "
 cek "kunci salah ditolak" [ "$RC" != 0 ]
 cek "tidak ada sisa berkas setelah gagal" bash -c "[ -z \"\$(ls -A '$U/pulih3' 2>/dev/null)\" ]"
 
+echo "8. Daftar hash di luar Drive"
+HL="$U/var/hash-terkirim.txt"
+cek "daftar hash terkirim tercatat di server" grep -q 'fms/trilogika_baru.dump.age' "$HL"
+bash "$PULIH" ambil fms trilogika_baru.dump "$U/pulih4" "$U/kunci/ceo.txt" "$HL" > "$U/p.txt" 2>&1; RC=$?
+cek "pemulihan dengan daftar hash: tercatat & cocok" bash -c "[ '$RC' = 0 ] && grep -q 'tercatat di daftar hash' '$U/p.txt'"
+# pihak yang menguasai akun Drive menanam pasangan palsu (.age terenkripsi ke penerima yang sama + .sha256 cocok)
+D="$U/drive/backup-server/fms"; head -c 40000 /dev/urandom > "$U/palsu.dump"
+age -R "$U/etc/penerima-age.txt" -o "$D/trilogika_baru.dump.age" "$U/palsu.dump"; (cd "$U" && sha256sum palsu.dump | awk '{print $1"  trilogika_baru.dump"}') > "$D/trilogika_baru.dump.sha256"
+bash "$PULIH" ambil fms trilogika_baru.dump "$U/pulih5" "$U/kunci/ceo.txt" > /dev/null 2>&1; RC_TANPA=$?
+bash "$PULIH" ambil fms trilogika_baru.dump "$U/pulih6" "$U/kunci/ceo.txt" "$HL" > "$U/p.txt" 2>&1; RC=$?
+cek "pasangan palsu LOLOS tanpa daftar hash (batas yang diketahui)" [ "$RC_TANPA" = 0 ]
+cek "pasangan palsu DITOLAK dengan daftar hash" bash -c "[ '$RC' != 0 ] && grep -q 'TIDAK tercatat' '$U/p.txt'"
+cek "tidak ada sisa berkas setelah ditolak" bash -c "[ -z \"\$(ls -A '$U/pulih6' 2>/dev/null)\" ]"
+
 echo; echo "Hasil: $LULUS lulus, $GAGAL gagal"
 [ "$GAGAL" = 0 ]
