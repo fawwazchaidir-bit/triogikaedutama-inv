@@ -11,7 +11,9 @@
 #   2. setiap arsip yang BELUM ada di Drive: enkripsi dengan `age` ke kunci PUBLIK penerima (server tidak dapat membuka hasilnya),
 #      waktu berkas = waktu arsip asli, lalu kirim bersama berkas .sha256 arsip asli (hash isi tidak terenkripsi, untuk cek pemulihan);
 #   3. `rclone check` membandingkan berkas terenkripsi di server dengan yang di Drive (ukuran + MD5) sebelum salinan sementara dihapus;
-#   4. retensi: berkas di Drive yang lebih tua dari RETENSI_HARI dihapus (masuk Sampah Drive dulu, kecuali diatur lain);
+#   4. retensi: arsip di Drive yang lebih tua dari RETENSI_HARI dihapus (masuk Sampah Drive dulu), TETAPI SIMPAN_MIN (bawaan 7) salinan
+#      terbaru per sumber selalu disimpan apa pun umurnya, dan retensi DILEWATI bila putaran sumber itu gagal atau tidak mengirim arsip
+#      baru — backup harian yang berhenti tidak pernah membuat Drive kosong (audit T19-1);
 #   5. status ditulis ke $STATUS_FILE (SUKSES/GAGAL + waktu) dan log; kode keluar ≠ 0 bila ada yang gagal.
 # Tidak ada kunci privat, password, atau token di skrip/repo ini. Isi /etc/trilogika-offsite/ dibuat Administrator (runbook langkah 3–5).
 # ─────────────────────────────────────────────────────────────────────────────
@@ -24,7 +26,7 @@ COBA=0; [ "${1:-}" = "--coba" ] && COBA=1
 # shellcheck source=/dev/null
 . "$KONFIG"
 : "${RCLONE_CONFIG:?isi RCLONE_CONFIG di $KONFIG}" "${REMOTE:?isi REMOTE di $KONFIG}" "${PENERIMA_AGE:?isi PENERIMA_AGE di $KONFIG}" "${SUMBER:?isi SUMBER di $KONFIG}"
-RETENSI_HARI="${RETENSI_HARI:-30}"; BATAS_UMUR_JAM="${BATAS_UMUR_JAM:-26}"
+RETENSI_HARI="${RETENSI_HARI:-30}"; BATAS_UMUR_JAM="${BATAS_UMUR_JAM:-26}"; SIMPAN_MIN="${SIMPAN_MIN:-7}"
 STATUS_FILE="${STATUS_FILE:-/var/lib/trilogika-offsite/status}"; KERJA="${KERJA:-/var/lib/trilogika-offsite/kerja}"
 export RCLONE_CONFIG
 mkdir -p "$(dirname "$STATUS_FILE")" "$KERJA"
@@ -42,12 +44,31 @@ grep -q '^AGE-SECRET-KEY' "$PENERIMA_AGE" && { log "GAGAL: $PENERIMA_AGE memuat 
 
 log "=== mulai (retensi ${RETENSI_HARI} hari, tujuan ${REMOTE}) $([ $COBA = 1 ] && echo '[COBA — tidak mengirim/menghapus]')"
 
+# Retensi aman: hapus arsip (.age + .sha256) yang lebih tua dari RETENSI_HARI, kecuali SIMPAN_MIN arsip terbaru (menurut waktu arsip asli).
+retensi() {
+  local tujuan="$1" nama="$2" batas n=0 ukuran tgl jam berkas waktu dasar
+  batas=$(( $(date +%s) - RETENSI_HARI * 86400 ))
+  while read -r ukuran tgl jam berkas; do
+    [ -n "$berkas" ] || continue
+    n=$((n + 1))
+    [ "$n" -le "$SIMPAN_MIN" ] && continue
+    waktu="$(date -d "$tgl ${jam%%.*}" +%s 2>/dev/null || echo 0)"
+    [ "$waktu" -gt 0 ] && [ "$waktu" -lt "$batas" ] || continue
+    dasar="${berkas%.age}"
+    if [ $COBA = 1 ]; then log "${nama}: [coba] akan dihapus (retensi): ${berkas}"; continue; fi
+    rclone deletefile "${tujuan}/${berkas}" && log "${nama}: retensi — dihapus ${berkas} (${tgl})" || catat_gagal "${nama}: retensi gagal menghapus ${berkas}"
+    rclone deletefile "${tujuan}/${dasar}.sha256" 2>/dev/null || true
+  done < <(rclone lsl --include '*.age' "$tujuan" 2>/dev/null | sort -k2,3 -r)
+  : "$ukuran"
+}
+
 # SUMBER: baris "nama|folder lokal|pola berkas arsip", dipisah titik koma. Contoh: "fms|/opt/trilogika-invoice/backups|trilogika_*.dump"
 IFS=';' read -r -a DAFTAR <<< "$SUMBER"
 for entri in "${DAFTAR[@]}"; do
   entri="$(echo "$entri" | xargs)"; [ -n "$entri" ] || continue
   IFS='|' read -r NAMA FOLDER POLA <<< "$entri"
   TUJUAN="${REMOTE%/}/${NAMA}"
+  GAGAL_AWAL=${#GAGAL[@]}; TERKIRIM=0
   log "── ${NAMA}: ${FOLDER}/${POLA} → ${TUJUAN}"
   if [ ! -d "$FOLDER" ]; then catat_gagal "${NAMA}: folder ${FOLDER} tidak ada"; continue; fi
 
@@ -86,7 +107,7 @@ for entri in "${DAFTAR[@]}"; do
   if [ $COBA = 0 ] && [ -n "$(ls -A "$SEMENTARA")" ]; then
     if rclone copy "$SEMENTARA" "$TUJUAN" --immutable --retries 5 --low-level-retries 10 \
        && rclone check "$SEMENTARA" "$TUJUAN" --one-way; then
-      log "${NAMA}: ${BARU} arsip baru terkirim & cocok di Drive"
+      log "${NAMA}: ${BARU} arsip baru terkirim & cocok di Drive"; TERKIRIM=$BARU
     else
       catat_gagal "${NAMA}: pengiriman/pemeriksaan ke Drive gagal (salinan sementara disimpan di ${SEMENTARA} untuk diperiksa)"; continue
     fi
@@ -95,11 +116,13 @@ for entri in "${DAFTAR[@]}"; do
   fi
   [ $COBA = 1 ] || rm -rf "$SEMENTARA"
 
-  # 4. Retensi di Drive (berdasarkan waktu arsip asli).
-  if [ $COBA = 1 ]; then
-    rclone lsf --files-only --min-age "${RETENSI_HARI}d" "$TUJUAN" 2>/dev/null | sed "s/^/$(date '+%F %T') ${NAMA}: [coba] akan dihapus (retensi): /" || true
+  # 4. Retensi di Drive — hanya bila putaran sumber ini berhasil DAN mengirim arsip baru; SIMPAN_MIN terbaru selalu disimpan.
+  if [ ${#GAGAL[@]} -gt "$GAGAL_AWAL" ]; then
+    log "${NAMA}: retensi DILEWATI (ada kegagalan pada putaran ini)"
+  elif [ $COBA = 0 ] && [ "$TERKIRIM" = 0 ]; then
+    log "${NAMA}: retensi dilewati (tidak ada arsip baru terkirim)"
   else
-    rclone delete --min-age "${RETENSI_HARI}d" "$TUJUAN" || catat_gagal "${NAMA}: retensi di Drive gagal"
+    retensi "$TUJUAN" "$NAMA"
   fi
   JUMLAH="$( { rclone lsf --files-only --include '*.age' "$TUJUAN" 2>/dev/null || true; } | wc -l)"
   log "${NAMA}: di Drive sekarang ${JUMLAH} arsip terenkripsi"
