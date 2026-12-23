@@ -13,8 +13,10 @@ import { SETTLEMENT_REASONS, SETTLEMENT_REASON_ORDER, isSettlementReason, type S
  *     • SELISIH nominal → impor berikutnya mengubahnya menjadi SELISIH refund: kunci beda → belum ditinjau lagi.
  *     • SELISIH ditinjau → impor koreksi menjadikannya COCOK (keluar dari lonceng dengan sendirinya) → laporan berikutnya membuatnya SELISIH lagi dengan alasan YANG SAMA:
  *       berkasnya berbeda (syarat 3), jadi catatan lama tidak berlaku: belum ditinjau lagi.
- *     • Impor ulang yang TIDAK mengubah keadaan (status dan alasan sama) tidak menyentuh baris pencocokan: catatan tetap berlaku — tetapi mengimpor ulang laporan lama
- *       BUKAN cara membersihkan lonceng (keputusan #121; aturan lengket R7-E1 menjaga agar impor lama tidak membalikkan refund).
+ *     • SELISIH ditinjau → laporan berikutnya menunjukkan SELISIH dengan alasan SAMA tetapi NOMINAL LAPORAN atau ISI baris dasar berbeda (mis. Rp2.500 → Rp5.000.000, pending → deny; R7-F3,
+ *       temuan T2-3): impor menulis ulang baris pencocokan dengan berkas baru (`isSameSelisihState` di settlement-match.ts), jadi syarat 3 tidak terpenuhi: belum ditinjau lagi.
+ *     • Impor ulang yang TIDAK mengubah keadaan (status, alasan, nominal laporan, dan isi baris dasar sama — letak baris, nama berkas, dan tanggal baris tidak dihitung) tidak menyentuh baris
+ *       pencocokan: catatan tetap berlaku — tetapi mengimpor ulang laporan lama BUKAN cara membersihkan lonceng (keputusan #121; aturan lengket R7-E1 menjaga agar impor lama tidak membalikkan refund).
  *   COCOK tidak pernah perlu ditinjau (kuncinya null).
  *
  * ── PERLU PERHATIAN (lonceng, ringkasan harian, butir SOFT tutup buku R7-E3) ──

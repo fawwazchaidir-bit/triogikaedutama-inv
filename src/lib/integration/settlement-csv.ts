@@ -29,6 +29,21 @@ export type SettlementColumnRole = "orderId" | "transactionId" | "grossAmount" |
 export const REQUIRED_ROLES: readonly SettlementColumnRole[] = ["orderId", "grossAmount"];
 
 /**
+ * PERAN KOLOM TANGGAL (R7-F1, temuan T2-1). Kolom tanggal yang terpetakan (`date`) dapat berarti hal yang BERBEDA di berkas yang berbeda: waktu SETTLEMENT (kapan dana diselesaikan) atau waktu TRANSAKSI
+ * (kapan pembeli membayar — refund memakai tanggal transaksi aslinya). Dua tanggal itu tidak boleh dibandingkan satu sama lain pada aturan lengket (settlement-match.ts), jadi setiap baris membawa
+ * perannya. Peran diturunkan dari JUDUL kolom yang terpetakan (`classifyDateHeader`) — judul itu sudah tersimpan per batch (`mapping.date`), sehingga riwayat membaca peran yang sama tanpa kolom baru:
+ *   SETTLEMENT  = judul settlement (settlement_time/date/at, waktu/tanggal settlement, tanggal penyelesaian);
+ *   TRANSACTION = judul transaksi (transaction_time/date, tanggal/waktu transaksi);
+ *   UNKNOWN     = judul generik (tanggal, date, time, paid_at), tak dikenal, atau tidak ada kolom tanggal / batch lama yang `mapping`-nya tidak memuat judul tanggal. GAGAL-AMAN: peran tak dikenal tidak pernah
+ *                 menggantikan baris lengket dan baris lengket berperan tak dikenal tidak pernah digantikan (juga oleh sesama peran tak dikenal — tidak ada bukti keduanya berarti hal yang sama).
+ */
+export type SettlementDateRole = "SETTLEMENT" | "TRANSACTION" | "UNKNOWN";
+const SETTLEMENT_DATE_ALIASES = ["settlementtime", "settlementdate", "settlementat", "waktusettlement", "tanggalsettlement", "tanggalpenyelesaian"] as const;
+const TRANSACTION_DATE_ALIASES = ["transactiontime", "transactiondate", "tanggaltransaksi", "waktutransaksi"] as const;
+/** Judul generik: tidak menyatakan tanggal apa yang dimaksud → peran UNKNOWN (tetap dibaca sebagai tanggal baris, tetapi tidak dapat membuktikan apa pun terhadap baris lengket). */
+const GENERIC_DATE_ALIASES = ["paidat", "tanggal", "date", "time"] as const;
+
+/**
  * Alias judul kolom per peran, dalam bentuk TERNORMALISASI (huruf kecil, hanya a-z0-9): "Order ID", "order_id", "ORDER-ID" semuanya menjadi "orderid".
  * Urutan = prioritas bila beberapa kolom cocok (alias lebih awal menang; seri → kolom paling kiri). Pencocokan SAMA PERSIS (bukan "mengandung") agar
  * "Net Amount"/"Fee Amount" tidak keliru dibaca sebagai nominal bruto.
@@ -40,14 +55,26 @@ export const HEADER_ALIASES: Record<SettlementColumnRole, readonly string[]> = {
   status: ["transactionstatus", "status", "statustransaksi", "settlementstatus", "paymentstatus"],
   paymentType: ["paymenttype", "paymentmethod", "paymentchannel", "metodepembayaran", "tipepembayaran", "channel"],
   fraudStatus: ["fraudstatus", "statusfraud"],
-  date: ["settlementtime", "settlementdate", "settlementat", "waktusettlement", "tanggalsettlement", "tanggalpenyelesaian", "transactiontime", "transactiondate", "tanggaltransaksi", "waktutransaksi", "paidat", "tanggal", "date", "time"],
+  date: [...SETTLEMENT_DATE_ALIASES, ...TRANSACTION_DATE_ALIASES, ...GENERIC_DATE_ALIASES],
 };
 export const ROLE_LABELS: Record<SettlementColumnRole, string> = {
-  orderId: "Order ID", transactionId: "ID transaksi", grossAmount: "Nominal bruto (gross_amount)", status: "Status", paymentType: "Jenis pembayaran", fraudStatus: "Status fraud", date: "Tanggal/waktu settlement",
+  orderId: "Order ID", transactionId: "ID transaksi", grossAmount: "Nominal bruto (gross_amount)", status: "Status", paymentType: "Jenis pembayaran", fraudStatus: "Status fraud", date: "Tanggal baris (settlement atau transaksi)",
 };
 
 /** Bentuk ternormalisasi judul kolom (huruf kecil, hanya a-z0-9). */
 export const normalizeHeader = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Peran kolom tanggal dari JUDUL kolom (R7-F1). Satu-satunya tempat peran ditentukan: parser (baris berkas baru) dan pembaca riwayat (`mapping.date` batch tersimpan) memakai fungsi ini,
+ * sehingga baris baru dan baris lama selalu diberi peran dengan aturan yang sama. Judul kosong/tidak ada/asing → UNKNOWN.
+ */
+export function classifyDateHeader(header: string | null | undefined): SettlementDateRole {
+  if (typeof header !== "string") return "UNKNOWN";
+  const k = normalizeHeader(header);
+  if ((SETTLEMENT_DATE_ALIASES as readonly string[]).includes(k)) return "SETTLEMENT";
+  if ((TRANSACTION_DATE_ALIASES as readonly string[]).includes(k)) return "TRANSACTION";
+  return "UNKNOWN";
+}
 
 // ───────────────────────────── Pembersihan teks ─────────────────────────────
 
@@ -180,10 +207,13 @@ export interface SettlementCsvRow {
   paymentType: string | null;
   fraudStatusText: string | null;
   /**
-   * YYYY-MM-DD, null bila kosong atau tidak terbaca (peringatan). Ini penentu "lebih baru" pada aturan LENGKET (R7-E1): tanggal settlement bila berkas punya kolom itu, kalau tidak
-   * tanggal transaksi (peran `date` memakai alias terdekat; lihat `HEADER_ALIASES`). Zona waktu pada teks tanggal dibuang (tanggal kalender di berkas, tanpa konversi).
+   * YYYY-MM-DD = TANGGAL KALENDER WIB (Asia/Jakarta, UTC+7), null bila kosong atau tidak terbaca (peringatan). Ini penentu "lebih baru" pada aturan LENGKET (R7-E1): kolom tanggal yang terpetakan
+   * (peran `date`: alias settlement didahulukan, lalu transaksi, lalu generik; lihat `HEADER_ALIASES`). Teks berzona (akhiran Z/UTC/GMT atau offset ±HH:MM) DINORMALKAN ke WIB sebelum tanggalnya
+   * diambil (R7-F1): 2027-01-10T17:30:00Z = 11 Jan 00:30 WIB → "2027-01-11". Teks TANPA zona dianggap WIB (asumsi kontrak §8.11 butir 3a).
    */
   settlementDate: string | null;
+  /** Peran kolom tanggal berkas asal baris ini (R7-F1): hanya baris berperan SAMA (dan dikenal) yang boleh membandingkan tanggalnya pada aturan lengket. Lihat `SettlementDateRole`. */
+  dateRole: SettlementDateRole;
   /**
    * Berkas asal baris ini MEMILIKI kolom status (terdeteksi di judul). Pembeda "sel status kosong" (berkas punya kolom → bukan bukti, R7-E5) dari "berkas tanpa kolom status"
    * (baris diperlakukan seperti sebelumnya). Untuk baris tersimpan, dibaca dari `mapping` berkas impornya.
@@ -251,12 +281,47 @@ export function detectDateFormat(samples: string[]): DateFormat {
   return mdy && !dmy ? "MDY" : "DMY";
 }
 
-/** Tanggal dari teks bebas ("2027-01-10 14:03:22", "2027-01-10T14:03:22+07:00", "10/01/2027", "10-Jan-2027") → YYYY-MM-DD, atau null. */
+const WIB_OFFSET_MINUTES = 7 * 60;
+/** Jam pada teks tanggal diikuti akhiran zona: Z/UTC/GMT, WIB, atau offset ±HH, ±HHMM, ±HH:MM. Zona dikenali HANYA bila didahului jam (akhiran "-2027" pada "3-Feb-2027" bukan zona). */
+const ZONED_TIME = /(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?\s*(Z|UTC|GMT|WIB|[+-]\d{2}(?::?\d{2})?)$/i;
+
+/** Offset zona dalam menit dari UTC; null bila offset di luar jangkauan (jam > 14 atau menit > 59). */
+function zoneOffsetMinutes(zone: string): number | null {
+  const z = zone.toUpperCase();
+  if (z === "Z" || z === "UTC" || z === "GMT") return 0;
+  if (z === "WIB") return WIB_OFFSET_MINUTES;
+  const m = /^([+-])(\d{2}):?(\d{2})?$/.exec(z);
+  if (!m) return null;
+  const hours = Number(m[2]), minutes = Number(m[3] ?? "0");
+  if (hours > 14 || minutes > 59) return null;
+  return (m[1] === "-" ? -1 : 1) * (hours * 60 + minutes);
+}
+
+/**
+ * Tanggal dari teks bebas ("2027-01-10 14:03:22", "2027-01-10T14:03:22+07:00", "10/01/2027", "10-Jan-2027") → tanggal kalender WIB (YYYY-MM-DD), atau null.
+ *
+ * ZONA WAKTU (R7-F1, T2-1): teks berzona dinormalkan ke WIB lebih dulu — titik waktunya digeser dari zona asalnya ke UTC+7 lalu tanggal kalender WIB-nya diambil, jadi "2027-01-10T17:30:00Z"
+ * (= 11 Jan 00:30 WIB) → "2027-01-11" dan "2027-01-10T23:30:00-05:00" (= 11 Jan 11:30 WIB) → "2027-01-11". Teks TANPA zona dianggap sudah WIB (tanggalnya dipakai apa adanya) — itu ASUMSI yang
+ * dicatat di kontrak §8.11 butir 3a dan wajib diperiksa saat UAT berkas Midtrans nyata (§14c). Jam di luar jangkauan (mis. 25:00) atau offset di luar jangkauan pada teks berzona = tanggal tak terbaca
+ * (null; baris diproses tanpa tanggal — gagal-aman). Pada teks tanpa zona jam tidak dibaca (perilaku lama).
+ */
 export function parseReportDate(raw: string, fmt: DateFormat): string | null {
   const s = cleanText(raw).replace(/^(\d{4}-\d{2}-\d{2})T(?=\d)/, "$1 ");
   if (s === "") return null;
-  // Zona waktu hanya dibuang bila didahului jam ("10:11:12+07:00"); tanpa itu akhiran "-2027" pada "3-Feb-2027" salah terbaca sebagai zona.
-  return parseDate(s.replace(/(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}:?\d{2}|WIB)$/i, "$1"), fmt);
+  // Tanggal kalender pada zona ASAL teks (parseDate membuang jam dan segala yang mengikutinya).
+  const day = parseDate(s, fmt);
+  if (day === null) return null;
+  const z = ZONED_TIME.exec(s);
+  if (!z) return day; // tanpa zona → dianggap WIB
+  const offset = zoneOffsetMinutes(z[3]!);
+  const hour = Number(z[1]), minute = Number(z[2]);
+  if (offset === null || hour > 23 || minute > 59) return null;
+  // Menit sejak tengah malam di zona asal, digeser ke WIB; pembagi 1440 memberi selisih hari (−1, 0, atau +1).
+  const wibMinutes = hour * 60 + minute - offset + WIB_OFFSET_MINUTES;
+  const shiftDays = Math.floor(wibMinutes / 1440);
+  if (shiftDays === 0) return day;
+  const shifted = new Date(Date.parse(`${day}T00:00:00Z`) + shiftDays * 86_400_000);
+  return shifted.toISOString().slice(0, 10);
 }
 
 /**
@@ -296,6 +361,7 @@ export function parseSettlementCsv(textRaw: string): SettlementCsvResult {
 
   const cell = (r: string[], role: SettlementColumnRole): string => { const m = mapping[role]; return m ? cleanText(r[m.column] ?? "") : ""; };
   const dateFormat = detectDateFormat(mapping.date ? body.map((r) => cell(r, "date")) : []);
+  const dateRole = classifyDateHeader(mapping.date?.header); // R7-F1: satu peran untuk seluruh berkas (satu kolom tanggal)
   const rows: SettlementCsvRow[] = [];
   const issues: SettlementCsvIssue[] = [];
   let errorCount = 0, warningCount = 0;
@@ -320,7 +386,7 @@ export function parseSettlementCsv(textRaw: string): SettlementCsvResult {
       if (settlementDate === null) issue(rowNo, "WARNING", `Tanggal tidak terbaca: "${echo(rawDate)}" (baris tetap diproses tanpa tanggal)`);
     }
     const label = (role: SettlementColumnRole): string | null => { const v = clipText(cell(r, role), MAX_LABEL_CHARS); return v === "" ? null : v; };
-    rows.push({ rowNo, orderId, transactionId: trx === "" ? null : trx, grossAmount: money.value, statusText: label("status"), paymentType: label("paymentType"), fraudStatusText: label("fraudStatus"), settlementDate, statusColumn: mapping.status !== undefined });
+    rows.push({ rowNo, orderId, transactionId: trx === "" ? null : trx, grossAmount: money.value, statusText: label("status"), paymentType: label("paymentType"), fraudStatusText: label("fraudStatus"), dateRole, settlementDate, statusColumn: mapping.status !== undefined });
   }
   return { ok: true, delimiter, headerRowNo: headerLine + 1, headers: headers.map((h) => echo(h)), mapping, dateFormat, rows, issues, errorCount, warningCount };
 }

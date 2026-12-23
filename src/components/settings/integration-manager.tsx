@@ -206,7 +206,7 @@ export function IntegrationManager({ status, items, accounts, readiness, clearin
         <Table>
           <thead><tr><Th>Akun</Th><Th>Jenis</Th><Th>Ditetapkan</Th><Th>Dipakai kredensial</Th><Th align="right">Aksi</Th></tr></thead>
           <tbody>
-            {clearingAccounts.length === 0 && <tr><td colSpan={5} className="px-4 py-10 text-center text-muted">Belum ada akun penampung. Buat akun kas/bank BARU &quot;Midtrans (dalam penyelesaian)&quot; (saldo awal 0) di Pengaturan → Keuangan, lalu tetapkan di sini sebelum ada transaksi.</td></tr>}
+            {clearingAccounts.length === 0 && <tr><td colSpan={5} className="px-4 py-10 text-center text-muted">Belum ada akun penampung. Buat lebih dulu akun bagan aset lancar BARU khusus Midtrans (mis. 1-1210) di Pengaturan → Keuangan → Bagan akun, lalu akun kas/bank BARU &quot;Midtrans (dalam penyelesaian)&quot; (saldo awal 0) yang memakai akun bagan itu, lalu tetapkan di sini sebelum ada transaksi.</td></tr>}
             {clearingAccounts.map((c) => (
               <tr key={c.cashAccountId} data-testid={`clearing-${c.cashAccountId}`}>
                 <Td className="font-medium">{c.name}{!c.isActive && <Badge tone="dark" className="ml-2">Nonaktif</Badge>}<span className="block text-xs font-normal text-muted">Saldo awal {c.openingDate}</span></Td>
@@ -230,7 +230,7 @@ export function IntegrationManager({ status, items, accounts, readiness, clearin
           })}>Tetapkan</Button></>}>
         {designate && <div className="space-y-4">
           {error && <Notice tone="danger">{error}</Notice>}
-          <Notice tone="warn">Tetapkan <strong>hanya</strong> akun BARU yang khusus menampung dana dalam penyelesaian payment gateway (mis. &quot;Midtrans (dalam penyelesaian)&quot;, saldo awal 0, belum ada transaksi). Sistem menolak akun yang sudah punya pembayaran, entri kas, transfer, saldo awal bukan nol, atau impor rekening koran — rekening bank operasional (mis. BCA) tidak dapat ditetapkan. Tindakan ini tercatat di audit log.</Notice>
+          <Notice tone="warn">Tetapkan <strong>hanya</strong> akun BARU yang khusus menampung dana dalam penyelesaian payment gateway (mis. &quot;Midtrans (dalam penyelesaian)&quot;, saldo awal 0, belum ada transaksi). Sistem menolak akun yang sudah punya pembayaran, entri kas, transfer, saldo awal bukan nol, atau impor rekening koran — rekening bank operasional (mis. BCA) tidak dapat ditetapkan. Akun bagannya juga harus khusus: akun yang memakai akun bagan yang sama dengan akun kas/bank lain (mis. 1-1200 Bank) ditolak karena saldonya akan bercampur di buku besar dan neraca. Tindakan ini tercatat di audit log.</Notice>
           <SelectField label="Akun kas/bank" required value={designate.accountId} onChange={(e) => setDesignate({ accountId: e.target.value })} error={fe.cashAccountId}>
             <option value="">— Pilih akun —</option>
             {candidates.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.kind === "BANK" ? "Bank" : "Kas"}, saldo awal {a.openingDate})</option>)}

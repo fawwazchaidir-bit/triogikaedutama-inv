@@ -217,10 +217,12 @@ async function process<P>(
     // [R7-E7, #120] DONE tetapi jawabannya NULL = jawaban tersimpan sudah dibersihkan pekerja retensi (> 7 hari; jawaban asli selalu objek, tidak pernah NULL). Kunci
     // diperlakukan KEDALUWARSA, persis seperti baris yang dihapus `pruneIntegrationLogs`: diambil alih atomik (isi permintaan sudah dicek sama lewat `requestHash` di atas) lalu
     // dijalankan lagi — kunci alami `externalId` menjaga agar tidak ada pembayaran ganda (jawabannya `200`, `created.*` semua false). Tidak pernah memutar `null`/`200` kosong.
+    // [R7-F8, T2-10] "Tidak ada jawaban" = SQL NULL ATAU nilai JSON `null`: Prisma membaca keduanya sebagai `null`, jadi `prev.responseBody !== null` di atas sudah menyamakan keduanya, tetapi
+    // pengambilalihan hanya mencocokkan SQL NULL (`DbNull`) — baris JSON-null tidak pernah diambil alih dan dijawab 409 selamanya. `AnyNull` mencocokkan keduanya (jawaban asli selalu objek).
     // Selain itu (sedang berjalan): bila sudah lama macet (proses mati di tengah jalan), ambil alih secara atomik; selain itu minta coba lagi.
     const taken = prev.state === "DONE"
       ? await prisma.apiIdempotency.updateMany({
-        where: { id: prev.id, state: "DONE", responseBody: { equals: Prisma.DbNull } },
+        where: { id: prev.id, state: "DONE", responseBody: { equals: Prisma.AnyNull } },
         data: { state: "IN_PROGRESS", responseStatus: null, completedAt: null, createdAt: new Date() },
       })
       : await prisma.apiIdempotency.updateMany({

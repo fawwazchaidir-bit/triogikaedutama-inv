@@ -13,6 +13,17 @@ import { EXCEPTION_REASONS, isExceptionReason, type ExceptionReason } from "@/li
  * Penulisan dilakukan di panggilan prisma TERPISAH, SETELAH transaksi pemrosesan gagal: transaksi yang di-rollback tidak dapat menyimpan apa pun,
  * dan kegagalan mencatat pengecualian tidak boleh menutupi galat aslinya (fungsi di sini tidak pernah melempar). Penutupan otomatis
  * (kiriman ulang berhasil) terjadi DI DALAM transaksi pemrosesan yang sukses — lihat `closeOpenExceptionsTx`.
+ *
+ * KUNCI BUKU (R7-F6, audit tahap 2 T2-7): penulisan itu sendiri satu transaksi pendek yang LEBIH DULU mengambil kunci penasihat 'books_lock' BERSAMA — kunci yang sama dengan
+ * pencatatan lain (pembayaran, entri kas, transfer) dan yang dipegang EKSKLUSIF oleh tutup buku (`closePeriod`). Butir wajib tutup buku "pengecualian integrasi OPEN bertanggal ≤
+ * akhir bulan" dibaca di dalam transaksi penutupan; tanpa kunci ini sebuah pengecualian dapat komit di antara pembacaan itu dan komit penutupan sehingga bulan tertutup dengan
+ * pengecualian OPEN (pembetulannya hanya membuka kembali bulan itu). Dengan kunci ini hanya ada dua urutan yang mungkin: tercatat SEBELUM penutupan membaca (penutupan ditolak
+ * butir wajib) atau menunggu penutupan selesai lalu tercatat SESUDAH komitnya — sama dengan pengecualian yang datang sesudah bulan ditutup (penolakan `BOOKS_CLOSED`).
+ * URUTAN KUNCI: 'books_lock' (bersama) → baris pengecualian — sama dengan transaksi pemrosesan pembayaran/Proses ulang (kunci bersama dulu, baru `closeOpenExceptionsTx`):
+ * pencatatan TIDAK pernah memegang kunci baris sambil menunggu kunci buku (kebalikannya membuat transaksi pemrosesan menunggu pencatatan yang antre di belakang penutupan yang
+ * menunggu transaksi pemrosesan itu — siklus yang baru diurai PostgreSQL setelah `deadlock_timeout`). Kunci bersama tidak saling menghalangi; hanya penutupan/pembukaan kembali/pembekuan yang
+ * membuat pencatatan menunggu (batas waktu transaksi di atas batas penutupan 90 detik, agar penolakan bisnis tidak hilang hanya karena menunggu). Notifikasi dan pencarian invoice
+ * tetap di luar transaksi (kunci dipegang sesingkat mungkin).
  */
 
 /** Alasan (dari galat bisnis 409/422 ber-`reason`) yang dicatat sebagai pengecualian; selain itu cukup audit log mesin. */
@@ -40,6 +51,9 @@ export interface RecordExceptionInput {
   source?: { reasonOf: (e: AppError) => string | null; label: (reason: string) => string; invoiceKey: { externalSource: string; externalRef: string } };
 }
 
+/** Batas transaksi penulisan: di atas batas penutupan buku (90 dtk, `periods.ts`) — menunggu penutupan yang sah tidak boleh membuat pengecualian hilang. */
+const WRITE_TX_OPTIONS = { maxWait: 10_000, timeout: 120_000 } as const;
+
 /**
  * Catat (atau perbarui) pengecualian untuk galat bisnis ini. Mengembalikan baris yang tersimpan, atau null bila galat bukan jenis yang dicatat
  * atau penulisan gagal. TIDAK PERNAH melempar.
@@ -54,14 +68,18 @@ export async function recordIntegrationException(db: PrismaClient, i: RecordExce
     // Invoice pesanan ini (bila sudah ada, mis. OVERPAYMENT pada event kedua) untuk tautan di UI.
     const invoice = await db.invoice.findUnique({ where: { externalSource_externalRef: i.source?.invoiceKey ?? { externalSource: "web-utama", externalRef: i.orderId } }, select: { id: true } });
     const common = { orderId: i.orderId, reason, message: i.error.message, requestBody: toJson(i.requestBody), lastRequestId: i.requestId, ...(invoice ? { invoiceId: invoice.id } : {}) };
-    const write = () => db.integrationEvent.upsert({
-      where: { clientId_externalId: { clientId: i.clientId, externalId: i.externalId } },
-      create: { clientId: i.clientId, externalId: i.externalId, ...common },
-      update: {
-        ...common, attempts: { increment: 1 }, lastSeenAt: new Date(),
-        status: "OPEN", resolvedAt: null, resolvedById: null, resolution: null, resolutionNote: null,
-      },
-    });
+    // Tiap percobaan = transaksi sendiri (galat unik P2002 membatalkan transaksinya; pengulangan memulai yang baru). Kunci buku bersama diambil PERTAMA, sebelum baris disentuh.
+    const write = () => db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext('books_lock'))`;
+      return tx.integrationEvent.upsert({
+        where: { clientId_externalId: { clientId: i.clientId, externalId: i.externalId } },
+        create: { clientId: i.clientId, externalId: i.externalId, ...common },
+        update: {
+          ...common, attempts: { increment: 1 }, lastSeenAt: new Date(),
+          status: "OPEN", resolvedAt: null, resolvedById: null, resolution: null, resolutionNote: null,
+        },
+      });
+    }, WRITE_TX_OPTIONS);
     let event;
     try {
       event = await write();

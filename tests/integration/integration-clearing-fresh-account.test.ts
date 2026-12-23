@@ -30,7 +30,7 @@ const designate = (id = acct) => designateClearingAccount(fx.admin, { cashAccoun
 beforeEach(async () => {
   await resetDb();
   fx = await seedFixtures({ finance: true, openingDate: OPENING });
-  acct = await createFreshAccount(fx, "Midtrans (dalam penyelesaian)", { openingDate: OPENING });
+  acct = await createFreshAccount("Midtrans (dalam penyelesaian)", { openingDate: OPENING });
 });
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -86,8 +86,8 @@ describe("akun yang sudah berjejak ditolak (409), pesan menyebut JENIS jejaknya"
   });
 
   it("saldo awal ≠ 0 (BANK maupun KAS, sekecil Rp1) ditolak, pesan menyebut nilainya; saldo awal 0 BUKAN jejak", async () => {
-    const withBalance = await createFreshAccount(fx, "Rekening bersaldo awal", { openingDate: OPENING, openingBalance: 5_000_000n });
-    const withBalanceKas = await createFreshAccount(fx, "Kas bersaldo awal", { kind: "KAS", openingDate: OPENING, openingBalance: 1n });
+    const withBalance = await createFreshAccount("Rekening bersaldo awal", { openingDate: OPENING, openingBalance: 5_000_000n });
+    const withBalanceKas = await createFreshAccount("Kas bersaldo awal", { kind: "KAS", openingDate: OPENING, openingBalance: 1n });
     for (const id of [withBalance, withBalanceKas]) {
       const e = await err(designate(id));
       expect(e, id).toMatchObject({ code: "CONFLICT", status: 409, extra: { reason: "CLEARING_ACCOUNT_HAS_ACTIVITY", traces: [{ kind: "OPENING_BALANCE", count: 1 }] } });
@@ -102,7 +102,7 @@ describe("akun yang sudah berjejak ditolak (409), pesan menyebut JENIS jejaknya"
   });
 
   it("beberapa jenis sekaligus: semuanya disebut berurutan dengan jumlahnya; daftar terstruktur ikut dalam galat; akun fixture bersama (Bank Mandiri) ditolak", async () => {
-    const busy = await createFreshAccount(fx, "Rekening operasional", { openingDate: OPENING, openingBalance: 5_000_000n });
+    const busy = await createFreshAccount("Rekening operasional", { openingDate: OPENING, openingBalance: 5_000_000n });
     await paymentOn(busy); await paymentOn(busy); await entryOn(busy); await transferTo(busy); await statementOn(busy);
     const e = await err(designate(busy));
     expect(e!.message).toContain("sudah dipakai: ada 2 pembayaran invoice, 1 entri kas masuk/keluar, 1 transfer antar akun, saldo awal tidak nol (Rp");
@@ -140,7 +140,7 @@ describe("akun baru yang kosong boleh ditandai (KAS maupun BANK); audit penandaa
   });
 
   it("KAS baru saldo awal 0 juga boleh; dua akun baru ditandai independen", async () => {
-    const kas = await createFreshAccount(fx, "Kas penampung", { kind: "KAS", openingDate: OPENING });
+    const kas = await createFreshAccount("Kas penampung", { kind: "KAS", openingDate: OPENING });
     await designate(kas);
     await designate();
     expect((await listClearingAccounts(fx.admin)).map((c) => [c.name, c.kind]).sort()).toEqual([["Kas penampung", "KAS"], ["Midtrans (dalam penyelesaian)", "BANK"]]);

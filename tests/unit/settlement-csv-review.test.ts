@@ -40,18 +40,22 @@ describe("R-1: pemotongan teks tidak membelah pasangan surrogate", () => {
   });
 });
 
+// W-11 (opsi A, CEO 23 Des 2026): batas dinding 2 detik terlalu dekat dengan waktu normal di runner GitHub (satu berkas 1,9-2,4 detik untuk lima kasus; dua kegagalan 2.084 dan 2.229 ms, lulus saat diulang).
+// Tujuan tes ini menangkap regresi KUADRATIK (bentuk lama: 80 ribu kutip ≈ 6 detik, 1 juta ≈ 17 menit), jadi 10 detik tetap menangkapnya dan tidak lagi goyah oleh beban CPU. Logika dan assertion lain tidak berubah.
+const WALL_LIMIT_MS = 10_000;
+
 describe("R-2: berkas berukuran maksimum tidak menahan server (waktu linear)", () => {
   // Bentuk regex lama /^"+|"+$/g kuadratik pada sel berisi deret kutip di TENGAH: 80 ribu kutip ≈ 6 detik, 1 juta ≈ 17 menit (event loop terkunci).
-  it("baris yang berisi sejuta tanda kutip di tengah sel diproses < 2 detik", () => {
+  it("baris yang berisi sejuta tanda kutip di tengah sel diproses < 10 detik", () => {
     const n = SETTLEMENT_MAX_CHARS - 100;
     const t = Date.now();
     const r = parseSettlementCsv(`x${'"'.repeat(n)}y\nOrder ID,Gross Amount\nA,1000\n`);
     const ms = Date.now() - t;
     expect(r.ok).toBe(true);
-    expect(ms, `memakan ${ms} ms`).toBeLessThan(2000);
+    expect(ms, `memakan ${ms} ms`).toBeLessThan(WALL_LIMIT_MS);
   }, 120_000);
 
-  it("pola patologis lain sepanjang batas (pemisah semua, nominal berulang, tanggal berulang) juga < 2 detik", () => {
+  it("pola patologis lain sepanjang batas (pemisah semua, nominal berulang, tanggal berulang) juga < 10 detik", () => {
     const n = SETTLEMENT_MAX_CHARS - 100;
     const cases = [
       ",".repeat(n),
@@ -63,7 +67,7 @@ describe("R-2: berkas berukuran maksimum tidak menahan server (waktu linear)", (
     for (const text of cases) {
       const t = Date.now();
       parseSettlementCsv(text);
-      expect(Date.now() - t).toBeLessThan(2000);
+      expect(Date.now() - t).toBeLessThan(WALL_LIMIT_MS);
     }
   }, 120_000);
 });

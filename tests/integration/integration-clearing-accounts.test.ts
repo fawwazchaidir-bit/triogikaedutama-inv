@@ -233,7 +233,7 @@ describe("memproses pembayaran: kredensial lama yang akunnya bukan penampung dit
   it("Administrator menetapkan akun itu sebagai penampung → Finance menekan Proses ulang → 201 tercatat di akun tersebut; baris Pengecualian RESOLVED; saldo akun = nominal DP (hitung tangan 1.000.000)", async () => {
     // R7-E2: hanya akun BARU yang kosong yang dapat ditandai, jadi "akun lama" kredensial ini adalah rekening baru bersaldo awal 0 yang belum pernah dipakai
     // (rekening berjejak seperti Bank Mandiri ditolak; lihat integration-clearing-fresh-account.test.ts).
-    const legacyAcct = await createFreshAccount(fx, "Rekening lama kosong", { openingDate: OPENING });
+    const legacyAcct = await createFreshAccount("Rekening lama kosong", { openingDate: OPENING });
     creds = await legacyCredential(legacyAcct);
     const p = payload();
     expect((await post(p)).status).toBe(409);
