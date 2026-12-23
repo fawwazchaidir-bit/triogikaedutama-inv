@@ -237,3 +237,27 @@ E5 (sel status kosong/NBSP/BOM/ZWSP/"-" bukan bukti) · E1 dasar (hasil tidak be
 | W-7(a) | Alasan selisih non-lengket tetap "berkas terakhir menentukan" | **Opsi A** (biarkan) **dengan** perbaikan T2-5 sekarang; tinjau ulang opsi B setelah UAT berkas settlement asli |
 | W-7(b) | `capture` dengan sel fraud kosong dianggap sah | **Opsi A** sampai UAT berkas asli (sisi web sudah menolak `capture` tanpa `accept`, #113) |
 | W-8 | Timeout test fuzz 30 detik; batas job CI 90 menit | **Opsi A** (sudah diterapkan); memecah job CI = paket terpisah bila lama CI mengganggu |
+
+---
+
+# Audit tahap 3 (23 Des 2026): `2dd5d23` → `8be13c4`
+
+> 17 commit (R7-F1…F8, R7-CI, B5). CI GitHub (CI push & pull_request) dan Uji mutasi hijau di `8be13c4`. Tata kelola bersih: `BUSINESS-DECISIONS.md` dan RENCANA §1–§2 tidak disentuh; R7-F7 hanya usulan (W-9), tanpa kode.
+
+| Paket | Hasil |
+|---|---|
+| R7-F1 (T2-1) | ✅ Peran kolom tanggal disimpan per batch; penggantian baris lengket hanya bila tanggal STRICT lebih akhir **dan** peran sama yang dikenal. Peran tak dikenal, campuran, atau tanpa tanggal mengunci (gagal-aman). Sisa rendah: batch lama menyimpan tanggal dengan zona dibuang tanpa konversi WIB; format zona tak lazim (`UTC-05:00`, nama zona) dianggap WIB |
+| R7-F2 (T2-2) | ✅ |
+| R7-F3 (T2-3) | ✅ Termasuk perbaikan nama berkas bertanda kurung. **Sisa rendah–sedang (T3-2):** rincian REFUND/FRAUD sengaja tanpa ID transaksi, sehingga refund transaksi Y dengan status dan nominal sama dianggap keadaan sama dengan refund transaksi X yang sudah ditinjau, dan tinjauan lama tetap berlaku |
+| R7-F4 (T2-4) | ⚠️ **Belum lengkap (T3-1, sedang–tinggi; diverifikasi auditor).** Arah maju benar (penetapan menolak akun bagan yang dipakai akun kas lain, dengan kunci baris). **Arah balik terbuka:** `createCashAccount` (`cash-accounts.ts:85-103`) tidak memeriksa apakah akun bagan yang dipilih sudah dipakai akun penampung; tidak ada keunikan `cash_accounts.coaAccountId`. Skenario: Midtrans ditetapkan pada 1-1210, lalu pengguna `finance:manage` membuat "Kas Kecil 2" pada 1-1210, sehingga saldo bercampur lagi |
+| R7-F5 (T2-5) | ✅ |
+| R7-F6 (T2-7) | ✅ Pengecualian dicatat dalam transaksi pendek dengan `books_lock` bersama; tanpa siklus kebuntuan. Sisa rendah: saat tutup buku berlangsung (≤ 90 detik), webhook yang gagal menahan koneksi pool |
+| R7-F8 | ✅ T2-9 dan T2-10. Sisa rendah: spasi di tengah alasan masih dihitung terlihat |
+| R7-CI | ✅ Hanya test (batas dinding 10 detik; regresi kuadratik pada 1 juta kutip tetap tertangkap) |
+| B5 | ✅ Dokumen dan jawaban tertulis; koreksi dokumen yang bertentangan dengan kode |
+
+**Wajib sebelum merge (R7-G1):** `createCashAccount` menolak akun bagan yang sudah dipakai **akun penampung** (atau akun kas mana pun), dengan kunci baris akun bagan yang sama seperti arah maju. Test. Perubahan ini menyentuh layanan `main`: bila hanya menolak akun bagan milik akun penampung (tabel integrasi), perilaku data lama tidak berubah.
+
+**Disarankan (R7-G2):** rincian/kunci tinjauan untuk alasan lengket memuat ID transaksi (T3-2).
+
+**Usulan yang menunggu CEO:** W-9 (pagar akun penampung), W-10 (baris bermasalah lebih baru menahan SELISIH), W-11 (batas waktu test performa; CEO menjawab "A" di sesi developer, belum bernomor), W-12 (produk `WEB-<id>` pesanan pertama program tanpa jadwal).
