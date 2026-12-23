@@ -83,8 +83,9 @@ describe("LMS-F7 (a): saklar status PKP manual", () => {
     expect(s.mismatch).toBe(false);
     await prisma.companySettings.update({ where: { id: 1 }, data: { isPkp: true } });
     expect((await getPkpStatus(fx.staff)).mismatch).toBe(true);
-    // Saklar TIDAK mengubah profil pajak lama, dan profil pajak lama tetap menahan integrasi (gagal-aman).
-    expect(await prisma.$transaction((tx) => isPkpForIntegration(tx, D(20)))).toEqual({ pkp: true, source: "profile" });
+    // [PKP-2, #137] Saklar TIDAK mengubah profil pajak lama, dan profil lama TIDAK lagi dibaca begitu riwayat saklar berisi (sebelum garis dasar = bukan PKP).
+    expect(await prisma.$transaction((tx) => isPkpForIntegration(tx, D(20)))).toEqual({ pkp: false, source: "before-baseline" });
+    expect(await prisma.$transaction((tx) => isPkpForIntegration(tx, D(-5)))).toEqual({ pkp: true, source: "switch" });
   });
 
   it("SQL langsung: UPDATE/DELETE ditolak (append-only); seq berlompat, pelaku Finance Manager, dan pengguna sistem ditolak trigger; alasan pendek ditolak CHECK", async () => {

@@ -85,17 +85,33 @@ export async function pkpSwitchAt(db: Pick<Tx, "pkpStatusChange">, date: string)
 }
 
 /**
- * Pengaman integrasi #110/#129(c): lembaga dianggap PKP untuk invoice bertanggal `date` bila profil pajak lama menandai PKP ATAU saklar PKP aktif pada tanggal itu.
- * Gagal-aman: dua sumber, salah satu cukup untuk menolak. `source` menjelaskan sumbernya untuk pesan penolakan.
+ * [PKP-2, #137] SATU-SATUNYA cara membaca status PKP pada tanggal `date` (YYYY-MM-DD): perubahan saklar terakhir dengan tanggal berlaku ≤ `date` (seq terbesar bila sama).
+ * Membaca dengan `LOCK pkp_status_changes IN SHARE MODE` di dalam transaksi pemanggil (T15-4): pencatatan perubahan yang sedang berjalan ditunggu, dan perubahan baru
+ * menunggu transaksi ini selesai. Di luar transaksi (`prisma`) kuncinya lepas seketika — untuk tampilan saja.
+ *  • Tanggal sebelum garis dasar → bukan PKP (riwayat dimulai pada garis dasar).
+ *  • Riwayat KOSONG (garis dasar PKP-1 belum dapat dibuat, mis. instalasi tanpa Administrator) → garis dasar tersirat = profil pajak lama, PERSIS nilai yang akan ditulis
+ *    `pkp_seed_baseline`. Begitu satu baris ada, profil lama tidak dibaca sama sekali.
  */
-export async function isPkpForIntegration(db: Tx, date: string): Promise<{ pkp: boolean; source: "profile" | "switch" | null }> {
-  // [LMS-R4, audit PR #15 T15-4] Kunci SHARE pada tabel saklar sampai transaksi pemrosesan selesai: pencatatan perubahan PKP (SHARE ROW EXCLUSIVE / INSERT) yang sedang
-  // berjalan ditunggu dulu, dan perubahan baru menunggu pesanan ini selesai — tidak ada invoice tanpa PPN yang lolos di sela "baca saklar" dan "commit" (#129(c) mutlak).
+export async function pkpStatusAt(db: Pick<Tx, "$executeRaw" | "pkpStatusChange" | "companySettings">, date: string): Promise<boolean> {
+  return (await pkpStatusDetailAt(db, date)).pkp;
+}
+
+/** Seperti `pkpStatusAt`, beserta asal nilainya (untuk pesan): `switch` = baris saklar, `implicit-baseline` = riwayat kosong, `before-baseline` = sebelum garis dasar. */
+export async function pkpStatusDetailAt(db: Pick<Tx, "$executeRaw" | "pkpStatusChange" | "companySettings">, date: string): Promise<{ pkp: boolean; source: "switch" | "implicit-baseline" | "before-baseline" }> {
   await db.$executeRaw`LOCK TABLE "pkp_status_changes" IN SHARE MODE`;
+  const v = await pkpSwitchAt(db, date);
+  if (v !== null) return { pkp: v, source: "switch" };
+  if ((await db.pkpStatusChange.count()) > 0) return { pkp: false, source: "before-baseline" };
   const s = await db.companySettings.findUnique({ where: { id: 1 }, select: { isPkp: true } });
-  if (s?.isPkp) return { pkp: true, source: "profile" };
-  if ((await pkpSwitchAt(db, date)) === true) return { pkp: true, source: "switch" };
-  return { pkp: false, source: null };
+  return { pkp: s?.isPkp ?? false, source: "implicit-baseline" };
+}
+
+/**
+ * Pengaman integrasi #110/#129(c): lembaga PKP pada tanggal invoice (= tanggal bayar, #138) menurut saklar saja (`pkpStatusAt`, #137). Profil pajak lama tidak lagi
+ * di-OR-kan (garis dasar PKP-1 menjamin riwayat berisi).
+ */
+export async function isPkpForIntegration(db: Tx, date: string): Promise<{ pkp: boolean; source: "switch" | "implicit-baseline" | "before-baseline" }> {
+  return pkpStatusDetailAt(db, date);
 }
 
 export async function getPkpStatus(actor: Actor): Promise<PkpStatusDto> {

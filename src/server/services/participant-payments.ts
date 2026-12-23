@@ -604,6 +604,7 @@ export function assertFraudAccepted(m: { transactionStatus: "settlement" | "capt
  */
 export async function assertNonPkp(tx: Tx, invoiceDate: string): Promise<void> {
   // [LMS-F7, #129(c)] Selain profil pajak, saklar status PKP manual (tanggal berlaku ≤ tanggal invoice) juga menahan pesanan: gagal-aman, salah satu cukup.
+  // [PKP-2, #137] Saklar saja (garis dasar tersirat = profil pajak lama selama riwayat saklar masih kosong).
   const { pkp, source } = await isPkpForIntegration(tx, invoiceDate);
   if (!pkp) return;
   if (source === "switch") throw pkpSwitchMismatch(invoiceDate);

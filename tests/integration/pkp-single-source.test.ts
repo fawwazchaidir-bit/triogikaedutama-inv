@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { prisma } from "@/server/db";
+import { resetDb, seedFixtures, type Fixtures } from "../helpers/db";
+import { D } from "../helpers/participant-payload";
+import { isPkpForIntegration, pkpStatusAt, recordPkpStatusChange, seedPkpBaseline } from "@/server/services/pkp-status";
+
+/**
+ * PKP-2 (keputusan CEO #137): satu fungsi baca `pkpStatusAt(db, date)` dengan kunci baca; `isPkpForIntegration` = saklar saja (acuan tanggal bayar, #138).
+ * Hitung tangan: garis dasar "bukan PKP" berlaku D(40); PKP berlaku D(10); koreksi "bukan PKP" berlaku D(10) (seq lebih besar, tanggal sama) lalu PKP lagi D(3).
+ */
+let fx: Fixtures;
+const at = (d: string) => prisma.$transaction((tx) => pkpStatusAt(tx, d));
+const change = (isPkp: boolean, effectiveDate: string, reason = "Perubahan status PKP uji") => recordPkpStatusChange(fx.admin, { isPkp, effectiveDate, reason });
+
+beforeEach(async () => {
+  await resetDb();
+  fx = await seedFixtures({ finance: true, openingDate: D(40) });
+});
+
+describe("PKP-2: pkpStatusAt — satu sumber, menurut tanggal", () => {
+  it("tanggal berlaku ≤ D terbesar, seq terbesar bila tanggal sama; sebelum garis dasar = bukan PKP", async () => {
+    expect(await seedPkpBaseline()).toBe(1); // bukan PKP sejak D(40)
+    await change(true, D(10));
+    await change(false, D(10), "Koreksi: salah catat tanggal");
+    await change(true, D(3));
+    expect(await at(D(41))).toBe(false); // sebelum garis dasar
+    expect(await at(D(40))).toBe(false);
+    expect(await at(D(11))).toBe(false);
+    expect(await at(D(10))).toBe(false); // seq 3 (koreksi) mengalahkan seq 2 pada tanggal sama
+    expect(await at(D(4))).toBe(false);
+    expect(await at(D(3))).toBe(true);
+    expect(await at(D(0))).toBe(true);
+  });
+
+  it("profil pajak lama TIDAK dibaca begitu riwayat berisi: profil PKP + garis dasar bukan PKP → bukan PKP; profil bukan PKP + saklar PKP → PKP", async () => {
+    await seedPkpBaseline();
+    await prisma.companySettings.update({ where: { id: 1 }, data: { isPkp: true } });
+    expect(await at(D(0))).toBe(false);
+    expect(await at(D(41))).toBe(false); // sebelum garis dasar: tetap tidak membaca profil
+    expect(await prisma.$transaction((tx) => isPkpForIntegration(tx, D(0)))).toEqual({ pkp: false, source: "switch" });
+    await prisma.companySettings.update({ where: { id: 1 }, data: { isPkp: false } });
+    await change(true, D(5));
+    expect(await at(D(0))).toBe(true);
+    expect(await prisma.$transaction((tx) => isPkpForIntegration(tx, D(0)))).toEqual({ pkp: true, source: "switch" });
+  });
+
+  it("riwayat kosong (garis dasar belum dapat dibuat) → garis dasar tersirat = profil pajak lama, sama dengan yang akan ditulis pkp_seed_baseline", async () => {
+    expect(await prisma.pkpStatusChange.count()).toBe(0);
+    expect(await prisma.$transaction((tx) => isPkpForIntegration(tx, D(0)))).toEqual({ pkp: false, source: "implicit-baseline" });
+    await prisma.companySettings.update({ where: { id: 1 }, data: { isPkp: true } });
+    expect(await at(D(0))).toBe(true);
+    await seedPkpBaseline();
+    expect(await at(D(0))).toBe(true);
+    expect(await prisma.$transaction((tx) => isPkpForIntegration(tx, D(0)))).toEqual({ pkp: true, source: "switch" });
+  });
+
+  it("kunci baca: selama transaksi pembaca belum selesai, pencatatan perubahan saklar MENUNGGU (tidak ada perubahan yang menyelip di sela baca dan commit)", async () => {
+    await seedPkpBaseline();
+    const order: string[] = [];
+    const reader = prisma.$transaction(async (tx) => {
+      expect(await pkpStatusAt(tx, D(1))).toBe(false);
+      order.push("baca");
+      await new Promise((r) => setTimeout(r, 1_200));
+      order.push("commit-pembaca");
+    }, { timeout: 15_000 });
+    await new Promise((r) => setTimeout(r, 200));
+    const writer = change(true, D(1)).then(() => order.push("perubahan-tercatat"));
+    await Promise.all([reader, writer]);
+    expect(order).toEqual(["baca", "commit-pembaca", "perubahan-tercatat"]);
+    expect(await at(D(1))).toBe(true);
+  });
+});

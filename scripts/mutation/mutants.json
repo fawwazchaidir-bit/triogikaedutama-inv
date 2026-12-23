@@ -3445,5 +3445,57 @@
         "file": "tests/integration/lms-sales-raw-rejections.test.ts"
       }
     ]
+  },
+  {
+    "id": "PKP-2-no-lock",
+    "why": "pkpStatusAt membaca tanpa kunci: perubahan saklar dapat menyelip di sela baca dan commit (T15-4)",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "  await db.$executeRaw`LOCK TABLE \"pkp_status_changes\" IN SHARE MODE`;\n  const v = await pkpSwitchAt(db, date);",
+    "replace": "  const v = await pkpSwitchAt(db, date);",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "PKP-2-profile-or",
+    "why": "profil pajak lama di-OR-kan lagi dengan saklar (dua sumber, #137)",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "  if (v !== null) return { pkp: v, source: \"switch\" };",
+    "replace": "  if (v !== null) return { pkp: v || !!(await db.companySettings.findUnique({ where: { id: 1 } }))?.isPkp, source: \"switch\" };",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "PKP-2-before-baseline-profile",
+    "why": "tanggal sebelum garis dasar membaca profil lama padahal riwayat berisi",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "  if ((await db.pkpStatusChange.count()) > 0) return { pkp: false, source: \"before-baseline\" };\n",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "PKP-2-seq-order",
+    "why": "seq terbesar tidak lagi menang pada tanggal berlaku yang sama",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "orderBy: [{ effectiveDate: \"desc\" }, { seq: \"desc\" }], select: { isPkp: true }",
+    "replace": "orderBy: [{ effectiveDate: \"desc\" }, { seq: \"asc\" }], select: { isPkp: true }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
   }
 ]
