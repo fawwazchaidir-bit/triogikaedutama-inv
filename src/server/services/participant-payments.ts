@@ -220,7 +220,7 @@ const conflict = (reason: string, message: string, extra: Record<string, unknown
 const invalid = (reason: string, message: string, fieldErrors?: Record<string, string>, extra: Record<string, unknown> = {}) =>
   new AppError("VALIDATION", message, fieldErrors, { reason, ...extra });
 const rp = (n: number) => formatRupiah(n, "PLAIN");
-const numberCollision = (number?: string) =>
+export const numberCollision = (number?: string) =>
   conflict(
     "INVOICE_NUMBER_COLLISION",
     `Nomor invoice berikutnya${number ? ` (${number})` : ""} sudah dipakai invoice lain, sehingga invoice pesanan ini tidak dapat diterbitkan. Administrator perlu menaikkan nomor berikutnya atau mengubah format penomoran di Pengaturan → Penomoran, lalu Finance klik Proses ulang.`,
@@ -297,7 +297,7 @@ function translateTriggerMessage(msg: string): AppError | null {
 }
 
 /** Pelanggaran kunci unik (P2002) beserta model & kolom/indeks yang bentrok (Prisma: `meta.modelName`; `meta.target` = daftar kolom atau nama indeks). */
-function uniqueViolationOf(e: unknown): { model: string | null; target: string } | null {
+export function uniqueViolationOf(e: unknown): { model: string | null; target: string } | null {
   if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== "P2002") return null;
   const t = e.meta?.target;
   return { model: typeof e.meta?.modelName === "string" ? e.meta.modelName : null, target: Array.isArray(t) ? t.map(String).join(",") : typeof t === "string" ? t : "" };
@@ -350,6 +350,8 @@ export function invoiceLineDescription(title: string, name: string, start: strin
 }
 
 // ───────────────────────────── Pelanggan & produk (D4, D5) ─────────────────────────────
+// [LMS-F2] numberCollision, uniqueViolationOf, assertNonPkp, precheckAccount, dan mapIssueError diekspor (tanpa perubahan perilaku) agar penerima penjualan LMS
+// (`lms-sales.ts`) memakai pra-cek mesin yang SAMA (#133: mesin PR #7 di belakang endpoint lms-sales).
 
 const advisoryLock = (tx: Tx, key: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
 
@@ -600,7 +602,7 @@ export function assertFraudAccepted(m: { transactionStatus: "settlement" | "capt
  * Event berikutnya untuk pesanan yang invoicenya SUDAH terbit tidak diperiksa (tidak ada invoice baru; uang yang diterima tetap harus dicatat), dan jalur
  * invoice manual tidak disentuh.
  */
-async function assertNonPkp(tx: Tx, invoiceDate: string): Promise<void> {
+export async function assertNonPkp(tx: Tx, invoiceDate: string): Promise<void> {
   // [LMS-F7, #129(c)] Selain profil pajak, saklar status PKP manual (tanggal berlaku ≤ tanggal invoice) juga menahan pesanan: gagal-aman, salah satu cukup.
   const { pkp, source } = await isPkpForIntegration(tx, invoiceDate);
   if (!pkp) return;
@@ -871,7 +873,7 @@ export function resolveWebInvoiceTerm(
 }
 
 /** Akun penerima (ada, aktif, akun penampung #108), go-live, waktu, penomoran, buku, saldo awal — urutan D9 (dedupe sudah dilakukan lebih dulu). */
-async function precheckAccount(
+export async function precheckAccount(
   tx: Tx, client: ApiClient, t: { paidDate: string; paidAt: Date; now: Date; date: string },
 ): Promise<{ id: string; name: string }> {
   if (!client.receivingCashAccountId) {
@@ -1009,7 +1011,7 @@ function mapDraftError(e: unknown): unknown {
  * Sabuk pengaman di sekitar `issueInvoiceTx`: kekurangan periode yang lolos pra-cek (mis. bendera produk berubah di sela proses) datang sebagai VALIDATION/CONFLICT
  * tanpa reason dari `assertProgramPeriods` — dijawab `PROGRAM_PERIOD_REQUIRED` (masuk Pengecualian), bukan 422 bisu. Galat lain (ber-reason, buku ditutup, dst.) tidak diubah.
  */
-function mapIssueError(e: unknown): unknown {
+export function mapIssueError(e: unknown): unknown {
   if (!(e instanceof AppError) || (e.code !== "VALIDATION" && e.code !== "CONFLICT") || e.extra?.reason) return e;
   const keys = Object.keys(e.fieldErrors ?? {});
   if (keys.some((k) => PERIOD_FIELD.test(k)) || /Periode pelaksanaan program/.test(e.message)) return periodRequiredError(e.message);
