@@ -2969,5 +2969,222 @@
         "t": "kurang dari 5 karakter yang terlihat"
       }
     ]
+  },
+  {
+    "id": "R7-F1-role-ignored",
+    "why": "R7-F1 (T2-1): peran kolom tanggal diabaikan — baris berperan tanggal LAIN (settlement vs transaksi) ikut dihitung lebih baru dan menggantikan refund/fraud (refund bertanggal transaksi hilang oleh settlement 11 Jan)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "dateOf(x)! > latest && roleOf(x) === role",
+    "replace": "dateOf(x)! > latest && true",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-unknown-role-replaces",
+    "why": "R7-F1 (T2-1): peran TAK DIKENAL (judul generik, batch lama tanpa judul tanggal) diperlakukan seperti peran yang dikenal — sesama peran tak dikenal saling menggantikan dan baris lengket batch lama dapat dihapus",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "const roleLocked = role === null || role === \"UNKNOWN\";",
+    "replace": "const roleLocked = role === null;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-mixed-roles-replace",
+    "why": "R7-F1 (T2-1): baris lengket berperan CAMPUR (challenge bertanggal settlement + refund bertanggal transaksi) dianggap berperan seperti baris lengket pertama — sebagian bukti lengket dapat dihapus oleh peran yang cocok dengan salah satunya",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "stickyRoles.length === 1 ? stickyRoles[0]! : null",
+    "replace": "stickyRoles[0]!",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-dedupe-ignores-role",
+    "why": "R7-F1 (T2-1): kunci baris kembar tidak memuat peran tanggal — dua refund bertanggal sama dengan peran berbeda dilebur dan hasilnya bergantung pada urutan tiba",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "const kr = `${k}\\u0002${e.row.dateRole}`;",
+    "replace": "const kr = k;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-history-role-lost",
+    "why": "R7-F1 (T2-1): peran tanggal baris riwayat tidak dibawa dari batch asalnya (semua baris tersimpan dianggap berperan settlement) — refund bertanggal transaksi yang tersimpan tergantikan oleh settlement 11 Jan",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "dateRole: classifyDateHeader(typeof mapping.date === \"string\" ? mapping.date : null),",
+    "replace": "dateRole: \"SETTLEMENT\",",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-history-role-not-from-mapping",
+    "why": "R7-F1 (T2-1): peran baris riwayat tidak dibaca dari judul kolom tanggal di `mapping` batch (semua baris tersimpan berperan tak dikenal) — refund tersimpan tidak pernah dapat digantikan walau peran barisnya sama",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "classifyDateHeader(typeof mapping.date === \"string\" ? mapping.date : null)",
+    "replace": "classifyDateHeader(null)",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-parser-role-always-settlement",
+    "why": "R7-F1 (T2-1): parser memberi semua baris peran settlement tanpa melihat judul kolom tanggal berkasnya (kolom transaction_time dianggap settlement_time)",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "const dateRole = classifyDateHeader(mapping.date?.header);",
+    "replace": "const dateRole = \"SETTLEMENT\" as const;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-transaction-header-as-settlement",
+    "why": "R7-F1 (T2-1): judul kolom tanggal transaksi (transaction_time/tanggal transaksi) diklasifikasikan sebagai settlement",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "if ((TRANSACTION_DATE_ALIASES as readonly string[]).includes(k)) return \"TRANSACTION\";",
+    "replace": "if ((TRANSACTION_DATE_ALIASES as readonly string[]).includes(k)) return \"SETTLEMENT\";",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-generic-header-as-settlement",
+    "why": "R7-F1 (T2-1): judul generik atau tak dikenal (\"Date\", \"Tanggal\", batch lama tanpa judul) diklasifikasikan sebagai settlement, bukan tak dikenal (gagal-aman hilang)",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "return \"TRANSACTION\";\n  return \"UNKNOWN\";\n}",
+    "replace": "return \"TRANSACTION\";\n  return \"SETTLEMENT\";\n}",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-zone-dropped",
+    "why": "R7-F1 (T2-1): zona waktu dibuang tanpa konversi (2027-01-10T17:30:00Z tetap 10 Jan, padahal 11 Jan 00:30 WIB)",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "if (shiftDays === 0) return day;",
+    "replace": "return day;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-offset-sign",
+    "why": "R7-F1 (T2-1): tanda offset zona terbalik saat dinormalkan ke WIB (UTC−5 dan UTC+9 bergeser ke arah yang salah)",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "const wibMinutes = hour * 60 + minute - offset + WIB_OFFSET_MINUTES;",
+    "replace": "const wibMinutes = hour * 60 + minute + offset + WIB_OFFSET_MINUTES;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-unzoned-as-utc",
+    "why": "R7-F1 (T2-1): teks tanpa zona dianggap UTC, bukan WIB (asumsi kontrak dibalik: '2027-01-10 17:30:00' menjadi 11 Jan)",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "const z = ZONED_TIME.exec(s);",
+    "replace": "const z = ZONED_TIME.exec(/(Z|UTC|GMT|WIB|[+-]\\d{2}(:?\\d{2})?)$/i.test(s) ? s : `${s}Z`);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F1-date-from-text-prefix",
+    "why": "R7-F1 (T2-1): tanggal baris diambil sebagai teks (10 karakter pertama berformat ISO) sebelum normalisasi zona — tanggal berzona dibandingkan sebagai teks, bukan sebagai titik waktu WIB",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "settlementDate = parseReportDate(rawDate, dateFormat);",
+    "replace": "settlementDate = /^\\d{4}-\\d{2}-\\d{2}/.exec(rawDate)?.[0] ?? parseReportDate(rawDate, dateFormat);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-csv.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-date-role.test.ts"
+      }
+    ]
   }
 ]

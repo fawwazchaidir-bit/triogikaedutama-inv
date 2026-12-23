@@ -8,7 +8,9 @@ import {
 const EXP: ExpectedPayment = { midtransOrderId: "ORD-1", midtransTransactionId: "trx-1", expectedAmount: 1_004_440, programAmount: 1_000_000 };
 let n = 1;
 const row = (over: Partial<SettlementCsvRow> = {}): SettlementCsvRow => ({
-  rowNo: n++, orderId: "ORD-1", transactionId: "trx-1", grossAmount: 1_004_440, statusText: "settlement", paymentType: "bank_transfer", fraudStatusText: null, settlementDate: "2027-02-02", statusColumn: false, ...over,
+  rowNo: n++, orderId: "ORD-1", transactionId: "trx-1", grossAmount: 1_004_440, statusText: "settlement", paymentType: "bank_transfer", fraudStatusText: null, settlementDate: "2027-02-02", statusColumn: false,
+  // R7-F1: bawaan = kolom tanggal settlement (semua tes E1 di bawah memakai SATU peran, persis seperti sebelum peran ada); tes peran memakai TXN/UNK di bawah.
+  dateRole: "SETTLEMENT", ...over,
 });
 
 describe("judgeRow", () => {
@@ -245,5 +247,83 @@ describe("decidePaymentWithHistory — alasan lengket (REFUND_CHARGEBACK, FRAUD_
     // riwayat tersimpan dengan sel kosong (berkas ber-kolom status) juga bukan bukti: baris lama 12 Jan yang diimpor sesudahnya tidak membuat 20 Jan yang kosong menjadi pengganti
     const histEmpty = [...hist, old("20jan.csv", { statusText: null, statusColumn: true, settlementDate: "2027-01-20" })];
     expect(decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-01-12" })], histEmpty)).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+  });
+});
+
+// ───────────────────────────── R7-F1 (T2-1): peran kolom tanggal ─────────────────────────────
+
+const TXN = { dateRole: "TRANSACTION" } as const;
+const UNK = { dateRole: "UNKNOWN" } as const;
+
+describe("R7-F1 (T2-1): baris hanya menggantikan baris lengket bila PERAN TANGGAL SAMA", () => {
+  it("contoh audit: settlement 11 Jan (kolom settlement_time) + refund bertanggal TRANSAKSI 10 Jan (kolom transaction_time) ⇒ refund TETAP lengket, apa pun urutan impornya", () => {
+    // urutan 1: refund sudah tersimpan, berkas settlement datang kemudian
+    const a = decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-01-11" })], [old("refund-transaksi.csv", { ...REFUND, ...TXN, settlementDate: "2027-01-10" })]);
+    // urutan 2: settlement tersimpan, berkas refund datang kemudian
+    const b = decidePaymentWithHistory(EXP, [row({ ...REFUND, ...TXN, settlementDate: "2027-01-10" })], [old("settlement.csv", { settlementDate: "2027-01-11" })]);
+    for (const d of [a, b]) {
+      expect(d).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+      expect(d.detail).toContain("tanggal transaksi");
+      expect(d.detail).toContain("tanggal settlement");
+      expect(d.detail).toContain("tidak dapat dibandingkan");
+    }
+    expect(a.basisFile).toBe("refund-transaksi.csv");
+    expect(b.basisFile).toBeNull();
+    // arah sebaliknya: refund bertanggal SETTLEMENT 15 Jan, baris sah bertanggal TRANSAKSI 20 Jan — juga tidak menggantikan
+    const c = decidePaymentWithHistory(EXP, [row({ ...TXN, settlementDate: "2027-01-20" })], [old("refund.csv", { ...REFUND, settlementDate: "2027-01-15" })]);
+    expect(c).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+    // fraud lengket: challenge (settlement) tidak digantikan accept bertanggal transaksi
+    expect(decidePaymentWithHistory(EXP, [row({ ...ACCEPT, ...TXN, settlementDate: "2027-01-12" })], [old("c.csv", { ...CHALLENGE, settlementDate: "2027-01-10" })])).toMatchObject({ status: "SELISIH", reason: "FRAUD_BUKAN_ACCEPT" });
+  });
+
+  it("peran SAMA menggantikan seperti sebelumnya: settlement/settlement dan transaksi/transaksi (lebih akhir ⇒ COCOK; sama/lebih lama ⇒ tetap SELISIH)", () => {
+    for (const role of [{ dateRole: "SETTLEMENT" }, TXN] as const) {
+      const hist = [old("refund.csv", { ...REFUND, ...role, settlementDate: "2027-01-15" })];
+      expect(decidePaymentWithHistory(EXP, [row({ ...role, settlementDate: "2027-01-20" })], hist), role.dateRole).toMatchObject({ status: "COCOK", reason: null });
+      expect(decidePaymentWithHistory(EXP, [row({ ...role, settlementDate: "2027-01-15" })], hist), role.dateRole).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+      expect(decidePaymentWithHistory(EXP, [row({ ...role, settlementDate: "2027-01-14" })], hist), role.dateRole).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+    }
+  });
+
+  it("peran TAK DIKENAL tidak pernah menggantikan dan tidak pernah digantikan (juga oleh sesama peran tak dikenal); baris lengket berperan tak dikenal terkunci seperti baris tanpa tanggal", () => {
+    // pengganti berperan tak dikenal
+    expect(decidePaymentWithHistory(EXP, [row({ ...UNK, settlementDate: "2027-03-01" })], [old("refund.csv", { ...REFUND, settlementDate: "2027-01-15" })])).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+    // lengket berperan tak dikenal (mis. batch lama tanpa peran) digantikan oleh peran yang dikenal: tidak
+    for (const by of [{ dateRole: "SETTLEMENT" }, TXN, UNK] as const) {
+      const d = decidePaymentWithHistory(EXP, [row({ ...by, settlementDate: "2027-03-01" })], [old("lama.csv", { ...REFUND, ...UNK, settlementDate: "2027-01-15" })]);
+      expect(d, by.dateRole).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK", basisFile: "lama.csv" });
+      expect(d.detail, by.dateRole).toContain("tidak dikenal");
+    }
+  });
+
+  it("peran lengket CAMPUR (challenge bertanggal settlement + refund bertanggal transaksi): tidak ada baris yang peran tanggalnya sama dengan keduanya ⇒ tetap SELISIH, bahkan oleh baris yang jauh lebih baru", () => {
+    const hist = [old("c.csv", { ...CHALLENGE, settlementDate: "2027-01-09" }), old("r.csv", { ...REFUND, ...TXN, settlementDate: "2027-01-10" })];
+    for (const by of [{ dateRole: "SETTLEMENT" }, TXN] as const) {
+      expect(decidePaymentWithHistory(EXP, [row({ ...ACCEPT, ...by, settlementDate: "2027-02-01" })], hist), by.dateRole).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+    }
+  });
+
+  it("baris peran lain di antara bukti tidak menghalangi maupun membantu: refund transaksi 10 Jan + sah transaksi 12 Jan = COCOK walau ada baris settlement bermasalah 11 Jan; tanpa baris sah berperan sama tetap SELISIH walau ada banyak baris peran lain", () => {
+    const hist = [old("r.csv", { ...REFUND, ...TXN, settlementDate: "2027-01-10" }), old("s.csv", { statusText: "pending", settlementDate: "2027-01-11" })];
+    expect(decidePaymentWithHistory(EXP, [row({ ...TXN, settlementDate: "2027-01-12" })], hist)).toMatchObject({ status: "COCOK" });
+    expect(decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-01-12" })], hist)).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+  });
+
+  it("baris kembar dengan PERAN berbeda bukan kembar (isi dan tanggal sama): dua refund 10 Jan, satu per peran, tidak dilebur — hasilnya tidak bergantung pada urutan tiba", () => {
+    const rs = { ...REFUND, settlementDate: "2027-01-10" };
+    const okT = { ...TXN, settlementDate: "2027-01-12" };
+    // refund peran settlement tiba lebih dulu atau lebih belakangan: bukti yang sama, hasil yang sama (campur ⇒ terkunci)
+    const first = decidePaymentWithHistory(EXP, [row({ ...okT })], [old("a.csv", rs), old("b.csv", { ...rs, ...TXN })]);
+    const second = decidePaymentWithHistory(EXP, [row({ ...okT })], [old("b.csv", { ...rs, ...TXN }), old("a.csv", rs)]);
+    expect(first).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+    expect(second).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK" });
+    // kembar sungguhan (isi, tanggal, DAN peran sama) tetap dihitung sekali
+    const dup = decidePaymentWithHistory(EXP, [row({ ...REFUND, settlementDate: "2027-01-10" })], [old("a.csv", rs)]);
+    expect(dup.detail).not.toContain("+");
+  });
+
+  it("tanpa baris lengket peran tanggal tidak berpengaruh (berkas terakhir menentukan seperti semula)", () => {
+    expect(decidePaymentWithHistory(EXP, [row({ ...TXN })], [old("x.csv", { grossAmount: 1, ...UNK })])).toMatchObject({ status: "COCOK" });
+    expect(decidePaymentWithHistory(EXP, [row({ grossAmount: 5, ...UNK })], [old("x.csv", TXN)])).toMatchObject({ status: "SELISIH", reason: "NOMINAL_BERBEDA" });
   });
 });

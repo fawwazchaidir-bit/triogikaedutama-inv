@@ -1,4 +1,4 @@
-import { classifyStatus, isFraudAccept, normalizeHeader, type SettlementCsvRow } from "./settlement-csv";
+import { classifyStatus, isFraudAccept, normalizeHeader, type SettlementCsvRow, type SettlementDateRole } from "./settlement-csv";
 
 /**
  * ═══════════ PENCOCOKAN SETTLEMENT MIDTRANS — ATURAN KEPUTUSAN (R7-C2; keputusan CEO #113) — fungsi MURNI, tanpa DB ═══════════
@@ -25,10 +25,20 @@ import { classifyStatus, isFraudAccept, normalizeHeader, type SettlementCsvRow }
  *     dari tanggal itu sah (settlement/capture-accept, nominal sama). Contoh: challenge 10 Jan → accept 12 Jan = COCOK; settlement 10 Jan → refund 15 Jan → impor ulang rentang 1–10 Jan =
  *     tetap SELISIH (baris 10 Jan bukan lebih baru dari refund 15 Jan); urutan impor terbalik pun sama (aturan memakai tanggal baris, bukan urutan impor).
  *   • Tanggal SAMA dengan baris lengket = bukan lebih baru (tidak menggantikan): gagal-aman. Tanggal KOSONG: baris lengket tanpa tanggal tidak dapat digantikan oleh apa pun (tidak ada yang
- *     dapat dibuktikan lebih baru); baris tanpa tanggal tidak pernah dihitung "lebih baru" (juga tidak pernah menggantikan baris lengket bertanggal). Tanggal diambil apa adanya dari berkas
- *     (peran `date`: tanggal settlement bila ada, kalau tidak tanggal transaksi; zona waktu dibuang tanpa konversi) — jadi berkas yang tanggal baris refund-nya lebih awal daripada tanggal
- *     baris settlement-nya dapat membuat refund "tergantikan": tanggal baris refund wajib diperiksa saat UAT berkas Midtrans nyata (kontrak §14c).
- *   • Baris KEMBAR (isi sama persis menurut `duplicateKey` DAN tanggal sama) di berbagai berkas dihitung sekali; isi sama dengan tanggal berbeda tetap dua bukti (yang kedua lebih baru).
+ *     dapat dibuktikan lebih baru); baris tanpa tanggal tidak pernah dihitung "lebih baru" (juga tidak pernah menggantikan baris lengket bertanggal).
+ *   • PERAN TANGGAL (R7-F1, temuan T2-1). Tanggal baris dapat berarti tanggal SETTLEMENT (kolom settlement_time) di satu berkas dan tanggal TRANSAKSI (kolom transaction_time) di berkas lain — dua hal
+ *     yang tidak boleh dibandingkan (refund bertanggal transaksi asli 10 Jan "lebih tua" daripada settlement 11 Jan padahal uangnya dikembalikan sesudahnya). Setiap baris membawa `dateRole` (diturunkan
+ *     dari judul kolom tanggal berkasnya; lihat settlement-csv.ts). ATURAN: sebuah baris hanya dapat MENGGANTIKAN baris lengket bila PERAN TANGGALNYA SAMA dengan peran tanggal baris lengket, dan
+ *     peran itu DIKENAL (SETTLEMENT atau TRANSACTION). Selain itu baris lengket tetap berlaku = SELISIH (gagal-aman). Rinci:
+ *       – baris lengket berperan TAK DIKENAL (judul generik "tanggal"/"date", atau batch lama yang `mapping`-nya tidak memuat judul tanggal) tidak dapat digantikan oleh apa pun — juga oleh baris
+ *         berperan tak dikenal lain: tidak ada bukti keduanya menyatakan hal yang sama;
+ *       – baris lengket berperan CAMPUR (mis. challenge bertanggal settlement + refund bertanggal transaksi): tidak ada baris yang sama perannya dengan keduanya ⇒ tidak dapat digantikan;
+ *       – baris berperan lain TIDAK dibandingkan sama sekali: tidak menggantikan dan (seperti baris tanpa tanggal) tidak ikut dihitung sebagai "lebih baru" yang harus sah;
+ *       – baris kembar dengan peran berbeda BUKAN kembar (kuncinya memuat peran), supaya himpunan bukti — dan hasilnya — tidak bergantung pada urutan tiba.
+ *   • ZONA WAKTU (R7-F1): `settlementDate` sudah tanggal kalender WIB hasil normalisasi parser (Z/UTC/GMT/offset → UTC+7; tanpa zona dianggap WIB). Perbandingan "lebih baru" memakai TITIK WAKTU awal
+ *     hari WIB (`dayStamp`, bilangan), bukan perbandingan teks. Resolusinya HARI: dua baris pada hari kalender WIB yang sama tidak lebih baru satu dari yang lain (tanggal sama = bukan lebih baru).
+ *     Untuk berkas lama yang tanggalnya tersimpan tanpa konversi (sebelum R7-F1) nilai tersimpan dipakai apa adanya.
+ *   • Baris KEMBAR (isi sama persis menurut `duplicateKey`, tanggal sama, DAN peran tanggal sama) di berbagai berkas dihitung sekali; isi sama dengan tanggal berbeda tetap dua bukti (yang kedua lebih baru).
  *     Di dalam SATU berkas aturannya sama (isi DAN tanggal sama = DUPLIKAT, dibuang oleh perencana impor; isi sama bertanggal berbeda = dua bukti), supaya hasil tidak bergantung pada apakah baris-baris yang sama datang dalam satu berkas atau beberapa.
  *   • Baris bernominal BEDA / alasan biasa (NOMINAL_BERBEDA, STATUS_BUKAN_SETTLEMENT, TRANSAKSI_BERBEDA, STATUS_TIDAK_DIKENAL): TIDAK lengket — berkas yang terakhir diimpor menentukan seperti
  *     sebelumnya (berkas koreksi dapat membalik SELISIH menjadi COCOK). Baris biasa yang lebih baru juga tidak menggantikan baris lengket (bukan "menyatakan lain").
@@ -124,38 +134,61 @@ export interface EvidenceRow { row: SettlementCsvRow; fileName: string | null }
  */
 export function decidePaymentWithHistory(expected: ExpectedPayment, fresh: SettlementCsvRow[], history: EvidenceRow[]): PaymentDecision {
   const base = decidePayment(expected, fresh);
-  // Seluruh bukti: riwayat dulu (urutan impor), lalu berkas baru; kembar (isi sama + tanggal sama) dihitung sekali.
+  // Seluruh bukti: riwayat dulu (urutan impor), lalu berkas baru; kembar (isi sama + tanggal sama + peran tanggal sama) dihitung sekali.
   const seen = new Set<string>();
   const evidence: { e: EvidenceRow; verdict: RowVerdict; order: number }[] = [];
   for (const e of [...history, ...fresh.map((row): EvidenceRow => ({ row, fileName: null }))]) {
     const k = `${duplicateKey(e.row)}\u0002${e.row.settlementDate ?? ""}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
+    const kr = `${k}\u0002${e.row.dateRole}`; // R7-F1: peran tanggal ikut kunci — dua refund 10 Jan dengan peran berbeda adalah dua bukti, bukan kembar
+    if (seen.has(kr)) continue;
+    seen.add(kr);
     evidence.push({ e, verdict: judgeRow(expected, e.row), order: evidence.length });
   }
   const sticky = evidence.filter((x) => !x.verdict.ok && isStickyReason(x.verdict.reason));
   if (sticky.length === 0) return base; // tanpa baris lengket: perilaku lama (berkas terbaru menentukan)
 
-  const dateOf = (x: (typeof evidence)[number]) => x.e.row.settlementDate;
+  type Ev = (typeof evidence)[number];
+  // Tanggal baris sebagai TITIK WAKTU (awal hari kalender WIB, ms epoch), bukan teks — perbandingan di bawah bilangan ini (R7-F1). `settlementDate` sudah WIB (dinormalkan parser).
+  const dateOf = (x: Ev): number | null => { const d = x.e.row.settlementDate; return d === null ? null : dayStamp(d); };
+  const roleOf = (x: Ev) => x.e.row.dateRole;
   const undated = sticky.some((x) => dateOf(x) === null);
-  const latest = sticky.reduce<string | null>((m, x) => { const d = dateOf(x); return d !== null && (m === null || d > m) ? d : m; }, null);
-  // "Lebih baru" = tanggal STRICT lebih akhir daripada baris lengket terakhir; baris tanpa tanggal tidak pernah lebih baru; baris lengket tanpa tanggal tidak dapat digantikan.
-  const newer = undated || latest === null ? [] : evidence.filter((x) => dateOf(x) !== null && dateOf(x)! > latest);
+  const latest = sticky.reduce<number | null>((m, x) => { const d = dateOf(x); return d !== null && (m === null || d > m) ? d : m; }, null);
+  // R7-F1: peran tanggal baris lengket. Penggantian hanya mungkin bila SEMUA baris lengket berperan SATU peran yang dikenal; baris pengganti wajib berperan sama.
+  const stickyRoles = [...new Set(sticky.map(roleOf))];
+  const role: SettlementDateRole | null = stickyRoles.length === 1 ? stickyRoles[0]! : null; // null = campur
+  const roleLocked = role === null || role === "UNKNOWN";
+  // "Lebih baru" = tanggal STRICT lebih akhir daripada baris lengket terakhir DAN peran tanggal sama; baris tanpa tanggal atau berperan lain tidak pernah lebih baru; baris lengket tanpa tanggal atau
+  // berperan campur/tak dikenal tidak dapat digantikan.
+  const newer = undated || latest === null || roleLocked ? [] : evidence.filter((x) => dateOf(x) !== null && dateOf(x)! > latest && roleOf(x) === role);
   if (newer.length > 0 && newer.every((x) => x.verdict.ok)) {
     const last = newer.reduce((m, x) => (dateOf(x)! > dateOf(m)! || (dateOf(x) === dateOf(m) && x.order > m.order) ? x : m));
     return { status: "COCOK", reason: null, detail: null, basis: last.e.row, basisFile: last.e.fileName, verdicts: base.verdicts };
   }
 
-  const rank = (x: (typeof evidence)[number]) => SETTLEMENT_REASON_ORDER.indexOf(x.verdict.reason!);
-  const rep = [...sticky].sort((a, b) => rank(a) - rank(b) || (dateOf(b) ?? "").localeCompare(dateOf(a) ?? "") || a.order - b.order)[0]!;
+  const rank = (x: Ev) => SETTLEMENT_REASON_ORDER.indexOf(x.verdict.reason!);
+  const rep = [...sticky].sort((a, b) => rank(a) - rank(b) || (dateOf(b) ?? 0) - (dateOf(a) ?? 0) || a.order - b.order)[0]!;
   const others = evidence.filter((x) => !x.verdict.ok && x !== rep).length;
-  const where = `Baris ${rep.e.row.rowNo}${rep.e.fileName !== null ? ` (berkas ${rep.e.fileName})` : ""}${dateOf(rep) ? `, tanggal ${dateOf(rep)}` : ""}`;
+  const repDate = rep.e.row.settlementDate;
+  const where = `Baris ${rep.e.row.rowNo}${rep.e.fileName !== null ? ` (berkas ${rep.e.fileName})` : ""}${repDate ? `, tanggal ${repDate}` : ""}`;
+  const latestText = latest === null ? "" : sticky.find((x) => dateOf(x) === latest)!.e.row.settlementDate;
+  const unlike = role !== null && role !== "UNKNOWN" ? evidence.filter((x) => dateOf(x) !== null && roleOf(x) !== role) : [];
   const why = undated
     ? "baris lengket ini tanpa tanggal, jadi tidak ada baris lain yang dapat dibuktikan lebih baru"
-    : newer.length > 0 ? `ada ${newer.length} baris bertanggal setelah ${latest} tetapi tidak semuanya sah` : `belum ada baris bertanggal setelah ${latest} yang menyatakan lain`;
+    : role === null
+      ? `baris lengket memakai kolom tanggal yang berbeda (${stickyRoles.map((r) => DATE_ROLE_NOUN[r]).join(" dan ")}), jadi tanggalnya tidak dapat dibandingkan dengan baris mana pun`
+      : role === "UNKNOWN"
+        ? "kolom tanggal berkas baris lengket ini tidak dikenal (bukan tanggal settlement atau tanggal transaksi), jadi tidak ada baris lain yang dapat dibuktikan lebih baru"
+        : (newer.length > 0 ? `ada ${newer.length} baris bertanggal setelah ${latestText} tetapi tidak semuanya sah` : `belum ada baris bertanggal setelah ${latestText} yang menyatakan lain`)
+          + (unlike.length > 0 ? `; ${unlike.length} baris lain memakai ${[...new Set(unlike.map((x) => DATE_ROLE_NOUN[roleOf(x)]))].join(" dan ")} yang tidak dapat dibandingkan dengan ${DATE_ROLE_NOUN[role]}` : "");
   const detail = `${where}: ${rep.verdict.detail}${others > 0 ? ` (+${others} baris bermasalah lain)` : ""}${history.length > 0 ? ` — LENGKET: ${why}` : ""}`;
   return { status: "SELISIH", reason: rep.verdict.reason, detail, basis: rep.e.row, basisFile: rep.e.fileName, verdicts: base.verdicts };
 }
+
+/** Sebutan peran tanggal pada keterangan alasan (bahasa Indonesia, untuk Finance). */
+const DATE_ROLE_NOUN: Record<SettlementDateRole, string> = { SETTLEMENT: "tanggal settlement", TRANSACTION: "tanggal transaksi", UNKNOWN: "tanggal tak dikenal" };
+
+/** Titik waktu (ms epoch) awal hari kalender WIB untuk "YYYY-MM-DD". Perbandingan "lebih baru" memakai bilangan ini, bukan teks tanggal (R7-F1). */
+const dayStamp = (isoDate: string): number => Date.parse(`${isoDate}T00:00:00+07:00`);
 
 /** Kunci baris kembar: isi yang sama persis (order id, id transaksi, nominal, status, fraud). Tanggal tidak ikut — baris yang sama diekspor dua kali dengan tanggal berbeda tetap kembar. */
 export const duplicateKey = (r: SettlementCsvRow): string =>

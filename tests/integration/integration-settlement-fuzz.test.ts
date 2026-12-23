@@ -10,6 +10,9 @@ import { backfillSettlementMatches, importSettlementCsv } from "@/server/service
  *   • Bukti = semua baris yang pernah diimpor untuk pembayaran itu (baris kembar = isi sama + tanggal sama dihitung sekali).
  *   • Ada baris LENGKET (refund/chargeback atau capture dengan fraud selain accept) ⇒ SELISIH, kecuali SEMUA baris yang bertanggal STRICT lebih akhir daripada baris lengket TERAKHIR
  *     sah (settlement/capture-accept, nominal dan id transaksi sama) dan ada minimal satu; baris lengket tanpa tanggal tidak pernah tergantikan; baris tanpa tanggal tidak pernah "lebih baru".
+ *   • PERAN TANGGAL (R7-F1, T2-1): setiap berkas punya kolom tanggal berperan S (Settlement Time), T (Transaction Time), atau U (judul generik "Date" = tak dikenal); peran dibawa ke setiap barisnya.
+ *     Baris lengket hanya dapat digantikan bila SEMUA baris lengket berperan SATU peran yang dikenal (S atau T) dan penggantinya berperan SAMA; baris peran lain tidak dibandingkan (tidak menggantikan,
+ *     tidak menghalangi); baris kembar = isi sama + tanggal sama + peran sama.
  *   • Tanpa baris lengket: berkas TERAKHIR yang memuat pembayaran itu menentukan (ada satu baris tidak sah ⇒ SELISIH, selain itu COCOK).
  *   • Pembayaran yang tidak ada di sebuah berkas tidak berubah oleh berkas itu.
  * Properti yang diperiksa pada banyak permutasi urutan impor atas berkas-berkas yang SAMA: (1) status akhir = oracle; (2) untuk pembayaran yang punya baris lengket di berkas mana pun,
@@ -17,7 +20,9 @@ import { backfillSettlementMatches, importSettlementCsv } from "@/server/service
  */
 
 type Kind = "S" | "C" | "CH" | "CD" | "R" | "CB" | "PR" | "NOM" | "PEND" | "EXP" | "UNK" | "EMP" | "TRX";
-interface Spec { kind: Kind; date: string | null }
+/** Peran kolom tanggal berkas (R7-F1): S = Settlement Time, T = Transaction Time, U = judul generik "Date" (tak dikenal). */
+type Role = "S" | "T" | "U";
+interface Spec { kind: Kind; date: string | null; role: Role }
 const STICKY: readonly Kind[] = ["CH", "CD", "R", "CB", "PR"];
 const OK: readonly Kind[] = ["S", "C"];
 const GROSS = 1_004_440;
@@ -30,7 +35,8 @@ function csvRow(mid: string, s: Spec): string {
   const fraud = ({ C: "accept", CH: "challenge", CD: "deny" } as Partial<Record<Kind, string>>)[s.kind] ?? "";
   return `${mid},${trx},${s.date ? `${s.date} 03:00:00` : ""},${amount},${status},${fraud}`;
 }
-const HDR = "Order ID,Transaction ID,Settlement Time,Gross Amount,Status,Fraud Status";
+const DATE_HEADER: Record<Role, string> = { S: "Settlement Time", T: "Transaction Time", U: "Date" };
+const hdr = (role: Role) => `Order ID,Transaction ID,${DATE_HEADER[role]},Gross Amount,Status,Fraud Status`;
 
 // ───────────────────────────── oracle (terpisah dari mesin) ─────────────────────────────
 type Verdict = "OK" | "STICKY" | "BAD";
@@ -44,16 +50,20 @@ function oracle(files: Spec[][], order: number[]): State {
   for (const f of order) {
     const rows = files[f]!;
     if (rows.length === 0) continue;
-    // baris kembar (isi sama + tanggal sama) dihitung sekali — di seluruh berkas dan di dalam berkas
-    for (const r of rows) if (!seen.some((x) => x.kind === r.kind && x.date === r.date)) seen.push(r);
+    // baris kembar (isi sama + tanggal sama + peran sama) dihitung sekali — di seluruh berkas dan di dalam berkas
+    for (const r of rows) if (!seen.some((x) => x.kind === r.kind && x.date === r.date && x.role === r.role)) seen.push(r);
     const sticky = seen.filter((r) => verdictOf(r.kind) === "STICKY");
     if (sticky.length === 0) {
       state = rows.some((r) => verdictOf(r.kind) !== "OK") ? "SELISIH" : "COCOK";
       continue;
     }
     if (sticky.some((r) => r.date === null)) { state = "SELISIH"; continue; }
+    // R7-F1: dapat digantikan hanya bila semua baris lengket berperan SATU peran yang dikenal; penggantinya wajib berperan sama
+    const roles = new Set(sticky.map((r) => r.role));
+    if (roles.size !== 1 || roles.has("U")) { state = "SELISIH"; continue; }
+    const role = [...roles][0]!;
     const latest = sticky.map((r) => r.date!).sort().at(-1)!;
-    const newer = seen.filter((r) => r.date !== null && r.date > latest);
+    const newer = seen.filter((r) => r.date !== null && r.role === role && r.date > latest);
     state = newer.length > 0 && newer.every((r) => verdictOf(r.kind) === "OK") ? "COCOK" : "SELISIH";
   }
   return state;
@@ -65,6 +75,10 @@ const DATES = ["2027-01-10", "2027-01-12", "2027-01-15", "2027-01-15", "2027-01-
 const KINDS: Kind[] = ["S", "S", "S", "C", "C", "CH", "CD", "R", "R", "CB", "PR", "NOM", "NOM", "PEND", "EXP", "UNK", "EMP", "TRX"];
 const pick = <T,>(r: () => number, a: readonly T[]): T => a[Math.floor(r() * a.length)]!;
 function shuffle<T>(r: () => number, a: readonly T[]): T[] { const o = [...a]; for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [o[i], o[j]] = [o[j]!, o[i]!]; } return o; }
+
+/** Peran kolom tanggal berkas pada uji properti urutan (R7-F1): condong ke S agar penggantian oleh peran sama tetap sering terjadi. */
+const ROLES: readonly Role[] = ["S", "S", "S", "T", "T", "U"];
+const roleCount: Record<Role, number> = { S: 0, T: 0, U: 0 };
 
 const N_PAY = 24;
 const mids = Array.from({ length: N_PAY }, (_, i) => `FZ-${String(i + 1).padStart(2, "0")}`);
@@ -92,17 +106,21 @@ const finalStates = async (): Promise<State[]> => {
 describe("properti urutan impor (oracle independen)", () => {
   it("70 skenario acak × 3 urutan impor (210 permutasi) atas 4–5 berkas bertumpuk: status akhir = oracle; pembayaran dengan baris lengket tidak bergantung urutan", async () => {
     const rand = rng(20261222);
-    let permutations = 0, stickyChecked = 0, flips = 0;
+    let permutations = 0, stickyChecked = 0, flips = 0, replaced = 0, crossRoleHeld = 0;
     for (let iter = 0; iter < 70; iter++) {
       const K = 4 + (iter % 2);
+      // R7-F1: peran kolom tanggal PER BERKAS (aliran acak terpisah agar struktur baris di bawah tetap persis seperti sebelum peran ada); condong ke S supaya penggantian tetap sering terjadi
+      const roleRand = rng(910_000 + iter);
+      const fileRoles: Role[] = Array.from({ length: K }, () => pick(roleRand, ROLES));
+      for (const r of fileRoles) roleCount[r]++;
       // per pembayaran: baris per berkas (0–2 baris; tanpa dua baris berisi sama dengan tanggal berbeda di berkas yang sama — itu diuji terpisah di bawah)
-      const files: Spec[][][] = mids.map(() => Array.from({ length: K }, () => {
+      const files: Spec[][][] = mids.map(() => Array.from({ length: K }, (_, f) => {
         const n = rand() < 0.4 ? 0 : rand() < 0.75 ? 1 : 2;
         const rows: Spec[] = [];
-        for (let i = 0; i < n; i++) { const s: Spec = { kind: pick(rand, KINDS), date: pick(rand, DATES) }; if (!rows.some((x) => x.kind === s.kind)) rows.push(s); }
+        for (let i = 0; i < n; i++) { const s: Spec = { kind: pick(rand, KINDS), date: pick(rand, DATES), role: fileRoles[f]! }; if (!rows.some((x) => x.kind === s.kind)) rows.push(s); }
         return rows;
       }));
-      const text = (f: number): string => [HDR, ...mids.flatMap((m, i) => files[i]![f]!.map((s) => csvRow(m, s))), `ASING-${iter}-${f},asing-trx,2027-01-05 03:00:00,1000,settlement,`].join("\n");
+      const text = (f: number): string => [hdr(fileRoles[f]!), ...mids.flatMap((m, i) => files[i]![f]!.map((s) => csvRow(m, s))), `ASING-${iter}-${f},asing-trx,2027-01-05 03:00:00,1000,settlement,`].join("\n");
       const texts = Array.from({ length: K }, (_, f) => text(f));
       const orders = [Array.from({ length: K }, (_, i) => i), shuffle(rand, Array.from({ length: K }, (_, i) => i)), shuffle(rand, Array.from({ length: K }, (_, i) => i))];
       const results: State[][] = [];
@@ -131,11 +149,20 @@ describe("properti urutan impor (oracle independen)", () => {
           expect(new Set(results.map((r) => r[i])).size, `iter ${iter} ${mids[i]} bergantung urutan: ${JSON.stringify(files[i])} → ${results.map((r) => r[i]).join("/")}`).toBe(1);
         }
         if (new Set(results.map((r) => r[i])).size > 1) flips++;
+        // cakupan R7-F1: ada pembayaran berbaris lengket yang berakhir COCOK (penggantian peran sama) DAN yang tetap SELISIH padahal ada baris sah lebih akhir berperan lain
+        if (hasSticky && results[0]![i] === "COCOK") replaced++;
+        const stickyRoles = new Set(files[i]!.flat().filter((s) => verdictOf(s.kind) === "STICKY").map((s) => s.role));
+        const laterOtherRole = files[i]!.flat().some((s) => verdictOf(s.kind) === "OK" && s.date !== null && !stickyRoles.has(s.role));
+        if (hasSticky && stickyRoles.size === 1 && !stickyRoles.has("U") && laterOtherRole && results[0]![i] === "SELISIH") crossRoleHeld++;
       });
     }
     expect(permutations).toBe(210);
     expect(stickyChecked).toBeGreaterThan(300);
-    console.log(`[fuzz E1] permutasi=${permutations} pembayaran-lengket-diperiksa=${stickyChecked} pembayaran-yang-hasilnya-berbeda-menurut-urutan(non-lengket,sesuai-desain)=${flips}`);
+    // R7-F1: ketiga peran benar-benar dipakai, penggantian oleh peran sama terjadi, dan baris sah berperan lain terbukti tidak menggantikan
+    expect(roleCount.S).toBeGreaterThan(0); expect(roleCount.T).toBeGreaterThan(0); expect(roleCount.U).toBeGreaterThan(0);
+    expect(replaced).toBeGreaterThan(40); // semai tetap: 62
+    expect(crossRoleHeld).toBeGreaterThan(150); // semai tetap: 220
+    console.log(`[fuzz E1] permutasi=${permutations} pembayaran-lengket-diperiksa=${stickyChecked} pembayaran-yang-hasilnya-berbeda-menurut-urutan(non-lengket,sesuai-desain)=${flips} peran-berkas(S/T/U)=${roleCount.S}/${roleCount.T}/${roleCount.U} lengket-digantikan=${replaced} lengket-bertahan-karena-peran-lain=${crossRoleHeld}`);
   }, 900_000);
 
   it("PARTISI: baris-baris yang SAMA (dengan isi kembar bertanggal berbeda) diimpor dalam SATU berkas atau terpecah di beberapa berkas ⇒ status akhir identik untuk pembayaran berbaris lengket (dan = oracle)", async () => {
@@ -145,12 +172,14 @@ describe("properti urutan impor (oracle independen)", () => {
     let compared = 0;
     for (let iter = 0; iter < 30; iter++) {
       // per pembayaran: 1–4 baris berurutan; isi yang sama boleh berulang dengan tanggal berbeda (yang diuji)
-      const rows: Spec[][] = mids.map(() => Array.from({ length: 1 + Math.floor(rand() * 4) }, () => ({ kind: pick(rand, KINDS2), date: pick(rand, DATES2) })));
+      // R7-F1: satu berkas hanya punya SATU kolom tanggal, jadi seluruh iterasi (berkas tunggal maupun terpecah) memakai satu peran; ketiganya bergiliran (S dominan)
+      const role: Role = (["S", "S", "T", "S", "T", "U"] as const)[iter % 6]!;
+      const rows: Spec[][] = mids.map(() => Array.from({ length: 1 + Math.floor(rand() * 4) }, () => ({ kind: pick(rand, KINDS2), date: pick(rand, DATES2), role })));
       const maxRows = Math.max(...rows.map((r) => r.length));
       // A: satu berkas memuat semuanya
-      const single = [HDR, ...mids.flatMap((m, i) => rows[i]!.map((s) => csvRow(m, s))), `ASING-A-${iter},asing-trx,2027-01-05 03:00:00,1000,settlement,`].join("\n");
+      const single = [hdr(role), ...mids.flatMap((m, i) => rows[i]!.map((s) => csvRow(m, s))), `ASING-A-${iter},asing-trx,2027-01-05 03:00:00,1000,settlement,`].join("\n");
       // B: baris ke-j dari tiap pembayaran masuk berkas ke-j (berkas diimpor berurutan)
-      const split = Array.from({ length: maxRows }, (_, j) => [HDR, ...mids.flatMap((m, i) => (rows[i]![j] ? [csvRow(m, rows[i]![j]!)] : [])), `ASING-B${j}-${iter},asing-trx,2027-01-05 03:00:00,1000,settlement,`].join("\n"));
+      const split = Array.from({ length: maxRows }, (_, j) => [hdr(role), ...mids.flatMap((m, i) => (rows[i]![j] ? [csvRow(m, rows[i]![j]!)] : [])), `ASING-B${j}-${iter},asing-trx,2027-01-05 03:00:00,1000,settlement,`].join("\n"));
       await resetSettlement();
       await importSettlementCsv(w.fx.admin, { fileName: `a-${iter}.csv`, text: single });
       const a = await finalStates();

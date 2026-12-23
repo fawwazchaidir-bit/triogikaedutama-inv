@@ -11,7 +11,7 @@ import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import { todayIso } from "@/lib/format";
 import {
-  SETTLEMENT_MAX_CHARS, canonicalizeCsvText, cleanText, neutralizeFormula, parseSettlementCsv, restoreFormula,
+  SETTLEMENT_MAX_CHARS, canonicalizeCsvText, classifyDateHeader, cleanText, neutralizeFormula, parseSettlementCsv, restoreFormula,
   type SettlementCsvIssue, type SettlementCsvOk, type SettlementCsvRow,
 } from "@/lib/integration/settlement-csv";
 import {
@@ -171,6 +171,8 @@ const matchInclude = { payment: { select: { amount: true, invoice: { select: { n
  * Baris yang SUDAH TERSIMPAN untuk pembayaran-pembayaran ini (semua batch, urutan impor), dikembalikan ke bentuk baris laporan agar dinilai ulang bersama baris berkas baru (R7-E1).
  * Hanya baris yang dikaitkan ke pembayaran (`matchId`; hasil COCOK/SELISIH/SUDAH_COCOK) — baris TAK_DIKENAL/AMBIGU/DUPLIKAT bukan bukti untuk pembayaran mana pun. Teks yang disimpan
  * dalam bentuk aman-rumus dikembalikan ke aslinya (`restoreFormula`); "berkas punya kolom status" dibaca dari `mapping` berkas impornya (R7-E5).
+ * PERAN KOLOM TANGGAL (R7-F1, T2-1) diturunkan dari judul kolom tanggal di `mapping.date` batch asal baris (`classifyDateHeader`, fungsi yang sama dengan parser): batch lama yang `mapping`-nya
+ * tidak memuat judul tanggal (atau judulnya generik/asing) menjadi peran TAK DIKENAL — tidak dapat menggantikan baris lengket dan tidak dapat digantikan (gagal-aman).
  */
 async function loadSettlementHistory(db: Pick<Tx, "integrationSettlementRow">, matchIds: string[]): Promise<Map<string, EvidenceRow[]>> {
   const out = new Map<string, EvidenceRow[]>();
@@ -185,6 +187,7 @@ async function loadSettlementHistory(db: Pick<Tx, "integrationSettlementRow">, m
     const row: SettlementCsvRow = {
       rowNo: r.rowNo, orderId: restoreFormula(r.midtransOrderId), transactionId: r.midtransTransactionId === null ? null : restoreFormula(r.midtransTransactionId), grossAmount: Number(r.grossAmount),
       statusText: r.statusText, paymentType: r.paymentType, fraudStatusText: r.fraudStatusText, settlementDate: r.settlementDate ? dateToIso(r.settlementDate) : null, statusColumn: mapping.status !== undefined,
+      dateRole: classifyDateHeader(typeof mapping.date === "string" ? mapping.date : null),
     };
     out.set(r.matchId!, [...(out.get(r.matchId!) ?? []), { row, fileName: r.batch.fileName }]);
   }
