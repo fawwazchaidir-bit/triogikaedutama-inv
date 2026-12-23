@@ -1,14 +1,14 @@
 # Usulan keputusan: penerima `lms-sales`
 
 > **Untuk:** CEO (pemutus) dan sesi audit. **Dibuat:** 23 Des 2026 (WIB), branch `lms-sales` di atas PR #7 (awalnya `cda17f4`, kini memuat kepala `2dd5d23`).
-> **Status:** USULAN. Belum dicatat di `docs/BUSINESS-DECISIONS.md` (#98a). Kode di branch memakai kolom **"Dipakai sekarang"** agar 18 fixture bisa hijau pada 5 Jan. Tidak ada yang di-merge atau di-deploy; semua pilihan masih bisa dibalik.
+> **Status:** USULAN, kecuali **S1 (awalan `KW-LMS-`) yang sudah dijawab CEO pada 23 Des 2026**. Belum dicatat di `docs/BUSINESS-DECISIONS.md` (#98a). Kode di branch memakai kolom **"Dipakai sekarang"** agar 18 fixture bisa hijau pada 5 Jan. Tidak ada yang di-merge atau di-deploy; semua pilihan masih bisa dibalik.
 > **Dasar:** INSTRUKSI-04, kontrak LMS-FMS v1 (`main` LMS), `kontrak-fixtures-lms-fms-v1.json` (18 kasus), keputusan #104-#133. Catatan: #124-#133 ada di branch `claude/wonderful-archimedes-hj018u` (belum di `main`) dan INSTRUKSI-04 hanya merujuk sampai #123.
 
 ## A. Yang butuh jawaban Anda
 
 | # | Pertanyaan | Usul saya | Bila salah pilih |
 |---|---|---|---|
-| S1 | Awalan nomor: `KW-LMS-` (kontrak, fixture) atau `LMS-` (#128, #133)? | **`KW-LMS-`**. Kode sertifikat LMS sudah berbentuk `LMS-YYYY-NNNNN`. #128 menulis "mis.". | Ganti satu konstanta sebelum go-live. Sesudah ada nomor terbit, tidak bisa diganti. |
+| S1 | ~~Awalan nomor: `KW-LMS-` (kontrak, fixture) atau `LMS-` (#128, #133)?~~ **DIJAWAB CEO, 23 Des 2026: `KW-LMS-` dikunci.** | Sudah dipakai di kode. Untuk sesi audit: catat di `BUSINESS-DECISIONS.md` dan selaraskan contoh `LMS-2027-000123` pada #128 (juga rujukan di #133). | Sesudah ada nomor terbit, awalan tidak bisa diganti. |
 | U4 | Penjualan yang ditolak 422 ikut masuk kotak **Pengecualian** FMS (#133) atau cukup di outbox LMS (kontrak, INSTRUKSI-04)? | **Masuk kotak**, sebagai paket susulan sesudah 5 Jan dan sebelum go-live (perkiraan 1-2 hari, menyentuh 4-5 berkas bersama). | Tanpa ini, tutup buku tidak melihat penjualan LMS yang tertolak (#123). Sementara: Finance memastikan antrean `perlu_ditinjau` LMS kosong sebelum menutup bulan. |
 | S7 | Penjualan LMS Januari 2027 sebelum go-live: siapa mencatat, kapan? | Finance mencatat manual **sebelum** tutup buku akrual Januari. | Go-live dilakukan sesudah Januari ditutup (#125), jadi kiriman susulan Januari ditolak `PERIOD_CLOSED`. |
 
