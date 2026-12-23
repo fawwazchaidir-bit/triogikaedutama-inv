@@ -4012,5 +4012,265 @@
         "file": "tests/integration/integration-settlement-filename-core.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-G1-no-check",
+    "why": "R7-G1 (T3-1): pemeriksaan arah balik dinonaktifkan (kunci tetap diambil) — akun kas baru pada akun bagan milik akun penampung lolos dan saldo bercampur lagi dengan saldo Midtrans",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "if (clearing.length > 0) {",
+    "replace": "if (false as boolean) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-call-removed",
+    "why": "R7-G1 (T3-1): `createCashAccount` tidak lagi memanggil pagar arah balik — bentuk lain dari 'tidak ada pemeriksaan' (celah T3-1 terbuka kembali)",
+    "file": "src/server/services/cash-accounts.ts",
+    "find": "    await assertCoaFreeOfClearingAccounts(tx, coa);",
+    "replace": "    /* tanpa pagar arah balik */",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-no-coa-lock",
+    "why": "R7-G1 (T3-1): baris akun bagan tidak dikunci sebelum pemeriksaan — penetapan yang SEDANG berjalan tidak ditunggu, atau penetapan yang lolos di antara pemeriksaan dan INSERT membuat KEDUANYA menang (balapan)",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "await tx.$queryRaw`SELECT id FROM coa_accounts WHERE id = ${coaAccountId}::uuid FOR KEY SHARE`;",
+    "replace": "/* tanpa kunci akun bagan */",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-lock-too-strong",
+    "why": "R7-G1 (T3-1): baris akun bagan dikunci FOR UPDATE (bukan FOR KEY SHARE) — bertabrakan dengan FK jalur jurnal/entri kas/tagihan yang memegang kunci penasihat bersama coa_cash_mapping sementara INSERT akun kas meminta kunci eksklusifnya: deadlock 40P01",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "await tx.$queryRaw`SELECT id FROM coa_accounts WHERE id = ${coaAccountId}::uuid FOR KEY SHARE`;",
+    "replace": "await tx.$queryRaw`SELECT id FROM coa_accounts WHERE id = ${coaAccountId}::uuid FOR UPDATE`;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-lock-after-check",
+    "why": "R7-G1 (T3-1): kunci akun bagan diambil SESUDAH membaca penanda — penetapan yang commit di antara pembacaan dan kunci tidak terlihat sehingga pembuatan akun kas dan penetapan sama-sama menang",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "await tx.$queryRaw`SELECT id FROM coa_accounts WHERE id = ${coaAccountId}::uuid FOR KEY SHARE`;\n  return tx.cashAccount.findMany({\n    where: { coaAccountId, clearingMark: { isNot: null } }, select: { id: true, name: true, isActive: true }, orderBy: { name: \"asc\" },\n  });",
+    "replace": "const rows = await tx.cashAccount.findMany({ where: { coaAccountId, clearingMark: { isNot: null } }, select: { id: true, name: true, isActive: true }, orderBy: { name: \"asc\" } });\n  await tx.$queryRaw`SELECT id FROM coa_accounts WHERE id = ${coaAccountId}::uuid FOR KEY SHARE`;\n  return rows;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-lock-before-default-update",
+    "why": "R7-G1 (T3-1): pagar (dan kunci akun bagan) dipanggil SEBELUM `updateMany isDefault` — urutan kunci terbalik terhadap penetapan (coa_accounts → cash_accounts vs cash_accounts → coa_accounts): deadlock bila akun penampung adalah akun default sejenisnya",
+    "file": "src/server/services/cash-accounts.ts",
+    "find": "    if (makeDefault) await tx.cashAccount.updateMany({ where: { kind: input.kind, isDefault: true }, data: { isDefault: false } });",
+    "replace": "    await assertCoaFreeOfClearingAccounts(tx, coa);\n    if (makeDefault) await tx.cashAccount.updateMany({ where: { kind: input.kind, isDefault: true }, data: { isDefault: false } });",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-active-only",
+    "why": "R7-G1 (T3-1): hanya akun penampung yang AKTIF dihitung — akun penampung yang dinonaktifkan melepaskan akun bagannya sehingga akun kas baru lolos dan saldo bercampur lagi (penanda tetap ada, tidak dicabut)",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "where: { coaAccountId, clearingMark: { isNot: null } }",
+    "replace": "where: { coaAccountId, isActive: true, clearingMark: { isNot: null } }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-any-cash-account",
+    "why": "R7-G1 (T3-1): pagar melebar — SEMUA akun kas yang memakai akun bagan dihitung (bukan hanya akun penampung), jadi akun bagan 1-1200 yang dipakai rekening bank biasa tak boleh dipakai akun kas baru (perilaku data lama berubah)",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "where: { coaAccountId, clearingMark: { isNot: null } }",
+    "replace": "where: { coaAccountId }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-any-coa",
+    "why": "R7-G1 (T3-1): pagar melebar — akun penampung pada akun bagan MANA PUN memblokir pembuatan akun kas pada akun bagan lain (filter akun bagan hilang)",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "where: { coaAccountId, clearingMark: { isNot: null } }",
+    "replace": "where: { clearingMark: { isNot: null } }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-check-bank-only",
+    "why": "R7-G1 (T3-1): pagar hanya berlaku untuk akun berjenis BANK — 'Kas Kecil 2' (KAS) pada akun bagan Midtrans lolos (persis skenario T3-1)",
+    "file": "src/server/services/cash-accounts.ts",
+    "find": "    await assertCoaFreeOfClearingAccounts(tx, coa);",
+    "replace": "    if (input.kind === \"BANK\") await assertCoaFreeOfClearingAccounts(tx, coa);",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-wrong-reason-code",
+    "why": "R7-G1 (T3-1): alasan baku galat memakai kode arah maju (CLEARING_ACCOUNT_SHARES_COA) — penelepon tidak dapat membedakan arah balik dari arah maju",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "reason: \"COA_USED_BY_CLEARING_ACCOUNT\"",
+    "replace": "reason: \"CLEARING_ACCOUNT_SHARES_COA\"",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-conflict-instead-of-validation",
+    "why": "R7-G1 (T3-1): penolakan memakai CONFLICT 409, bukan VALIDATION 422 — tetangga createCashAccount (dan formulir) mengharapkan galat per kolom 422",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "\"VALIDATION\", clearingCoaMessage(coa, clearing),",
+    "replace": "\"CONFLICT\", clearingCoaMessage(coa, clearing),",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-no-field-error",
+    "why": "R7-G1 (T3-1): galat kolom ditulis ke kunci lain (cashAccountId) — formulir Akun kas & bank tidak menampilkan apa pun di bawah pilihan akun bagan",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "{ coaAccountId: `Dipakai akun penampung payment gateway",
+    "replace": "{ cashAccountId: `Dipakai akun penampung payment gateway",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-message-without-coa-code",
+    "why": "R7-G1 (T3-1): pesan galat tidak menyebut kode dan nama akun bagan — pengguna tidak tahu akun bagan mana yang bermasalah",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "akun bagan ${coa.code} (${coa.name}): akun bagan itu",
+    "replace": "akun bagan: akun bagan itu",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-message-without-clearing-name",
+    "why": "R7-G1 (T3-1): pesan galat tidak menyebut akun penampung yang memakai akun bagan itu — pengguna tidak tahu siapa pemakainya",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "sudah dipakai akun penampung payment gateway ${labelList(clearing)}. `",
+    "replace": "sudah dipakai akun penampung payment gateway. `",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-message-without-remedy",
+    "why": "R7-G1 (T3-1): pesan galat tidak menyebut jalan keluarnya (buat akun bagan aset lancar BARU) — hanya melarang tanpa petunjuk",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "Buat akun bagan aset lancar BARU (jenis Aset,",
+    "replace": "Pilih akun bagan lain (jenis Aset,",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-message-hides-inactive",
+    "why": "R7-G1 (T3-1): pesan galat tidak menandai akun penampung nonaktif — pengguna tidak tahu mengapa akun yang tak terlihat di daftar aktif tetap memblokir",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "${c.isActive ? \"\" : \" (nonaktif)\"}",
+    "replace": "${\"\"}",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-message-first-only",
+    "why": "R7-G1 (T3-1): pesan galat hanya menyebut akun penampung pertama — akun penampung lain pada akun bagan yang sama tidak terlihat",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "const labels = clearing.map((c) =>",
+    "replace": "const labels = clearing.slice(0, 1).map((c) =>",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-structured-first-only",
+    "why": "R7-G1 (T3-1): daftar terstruktur clearingAccounts hanya memuat akun penampung pertama — penelepon tidak melihat semua pemakai akun bagan",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "clearingAccounts: clearing.map(",
+    "replace": "clearingAccounts: clearing.slice(0, 1).map(",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G1-unsorted",
+    "why": "R7-G1 (T3-1): akun penampung diurutkan menurun, bukan menaik menurut nama — pesan dan daftar terstruktur tidak stabil",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "select: { id: true, name: true, isActive: true }, orderBy: { name: \"asc\" },",
+    "replace": "select: { id: true, name: true, isActive: true }, orderBy: { name: \"desc\" },",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-reverse-coa.test.ts"
+      }
+    ]
   }
 ]

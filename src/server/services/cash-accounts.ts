@@ -9,6 +9,7 @@ import { actorCan, assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import { loadStmtData } from "./finance-data";
+import { assertCoaFreeOfClearingAccounts } from "./integration-clearing-accounts";
 import { accountBalance } from "@/lib/accounting/statements";
 import { isValidIsoDate } from "@/lib/finance/due-date";
 import { formatRupiah } from "@/lib/finance/money";
@@ -97,6 +98,11 @@ export async function createCashAccount(actor: Actor, raw: unknown): Promise<Cas
     const hasDefault = await tx.cashAccount.findFirst({ where: { kind: input.kind, isDefault: true, isActive: true }, select: { id: true } });
     const makeDefault = input.isDefault || !hasDefault;
     if (makeDefault) await tx.cashAccount.updateMany({ where: { kind: input.kind, isDefault: true }, data: { isDefault: false } });
+    // R7-G1 (T3-1, ARAH BALIK pagar R7-F4): akun bagan yang sudah dipakai AKUN PENAMPUNG payment gateway ditolak (422, galat kolom coaAccountId) — saldo akun baru akan bercampur lagi dengan saldo
+    // Midtrans di buku besar/neraca (keputusan #108). Hanya akun penampung (aktif atau nonaktif) yang dihitung; akun bagan yang dipakai akun kas biasa tetap boleh. Pemeriksaan HARUS di transaksi ini,
+    // sesudah mengunci baris akun bagan (FOR KEY SHARE: penetapan yang sedang berjalan ditunggu lalu terlihat, penetapan yang datang kemudian menunggu INSERT ini lalu melihat akun kas barunya), dan SESUDAH
+    // `updateMany isDefault` di atas: penetapan mengunci cash_accounts X lalu coa_accounts C, dan updateMany menyentuh baris akun default sejenisnya (bisa X) — urutan kunci wajib sama supaya tidak deadlock.
+    await assertCoaFreeOfClearingAccounts(tx, coa);
     const a = await tx.cashAccount.create({
       data: {
         name: input.name, kind: input.kind, coaAccountId: coa.id, openingBalance: BigInt(input.openingBalance), openingDate: isoToDate(input.openingDate),
