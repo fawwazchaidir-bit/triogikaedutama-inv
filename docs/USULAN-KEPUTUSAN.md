@@ -11,6 +11,8 @@
 | U-3 | 21 Des 2026 | Selisih PPN > Rp1 setelah nota kredit pada invoice berpembayaran lama: galat atau peringatan `db:reconcile` | ~~Menunggu CEO~~ **Dijawab CEO 21 Des 2026: opsi A (tetap GALAT)** — belum dicatat di BUSINESS-DECISIONS (wewenang CEO/sesi audit, #98a) → **dicatat sebagai #101 oleh sesi audit, 21 Des 2026** |
 | U-4 | 21 Des 2026 | R6-B1: penyesuaian berbatas mode pada 7 berkas test integrasi lama + 2 skip beralasan (perluasan pengecualian §2.4 #90(b)) | **Disetujui CEO 21 Des 2026: opsi A** — dicatat sesi audit sebagai **#103** |
 | U-5 | 21 Des 2026 | P6-8: kolom nota kredit laporan Piutang/Jatuh Tempo pada paket PR #5 (`7a7d490`) — kolom CSV bergeser dua kali bila PR #5 di-deploy terpisah | ~~Menunggu CEO~~ **Disetujui CEO 22 Des 2026: opsi A** — dicatat sesi audit sebagai **#118** |
+| U-6 | 23 Des 2026 | Klien PostgreSQL 15 di image Docker vs server PostgreSQL 16: layanan `backup` gagal dan `npm run db:restore` (Docker) tidak dapat membaca arsip PostgreSQL 16 | **Menunggu CEO** (cek status backup produksi = tindakan segera Administrator, tidak menunggu jawaban) |
+| U-7 | 23 Des 2026 | Penyamaran data pribadi staging: sisa risiko nama di teks bebas yang tidak terhubung ke data pelanggan/pemasok | **Menunggu CEO** |
 
 ---
 
@@ -125,4 +127,60 @@ jadwal rilis yang sudah disahkan. Bila FM memakai makro/lembar yang membaca posi
 **Jawaban CEO:** "U-5 opsi A setuju" — disampaikan langsung oleh CEO di sesi developer, 22 Des 2026 → **opsi A** (paket PR #5 tetap
 `7a7d490`; pengguna ekspor diberi tahu). Pemberitahuan ditambahkan di catatan rilis PR #5 (`CATATAN-RILIS-AKRUAL-P0.md` §4) dan PR #6. Pencatatan
 sebagai keputusan bernomor di `BUSINESS-DECISIONS.md` dilakukan CEO/sesi audit.
+
+---
+
+## U-6 · Klien PostgreSQL di image Docker (15) tidak cocok dengan server (16) — backup harian & `db:restore` gagal (temuan gladi staging 23 Des)
+
+**Temuan (dibuktikan, [BUKTI-STAGING-2026-12-23.md](BUKTI-STAGING-2026-12-23.md) §2 langkah 4–5).** `Dockerfile` memasang `postgresql-client` dari
+repositori Debian bookworm = **PostgreSQL 15**, sedangkan `docker-compose.yml` memakai `postgres:16-alpine`. Akibatnya pada Jalur B (Docker Compose):
+
+- layanan `backup` gagal setiap hari: `pg_dump: error: aborting because of server version mismatch — server version: 16.x; pg_dump version: 15.x`
+  (skrip mencetak `[backup] GAGAL — periksa log` lalu menunggu 24 jam; kontainer tetap "Up" sehingga tampak sehat);
+- `npm run db:restore` dari image alat (perintah di STAGING.md §7 dan DEPLOYMENT.md §7.6 versi Docker) menolak arsip PostgreSQL 16:
+  `pg_restore: error: unsupported version (1.15) in file header`.
+
+Jalur A (server Linux + `apt install postgresql` Ubuntu 24.04 = PostgreSQL 16 untuk server maupun klien) tidak terdampak. **Developer tidak tahu
+jalur mana yang dipakai produksi.** Bila produksi memakai Docker Compose bawaan repo, **backup otomatis produksi kemungkinan tidak pernah terbentuk**
+— gerbang 3 (backup sebelum migrasi) dan rollback 7.6 bergantung padanya.
+
+**Tindakan segera (tidak menunggu keputusan; hanya-baca):** Administrator memeriksa di produksi bahwa berkas backup harian benar-benar terbentuk
+(tanggal berkas terbaru) dan, bila Docker Compose, `docker compose logs backup | tail`. Hasilnya dilaporkan ke CEO dan sesi audit.
+
+**Di staging sudah diatasi tanpa mengubah kode:** backup/pemulihan staging memakai `pg_dump`/`pg_restore` 16 milik kontainer `db`
+(`scripts/staging/*.sh`, runbook langkah 9, 13, 15); layanan `backup` tidak dinyalakan di staging.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | `Dockerfile` tahap `base` memasang `postgresql-client-16` dari repositori resmi PostgreSQL (apt.postgresql.org, PGDG) menggantikan `postgresql-client` Debian | Satu perubahan; `backup`, `db:restore`, dan semua skrip `psql` di image alat cocok dengan server 16. Mengubah berkas infrastruktur → audit kode + CI; di masa pembekuan hanya sebagai hotfix dengan persetujuan FM + Admin (#97), atau sesudah 5 Jan |
+| B | Layanan `backup` di `docker-compose.yml` memakai image `postgres:16-bookworm` (memuat bash, pg_dump 16) dengan `scripts/backup.sh` di-mount; dokumentasi pemulihan Docker memakai kontainer `db` | `Dockerfile` tidak berubah; `npm run db:restore` di image alat tetap tidak dapat dipakai (dokumen diganti) |
+| C | Turunkan database compose ke `postgres:15` | **Tidak disarankan:** volume PostgreSQL 16 yang sudah ada tidak dapat dibuka PostgreSQL 15 |
+
+**Rekomendasi developer:** A, dijadwalkan bersama rilis berikut setelah pembekuan (atau hotfix bila pemeriksaan produksi menunjukkan backup
+produksi memang gagal). Sampai itu, produksi Jalur B wajib membuat backup dengan `docker compose exec -T db pg_dump …` (runbook staging langkah 15
+memberi contoh perintahnya) — keputusan CEO/Administrator.
+
+**Jawaban CEO:** _(menunggu)_
+
+---
+
+## U-7 · Penyamaran data pribadi staging: sisa risiko nama di teks bebas
+
+**Latar.** Skrip `scripts/staging/samarkan-data-pribadi.sql` menyamarkan semua kolom data pribadi terstruktur (pelanggan, pemasok, kontak, email,
+telepon, NPWP, alamat, penerima pembayaran) dan salinannya, lalu mengganti **setiap kemunculan nama-nama itu** (termasuk nama lama dari audit log)
+di semua teks bebas, serta semua pola email & nomor telepon Indonesia. Keterangan mutasi rekening koran disamarkan per kata (kata selain istilah
+perbankan → `XXX`). Bukti: 0 nilai pribadi asli tersisa di seluruh isi database ([BUKTI](BUKTI-STAGING-2026-12-23.md) §3).
+
+**Sisa risiko.** Nama orang yang **tidak pernah** tercatat sebagai pelanggan/pemasok/kontak/penerima — mis. nama peserta yang diketik staf di
+keterangan baris invoice ("Pelatihan barista a.n. Budi, Sari, Joko"), catatan, atau alasan — **tidak dapat dikenali otomatis** dan tetap terbaca di
+staging. Menyamarkan seluruh teks bebas akan menghapus deskripsi program/keterangan yang dibutuhkan Elva untuk mencocokkan angka saat UAT.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | Terima sisa risiko: staging hanya untuk tim inti (IP + password pintu + akun pribadi + 2FA), Alfina & Elva melakukan pemeriksaan acak teks bebas (STAGING-SIAP-UAT B6) dan melaporkan nama yang lolos untuk ditambahkan ke peta penyamaran | Deskripsi program tetap utuh untuk UAT; akses staging sama sempitnya dengan produksi |
+| B | Ganti seluruh teks bebas (keterangan baris invoice, catatan, alasan, deskripsi entri kas, audit ringkasan) dengan teks generik | Tidak ada nama tersisa; UAT kehilangan konteks (program apa, untuk apa), pencocokan dengan dokumen produksi lebih sulit |
+
+**Rekomendasi developer:** A.
+
+**Jawaban CEO:** _(menunggu)_
 
