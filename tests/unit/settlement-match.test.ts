@@ -327,3 +327,139 @@ describe("R7-F1 (T2-1): baris hanya menggantikan baris lengket bila PERAN TANGGA
     expect(decidePaymentWithHistory(EXP, [row({ grossAmount: 5, ...UNK })], [old("x.csv", TXN)])).toMatchObject({ status: "SELISIH", reason: "NOMINAL_BERBEDA" });
   });
 });
+
+// ───────────────────────────── R7-F2 (T2-2): penggantian baris lengket tidak membuang keputusan atas berkas baru ─────────────────────────────
+
+describe("R7-F2 (T2-2): bila baris lengket DIGANTIKAN, baris bermasalah lain di berkas baru tetap menentukan — hasil = keputusan berkas baru sendiri", () => {
+  const refundHist = () => [old("refund-15jan.csv", { ...REFUND, settlementDate: "2027-01-15" })];
+  const ok20 = (over: Partial<SettlementCsvRow> = {}) => row({ settlementDate: "2027-01-20", ...over });
+  const pendingUndated = (over: Partial<SettlementCsvRow> = {}) => row({ statusText: "pending", settlementDate: null, ...over });
+
+  it("contoh audit: riwayat refund 15 Jan + berkas baru (settlement 20 Jan sah + baris pending TANPA tanggal) ⇒ SELISIH STATUS_BUKAN_SETTLEMENT, persis hasil berkas yang sama tanpa riwayat refund", () => {
+    const fresh = [ok20({ rowNo: 1 }), pendingUndated({ rowNo: 2 })];
+    const without = decidePaymentWithHistory(EXP, fresh, []);
+    expect(without).toMatchObject({ status: "SELISIH", reason: "STATUS_BUKAN_SETTLEMENT" });
+    const withRefund = decidePaymentWithHistory(EXP, fresh, refundHist());
+    expect(withRefund).toMatchObject({ status: "SELISIH", reason: "STATUS_BUKAN_SETTLEMENT", basisFile: null });
+    expect(withRefund.basis.rowNo).toBe(2);
+    expect(withRefund.detail).toContain("Baris 2");
+    expect(withRefund).toEqual(without); // hasil = base (keputusan atas berkas baru sendiri), termasuk dasar, rincian, dan penilaian per baris
+    expect(withRefund.verdicts.map((v) => v.verdict.ok)).toEqual([true, false]);
+  });
+
+  it("varian: NOMINAL_BERBEDA bertanggal 14 Jan di berkas baru bersama settlement 20 Jan sah ⇒ SELISIH NOMINAL_BERBEDA (baris 14 Jan lebih lama dari refund 15 Jan tetapi tetap bagian dari berkas baru)", () => {
+    const fresh = [ok20({ rowNo: 1 }), row({ rowNo: 2, grossAmount: 1_000_000, settlementDate: "2027-01-14" })];
+    const d = decidePaymentWithHistory(EXP, fresh, refundHist());
+    expect(d).toMatchObject({ status: "SELISIH", reason: "NOMINAL_BERBEDA", basisFile: null });
+    expect(d.basis.rowNo).toBe(2);
+    expect(d.detail).toContain("Baris 2");
+    expect(d).toEqual(decidePaymentWithHistory(EXP, fresh, []));
+  });
+
+  it("setiap alasan non-lengket pada baris berkas baru yang tidak ikut menentukan penggantian tetap SELISIH dengan alasannya sendiri (bukan REFUND_CHARGEBACK yang sudah digantikan)", () => {
+    const cases: [string, Partial<SettlementCsvRow>, string][] = [
+      ["status expire tanpa tanggal", { statusText: "expire", settlementDate: null }, "STATUS_BUKAN_SETTLEMENT"],
+      ["status asing 14 Jan", { statusText: "sedang-diperiksa", settlementDate: "2027-01-14" }, "STATUS_TIDAK_DIKENAL"],
+      ["sel status kosong pada berkas ber-kolom status, tanpa tanggal", { statusText: null, statusColumn: true, settlementDate: null }, "STATUS_TIDAK_DIKENAL"],
+      ["ID transaksi lain 14 Jan", { transactionId: "trx-lain", settlementDate: "2027-01-14" }, "TRANSAKSI_BERBEDA"],
+      ["nominal beda tanpa tanggal", { grossAmount: 5, settlementDate: null }, "NOMINAL_BERBEDA"],
+      ["pending bertanggal TRANSAKSI 22 Jan (peran lain: tidak dibandingkan, tetapi bagian dari berkas)", { ...TXN, statusText: "pending", settlementDate: "2027-01-22" }, "STATUS_BUKAN_SETTLEMENT"],
+      ["pending berperan tak dikenal 22 Jan", { ...UNK, statusText: "pending", settlementDate: "2027-01-22" }, "STATUS_BUKAN_SETTLEMENT"],
+    ];
+    for (const [label, over, reason] of cases) {
+      const fresh = [ok20({ rowNo: 1 }), row({ rowNo: 2, ...over })];
+      const d = decidePaymentWithHistory(EXP, fresh, refundHist());
+      expect(d, label).toMatchObject({ status: "SELISIH", reason, basisFile: null });
+      expect(d.basis.rowNo, label).toBe(2);
+      expect(d, label).toEqual(decidePaymentWithHistory(EXP, fresh, []));
+    }
+  });
+
+  it("varian semua sah ⇒ COCOK: settlement 20 Jan, capture-accept 21 Jan, baris lama 14 Jan sah, baris sah tanpa tanggal, dan baris sah berperan lain (dasar = baris terbaru berperan sama)", () => {
+    const fresh = [ok20({ rowNo: 1 }), row({ rowNo: 2, ...ACCEPT, settlementDate: "2027-01-21" }), row({ rowNo: 3, settlementDate: "2027-01-14" }), row({ rowNo: 4, settlementDate: null }), row({ rowNo: 5, ...TXN, settlementDate: "2027-01-25" })];
+    expect(decidePayment(EXP, fresh).status).toBe("COCOK"); // base COCOK
+    const d = decidePaymentWithHistory(EXP, fresh, refundHist());
+    expect(d).toMatchObject({ status: "COCOK", reason: null, detail: null, basisFile: null });
+    expect(d.basis.rowNo).toBe(2);
+    expect(d.basis.settlementDate).toBe("2027-01-21");
+    expect(d.verdicts.every((v) => v.verdict.ok)).toBe(true);
+  });
+
+  it("fraud: challenge 10 Jan tersimpan + berkas baru (accept 12 Jan + pending tanpa tanggal) ⇒ SELISIH; hanya accept 12 Jan ⇒ COCOK", () => {
+    const hist = [old("c.csv", { ...CHALLENGE, settlementDate: "2027-01-10" })];
+    expect(decidePaymentWithHistory(EXP, [row({ ...ACCEPT, settlementDate: "2027-01-12" }), pendingUndated()], hist)).toMatchObject({ status: "SELISIH", reason: "STATUS_BUKAN_SETTLEMENT" });
+    expect(decidePaymentWithHistory(EXP, [row({ ...ACCEPT, settlementDate: "2027-01-12" })], hist)).toMatchObject({ status: "COCOK" });
+  });
+
+  it("penggantinya datang dari RIWAYAT (settlement 20 Jan tersimpan) dan berkas baru hanya memuat baris bermasalah ⇒ SELISIH dengan alasan berkas baru; berkas baru yang hanya memuat baris lengket lama tetap COCOK", () => {
+    const hist = [...refundHist(), old("20jan.csv", { settlementDate: "2027-01-20" })];
+    expect(decidePaymentWithHistory(EXP, [pendingUndated()], hist)).toMatchObject({ status: "SELISIH", reason: "STATUS_BUKAN_SETTLEMENT", basisFile: null });
+    expect(decidePaymentWithHistory(EXP, [row({ grossAmount: 5, settlementDate: "2027-01-14" })], hist)).toMatchObject({ status: "SELISIH", reason: "NOMINAL_BERBEDA", basisFile: null });
+    // berkas baru = refund 15 Jan yang diunduh ulang (sudah digantikan settlement 20 Jan tersimpan): tidak ada baris bermasalah lain ⇒ COCOK (aturan E1 tidak berubah)
+    expect(decidePaymentWithHistory(EXP, [row({ ...REFUND, settlementDate: "2027-01-15" })], hist)).toMatchObject({ status: "COCOK", basisFile: "20jan.csv" });
+  });
+
+  it("baris lengket yang digantikan DI DALAM berkas baru tidak dihitung sebagai 'baris bermasalah': refund 15 Jan + settlement 20 Jan ⇒ COCOK; ditambah pending tanpa tanggal ⇒ SELISIH STATUS_BUKAN_SETTLEMENT (bukan REFUND_CHARGEBACK) dan tanpa '+1 baris bermasalah lain'", () => {
+    expect(decidePaymentWithHistory(EXP, [row({ ...REFUND, settlementDate: "2027-01-15" }), ok20()], [])).toMatchObject({ status: "COCOK" });
+    const d = decidePaymentWithHistory(EXP, [row({ rowNo: 1, ...REFUND, settlementDate: "2027-01-15" }), ok20({ rowNo: 2 }), pendingUndated({ rowNo: 3 })], []);
+    expect(d).toMatchObject({ status: "SELISIH", reason: "STATUS_BUKAN_SETTLEMENT", basisFile: null });
+    expect(d.basis.rowNo).toBe(3);
+    expect(d.detail).toContain("Baris 3");
+    expect(d.detail).not.toContain("+");
+    expect(d.detail).not.toContain("LENGKET");
+    // penilaian per baris mencakup SEMUA baris berkas baru (dasar rincian impor), termasuk refund yang sudah tergantikan
+    expect(d.verdicts.map((v) => [v.row.rowNo, v.verdict.ok])).toEqual([[1, false], [2, true], [3, false]]);
+    // dua baris bermasalah non-lengket: alasan terberat menurut urutan prioritas; hanya baris non-lengket yang dihitung pada "+N"
+    const two = decidePaymentWithHistory(EXP, [row({ rowNo: 1, ...REFUND, settlementDate: "2027-01-15" }), ok20({ rowNo: 2 }), pendingUndated({ rowNo: 3 }), row({ rowNo: 4, grossAmount: 5, settlementDate: "2027-01-14" })], refundHist());
+    expect(two).toMatchObject({ status: "SELISIH", reason: "NOMINAL_BERBEDA" });
+    expect(two.basis.rowNo).toBe(4);
+    expect(two.detail).toContain("(+1 baris bermasalah lain)");
+  });
+
+  it("baris bermasalah LEBIH BARU dari baris lengket tetap mempertahankan alasan lengket (aturan E1, tidak berubah oleh F2): pending 22 Jan berperan sama ⇒ SELISIH REFUND_CHARGEBACK", () => {
+    const d = decidePaymentWithHistory(EXP, [ok20({ rowNo: 1 }), row({ rowNo: 2, statusText: "pending", settlementDate: "2027-01-22" })], refundHist());
+    expect(d).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK", basisFile: "refund-15jan.csv" });
+  });
+
+  it("EKSHAUSTIF: riwayat refund 15 Jan (peran settlement) × SEMUA himpunan bagian tak kosong dari 10 jenis baris berkas baru (1.023 himpunan) = aturan yang ditulis terpisah dari mesin", () => {
+    type Kind = { key: string; make: (rowNo: number) => SettlementCsvRow; bad: "none" | "sticky" | "plain"; newerSame: boolean };
+    const kinds: Kind[] = [
+      { key: "S20", make: (rowNo) => row({ rowNo, settlementDate: "2027-01-20" }), bad: "none", newerSame: true },
+      { key: "CAP21", make: (rowNo) => row({ rowNo, ...ACCEPT, settlementDate: "2027-01-21" }), bad: "none", newerSame: true },
+      { key: "S14", make: (rowNo) => row({ rowNo, settlementDate: "2027-01-14" }), bad: "none", newerSame: false },
+      { key: "SNODATE", make: (rowNo) => row({ rowNo, settlementDate: null }), bad: "none", newerSame: false },
+      { key: "OKTXN22", make: (rowNo) => row({ rowNo, ...TXN, settlementDate: "2027-01-22" }), bad: "none", newerSame: false },
+      { key: "PENDNODATE", make: (rowNo) => row({ rowNo, statusText: "pending", settlementDate: null }), bad: "plain", newerSame: false },
+      { key: "NOM14", make: (rowNo) => row({ rowNo, grossAmount: 5, settlementDate: "2027-01-14" }), bad: "plain", newerSame: false },
+      { key: "PENDTXN22", make: (rowNo) => row({ rowNo, ...TXN, statusText: "pending", settlementDate: "2027-01-22" }), bad: "plain", newerSame: false },
+      { key: "NOM20", make: (rowNo) => row({ rowNo, grossAmount: 5, settlementDate: "2027-01-20" }), bad: "plain", newerSame: true },
+      { key: "REF14", make: (rowNo) => row({ rowNo, ...REFUND, settlementDate: "2027-01-14" }), bad: "sticky", newerSame: false },
+    ];
+    let cocok = 0, selisihHeld = 0, selisihOwn = 0;
+    for (let mask = 1; mask < 1 << kinds.length; mask++) {
+      const chosen = kinds.filter((_, i) => (mask >> i) & 1);
+      const fresh = chosen.map((k, i) => k.make(i + 1));
+      // aturan (tertulis terpisah): refund 15 Jan adalah baris lengket TERAKHIR (REF14 lebih lama); pengganti = baris berkas baru bertanggal setelah 15 Jan berperan settlement
+      const newer = chosen.filter((k) => k.newerSame);
+      const replaced = newer.length > 0 && newer.every((k) => k.bad === "none");
+      const ownBad = chosen.filter((k) => k.bad === "plain");
+      const got = decidePaymentWithHistory(EXP, fresh, refundHist());
+      const label = chosen.map((k) => k.key).join("+");
+      if (!replaced) {
+        expect(got, label).toMatchObject({ status: "SELISIH", reason: "REFUND_CHARGEBACK", basisFile: "refund-15jan.csv" }); selisihHeld++;
+      } else if (ownBad.length > 0) {
+        expect(got.status, label).toBe("SELISIH");
+        expect(got.reason, label).toBe(ownBad.some((k) => k.key === "NOM14") ? "NOMINAL_BERBEDA" : "STATUS_BUKAN_SETTLEMENT");
+        expect(got.basisFile, label).toBeNull();
+        expect(got.detail, label).not.toContain("LENGKET");
+        selisihOwn++;
+      } else {
+        expect(got, label).toMatchObject({ status: "COCOK", reason: null, basisFile: null }); cocok++;
+      }
+    }
+    // semua tiga cabang benar-benar terjangkau
+    expect(cocok).toBeGreaterThan(20);
+    expect(selisihOwn).toBeGreaterThan(100);
+    expect(selisihHeld).toBeGreaterThan(300);
+  });
+});

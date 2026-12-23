@@ -13,10 +13,15 @@ import { backfillSettlementMatches, importSettlementCsv } from "@/server/service
  *   • PERAN TANGGAL (R7-F1, T2-1): setiap berkas punya kolom tanggal berperan S (Settlement Time), T (Transaction Time), atau U (judul generik "Date" = tak dikenal); peran dibawa ke setiap barisnya.
  *     Baris lengket hanya dapat digantikan bila SEMUA baris lengket berperan SATU peran yang dikenal (S atau T) dan penggantinya berperan SAMA; baris peran lain tidak dibandingkan (tidak menggantikan,
  *     tidak menghalangi); baris kembar = isi sama + tanggal sama + peran sama.
+ *   • PENGGANTIAN HANYA MEMBATALKAN BARIS LENGKET (R7-F2, T2-2): bila baris lengket tergantikan, hasil = keputusan berkas yang SEDANG diimpor atas baris bermasalah biasa (nominal beda, pending,
+ *     status asing, ID transaksi lain, sel status kosong) — ada satu ⇒ SELISIH, tidak ada ⇒ COCOK. Berkas terakhir menentukan untuk alasan biasa (#134a), seperti pembayaran tanpa baris lengket.
  *   • Tanpa baris lengket: berkas TERAKHIR yang memuat pembayaran itu menentukan (ada satu baris tidak sah ⇒ SELISIH, selain itu COCOK).
  *   • Pembayaran yang tidak ada di sebuah berkas tidak berubah oleh berkas itu.
- * Properti yang diperiksa pada banyak permutasi urutan impor atas berkas-berkas yang SAMA: (1) status akhir = oracle; (2) untuk pembayaran yang punya baris lengket di berkas mana pun,
- * status akhir IDENTIK pada semua permutasi (tidak bergantung urutan); (3) matches append-only (tidak ada baris tersimpan yang berubah) dan jumlah baris tersimpan = jumlah baris berkas.
+ * Properti yang diperiksa pada banyak permutasi urutan impor atas berkas-berkas yang SAMA: (1) status akhir = oracle; (2) untuk pembayaran yang punya baris lengket di berkas mana pun:
+ * (2a) bila bukti seluruhnya TIDAK menggantikan baris lengket ⇒ SELISIH pada SEMUA permutasi; (2b) bila tidak ada baris bermasalah biasa di berkas mana pun ⇒ status akhir IDENTIK pada semua permutasi
+ * (tidak bergantung urutan). Pembayaran berbaris lengket TERGANTIKAN yang juga punya baris bermasalah biasa bergantung pada berkas yang terakhir diimpor — itu DESAIN (#134a), bukan cacat: sebelum R7-F2
+ * (2b) berlaku tanpa syarat justru karena cacat T2-2 (baris bermasalah di berkas pengganti dibuang), dan oracle (1) tetap mengunci hasil setiap permutasi persis; (3) matches append-only (tidak ada baris
+ * tersimpan yang berubah) dan jumlah baris tersimpan = jumlah baris berkas.
  */
 
 type Kind = "S" | "C" | "CH" | "CD" | "R" | "CB" | "PR" | "NOM" | "PEND" | "EXP" | "UNK" | "EMP" | "TRX";
@@ -43,6 +48,25 @@ type Verdict = "OK" | "STICKY" | "BAD";
 const verdictOf = (k: Kind): Verdict => (OK.includes(k) ? "OK" : STICKY.includes(k) ? "STICKY" : "BAD");
 type State = "BELUM_DICOCOKKAN" | "COCOK" | "SELISIH";
 
+/**
+ * Nasib baris lengket terhadap SELURUH bukti `seen` (tidak bergantung urutan impor): NONE = tidak ada baris lengket; REPLACED = SEMUA baris lengket tergantikan; HELD = tetap berlaku.
+ * Dapat digantikan hanya bila semua baris lengket bertanggal dan berperan SATU peran yang dikenal (S atau T), dan ada ≥ 1 baris berperan SAMA bertanggal STRICT lebih akhir daripada baris lengket
+ * terakhir dan SEMUA baris seperti itu sah.
+ */
+type Fate = "NONE" | "HELD" | "REPLACED";
+function stickyFate(seen: Spec[]): Fate {
+  const sticky = seen.filter((r) => verdictOf(r.kind) === "STICKY");
+  if (sticky.length === 0) return "NONE";
+  if (sticky.some((r) => r.date === null)) return "HELD";
+  // R7-F1: dapat digantikan hanya bila semua baris lengket berperan SATU peran yang dikenal; penggantinya wajib berperan sama
+  const roles = new Set(sticky.map((r) => r.role));
+  if (roles.size !== 1 || roles.has("U")) return "HELD";
+  const role = [...roles][0]!;
+  const latest = sticky.map((r) => r.date!).sort().at(-1)!;
+  const newer = seen.filter((r) => r.date !== null && r.role === role && r.date > latest);
+  return newer.length > 0 && newer.every((r) => verdictOf(r.kind) === "OK") ? "REPLACED" : "HELD";
+}
+
 /** Keadaan akhir satu pembayaran setelah berkas-berkas diimpor dalam `order` (indeks berkas). `files[f]` = baris pembayaran itu di berkas f (dalam urutan berkas). */
 function oracle(files: Spec[][], order: number[]): State {
   let state: State = "BELUM_DICOCOKKAN";
@@ -52,19 +76,13 @@ function oracle(files: Spec[][], order: number[]): State {
     if (rows.length === 0) continue;
     // baris kembar (isi sama + tanggal sama + peran sama) dihitung sekali — di seluruh berkas dan di dalam berkas
     for (const r of rows) if (!seen.some((x) => x.kind === r.kind && x.date === r.date && x.role === r.role)) seen.push(r);
-    const sticky = seen.filter((r) => verdictOf(r.kind) === "STICKY");
-    if (sticky.length === 0) {
+    const fate = stickyFate(seen);
+    if (fate === "NONE") {
       state = rows.some((r) => verdictOf(r.kind) !== "OK") ? "SELISIH" : "COCOK";
       continue;
     }
-    if (sticky.some((r) => r.date === null)) { state = "SELISIH"; continue; }
-    // R7-F1: dapat digantikan hanya bila semua baris lengket berperan SATU peran yang dikenal; penggantinya wajib berperan sama
-    const roles = new Set(sticky.map((r) => r.role));
-    if (roles.size !== 1 || roles.has("U")) { state = "SELISIH"; continue; }
-    const role = [...roles][0]!;
-    const latest = sticky.map((r) => r.date!).sort().at(-1)!;
-    const newer = seen.filter((r) => r.date !== null && r.role === role && r.date > latest);
-    state = newer.length > 0 && newer.every((r) => verdictOf(r.kind) === "OK") ? "COCOK" : "SELISIH";
+    // R7-F2 (T2-2): penggantian hanya membatalkan baris LENGKET; baris bermasalah biasa di berkas yang sedang diimpor tetap menentukan (berkas terakhir menentukan, #134a) ⇒ SELISIH
+    state = fate === "REPLACED" && !rows.some((r) => verdictOf(r.kind) === "BAD") ? "COCOK" : "SELISIH";
   }
   return state;
 }
@@ -104,9 +122,9 @@ const finalStates = async (): Promise<State[]> => {
 };
 
 describe("properti urutan impor (oracle independen)", () => {
-  it("70 skenario acak × 3 urutan impor (210 permutasi) atas 4–5 berkas bertumpuk: status akhir = oracle; pembayaran dengan baris lengket tidak bergantung urutan", async () => {
+  it("70 skenario acak × 3 urutan impor (210 permutasi) atas 4–5 berkas bertumpuk: status akhir = oracle; baris lengket tertahan ⇒ SELISIH di semua urutan; tanpa baris bermasalah biasa ⇒ tidak bergantung urutan (R7-F2)", async () => {
     const rand = rng(20261222);
-    let permutations = 0, stickyChecked = 0, flips = 0, replaced = 0, crossRoleHeld = 0;
+    let permutations = 0, stickyTotal = 0, stickyChecked = 0, flips = 0, replaced = 0, crossRoleHeld = 0, heldChecked = 0, replacedWithBad = 0, lastFileDecides = 0, f2Selisih = 0;
     for (let iter = 0; iter < 70; iter++) {
       const K = 4 + (iter % 2);
       // R7-F1: peran kolom tanggal PER BERKAS (aliran acak terpisah agar struktur baris di bawah tetap persis seperti sebelum peran ada); condong ke S supaya penggantian tetap sering terjadi
@@ -141,12 +159,21 @@ describe("properti urutan impor (oracle independen)", () => {
         results.push(got);
         permutations++;
       }
-      // pembayaran dengan baris lengket di mana pun: hasil identik pada semua urutan
+      // pembayaran dengan baris lengket di mana pun (R7-F2: properti dipecah dua; lihat kepala berkas)
       mids.forEach((_, i) => {
-        const hasSticky = files[i]!.flat().some((s) => verdictOf(s.kind) === "STICKY");
-        if (hasSticky && files[i]!.some((rows) => rows.length > 0)) {
-          stickyChecked++;
-          expect(new Set(results.map((r) => r[i])).size, `iter ${iter} ${mids[i]} bergantung urutan: ${JSON.stringify(files[i])} → ${results.map((r) => r[i]).join("/")}`).toBe(1);
+        const all = files[i]!.flat();
+        const hasSticky = all.some((s) => verdictOf(s.kind) === "STICKY");
+        const hasBad = all.some((s) => verdictOf(s.kind) === "BAD");
+        const fate = stickyFate(all);
+        if (hasSticky) {
+          stickyTotal++;
+          const distinct = [...new Set(results.map((r) => r[i]))];
+          // (2a) bukti seluruhnya TIDAK menggantikan baris lengket ⇒ SELISIH pada SEMUA permutasi, ada atau tidak baris bermasalah biasa
+          if (fate === "HELD") { heldChecked++; expect(distinct, `iter ${iter} ${mids[i]} tertahan lengket tetapi tidak SELISIH di semua urutan: ${JSON.stringify(files[i])} → ${results.map((r) => r[i]).join("/")}`).toEqual(["SELISIH"]); }
+          // (2b) tanpa baris bermasalah biasa di berkas mana pun ⇒ identik pada semua permutasi (tidak bergantung urutan)
+          if (!hasBad) { stickyChecked++; expect(distinct.length, `iter ${iter} ${mids[i]} bergantung urutan: ${JSON.stringify(files[i])} → ${results.map((r) => r[i]).join("/")}`).toBe(1); }
+          // lengket TERGANTIKAN + baris bermasalah biasa: berkas terakhir menentukan (desain, #134a); oracle (1) sudah mengunci setiap permutasi persis
+          if (fate === "REPLACED" && hasBad) { replacedWithBad++; if (distinct.length > 1) lastFileDecides++; f2Selisih += results.filter((r) => r[i] === "SELISIH").length; }
         }
         if (new Set(results.map((r) => r[i])).size > 1) flips++;
         // cakupan R7-F1: ada pembayaran berbaris lengket yang berakhir COCOK (penggantian peran sama) DAN yang tetap SELISIH padahal ada baris sah lebih akhir berperan lain
@@ -157,19 +184,25 @@ describe("properti urutan impor (oracle independen)", () => {
       });
     }
     expect(permutations).toBe(210);
-    expect(stickyChecked).toBeGreaterThan(300);
+    expect(stickyTotal).toBeGreaterThan(300); // semai tetap: lihat log; sama dengan ambang sebelum R7-F2 (semua pembayaran berbaris lengket tetap diperiksa — kini lewat (2a), (2b), atau oracle penggantian)
+    expect(stickyChecked).toBeGreaterThan(200); // (2b) semai tetap: 301
     // R7-F1: ketiga peran benar-benar dipakai, penggantian oleh peran sama terjadi, dan baris sah berperan lain terbukti tidak menggantikan
     expect(roleCount.S).toBeGreaterThan(0); expect(roleCount.T).toBeGreaterThan(0); expect(roleCount.U).toBeGreaterThan(0);
-    expect(replaced).toBeGreaterThan(40); // semai tetap: 62
-    expect(crossRoleHeld).toBeGreaterThan(150); // semai tetap: 220
-    console.log(`[fuzz E1] permutasi=${permutations} pembayaran-lengket-diperiksa=${stickyChecked} pembayaran-yang-hasilnya-berbeda-menurut-urutan(non-lengket,sesuai-desain)=${flips} peran-berkas(S/T/U)=${roleCount.S}/${roleCount.T}/${roleCount.U} lengket-digantikan=${replaced} lengket-bertahan-karena-peran-lain=${crossRoleHeld}`);
+    expect(replaced).toBeGreaterThan(35); // semai tetap: 50 (62 sebelum R7-F2: 12 pembayaran yang dulu COCOK karena cacat T2-2 kini SELISIH)
+    expect(crossRoleHeld).toBeGreaterThan(150); // semai tetap: 222
+    // R7-F2: cabang (2a) dan cabang penggantian + baris bermasalah biasa benar-benar terjangkau, termasuk permutasi yang hasilnya BERBEDA menurut berkas terakhir
+    expect(heldChecked).toBeGreaterThan(800); // semai tetap: 1104
+    expect(replacedWithBad).toBeGreaterThan(20); // semai tetap: 36
+    expect(f2Selisih).toBeGreaterThan(25); // semai tetap: 42 permutasi yang dulu COCOK (cacat T2-2) kini SELISIH
+    expect(lastFileDecides).toBeGreaterThan(10); // semai tetap: 25
+    console.log(`[fuzz E1] permutasi=${permutations} pembayaran-berbaris-lengket=${stickyTotal} lengket-tanpa-baris-bermasalah-biasa(2b)=${stickyChecked} lengket-tertahan(2a)=${heldChecked} pembayaran-yang-hasilnya-berbeda-menurut-urutan(non-lengket,sesuai-desain)=${flips} peran-berkas(S/T/U)=${roleCount.S}/${roleCount.T}/${roleCount.U} lengket-digantikan=${replaced} lengket-bertahan-karena-peran-lain=${crossRoleHeld} F2:digantikan+bermasalah-biasa=${replacedWithBad} F2:permutasi-SELISIH-karena-berkas-terakhir=${f2Selisih} F2:bergantung-berkas-terakhir=${lastFileDecides}`);
   }, 900_000);
 
-  it("PARTISI: baris-baris yang SAMA (dengan isi kembar bertanggal berbeda) diimpor dalam SATU berkas atau terpecah di beberapa berkas ⇒ status akhir identik untuk pembayaran berbaris lengket (dan = oracle)", async () => {
+  it("PARTISI: baris-baris yang SAMA (dengan isi kembar bertanggal berbeda) diimpor dalam SATU berkas atau terpecah di beberapa berkas ⇒ status akhir = oracle untuk pembayaran berbaris lengket, dan identik bila tidak ada baris bermasalah biasa (R7-F2)", async () => {
     const rand = rng(77031);
     const KINDS2: Kind[] = ["S", "S", "C", "R", "R", "CH", "CB", "NOM"];
     const DATES2 = ["2027-01-10", "2027-01-12", "2027-01-15", "2027-01-20"];
-    let compared = 0;
+    let compared = 0, identical = 0, byDesign = 0;
     for (let iter = 0; iter < 30; iter++) {
       // per pembayaran: 1–4 baris berurutan; isi yang sama boleh berulang dengan tanggal berbeda (yang diuji)
       // R7-F1: satu berkas hanya punya SATU kolom tanggal, jadi seluruh iterasi (berkas tunggal maupun terpecah) memakai satu peran; ketiganya bergiliran (S dominan)
@@ -193,9 +226,15 @@ describe("properti urutan impor (oracle independen)", () => {
         const wantA = oracle([rows[i]!], [0]);
         const wantB = oracle(rows[i]!.map((s) => [s]), rows[i]!.map((_, j) => j));
         expect({ iter, m, rows: rows[i], single: a[i], split: b[i] }).toEqual({ iter, m, rows: rows[i], single: wantA, split: wantB });
-        expect(a[i], `iter ${iter} ${m}: berkas tunggal ≠ terpecah untuk ${JSON.stringify(rows[i])}`).toBe(b[i]);
+        // R7-F2: tanpa baris bermasalah biasa, status identik pada berkas tunggal dan terpecah. Dengan baris bermasalah biasa + baris lengket TERGANTIKAN, berkas yang memuatnya (tunggal) atau berkas
+        // TERAKHIR (terpecah) menentukan — desain #134a (mis. berkas terakhir hanya memuat challenge lama yang sudah tergantikan ⇒ COCOK, sedangkan berkas tunggal memuat NOM ⇒ SELISIH); oracle di atas mengunci keduanya persis.
+        if (!rows[i]!.some((s) => verdictOf(s.kind) === "BAD")) { identical++; expect(a[i], `iter ${iter} ${m}: berkas tunggal ≠ terpecah untuk ${JSON.stringify(rows[i])}`).toBe(b[i]); }
+        else if (a[i] !== b[i]) byDesign++;
       });
     }
-    expect(compared).toBeGreaterThan(300);
+    console.log(`[fuzz E1 partisi] dibandingkan=${compared} identik-wajib(tanpa-baris-bermasalah-biasa)=${identical} berbeda-menurut-desain(berkas-terakhir)=${byDesign}`);
+    expect(compared).toBeGreaterThan(300); // semai tetap: 570
+    expect(identical).toBeGreaterThan(300); // semai tetap: 449
+    expect(byDesign).toBeGreaterThan(2); // semai tetap: 5 (berkas terakhir menentukan terbukti terjangkau)
   }, 600_000);
 });

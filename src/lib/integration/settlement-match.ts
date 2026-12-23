@@ -42,6 +42,12 @@ import { classifyStatus, isFraudAccept, normalizeHeader, type SettlementCsvRow, 
  *     Di dalam SATU berkas aturannya sama (isi DAN tanggal sama = DUPLIKAT, dibuang oleh perencana impor; isi sama bertanggal berbeda = dua bukti), supaya hasil tidak bergantung pada apakah baris-baris yang sama datang dalam satu berkas atau beberapa.
  *   • Baris bernominal BEDA / alasan biasa (NOMINAL_BERBEDA, STATUS_BUKAN_SETTLEMENT, TRANSAKSI_BERBEDA, STATUS_TIDAK_DIKENAL): TIDAK lengket — berkas yang terakhir diimpor menentukan seperti
  *     sebelumnya (berkas koreksi dapat membalik SELISIH menjadi COCOK). Baris biasa yang lebih baru juga tidak menggantikan baris lengket (bukan "menyatakan lain").
+ *   • PENGGANTIAN HANYA MEMBATALKAN BARIS LENGKET (R7-F2, temuan T2-2). Bila baris lengket tergantikan, keputusan atas berkas yang SEDANG diimpor TIDAK dibuang: baris bermasalah dengan alasan biasa di berkas
+ *     itu (pending tanpa tanggal, nominal beda bertanggal 14 Jan, ID transaksi lain, sel status kosong, baris berperan tanggal lain — baris yang tidak ikut menentukan *penggantian* tetap bagian dari berkas)
+ *     tetap menentukan. Hasil = keputusan berkas baru sendiri (`base`, tanpa baris lengketnya yang ikut tergantikan) BILA ITU SELISIH — alasan berkas baru dipakai, bukan alasan lengket yang sudah gugur;
+ *     COCOK hanya bila berkas baru juga tidak memuat baris bermasalah. Contoh: riwayat refund 15 Jan + berkas (settlement 20 Jan sah + pending TANPA tanggal) ⇒ SELISIH STATUS_BUKAN_SETTLEMENT, persis
+ *     hasil berkas yang sama tanpa riwayat refund. Akibat desain (#134a): pembayaran yang baris lengketnya tergantikan dan yang memuat baris bermasalah biasa mengikuti berkas terakhir, seperti pembayaran
+ *     tanpa baris lengket; berkas terakhir yang hanya memuat refund lama yang sudah tergantikan tidak memuat baris bermasalah ⇒ COCOK.
  *   • Tanpa baris lengket sama sekali, keputusan = `decidePayment` atas baris berkas baru (perilaku lama, tidak berubah).
  */
 
@@ -161,6 +167,15 @@ export function decidePaymentWithHistory(expected: ExpectedPayment, fresh: Settl
   // berperan campur/tak dikenal tidak dapat digantikan.
   const newer = undated || latest === null || roleLocked ? [] : evidence.filter((x) => dateOf(x) !== null && dateOf(x)! > latest && roleOf(x) === role);
   if (newer.length > 0 && newer.every((x) => x.verdict.ok)) {
+    // R7-F2 (T2-2): penggantian hanya membatalkan baris LENGKET. Baris berkas baru yang bermasalah dengan alasan biasa (pending tanpa tanggal, nominal beda 14 Jan, peran tanggal lain, ...) tetap
+    // menentukan — "berkas terakhir menentukan" (#134a) — sehingga hasilnya = keputusan berkas baru sendiri (`base`) bila itu SELISIH, persis hasil berkas yang sama tanpa riwayat. `base` di sini
+    // = penilaian berkas baru TANPA baris lengketnya sendiri: di cabang ini SEMUA baris lengket berperan satu peran dan bertanggal ≤ `latest`, jadi seluruhnya tergantikan (refund 15 Jan + settlement
+    // 20 Jan dalam SATU berkas tetap COCOK; yang dihitung hanya baris bermasalah lain). Penilaian per baris (`verdicts`) tetap memuat semua baris berkas baru.
+    const own = base.verdicts.filter((v) => v.verdict.ok || !isStickyReason(v.verdict.reason)).map((v) => v.row);
+    if (own.length > 0) {
+      const ownDecision = decidePayment(expected, own);
+      if (ownDecision.status === "SELISIH") return { ...ownDecision, verdicts: base.verdicts };
+    }
     const last = newer.reduce((m, x) => (dateOf(x)! > dateOf(m)! || (dateOf(x) === dateOf(m) && x.order > m.order) ? x : m));
     return { status: "COCOK", reason: null, detail: null, basis: last.e.row, basisFile: last.e.fileName, verdicts: base.verdicts };
   }

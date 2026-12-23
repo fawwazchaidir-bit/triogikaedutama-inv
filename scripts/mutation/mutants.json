@@ -3186,5 +3186,140 @@
         "file": "tests/integration/integration-settlement-date-role.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-F2-replaced-returns-cocok-unchecked",
+    "why": "R7-F2 (T2-2): bila baris lengket digantikan, keputusan atas berkas baru dibuang (kembali COCOK tanpa memeriksa base) — pending tanpa tanggal atau nominal beda 14 Jan di berkas yang sama diabaikan",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "if (ownDecision.status === \"SELISIH\") return { ...ownDecision, verdicts: base.verdicts };",
+    "replace": "if (ownDecision.status === \"SELISIH\" && false) return { ...ownDecision, verdicts: base.verdicts };",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-supersede-base.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F2-own-includes-superseded-sticky",
+    "why": "R7-F2 (T2-2): keputusan berkas baru dihitung atas SEMUA barisnya termasuk baris lengket yang sudah tergantikan — refund 15 Jan + settlement 20 Jan dalam satu berkas (COCOK) menjadi SELISIH REFUND_CHARGEBACK",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": ".filter((v) => v.verdict.ok || !isStickyReason(v.verdict.reason)).map((v) => v.row);",
+    "replace": ".map((v) => v.row);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-supersede-base.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F2-undated-bad-row-ignored",
+    "why": "R7-F2 (T2-2): baris bermasalah TANPA tanggal di berkas baru tidak dihitung saat baris lengket tergantikan (contoh audit: settlement 20 Jan + pending tanpa tanggal ⇒ COCOK)",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": ".filter((v) => v.verdict.ok || !isStickyReason(v.verdict.reason))",
+    "replace": ".filter((v) => v.verdict.ok || (!isStickyReason(v.verdict.reason) && v.row.settlementDate !== null))",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-supersede-base.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F2-older-bad-row-ignored",
+    "why": "R7-F2 (T2-2): baris bermasalah bertanggal SAMA atau LEBIH LAMA daripada baris lengket (NOMINAL_BERBEDA 14 Jan vs refund 15 Jan) tidak dihitung — berkas baru hanya dinilai dari baris yang lebih baru",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": ".filter((v) => v.verdict.ok || !isStickyReason(v.verdict.reason))",
+    "replace": ".filter((v) => v.verdict.ok || (!isStickyReason(v.verdict.reason) && (v.row.settlementDate === null || dayStamp(v.row.settlementDate) > (latest ?? 0))))",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-supersede-base.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F2-other-role-bad-row-ignored",
+    "why": "R7-F2 (T2-2): baris bermasalah berperan tanggal LAIN (transaksi vs settlement) atau tak dikenal tidak dihitung saat baris lengket tergantikan — baris yang tidak dapat dibandingkan dianggap tidak ada",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": ".filter((v) => v.verdict.ok || !isStickyReason(v.verdict.reason))",
+    "replace": ".filter((v) => v.verdict.ok || (!isStickyReason(v.verdict.reason) && v.row.dateRole === role))",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-supersede-base.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F2-verdicts-only-own-rows",
+    "why": "R7-F2 (T2-2): penilaian per baris (dasar rincian impor) hanya memuat baris non-lengket berkas baru — baris refund yang tergantikan hilang dari rincian per baris",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "return { ...ownDecision, verdicts: base.verdicts };",
+    "replace": "return ownDecision;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-supersede-base.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F2-reason-from-base-incl-superseded",
+    "why": "R7-F2 (T2-2): alasan/dasar SELISIH diambil dari keputusan berkas baru MENYELURUH (termasuk refund yang sudah tergantikan) — alasan REFUND_CHARGEBACK yang sudah gugur tetap tampil",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "return { ...ownDecision, verdicts: base.verdicts };",
+    "replace": "return base;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-match.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-supersede-base.test.ts"
+      }
+    ]
   }
 ]
