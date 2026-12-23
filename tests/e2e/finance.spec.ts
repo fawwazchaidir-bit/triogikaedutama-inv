@@ -393,7 +393,9 @@ test.describe("modul keuangan basis kas (UI + RBAC)", () => {
     await expect(page.getByText(/Sistem tidak mengasumsikan tarif/).first()).toBeVisible();
     await page.getByRole("button", { name: "Ubah profil pajak" }).click();
     const pd = page.getByRole("dialog", { name: "Profil pajak" });
-    await pd.getByLabel(/Perusahaan adalah Pengusaha Kena Pajak/).check();
+    // [PKP-4, #149] centang PKP dihapus dari profil pajak: status PKP hanya lewat saklar (tab Penjualan & PKP)
+    await expect(pd.getByLabel(/Perusahaan adalah Pengusaha Kena Pajak/)).toHaveCount(0);
+    await expect(pd.getByTestId("pkp-via-switch")).toContainText("Status PKP diatur lewat saklar PKP");
     await pd.getByLabel("Rezim PPh badan").selectOption("GENERAL");
     await pd.getByRole("button", { name: "Simpan" }).click();
     await expect(pd.getByRole("alert").filter({ hasText: /Wajib diisi/ })).toBeVisible(); // tarif tidak diasumsikan

@@ -3523,5 +3523,31 @@
         "file": "tests/integration/pkp-single-source.test.ts"
       }
     ]
+  },
+  {
+    "id": "PKP-4-accepts-isPkp",
+    "why": "profil pajak kembali menerima isPkp (status PKP berubah di luar saklar, #149)",
+    "file": "src/server/services/finance-tax.ts",
+    "find": "  if (raw && typeof raw === \"object\" && \"isPkp\" in raw) {",
+    "replace": "  if (false) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "PKP-4-writes-column",
+    "why": "pembaruan profil kembali menulis company_settings.isPkp",
+    "file": "src/server/services/finance-tax.ts",
+    "find": "data: { corporateTaxRegime: input.regime, corporateTaxRateBps: input.rateBps }",
+    "replace": "data: { isPkp: true, corporateTaxRegime: input.regime, corporateTaxRateBps: input.rateBps }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
   }
 ]

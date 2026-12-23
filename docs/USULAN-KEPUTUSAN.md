@@ -14,8 +14,8 @@
 | W-3 | 21 Des 2026 | Pengecualian aturan main RENCANA-AKRUAL §2 oleh PR #7: kolom baru pada tabel lama `invoices` dan `payments` (§2.3), trigger baru pada tabel lama (`invoices_external_immutable`, `customers_external_immutable`; K-12), penggantian indeks unik pelanggan dengan indeks parsial, dan perubahan 14 berkas test lama (§2.4) (audit P7-G5) | ~~**Menunggu CEO** — setelah dijawab, sesi audit menambahkannya ke RENCANA §2 dengan nomor keputusan~~ **Dijawab CEO 22 Des 2026 → #119 (disahkan, opsi A)** — syarat #119: bukti kesetaraan (butir 1–4 di bawah) dan test emas kas tetap lulus tanpa memperbarui baseline; perubahan tabel/test lama berikutnya oleh integrasi wajib usulan baru. Pencatatan di BUSINESS-DECISIONS dan RENCANA §2 = wewenang sesi audit (#98a) |
 | W-4 | 21 Des 2026 | Retensi data pribadi pada `integration_events.requestBody` (audit P7-6; INSTRUKSI-PERBAIKAN-PR7 R7-C7(d)) | ~~**Menunggu CEO** — pengerjaan menunggu keputusan~~ **Dijawab CEO 22 Des 2026 → #120 (opsi A)** — dikaburkan > 90 hari setelah ditutup + pembersihan terjadwal harian untuk jawaban idempotensi (7 hari); pengerjaan: paket R7-E7 (wajib sebelum go-live) — **terimplementasi pada 22 Des 2026** (kontrak §8.13; jadwal: DEPLOYMENT.md bagian 5b) |
 | W-5 | 21 Des 2026 | Pembayaran web yang sudah dibalik atau direfund di FMS tidak dapat "dibersihkan" dari lonceng dan ringkasan harian pencocokan settlement (tinjauan adversarial tahap R; kontrak §8.12 butir 3) | ~~**Menunggu CEO** — pengerjaan menunggu keputusan~~ **Dijawab CEO 22 Des 2026 → #121 (opsi C)** — catatan tinjauan di tabel integrasi baru; **dikerjakan R7-E8** (terimplementasi; kontrak §8.12 butir 3a) |
-| P-1 | 23 Des 2026 | #137 PKP-4: layanan profil pajak menolak field `isPkp` — 7 test lama memanggil `updateTaxProfile` dengan `isPkp` | **Menunggu CEO** |
-| P-2 | 23 Des 2026 | #137 PKP-5: pagar PPN invoice manual — fixture test bawaan non-PKP, 75 test lama di 25 berkas (dan e2e) menerbitkan invoice ber-PPN | **Menunggu CEO** |
+| P-1 | 23 Des 2026 | #137 PKP-4: layanan profil pajak menolak field `isPkp` — 7 test lama memanggil `updateTaxProfile` dengan `isPkp` | ~~Menunggu CEO~~ **Dijawab CEO 23 Des 2026 → #149 (opsi A)** — dikerjakan paket PKP-4 |
+| P-2 | 23 Des 2026 | #137 PKP-5: pagar PPN invoice manual — fixture test bawaan non-PKP, 75 test lama di 25 berkas (dan e2e) menerbitkan invoice ber-PPN | ~~Menunggu CEO~~ **Dijawab CEO 23 Des 2026 → #150 (opsi C: PKP-5 DITUNDA** sampai pendapat konsultan pajak, bersama PKP-6/P13-1) — kode PKP-5 tidak di-commit, 25 berkas test tidak diubah; rancangan di catatan rilis |
 
 > **Catatan penomoran (R7-A1, revisi 21 Des 2026).** Usulan integrasi web utama dinomori mulai **W-3**: dua usulan awal sebelumnya (integrasi fase 1 beserta sembilan pertanyaan kontrak, dan ketetapan WI-1…WI-11 era buku akrual) sudah **dijawab CEO pada 21 Des 2026** dan dicatat sesi audit sebagai keputusan resmi **#104–#117** di [`BUSINESS-DECISIONS.md`](BUSINESS-DECISIONS.md), sehingga tidak ada lagi di daftar ini (lembar keputusan: [`KEPUTUSAN-CEO-PR7-2026-12-21.md`](KEPUTUSAN-CEO-PR7-2026-12-21.md); pemetaan label kontrak → nomor resmi: [`INTEGRASI-WEB-UTAMA.md`](INTEGRASI-WEB-UTAMA.md) §1.1). Nomor W-3 dan W-4 tidak diganti agar rujukan yang sudah beredar tetap berlaku.
 
@@ -406,7 +406,7 @@ Awalan ditetapkan sebelum nomor pertama terbit; sesudah itu tidak dapat diganti 
 
 ## P-1 · #137 PKP-4: profil pajak tidak lagi mengubah status PKP — 7 test lama memanggil `updateTaxProfile` dengan `isPkp`
 
-> Status: **Menunggu CEO**. Diajukan 23 Des 2026 dari sesi developer `pkp-single-source` (instruksi #137 §3 PKP-4: "Test lama tentang profil pajak yang berubah karena ini wajib dicatat sebagai usulan … sebelum diubah"; #119). Kode PKP-4 sudah ditulis lokal dan **belum di-commit**; test lama **belum diubah**.
+> Status: ~~**Menunggu CEO**~~ **Dijawab CEO 23 Des 2026 → #149 (opsi A)**; dicatat sesi audit (`BUSINESS-DECISIONS.md` branch audit, `fb866e9`). Diajukan 23 Des 2026 dari sesi developer `pkp-single-source` (instruksi #137 §3 PKP-4: "Test lama tentang profil pajak yang berubah karena ini wajib dicatat sebagai usulan … sebelum diubah"; #119). Kode PKP-4 sudah ditulis lokal dan **belum di-commit**; test lama **belum diubah**.
 
 **Fakta.** Dengan PKP-4 (layanan menolak `isPkp` pada pembaruan profil, 422 `PKP_VIA_SWITCH_ONLY`), 7 test lama gagal karena mengirim `isPkp` sebagai bagian isian profil (bukan karena perilaku yang diuji):
 - `tax-round2-reports.test.ts` (4): helper `profile()` mengirim `isPkp: true`; test hak akses/tarif/rezim GENERAL/FINAL/NONE.
@@ -420,11 +420,11 @@ Awalan ditetapkan sebelum nomor pertama terbit; sesudah itu tidak dapat diganti 
 
 **Rekomendasi developer:** A.
 
-**Jawaban CEO:** belum ada.
+**Jawaban CEO:** #149, opsi A. **Pelaksanaan (PKP-4):** 7 test di atas diubah sesuai opsi A (assertion penolakan ditambah; tidak ada assertion yang dilonggarkan). Akibat langsung yang ikut diubah dan tidak terhitung di 7 test itu: (a) `tests/e2e/finance.spec.ts` — langkah mencentang PKP diganti pemeriksaan bahwa centang tidak ada dan dialog merujuk ke saklar; (b) teks petunjuk `TAX_PROFILE_MISMATCH` di `exception-reasons.ts` (PR #7) dan pesan penolakan di `participant-payments.ts` kini merujuk ke saklar (test lama yang mencocokkan potongan teks tetap lulus tanpa diubah).
 
 ## P-2 · #137 PKP-5: pagar PPN keluaran invoice manual — fixture test bawaan berstatus non-PKP
 
-> Status: **Menunggu CEO**. Diajukan 23 Des 2026 dari sesi developer `pkp-single-source` (#119; instruksi #137 §3 PKP-5 dan §4 "test emas kas lulus tanpa memperbarui baseline"). Kode PKP-5 sudah ditulis lokal dan **belum di-commit**; test lama **belum diubah**.
+> Status: ~~**Menunggu CEO**~~ **Dijawab CEO 23 Des 2026 → #150 (opsi C: PKP-5 ditunda sampai pendapat konsultan pajak, bersama PKP-6/P13-1)**; dicatat sesi audit (`fb866e9`). Diajukan 23 Des 2026 dari sesi developer `pkp-single-source` (#119; instruksi #137 §3 PKP-5 dan §4 "test emas kas lulus tanpa memperbarui baseline"). Kode PKP-5 sudah ditulis lokal dan **belum di-commit**; test lama **belum diubah**.
 
 **Fakta.** Fixture test (`tests/helpers/db.ts` `seedFixtures`, juga `prisma/seed-dev.ts` untuk e2e) membuat profil **non-PKP** dan konfigurasi pajak PPN 11%, lalu banyak test lama menerbitkan invoice manual **ber-PPN** (perhitungan PPN, nota kredit, refund, rekap PPN, laporan akrual, golden/fuzz). Pagar PKP-5 (baris berpajak ditolak saat diajukan/diterbitkan bila `pkpStatusAt(tanggal invoice) = false`) membuat **75 test lama di 25 berkas** gagal (dijalankan lokal 23 Des, 2.756 test): `creditnote-round1` (12), `creditnote-round2` (7), `report-accrual-round1` (7), `tax-round1-recording` (7), `tax-round3-adversarial` (6), `creditnote-messages` (3), `invoice-flow` (3), `participant-payments-invariants` (3), `payment-refund-reversal` (3), `payment-refund` (3), `r6-a5-vat-residual` (3), `invoice-inclusive-tax` (2), `master-data` (2), `p06-inclusive-tax-criteria` (2), `tax-round2-reports` (2), `cash-golden` (1), `ledger-round3-fuzz` (1), `ledger-round4-mistakes` (1), `lms-pkp-switch` (1, milik PR #15), `pdf` (1), `period-round2-adversarial` (1), `r6-a1-i8-real-book` (1), `r6-b1-prestart` (1), `report-accrual-round2-nobasis` (1), `report-round2-adversarial-fuzz` (1). Spesifikasi e2e yang menerbitkan invoice ber-PPN (±15 berkas) akan gagal dengan cara sama. Termasuk **test emas kas** (`cash-golden`, cakupan `invoice:ppn` = 0): perilaku kas tidak berubah, tetapi skenario PPN-nya tidak lagi terbentuk.
 
@@ -442,5 +442,4 @@ Awalan ditetapkan sebelum nomor pertama terbit; sesudah itu tidak dapat diganti 
 
 **Rekomendasi developer:** A.
 
-**Jawaban CEO:** belum ada.
-
+**Jawaban CEO:** #150, opsi C — PKP-5 ditunda; kode tidak di-commit, 25 berkas test tidak diubah. Rancangan disimpan di `docs/CATATAN-RILIS-PKP-SUMBER-TUNGGAL.md` §4.

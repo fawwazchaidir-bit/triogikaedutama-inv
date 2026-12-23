@@ -51,18 +51,21 @@ async function readProfile(db: Tx | typeof prisma = prisma): Promise<TaxProfileD
 }
 
 export const taxProfileSchema = z.object({
-  isPkp: z.boolean(),
+  /** [PKP-4, #137] Tidak diterima lagi: status PKP hanya lewat saklar. Ditolak 422 bila dikirim (diperiksa sebelum skema). */
   regime: z.enum(CTAX_REGIMES),
   rateBps: z.preprocess((v) => (v === "" || v === undefined ? null : v), z.number({ error: "Tarif harus berupa angka" }).int("Tarif dalam basis poin (bilangan bulat)").min(0).max(10_000, "Tarif maksimal 100%").nullable()),
 });
 
 export async function updateTaxProfile(actor: Actor, raw: unknown): Promise<TaxProfileDto> {
   assertCan(actor, "finance:manage");
+  if (raw && typeof raw === "object" && "isPkp" in raw) {
+    throw new AppError("VALIDATION", "Status PKP tidak lagi diubah di profil pajak. Administrator mencatatnya lewat saklar status PKP (Pajak → Penjualan & PKP) beserta tanggal berlakunya (#137).", { isPkp: "Diatur lewat saklar status PKP" }, { reason: "PKP_VIA_SWITCH_ONLY" });
+  }
   const input = parseInput(taxProfileSchema, raw);
   if (input.regime !== "NONE" && input.rateBps === null) throw Errors.validation("Tarif wajib diisi bila estimasi PPh badan diaktifkan.", { rateBps: "Wajib diisi" });
   const before = await readProfile();
   await transaction(async (tx) => {
-    await tx.companySettings.update({ where: { id: 1 }, data: { isPkp: input.isPkp, corporateTaxRegime: input.regime, corporateTaxRateBps: input.rateBps } });
+    await tx.companySettings.update({ where: { id: 1 }, data: { corporateTaxRegime: input.regime, corporateTaxRateBps: input.rateBps } });
     await writeAudit(tx, actor, { action: "tax.profile", entityType: "CompanySettings", entityId: "1", summary: "Profil pajak diperbarui", before, after: input });
   });
   return readProfile();

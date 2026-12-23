@@ -4,7 +4,7 @@ import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, type Fixtures } from "../helpers/db";
 import { D } from "../helpers/participant-payload";
 import { getPkpStatus, isPkpForIntegration, pkpStatusAt, recordPkpStatusChange, seedPkpBaseline } from "@/server/services/pkp-status";
-import { getTaxProfile, getVatSummary } from "@/server/services/finance-tax";
+import { getTaxProfile, getVatSummary, updateTaxProfile } from "@/server/services/finance-tax";
 import { TODAY } from "../helpers/participant-payload";
 
 /**
@@ -99,6 +99,29 @@ describe("PKP-3: semua pembaca beralih ke saklar", () => {
     const before = await getVatSummary(fx.finance, { from: m2, to: addDaysIso(lastDayOf(m1.slice(0, 7)), -1) });
     expect(before.rows.map((r) => r.isPkp)).toEqual([false, false]);
     expect(before.isPkp).toBe(false);
+  });
+});
+
+describe("PKP-4 (#149): profil pajak tidak lagi mengubah status PKP", () => {
+  it("isPkp pada isian → 422 PKP_VIA_SWITCH_ONLY (true maupun false), tanpa audit, company_settings tidak berubah; rezim/tarif tanpa isPkp tetap tersimpan", async () => {
+    await seedPkpBaseline();
+    const before = await prisma.companySettings.findUniqueOrThrow({ where: { id: 1 } });
+    for (const isPkp of [true, false]) {
+      const e = await updateTaxProfile(fx.admin, { isPkp, regime: "GENERAL", rateBps: 2200 }).then(() => null, (x: unknown) => x);
+      expect(e, String(isPkp)).toMatchObject({ status: 422, extra: { reason: "PKP_VIA_SWITCH_ONLY" } });
+    }
+    expect(await prisma.auditLog.count({ where: { action: "tax.profile" } })).toBe(0);
+    expect(await prisma.companySettings.findUniqueOrThrow({ where: { id: 1 } })).toEqual(before);
+    expect(await updateTaxProfile(fx.admin, { regime: "GENERAL", rateBps: 2200 })).toEqual({ isPkp: false, regime: "GENERAL", rateBps: 2200 });
+    const after = await prisma.companySettings.findUniqueOrThrow({ where: { id: 1 } });
+    expect([after.isPkp, after.corporateTaxRegime, after.corporateTaxRateBps]).toEqual([before.isPkp, "GENERAL", 2200]);
+  });
+
+  it("SQL langsung: kolom company_settings.isPkp yang diubah di luar layanan tidak memengaruhi status apa pun begitu garis dasar ada", async () => {
+    await seedPkpBaseline();
+    await prisma.$executeRaw`UPDATE company_settings SET "isPkp" = true WHERE id = 1`;
+    expect((await getTaxProfile(fx.finance)).isPkp).toBe(false);
+    expect((await getPkpStatus(fx.finance)).inForce).toBe(false);
   });
 });
 

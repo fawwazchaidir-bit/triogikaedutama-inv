@@ -11,6 +11,7 @@ import { markClearing } from "../helpers/clearing";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { getIntegrationException, listIntegrationExceptions, reprocessIntegrationException } from "@/server/services/integration-exceptions";
 import { updateTaxProfile } from "@/server/services/finance-tax";
+import { recordPkpStatusChange } from "@/server/services/pkp-status";
 import { EXCEPTION_REASONS, EXCEPTION_REASON_IDS } from "@/lib/integration/exception-reasons";
 import { AppError } from "@/server/errors";
 
@@ -113,7 +114,7 @@ describe("R7-C3: pengaman PKP — pesanan web ditolak bila company_settings.isPk
     expect(r.status, JSON.stringify(r.body)).toBe(201);
   });
 
-  it("dapat diproses ulang: isPkp dikoreksi lewat layanan profil pajak (Administrator) lalu Proses ulang (Finance) → invoice terbit, pembayaran tercatat, baris RESOLVED", async () => {
+  it("dapat diproses ulang: status PKP dikoreksi lewat SAKLAR status PKP (Administrator; #137/#149) lalu Proses ulang (Finance) → invoice terbit, pembayaran tercatat, baris RESOLVED", async () => {
     await setPkp(true);
     const p = payload();
     const { ev } = await expectPkpRejected(p);
@@ -127,8 +128,9 @@ describe("R7-C3: pengaman PKP — pesanan web ditolak bila company_settings.isPk
     expect(again).toMatchObject({ status: 422, extra: { reason: "TAX_PROFILE_MISMATCH" } });
     expect(await counts()).toEqual(before);
     expect(await prisma.integrationEvent.findUniqueOrThrow({ where: { id: ev.id } })).toMatchObject({ status: "OPEN", attempts: 2 });
-    // profil pajak dikoreksi lewat jalur sungguhan (Administrator)
-    expect(await updateTaxProfile(fx.admin, { isPkp: false, regime: "NONE", rateBps: null })).toMatchObject({ isPkp: false });
+    // [PKP-4, #149] profil pajak tidak lagi menerima isPkp; koreksi lewat jalur sungguhan = saklar status PKP (Administrator), garis dasar "Bukan PKP"
+    expect(await err(updateTaxProfile(fx.admin, { isPkp: false, regime: "NONE", rateBps: null }))).toMatchObject({ status: 422, extra: { reason: "PKP_VIA_SWITCH_ONLY" } });
+    expect((await recordPkpStatusChange(fx.admin, { isPkp: false, effectiveDate: "2000-01-01", reason: "Koreksi: lembaga non-PKP (#110)" })).inForce).toBe(false);
     const out = await reprocessIntegrationException(fx.finance, ev.id, {});
     expect(out).toMatchObject({ alreadyRecorded: false });
     expect(out.invoiceNumber).toBe("00434");

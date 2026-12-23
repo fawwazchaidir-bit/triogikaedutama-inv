@@ -610,7 +610,7 @@ export async function assertNonPkp(tx: Tx, invoiceDate: string): Promise<void> {
   if (source === "switch") throw pkpSwitchMismatch(invoiceDate);
   throw invalid(
     "TAX_PROFILE_MISMATCH",
-    "Pengaturan perusahaan menandai lembaga sebagai PKP (Pengusaha Kena Pajak), padahal invoice dari web diterbitkan tanpa PPN (keputusan #110: lembaga non-PKP). Pesanan ini tidak diterbitkan agar tidak ada invoice tanpa PPN pada perusahaan PKP; tidak ada yang dibuat di FMS. Administrator memeriksa Pajak → Ubah profil pajak: bila lembaga memang bukan PKP, koreksi lalu Finance klik Proses ulang; bila sudah PKP, integrasi belum mendukung PPN dan perlu keputusan baru.",
+    "Pengaturan perusahaan menandai lembaga sebagai PKP (Pengusaha Kena Pajak), padahal invoice dari web diterbitkan tanpa PPN (keputusan #110: lembaga non-PKP). Pesanan ini tidak diterbitkan agar tidak ada invoice tanpa PPN pada perusahaan PKP; tidak ada yang dibuat di FMS. Saklar status PKP belum punya garis dasar, sehingga status diambil dari profil pajak lama (#137). Administrator memeriksa saklar status PKP di Pajak → Penjualan & PKP (bukan lagi Pajak → Ubah profil pajak, #149): bila lembaga memang bukan PKP, catat “Bukan PKP” lewat saklar lalu Finance klik Proses ulang; bila sudah PKP, integrasi belum mendukung PPN dan perlu keputusan baru.",
   );
 }
 
