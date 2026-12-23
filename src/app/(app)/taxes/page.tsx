@@ -250,11 +250,12 @@ function SalesAndPkp({ pkp, sales, canSwitch }: { pkp: PkpStatusDto; sales: Sale
         <Stat label={`Omzet ${sales.year} s.d. ${formatDateShort(sales.asOf)} (estimasi manajemen)`} value={R(ind.amount)} hint={`${pct(ind.bps)} dari batas ${R(ind.threshold)}`} tone={ind.level === "normal" ? undefined : "warn"} />
         <Stat label="Batas peringatan 80%" value={R(ind.warnAt)} hint={ind.level === "normal" ? `Sisa ke batas PKP ${R(ind.remaining)}` : "Peringatan aktif — mulai konsultasi pajak (#129)"} tone={ind.level === "normal" ? undefined : "warn"} />
         <Stat label="Status PKP (saklar)" value={cur ? (cur.isPkp ? "PKP" : "Bukan PKP") : "Belum dicatat"} hint={cur ? `Berlaku sejak ${formatDateLong(cur.effectiveDate)}` : "Saklar belum pernah dipakai"} tone={cur?.isPkp ? "warn" : undefined} />
-        <Stat label="Profil pajak (PPN invoice manual)" value={pkp.profileIsPkp ? "PKP" : "Bukan PKP"} hint={pkp.mismatch ? "Berbeda dengan saklar — selaraskan profil pajak" : "Sama dengan saklar"} tone={pkp.mismatch ? "warn" : undefined} />
+        <Stat label="Profil pajak (PPN invoice manual)" value={pkp.profileIsPkp ? "PKP" : "Bukan PKP"} hint={pkp.mismatch ? "Berbeda dengan saklar — selaraskan profil pajak" : pkp.upcomingMismatch ? `Akan berbeda mulai ${formatDateShort(pkp.upcomingMismatch.effectiveDate)}` : "Sama dengan saklar"} tone={pkp.mismatch || pkp.upcomingMismatch ? "warn" : undefined} />
       </div>
       {ind.level !== "normal" && (
         <Notice tone="warn">Omzet tahun berjalan {ind.level === "over" ? "sudah melewati" : "sudah mencapai 80% dari"} batas pengusaha kecil Rp4,8 M. Ini informasi saja: sistem tidak mengubah status PKP. Bahas dengan konsultan pajak (Nur Sahbir Khan) dan catat status PKP di sini bila sudah dikukuhkan (#129).</Notice>
       )}
+      {pkp.upcomingMismatch && <Notice tone="warn">Mulai {formatDateLong(pkp.upcomingMismatch.effectiveDate)} saklar status PKP akan menjadi {pkp.upcomingMismatch.isPkp ? "PKP" : "bukan PKP"} (perubahan #{pkp.upcomingMismatch.seq}), berbeda dengan profil pajak ({pkp.profileIsPkp ? "PKP" : "bukan PKP"}). Selaraskan profil pajak pada tanggal itu: invoice manual mengikuti profil pajak, sedangkan pesanan web/LMS mengikuti saklar (#137).</Notice>}
       {pkp.mismatch && <Notice tone="warn">Saklar status PKP ({cur?.isPkp ? "PKP" : "bukan PKP"}) berbeda dengan profil pajak ({pkp.profileIsPkp ? "PKP" : "bukan PKP"}). Pesanan web/LMS ditahan bila salah satunya PKP; PPN invoice manual mengikuti profil pajak.</Notice>}
       <Card>
         <CardHeader title="Saklar status PKP" description="Diubah manual oleh Administrator dengan tanggal berlaku; tidak pernah otomatis. Selama PKP berlaku, pesanan web dan checkout LMS masuk kotak Pengecualian (#110, #129)."

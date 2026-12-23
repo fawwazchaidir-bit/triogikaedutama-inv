@@ -45,6 +45,11 @@ export interface PkpStatusDto {
   profileIsPkp: boolean;
   /** Saklar dan profil pajak berbeda pada hari ini — Administrator perlu menyelaraskan profil pajak (PPN invoice manual mengikuti profil). */
   mismatch: boolean;
+  /**
+   * [LMS-R6, #137 sementara] Perubahan saklar bertanggal ke depan yang AKAN membuat saklar berbeda dengan profil pajak (yang pertama), atau null. Sampai profil diturunkan dari
+   * saklar (paket terpisah #137), spanduk mengingatkan Administrator sebelum tanggal itu tiba.
+   */
+  upcomingMismatch: { effectiveDate: string; isPkp: boolean; seq: number } | null;
 }
 
 const changeInclude = { createdBy: { select: { name: true } } } satisfies Prisma.PkpStatusChangeInclude;
@@ -89,7 +94,18 @@ export async function getPkpStatus(actor: Actor): Promise<PkpStatusDto> {
   return {
     asOf, current, upcoming: history.filter((h) => h.effectiveDate > asOf).sort((a, b) => (a.effectiveDate === b.effectiveDate ? a.seq - b.seq : a.effectiveDate < b.effectiveDate ? -1 : 1)),
     history, profileIsPkp, mismatch: current !== null && current.isPkp !== profileIsPkp,
+    upcomingMismatch: upcomingMismatchOf(history, asOf, profileIsPkp),
   };
+}
+
+/** Perubahan bertanggal > `asOf` pertama yang status BERLAKU-nya (pada tanggal itu) berbeda dengan profil pajak; null bila tidak ada. Murni. */
+export function upcomingMismatchOf(history: PkpChangeDto[], asOf: string, profileIsPkp: boolean): PkpStatusDto["upcomingMismatch"] {
+  const dates = [...new Set(history.filter((h) => h.effectiveDate > asOf).map((h) => h.effectiveDate))].sort();
+  for (const d of dates) {
+    const inForce = pkpChangeAt(history, d)!;
+    if (inForce.isPkp !== profileIsPkp) return { effectiveDate: d, isPkp: inForce.isPkp, seq: inForce.seq };
+  }
+  return null;
 }
 
 export const pkpChangeSchema = z.object({

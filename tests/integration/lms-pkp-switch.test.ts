@@ -130,6 +130,27 @@ describe("LMS-F7 (c): saklar PKP menahan pesanan web bertanggal sejak tanggal be
   });
 });
 
+describe("LMS-R6 (#137 sementara): spanduk ketidaksesuaian memeriksa perubahan saklar bertanggal ke depan", () => {
+  it("PKP berlaku D(-10) (profil bukan PKP) → upcomingMismatch tanggal itu; profil diselaraskan → hilang; perubahan ke depan yang SAMA dengan profil tidak memicu", async () => {
+    expect((await getPkpStatus(fx.finance)).upcomingMismatch).toBeNull();
+    await recordPkpStatusChange(fx.admin, change({ effectiveDate: D(-10), reason: "Pengukuhan PKP akan berlaku" }));
+    const s = await getPkpStatus(fx.finance);
+    expect(s.mismatch).toBe(false);
+    expect(s.upcomingMismatch).toEqual({ effectiveDate: D(-10), isPkp: true, seq: 1 });
+    await prisma.companySettings.update({ where: { id: 1 }, data: { isPkp: true } });
+    const t = await getPkpStatus(fx.finance);
+    expect(t.upcomingMismatch).toBeNull();
+    expect(t.mismatch).toBe(false); // hari ini saklar belum berlaku (null) → tidak dibandingkan
+  });
+
+  it("dua perubahan ke depan: yang pertama sama dengan profil, yang kedua berbeda → yang kedua dilaporkan", async () => {
+    await recordPkpStatusChange(fx.admin, change({ effectiveDate: D(-5), reason: "Rencana PKP" }));
+    await recordPkpStatusChange(fx.admin, change({ isPkp: false, effectiveDate: D(-5), reason: "Rencana dibatalkan" }));
+    await recordPkpStatusChange(fx.admin, change({ effectiveDate: D(-20), reason: "Pengukuhan baru" }));
+    expect((await getPkpStatus(fx.finance)).upcomingMismatch).toEqual({ effectiveDate: D(-20), isPkp: true, seq: 3 });
+  });
+});
+
 describe("LMS-R4: balapan saklar PKP vs pesanan masuk (audit PR #15 T15-4)", () => {
   it("perubahan PKP berlaku D(1) sedang dicatat (transaksi belum commit) saat pesanan web bertanggal D(1) masuk → pesanan MENUNGGU lalu ditolak TAX_PROFILE_MISMATCH, bukan invoice tanpa PPN", async () => {
     const holding = prisma.$transaction(async (tx) => {
