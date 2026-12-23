@@ -6,6 +6,12 @@ menjalankan **uji paralel (UAT)**, lalu memutuskan **go-live**. Pelengkap [DEPLO
 > **Kejujuran status:** build produksi, mode *standalone* (isi image Docker), PDF/Excel pada build itu, skrip backup/restore/rekonsiliasi, dan `scripts/smoke.mjs`
 > **telah dijalankan** di lingkungan pengembangan. **`docker build` / `docker compose up` belum pernah dijalankan** (tidak ada daemon Docker di sana) dan CI GitHub
 > belum terlihat berjalan. Langkah 4 di bawah (build pertama di server) adalah pembuktian pertamanya — jalankan di staging, jangan langsung di produksi.
+>
+> **Pembaruan 23 Des 2026:** `docker compose build/up` dari nol, migrasi (database kosong dan salinan berskema lama), `db:reconcile`, smoke,
+> penyamaran data pribadi, dan latihan rollback **telah dijalankan** di container uji — lihat [BUKTI-STAGING-2026-12-23.md](BUKTI-STAGING-2026-12-23.md)
+> (dengan batasan jujurnya). Temuan: layanan `backup` dan `npm run db:restore` di image Docker gagal terhadap PostgreSQL 16 (USULAN U-6) —
+> **diperbaiki di `main` oleh PR #18** (`cc7cecb`, keputusan #142; prosedur deploy produksi DEPLOYMENT.md §6a).
+> Untuk server staging UAT buku akrual (#140) ikuti **[RUNBOOK-STAGING-UAT.md](RUNBOOK-STAGING-UAT.md)**.
 
 ## 0. Keputusan sebelum mulai
 
@@ -205,7 +211,7 @@ Skenario uji, kriteria lulus, dan lembar rekonsiliasi mingguan ada di **[UAT.md]
 
 ## 12. Yang BELUM terbukti (jujur)
 
-- `docker compose up -d --build` pertama di server (lihat catatan di atas) — kemungkinan masalah: izin folder `./backups`, nama proyek/volume, versi plugin compose.
+- `docker compose up -d --build` pertama di server (lihat catatan di atas) — kemungkinan masalah: izin folder `./backups`, nama proyek/volume, versi plugin compose. *(23 Des: terbukti di container uji, belum di VPS; layanan `backup` gagal — U-6, diperbaiki PR #18 / #142.)*
 - Perilaku di balik proxy sungguhan (IP asli, HSTS, redirect) — diverifikasi oleh `smoke.mjs` dan §9, bukan oleh tes otomatis.
 - Beban nyata: dirancang untuk puluhan pengguna; belum diuji beban.
 - Kecocokan tata letak PDF di mesin cetak/PDF-viewer Anda — nilai oleh pemilik.

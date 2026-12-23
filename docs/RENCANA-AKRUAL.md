@@ -602,6 +602,8 @@ Total ±49 hari kerja developer. Standar pengujian repo ini (fuzz + oracle SQL +
 
 Semua daftar di bawah nanti **diimpor** lewat wizard WP-09. Pakai format CSV ini persis: UTF-8, pemisah `;`, tanggal `YYYY-MM-DD`, nominal tanpa titik/koma.
 
+**Template siap pakai + petunjuk pengisian:** `docs/akrual/template-csv/` (mulai dari `PETUNJUK.md`). Pengertian kolom di petunjuk itu **mengikat** untuk importir WP-09 (mis. pada G0-3 `nominal`/`ppn_masukan` = bagian yang belum dibayar per 31 Des 2026; pada G0-6 = nilai penuh tagihan; **selama lembaga non-PKP (#110) `nominal` = nilai termasuk PPN dan `ppn_masukan` = 0** — aturan sementara sampai akuntan dan konsultan pajak mengesahkan perlakuan PPN masukan non-PKP, kembali ke DPP + PPN terpisah bila lembaga menjadi PKP (#129); satu tagihan multi-akun = beberapa baris dengan `pemasok` + `no_tagihan` sama; jadwal berubah = baris baru, yang terakhir berlaku). Importir wajib menerima BOM UTF-8 dan akhir baris CRLF. **Koreksi 22 Des 2026:** importir di `main` (`accrual-opening.ts`) hanya menerima CSV dengan judul kolom persis; workbook `Template-Persiapan-Akrual-2027.xlsx` (v2) karenanya menyediakan lembar ekspor `CSV G0-1`…`CSV G0-5` yang kolomnya persis format importir (diuji dengan `parseCsv` dari `main`). Tidak ada perubahan kode FMS yang diperlukan. Satu baris item invoice hanya sekali per impor (importir menolak duplikat). Bila daftar kode akun berubah, perbarui `REFERENSI_kode-akun.csv` dan lembar `REFERENSI` di workbook bersamaan.
+
 | # | Tugas | Tenggat | Format CSV (kolom) |
 |---|---|---|---|
 | G0-1 | **Inventarisasi program**: semua invoice 2026 yang programnya **masih/akan berlangsung** pada atau setelah 1 Jan 2027 | 31 Des 2026 | `nomor_invoice;no_baris;tanggal_mulai;tanggal_selesai;catatan` |
