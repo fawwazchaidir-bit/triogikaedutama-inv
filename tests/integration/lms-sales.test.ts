@@ -12,6 +12,7 @@ import { runStatement } from "@/server/services/finance-statements";
 import { loadAccrualGl } from "@/server/services/accrual-ledger";
 import { checkRunningAccrualBook } from "@/server/services/accrual-integrity";
 import { checkAccrualInvariants } from "@/lib/accounting/accrual/invariants";
+import { reviewSettlementMatch } from "@/server/services/integration-settlement-review";
 import { listLmsExceptions } from "@/server/services/lms-exceptions";
 import {
   NOTHING, counts, fixtureBody, receipt, send, setNow, setupLms, type LmsBody, type LmsEnv, type LmsResponse,
@@ -163,6 +164,10 @@ describe("selisih harian vs Midtrans", () => {
     await importSettlementCsv(env.fx.admin, { fileName: "lms.csv", text: csv });
     const list = await listSettlementMatches(env.fx.admin, {});
     expect(list.summary).toMatchObject({ cocok: 1, selisih: 1, belumDicocokkan: 1 });
+    // Selisih penjualan LMS dapat diberi catatan tinjauan Finance seperti pembayaran web, sehingga tidak menggantung di daftar periksa tutup buku.
+    const diff = list.items.find((i) => i.reviewable && i.reviewKey === "NOMINAL_BERBEDA")!;
+    await reviewSettlementMatch(env.fx.finance, diff.paymentId, { reason: "Dicek di dasbor Midtrans", reasonAtReview: diff.reviewKey! });
+    expect((await listSettlementMatches(env.fx.admin, {})).summary.selisihBelumDitinjau).toBe(0);
   });
 });
 
