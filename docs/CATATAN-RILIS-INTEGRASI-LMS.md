@@ -21,6 +21,7 @@
 
 - **Finance/Administrator:** kotak **Pengecualian integrasi** kini juga berisi penjualan LMS (judul alasan khusus LMS; kolom peserta = pembeli, program = judul kursus). Untuk `PRODUCT_CODE_UNKNOWN`: buat produk `EL-…` lalu **Proses ulang**. Untuk `AMOUNT_OVER_LIMIT` dan `MANUAL_PAYMENT_NOT_SUPPORTED`: catat manual (yang terakhir ke akun **tempat uang diterima**, bukan akun penampung), lalu **Tandai selesai**.
 - **Produk:** Staf tidak lagi dapat membuat/mengubah produk berawalan `EL-`.
+- **Halaman Pengecualian integrasi:** bagian baru "Penjualan checkout LMS diterima dengan catatan" — penjualan yang sudah tercatat tetapi metode bayarnya belum dikenal FMS (fixture C18); informasi saja, tidak menghalangi tutup buku.
 - **Pajak → tab baru "Penjualan & PKP":** status saklar PKP + riwayat, tombol "Catat perubahan status PKP" (Administrator), indikator omzet, tabel Penjualan bulanan vs Pendapatan diakui.
 - **Lonceng/ringkasan settlement:** tambahan "(… dari checkout LMS)" hanya bila ada pembayaran LMS.
 - **Penomoran:** "nomor terakhir terbit" di Pengaturan → Penomoran tidak menghitung seri KW-LMS-.
@@ -41,7 +42,9 @@
 | Fuzz + oracle | `tests/integration/lms-sales-fuzz.test.ts` | 3 seed × 30 penjualan acak vs oracle yang ditulis ulang dari kontrak; uang di akun penampung = Σ gross yang diterima |
 | Mutan | `scripts/mutation/mutants.json` `LMS-*` | 19 mutan (17 berkas + 2 SQL trigger), **semua mati** karena assertion (`npm run test:mutation -- LMS-`) |
 
-Test emas kas tidak diubah dan baseline tidak diperbarui. Hasil suite lengkap dan CI GitHub: lihat deskripsi PR.
+| Fixture bersama LMS | `tests/integration/lms-sales-fixtures.test.ts` + `docs/integrasi-lms-fms/` | 18 kasus fixture kontrak final LMS (salinan apa adanya, SHA-256 di README) hijau dengan penyesuaian #136: C04 pelanggan per email, C17 → `422 AMOUNT_OVER_LIMIT`, C18 metode tak dikenal diterima + tampil "metode tidak dikenal", tambahan C18-M manual → `422 MANUAL_PAYMENT_NOT_SUPPORTED`; selisih di `docs/integrasi-lms-fms/SELISIH-FIXTURE-FMS.md` |
+
+Test emas kas tidak diubah dan baseline tidak diperbarui. Hasil suite lengkap dan CI GitHub: lihat deskripsi PR. Catatan CI: test performa lama PR #7 `settlement-csv-review` sesekali melewati batas 2.000 ms di runner GitHub — dicatat sebagai usulan **L-10** (tidak dilonggarkan di sini).
 
 ## 5. Sebelum go-live (#125: setelah tutup buku Januari 2027)
 

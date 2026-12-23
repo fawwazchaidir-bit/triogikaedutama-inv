@@ -381,3 +381,21 @@ Awalan ditetapkan sebelum nomor pertama terbit; sesudah itu tidak dapat diganti 
 **Rekomendasi developer:** L-1…L-6 opsi A semuanya.
 
 **Jawaban CEO:** 23 Des 2026, disampaikan lewat sesi audit → **#136**: L-1 = B, L-2 = A, L-3 = A, L-4 = A, L-5 = B, L-6 = A; L-7…L-9 diterima. Teks usulan di atas tidak diubah.
+
+---
+
+## L-10 · Test performa lama `tests/unit/settlement-csv-review.test.ts` (batas 2.000 ms) gagal di runner GitHub pada branch `claude/lms-sales-receiver`
+
+> Status: **Menunggu CEO**. Diajukan 23 Des 2026 dari sesi developer `lms-sales` (atas instruksi sesi audit: catat sebagai usulan, jangan longgarkan diam-diam). Test milik PR #7 (R7-review); **tidak diubah** di branch ini.
+
+**Fakta.** Test "pola patologis lain sepanjang batas … juga < 2 detik" (`expect(Date.now() - t).toBeLessThan(2000)`) gagal di CI GitHub: run `51207563877` (head `c9c11ee`) 2.229 ms dan run `51207218421` (head `b5c15d1`) 2.171 ms; sesi audit mencatat 2.084 ms di run lain. Dijalankan ulang, run `51207563877` lulus. Run `51205708622` (head `011cf67`, sebelum test LMS adversarial/fuzz ditambahkan) lulus. `src/lib/integration/settlement-csv.ts` tidak diubah branch ini; dugaan: beban CPU bersamaan bertambah karena test LMS baru (fuzz, `db:reconcile` sebagai proses terpisah) berjalan paralel dengan project `unit`.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | Batas waktu test itu dinaikkan ke 5.000 ms (tetap jauh di bawah perilaku kuadratik yang hendak ditangkap — puluhan detik), dikerjakan di PR #7 sebagai pengecualian §2.4 seperti W-8 | CI stabil; daya tangkap regresi kuadratik tetap |
+| B | Ukur waktu relatif (rasio terhadap berkas acuan berukuran kecil di mesin yang sama) | Tahan beban CPU; perubahan test lebih besar |
+| C | Tanpa perubahan; jalankan ulang job bila gagal | CI kadang merah tanpa sebab di kode |
+
+**Rekomendasi developer:** A, oleh tim PR #7 (pemilik test).
+
+**Jawaban CEO:** belum ada.
