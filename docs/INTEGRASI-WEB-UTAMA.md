@@ -45,6 +45,7 @@
 > | v1.2 (R7-E4) | 2026-12-22 | **Tanpa perubahan bentuk kabel dan tanpa perubahan kode.** Rujukan usulan diganti nomor resmi: **W-3 = #119**, **W-4 = #120**, **W-5 = #121**; tanggal go-live tetap #104 (**#122**; rujukan K-U1, K-U3, dan Paket 0-B di dokumen repositori website tidak berlaku); butir kotak Pengecualian wajib bersih (**#123**; R7-E3). Pemetaan di §1.1; nomor #118–#123 dicatat sesi audit pada branch audit PR #10 (masuk `main` sebelum PR #7 di-merge). |
 > | v1.2 (R7-E7) | 2026-12-22 | **Tanpa perubahan bentuk kabel** (tidak ada kode, bidang, atau status baru) dan tanpa migrasi. Tahap 2 (keputusan **#120**, usulan W-4 opsi A): pekerja retensi harian `db:integration-retention` (§8.13) mengaburkan nama/email/telepon/instansi di `integration_events.requestBody` untuk baris RESOLVED/DISMISSED yang ditutup > 90 hari dan mengosongkan `api_idempotency.responseBody` > 7 hari (baris dan `requestHash` tetap). Yang terasa oleh web: kunci idempotensi yang jawabannya sudah dikosongkan dan dikirim ulang dengan isi sama dijawab seperti kunci baru (`200` bila pembayaran sudah tercatat), bukan memutar ulang jawaban lama (§4). Syarat go-live baru di §11. |
 | v1.2 (tahap 2) | 2026-12-22 | **Tanpa perubahan bentuk kabel; versi tetap v1.2** (tidak ada bidang, status, atau alasan baru; katalog tetap **18**). Tahap 2 audit ulang PR #7 (`AUDIT-ULANG-PR7-2026-12-22.md`; keputusan **#119–#123**) mengubah **perilaku internal FMS** pada paket R7-E1 … R7-E8, dirangkum di **§15d** (butir 53–61): aturan lengket pencocokan settlement dan sel status kosong (R7-E1, R7-E5; §8.11 butir 3 dan 3a), akun penampung hanya akun baru yang kosong (R7-E2; §8.5, §11), butir tutup periode WI-9 WAJIB (R7-E3, **#123**; §8.9 butir 7), nomor resmi **#119/#120/#121/#122/#123** (R7-E4; §1.1), kueri pra-deploy produk `WEB-<angka>` (R7-E6; §11), pekerja retensi harian (R7-E7, **#120**; §8.13), dan catatan tinjauan settlement (R7-E8, **#121**; §8.12 butir 3a; satu tabel integrasi baru, migrasi `20261224000300`). **R7-E9, R7-E10, R7-E11** (disarankan) tidak dikerjakan. |
+| **v1.3** | 2026-12-23 | **Aditif; endpoint web v1.2 TIDAK berubah.** Bagian baru **§18**: penerima penjualan checkout LMS `POST /api/integration/v1/lms-sales` (keputusan #125–#136; branch `claude/lms-sales-receiver`, paket LMS-F1 … LMS-F8): format kiriman, kode respons, dan `reason` mengikuti kontrak final LMS (#133), mesin PR #7 di belakangnya; seri `KW-LMS-YYYY-NNNNNN` (#136 L-1); scope `lms-sales:write`; katalog alasan LMS terpisah (katalog web tetap 18). Ikut berubah untuk web: pengaman PKP juga membaca **saklar status PKP manual** bertanggal berlaku (#129(c), alasan tetap `TAX_PROFILE_MISMATCH`); lonceng/ringkasan settlement menyebut sumber LMS bila ada (teks lama tetap tanpa LMS). |
 >
 > Dasar teknis yang dipakai: lapisan integrasi mesin-ke-mesin FMS (`docs/INTEGRATION.md`, `machineRoute`, HMAC `FMS1-HMAC-SHA256`, `Idempotency-Key`, scope).
 > Keputusan bisnis resmi (jawaban CEO 21 Des 2026, dicatat sesi audit): `docs/BUSINESS-DECISIONS.md` **#104–#117**; pemetaan label kontrak → nomor keputusan di §1.1. Usulan yang menyangkut PR ini di `docs/USULAN-KEPUTUSAN.md` — **W-3** (pengecualian aturan main RENCANA-AKRUAL §2), **W-4** (retensi data pribadi `integration_events.requestBody`), dan **W-5** (catatan tinjauan settlement) — ~~keduanya menunggu CEO (#98a)~~ **dijawab CEO 22 Des 2026 pada audit ulang PR #7 dan dicatat sesi audit: W-3 = #119, W-4 = #120, W-5 = #121**; dua keputusan lain pada hari itu: tanggal go-live integrasi tetap #104 (**#122**) dan kotak Pengecualian wajib bersih sebelum tutup buku (**#123**). Nomor #118–#123 ada di `BUSINESS-DECISIONS.md` pada branch audit PR #10 (masuk `main` sebelum PR #7 di-merge) dan belum ada di salinan branch ini (developer tidak menulis ke berkas itu, #98a). Lembar keputusan CEO: `docs/KEPUTUSAN-CEO-PR7-2026-12-21.md`. Keputusan resmi buku akrual yang menjadi dasar: `docs/BUSINESS-DECISIONS.md` #68–#102. Daftar endpoint: `docs/API.md`. Klien contoh: `docs/examples/fms-client.php`, `docs/examples/fms-client.mjs`.
@@ -1284,6 +1285,90 @@ UPDATE company_settings SET "accrualStartDate" = DATE '2027-01-01';
 - Pastikan `paidAt` uji ≥ `accrualStartDate` **dan** ≥ tanggal go-live kredensial; jangan mengunci saldo awal akrual atau menutup periode akrual di staging ini.
 - Payload contoh §17.3 sudah berjadwal; skenario §17.6b menggeser jadwal/produk untuk tiap kasus. Hasil dapat dicocokkan dengan §10.1 (saldo 1-1300, 2-1300, 4-1100 pada buku besar/neraca basis akrual untuk tanggal yang sudah lewat).
 - Setelah selesai, kembalikan nilainya (skenario 28 memerlukan bawaan 2027-01-01).
+
+---
+
+## 18. [v1.3] Penjualan checkout LMS → FMS: `POST /api/integration/v1/lms-sales`
+
+**Dasar:** keputusan #125–#136 (`BUSINESS-DECISIONS.md`, branch audit); kontrak LMS→FMS v2 (`KONTRAK-INTEGRASI-LMS-FMS-v2.md`) §5 F-1…F-8; kontrak **final** LMS (`docs/KONTRAK-INTEGRASI-LMS-FMS-v1.md` di repo LMS `main` @ `c6300d5`, dan `SalePayloadBuilder.php` / `FmsClient.php`). Sesuai **#133**, bentuk kiriman, kode respons, dan `reason` **mengikuti kontrak final LMS**; di belakangnya FMS memakai mesin integrasi PR #7 (lapisan penerjemah tipis). Selisih terhadap keputusan FMS diputus CEO di **#136** (usulan L-1…L-9). Endpoint web v1.2 (§5) **tidak berubah**.
+
+### 18.1 Autentikasi, scope, kunci
+
+- Lapisan mesin yang sama (§4): HMAC `FMS1-HMAC-SHA256`, nonce, jam ±300 dtk, IP allowlist, batas laju.
+- Scope **`lms-sales:write`** (kredensial LMS terpisah, pengguna sistem sendiri, #133). Kredensial web tidak dapat memakai endpoint ini (403) dan sebaliknya.
+- Kredensial LMS: **akun penerima = akun penampung Midtrans yang SAMA dengan web** (#130), tanggal go-live = tanggal paling awal penjualan yang diterima (untuk backfill bulan yang belum ditutup, #125: 2027-01-01).
+- **Idempotency-Key** = `lms-tx:<lms_transaction_id>` (percobaan otomatis) atau `lms-tx:<id>:r<n>` (kirim ulang manual ke-n). Kunci yang id-nya tidak sama dengan `lms_transaction_id` di badan → **400** (`IDEMPOTENCY_KEY_MISMATCH`). Kunci sama + isi sama → jawaban asli + `Idempotent-Replay: true`; kunci sama + isi beda → `422 IDEMPOTENCY_KEY_REUSED` (lapisan mesin).
+
+### 18.2 Badan (kontrak LMS §3, apa adanya)
+
+```jsonc
+{
+  "event": "sale.paid", "source": "lms_checkout",
+  "lms_transaction_id": 4567,                       // kunci penjualan (satu transaksi LMS = satu invoice)
+  "order_id": "KODE-YANG-DIBAYAR",                  // order_id Midtrans; unik (pengaman kedua) dan kunci pencocokan settlement
+  "midtrans_transaction_id": "…",                   // WAJIB terisi (tanpa ID = pelunasan manual → ditolak, #136 L-5)
+  "paid_at": "2027-01-12T14:03:22+07:00",           // tanggal invoice & pembayaran = tanggal WIB
+  "payment_method": "qris",                         // payment_type Midtrans; nilai tak dikenal tidak ditolak; "manual" ditolak (L-5)
+  "gross_amount": 299000,                           // = Σ items.net_amount (Rupiah bulat > 0)
+  "voucher_code": null,
+  "buyer": { "name": "…", "email": "…" },           // pelanggan = pembeli per email (#111, L-4)
+  "company": { "is_company_paid": true, "name": "PT …", "npwp": "…" },   // atau null → catatan internal invoice (L-4)
+  "items": [ { "product_code": "EL-PTOT-L4", "lms_course_id": 123, "title": "…", "list_price": 299000, "discount": 0, "net_amount": 299000,
+               "access_start": "2027-01-12T14:03:22+07:00", "access_end": "2028-01-12T14:03:22+07:00" } ],
+  "transaction_status": "settlement", "fraud_status": "accept"   // OPSIONAL/aditif (L-3): bila dikirim, aturan #113 berlaku seperti web
+}
+```
+
+Bidang tak dikenal diabaikan. Galat bentuk → `422 VALIDATION` tanpa `reason` (tidak masuk kotak Pengecualian). `product_code` dinormalkan huruf besar; kosong/null → `PRODUCT_CODE_UNKNOWN` (bukan galat bentuk). Maksimal 50 item.
+
+### 18.3 Pemrosesan (satu transaksi)
+
+1. **Isi (tanpa DB):** `transaction_status = capture` tanpa `fraud_status = accept` → `FRAUD_NOT_ACCEPTED`; `payment_method = manual` atau tanpa `midtrans_transaction_id` → `MANUAL_PAYMENT_NOT_SUPPORTED`; tiap item `net = list − discount ≥ 0` dan `Σ net = gross_amount`, selain itu `AMOUNT_MISMATCH`; `gross_amount > 5.000.000` → `AMOUNT_OVER_LIMIT` (#136 L-2); masa akses tiap item → periode program (di bawah), tidak sah → `ACCESS_PERIOD_INVALID`; kode produk kosong → `PRODUCT_CODE_UNKNOWN`.
+2. **Dedupe:** invoice untuk `lms_transaction_id` sudah ada → isi sama (sidik: order_id, nominal, `paid_at`, email pembeli, dan per item kode/harga/diskon/nilai bersih/masa akses — judul dan nama boleh berubah) → **200** dengan `receipt_number` yang sama; isi beda atau milik kredensial lain → **409 `LMS_TRANSACTION_CONFLICT`** (`error.code` = `error.reason`). `order_id` sudah tercatat untuk transaksi LMS lain → 409 yang sama.
+3. **Pra-cek mesin PR #7** (fungsi yang sama dengan web): akun penampung & go-live (`ACCOUNT_NOT_CONFIGURED`, `BEFORE_START_DATE`), `paid_at` > 5 menit di depan (`PAID_AT_IN_FUTURE`), penomoran terkonfirmasi (`NUMBERING_NOT_CONFIRMED`), buku ditutup (`PERIOD_CLOSED`), saldo awal akun (`ACCOUNT_OPENING_DATE`); PKP pada tanggal bayar — profil pajak **atau** saklar status PKP (`TAX_PROFILE_MISMATCH`, #110/#129).
+4. **Produk `EL-`** harus ada dan aktif (dibuat Finance; integrasi tidak pernah membuat/mengubah produk, #131, L-9) → selain itu `PRODUCT_CODE_UNKNOWN`.
+5. **Invoice TERBIT seri `KW-LMS-YYYY-NNNNNN`** (#128, #136 L-1; penghitung per tahun di cakupan `LMS:<tahun>`, terpisah dari seri invoice perusahaan), satu baris per item (harga daftar, diskon, tanpa PPN), catatan internal = data perusahaan bila ada. Nomor berikutnya sudah dipakai → `INVOICE_NUMBER_COLLISION`.
+6. **Pembayaran penuh** (`gross_amount`) ke akun penampung, `externalSource = lms-checkout`, `externalRef = order_id`; baris pencocokan settlement **BELUM_DICOCOKKAN** (`externalId = lms-tx:<id>`).
+
+**Periode program = masa akses (F-4):** `programStart` = tanggal WIB `access_start`; `programEnd` = tanggal WIB `access_end` **dikurangi 1 hari**; sah bila `access_end > access_start`, `programEnd ≥ programStart`, dan panjang inklusif ≤ 366 hari. Contoh: 12 Jan 2027 14:03 → 12 Jan 2028 14:03 = 2027-01-12 … 2028-01-11 (365 hari). Era buku mengikuti tabel keputusan web (§6): `S` kosong → baris tanpa periode; invoice ≥ `S` → periode dipetakan dan pendapatan diakui harian lewat mesin akrual yang ada.
+
+**Pembukuan:** buku kas — pembayaran Dr akun penampung / Cr pendapatan (sama dengan pembayaran manual). Buku akrual (invoice ≥ S) — terbit Dr 1-1300 / Cr 2-1300, pembayaran Dr akun penampung / Cr 1-1300, pengakuan harian Dr 2-1300 / Cr 4-1100 selama masa akses. `deriveLines`/`loadGl` tidak disentuh.
+
+### 18.4 Respons
+
+| Kode | Arti | Tindakan LMS (`FmsClient::interpret`) |
+|---|---|---|
+| 201 `{ data: { receipt_number, lms_transaction_id, order_id, invoice, customer, created } }` | Penjualan dicatat | `terkirim` |
+| 201 + `Idempotent-Replay: true` | Kunci & isi sama (≤ 7 hari) | `terkirim` |
+| 200 (bentuk sama) | Transaksi LMS ini sudah tercatat dengan isi sama (kunci `:r<n>`, atau jawaban tersimpan sudah dibersihkan) | `terkirim` |
+| 422 + `reason` | Penolakan bisnis (tabel 18.5) | `perlu_ditinjau`, tidak diulang |
+| 409 `LMS_TRANSACTION_CONFLICT` | Sudah tercatat dengan isi berbeda | `perlu_ditinjau` |
+| 409 `CONCURRENT_DUPLICATE` / `IDEMPOTENCY_IN_PROGRESS` | Sementara | diulang (kunci & isi sama) |
+| 400 / 401 / 403 | Konfigurasi | `gagal` |
+
+**Semua penolakan bisnis dijawab 422** (bukan 409): pengirim LMS mengulang setiap 409 selain `LMS_TRANSACTION_CONFLICT`, sedangkan FMS memutar ulang jawaban 4xx selama 7 hari (#136 L-8).
+
+### 18.5 Alasan (`reason`) dan kotak Pengecualian
+
+Katalog LMS terpisah (`src/lib/integration/lms-exception-reasons.ts`); katalog web (§7, 18 alasan) tidak berubah. Masuk kotak **Pengecualian integrasi** (sumber LMS, #107/#123, L-6): `PRODUCT_CODE_UNKNOWN`, `AMOUNT_OVER_LIMIT`, `ACCESS_PERIOD_INVALID`, `AMOUNT_MISMATCH`, `MANUAL_PAYMENT_NOT_SUPPORTED`, `LMS_TRANSACTION_CONFLICT`, `PERIOD_CLOSED`, `ACCOUNT_NOT_CONFIGURED`, `NUMBERING_NOT_CONFIRMED`, `ACCOUNT_OPENING_DATE`, `PAID_AT_IN_FUTURE`, `INVOICE_NUMBER_COLLISION`, `FRAUD_NOT_ACCEPTED`, `TAX_PROFILE_MISMATCH`, `SETTLED_BY_CREDIT_NOTE`. Tidak masuk kotak (cukup audit): `BEFORE_START_DATE`, `CONCURRENT_DUPLICATE`, galat bentuk, galat autentikasi/idempotensi. **Proses ulang** menjalankan layanan yang sama atas nama kredensial LMS (scope `lms-sales:write` diperiksa ulang); **Tandai selesai** seperti web. Penanganan manual: `AMOUNT_OVER_LIMIT` (dengan e-meterai) dan `MANUAL_PAYMENT_NOT_SUPPORTED` (ke akun **tempat uang diterima**, bukan akun penampung, #136 L-5). Pengecualian LMS `OPEN` bertanggal bayar ≤ akhir bulan menghalangi tutup buku (#123). Retensi #120: badan LMS yang ditutup > 90 hari dikaburkan pada `buyer.name`, `buyer.email`, `company.name`, `company.npwp`.
+
+### 18.6 Settlement, PKP, laporan
+
+- **Settlement (#130, F-6):** satu impor laporan Midtrans harian mencocokkan pembayaran web dan LMS (per `order_id`); lonceng dan ringkasan harian menambahkan "(… dari checkout LMS)" bila ada pembayaran LMS di hitungannya (tanpa LMS, teks lama tetap).
+- **Saklar status PKP manual (#129, F-7):** Pajak → Penjualan & PKP. Administrator mencatat status + tanggal berlaku + alasan (append-only, diaudit, tidak pernah otomatis). Pesanan web **dan** LMS bertanggal ≥ tanggal berlaku PKP → `TAX_PROFILE_MISMATCH`. Indikator omzet tahun berjalan terhadap Rp4,8 M (peringatan 80% = Rp3,84 M) hanya informasi. Laporan **Penjualan** bulanan (di luar PPN, per sumber manual/web/LMS, dikurangi nota kredit; invoice batal tidak dihitung) di samping **Pendapatan diakui** (buku akrual).
+
+### 18.7 Selisih terhadap kontrak final LMS (#136) — yang perlu diketahui tim LMS
+
+| Kontrak LMS | FMS (#136) | Dampak di pengirim LMS |
+|---|---|---|
+| > Rp5 jt tidak ditolak FMS (C1) | `422 AMOUNT_OVER_LIMIT` (L-2) | Baris yang dilepas Finance akan `perlu_ditinjau` lagi; Finance mencatat manual. Tidak perlu ubah kode |
+| Pelunasan manual dikirim sesudah dilepas | `422 MANUAL_PAYMENT_NOT_SUPPORTED` (L-5) | Sama: `perlu_ditinjau`, Finance mencatat manual. Tidak perlu ubah kode |
+| Pelanggan = perusahaan per NPWP | Pembeli per email (L-4) | Tidak ada |
+| FMS tidak menyimpan 422 | Kotak Pengecualian (L-6) | Tidak ada |
+| `ACCESS_PERIOD_INVALID`, `AMOUNT_MISMATCH`, `PERIOD_CLOSED`, `BEFORE_START_DATE`, `PRODUCT_CODE_UNKNOWN`, 409 `LMS_TRANSACTION_CONFLICT` | Sama persis | — |
+| `receipt_number` `KW-LMS-YYYY-NNNNNN` | Sama (L-1 = B) | — |
+
+Uji: `tests/integration/lms-sales.test.ts` (hitung tangan, kode respons, Pengecualian, settlement), `lms-sales-adversarial.test.ts` (balapan, SQL langsung, retensi, tutup buku, invarian akrual + `db:reconcile`), `lms-sales-fuzz.test.ts` (oracle independen), `lms-el-product.test.ts`, `lms-pkp-switch.test.ts`, `tests/unit/lms-sales.test.ts`, `tests/unit/pkp.test.ts`; mutan `LMS-*` di `scripts/mutation/mutants.json` (19, semua mati).
 
 ---
 
