@@ -12,6 +12,7 @@ import { isoToDate } from "../json";
 import type { Actor } from "../actor";
 import { notCreditSettled } from "./credit-notes";
 import { countSettlementAttention } from "./integration-settlement";
+import { countLmsSettlementAttention, lmsShare } from "./lms-settlement";
 import { todayIso } from "@/lib/format";
 import { categoriesForRole, categoryById, rolesWithPermission, TEST_CATEGORY, type NotificationCategory } from "@/lib/notification-catalog";
 import { deviceLabel, isAllowedPushEndpoint } from "@/lib/push-endpoint";
@@ -227,9 +228,11 @@ export async function enqueueSettlementDigest(now = new Date()): Promise<number>
   if (hour < e.PUSH_DIGEST_HOUR || weekday === 0 || weekday === 6) return 0;
   const a = await countSettlementAttention(prisma, now);
   if (a.staleUnmatched === 0 && a.mismatch === 0) return 0;
+  // [LMS-F6, #130] Sumber disebut bila ada pembayaran checkout LMS di hitungan (impor settlement yang sama); tanpa LMS teksnya tetap.
+  const l = await countLmsSettlementAttention(prisma, now);
   const parts = [
-    a.staleUnmatched > 0 ? `${a.staleUnmatched} pembayaran web belum dicocokkan lebih dari ${a.staleDays} hari` : null,
-    a.mismatch > 0 ? `${a.mismatch} selisih settlement belum ditinjau` : null,
+    a.staleUnmatched > 0 ? `${a.staleUnmatched} pembayaran web belum dicocokkan lebih dari ${a.staleDays} hari${lmsShare(l.staleUnmatched, a.staleUnmatched)}` : null,
+    a.mismatch > 0 ? `${a.mismatch} selisih settlement belum ditinjau${lmsShare(l.mismatch, a.mismatch)}` : null,
   ].filter((x): x is string => x !== null);
   return queueNotification(prisma, {
     category: "integration.settlement", title: "Pencocokan settlement Midtrans",

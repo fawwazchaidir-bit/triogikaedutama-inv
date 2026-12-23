@@ -8,6 +8,7 @@ import { countSubmittedCreditNotes, creditedSum, notCreditSettled } from "./cred
 import { countOverdueVendorBills, countPendingVendorBills } from "./vendor-bills";
 import { monthLabel, programBellMonth, programsEnding } from "./program-bell";
 import { countSettlementAttention } from "./integration-settlement";
+import { countLmsSettlementAttention, lmsShare } from "./lms-settlement";
 import { todayIso } from "@/lib/format";
 import { formatRupiah } from "@/lib/finance/money";
 import type { NotificationItem } from "@/lib/notifications";
@@ -101,13 +102,14 @@ export async function getNotifications(actor: Actor): Promise<NotificationItem[]
   // R7-E8 (#121): hanya yang BELUM ditinjau (catatan tinjauan Finance yang masih berlaku menutup butirnya; dibuka kembali otomatis bila impor mengubah alasan) — hitungan yang sama dengan ringkasan harian.
   if (actorCan(actor, "integration:settlement")) {
     const attention = countSettlementAttention();
+    const lms = countLmsSettlementAttention(); // [LMS-F6, #130] rincian sumber; teks lama tetap bila tidak ada pembayaran LMS
     add(async () => {
       const a = await attention;
-      return a.staleUnmatched ? { id: "settlement-unmatched", label: `pembayaran web belum dicocokkan lebih dari ${a.staleDays} hari`, count: a.staleUnmatched, href: "/integration-settlement?tab=BELUM_DICOCOKKAN&stale=1", tone: "amber" } : null;
+      return a.staleUnmatched ? { id: "settlement-unmatched", label: `pembayaran web belum dicocokkan lebih dari ${a.staleDays} hari${lmsShare((await lms).staleUnmatched, a.staleUnmatched)}`, count: a.staleUnmatched, href: "/integration-settlement?tab=BELUM_DICOCOKKAN&stale=1", tone: "amber" } : null;
     });
     add(async () => {
       const a = await attention;
-      return a.mismatch ? { id: "settlement-mismatch", label: "selisih settlement belum ditinjau", count: a.mismatch, href: "/integration-settlement?tab=SELISIH", tone: "red" } : null;
+      return a.mismatch ? { id: "settlement-mismatch", label: `selisih settlement belum ditinjau${lmsShare((await lms).mismatch, a.mismatch)}`, count: a.mismatch, href: "/integration-settlement?tab=SELISIH", tone: "red" } : null;
     });
   }
   return (await Promise.all(tasks)).filter((x): x is NotificationItem => x !== null);
