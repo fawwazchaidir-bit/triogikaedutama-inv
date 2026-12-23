@@ -12,7 +12,7 @@ import { HEADER } from "@/lib/integration/signing";
  */
 export const POST = machineRoute({
   scope: LMS_SALES_SCOPE,
-  // [LMS-R2] Penolakan lapisan mesin atas kiriman bertanda tangan sah (kunci dipakai ulang beda isi, badan terlalu besar) → kotak Pengecualian sumber LMS.
+  // [LMS-R2] Kunci dipakai ulang dengan isi beda (sesudah autentikasi lengkap) → kotak Pengecualian sumber LMS. [LMS-R8, T15-12] 413 tidak dicatat ke kotak.
   onRejected: ({ principal, code, message, rawBody, idempotencyKey }) => recordLmsRawRejection(principal, { reason: code, message, rawBody, idempotencyKey }),
 }, async ({ req, principal, rawBody, json }) => {
   const result = await receiveLmsSale(principal, { idempotencyKey: req.headers.get(HEADER.idempotency) ?? "", rawBody, parse: () => json(lmsSaleSchema) });

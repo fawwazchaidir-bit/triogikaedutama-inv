@@ -47,15 +47,12 @@ export interface MachineRouteOptions {
   /** Wajib Idempotency-Key untuk metode penulis (bawaan benar). Matikan hanya untuk endpoint yang memang murni-baca. */
   idempotent?: boolean;
   /**
-   * [LMS-R2, audit PR #15 T15-2] Kait OPSIONAL untuk penolakan di lapisan mesin yang terjadi SEBELUM handler, atas permintaan yang tanda tangannya SAH: `IDEMPOTENCY_KEY_REUSED`
-   * dan `PAYLOAD_TOO_LARGE` (badan ≤ 5 MB dibaca untuk memeriksa tanda tangan; lebih besar dari itu tidak dicatat). Dipakai endpoint `lms-sales` untuk mencatat penolakan ke kotak
-   * Pengecualian. Tanpa kait: perilaku persis seperti sebelumnya. Galat di dalam kait tidak pernah mengubah jawaban.
+   * [LMS-R2, audit PR #15 T15-2] Kait OPSIONAL untuk `IDEMPOTENCY_KEY_REUSED` — penolakan sesudah SELURUH pemeriksaan autentikasi (tanda tangan, jam, IP, batas laju,
+   * nonce dikonsumsi, scope). Dipakai endpoint `lms-sales` untuk mencatat penolakan ke kotak Pengecualian. [LMS-R8, T15-12] 413 TIDAK diberi kait: penolakan itu terjadi
+   * sebelum autentikasi lengkap, sehingga dapat diulang tanpa batas; kiriman LMS normal jauh di bawah 1 MB. Tanpa kait: perilaku persis seperti sebelumnya.
    */
-  onRejected?: (r: { principal: MachinePrincipal; code: "IDEMPOTENCY_KEY_REUSED" | "PAYLOAD_TOO_LARGE"; message: string; rawBody: string; idempotencyKey: string }) => Promise<void>;
+  onRejected?: (r: { principal: MachinePrincipal; code: "IDEMPOTENCY_KEY_REUSED"; message: string; rawBody: string; idempotencyKey: string }) => Promise<void>;
 }
-
-/** Batas badan yang masih dibaca untuk memeriksa tanda tangan penolakan 413 (hanya rute ber-kait `onRejected`). */
-const REJECTION_BODY_CAP = 5_000_000;
 
 const MAX_BODY_BYTES = 1_000_000;
 const STALE_IN_PROGRESS_MS = 120_000;
@@ -117,25 +114,9 @@ async function process<P>(
 
   // 3. Badan mentah (dibaca SEKALI; ditandatangani apa adanya).
   const declared = Number(h.get("content-length") ?? 0);
-  const tooLarge = async (body: string | null): Promise<never> => {
-    // [LMS-R2] Rute ber-kait: catat penolakan 413 hanya bila tanda tangannya sah (pihak luar tidak dapat menulis ke kotak Pengecualian).
-    if (opts.onRejected && body !== null) {
-      const c = await prisma.apiClient.findUnique({ where: { keyId } }).catch(() => null);
-      if (c && c.isActive) {
-        const canon = canonicalString({ method, path: url.pathname, query: url.searchParams, timestamp, nonce, body });
-        let good = safeEqualHex(signCanonical(deriveSecret(c.id, c.secretVersion), canon), signature);
-        if (c.prevSecretVersion && c.prevValidUntil && c.prevValidUntil.getTime() > Date.now()) good = safeEqualHex(signCanonical(deriveSecret(c.id, c.prevSecretVersion), canon), signature) || good;
-        if (good) {
-          const p: MachinePrincipal = { clientId: c.id, keyId: c.keyId, name: c.name, scopes: c.scopes.filter(isScope), ip: meta.ip, userAgent: meta.userAgent, requestId };
-          await opts.onRejected({ principal: p, code: "PAYLOAD_TOO_LARGE", message: "Isi permintaan terlalu besar.", rawBody: body, idempotencyKey: h.get(HEADER.idempotency) ?? "" }).catch(() => undefined);
-        }
-      }
-    }
-    throw new MachineError(413, "PAYLOAD_TOO_LARGE", "Isi permintaan terlalu besar.");
-  };
-  if (declared > MAX_BODY_BYTES) return tooLarge(opts.onRejected && declared <= REJECTION_BODY_CAP && !SAFE.has(method) ? await req.text() : null);
+  if (declared > MAX_BODY_BYTES) throw new MachineError(413, "PAYLOAD_TOO_LARGE", "Isi permintaan terlalu besar.");
   const rawBody = SAFE.has(method) ? "" : await req.text();
-  if (Buffer.byteLength(rawBody) > MAX_BODY_BYTES) return tooLarge(Buffer.byteLength(rawBody) <= REJECTION_BODY_CAP ? rawBody : null);
+  if (Buffer.byteLength(rawBody) > MAX_BODY_BYTES) throw new MachineError(413, "PAYLOAD_TOO_LARGE", "Isi permintaan terlalu besar.");
 
   // 4. Tanda tangan. Kunci tak dikenal/dicabut tetap menghitung HMAC (waktu seragam) lalu gagal dengan jawaban yang sama.
   const client = await prisma.apiClient.findUnique({ where: { keyId } });

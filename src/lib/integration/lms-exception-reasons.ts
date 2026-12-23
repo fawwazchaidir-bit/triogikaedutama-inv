@@ -114,12 +114,6 @@ export const LMS_EXCEPTION_REASONS = {
     "Proses ulang tidak tersedia untuk jenis ini. Bandingkan dengan penjualan yang sudah tercatat (bila ada); bila perlu dicatat, catat manual atau minta LMS mengirim ulang dengan kunci :r<n> baru, lalu klik Tandai selesai beserta alasannya.",
     false,
   ),
-  PAYLOAD_TOO_LARGE: reason(
-    "Kiriman LMS terlalu besar",
-    "Kiriman penjualan dari LMS melebihi batas ukuran FMS (1 MB), sehingga tidak diproses. Yang tersimpan hanya potongan awal kiriman.",
-    "Proses ulang tidak tersedia untuk jenis ini. Periksa transaksi di admin LMS, catat manual bila sah, lalu klik Tandai selesai beserta alasannya; laporkan ke pengembang LMS.",
-    false,
-  ),
   PROCESSING_REJECTED: reason(
     "Ditolak aturan FMS lain",
     "Penjualan LMS ditolak oleh aturan FMS yang tidak punya alasan khusus (lihat pesan penolakan), sehingga tidak dicatat otomatis.",
@@ -143,7 +137,7 @@ export const LMS_EXCEPTION_REASONS = {
 export type LmsExceptionReason = keyof typeof LMS_EXCEPTION_REASONS;
 export const LMS_EXCEPTION_REASON_IDS = Object.keys(LMS_EXCEPTION_REASONS) as LmsExceptionReason[];
 /** Alasan yang dicatat dari badan MENTAH (sebelum/tanpa lolos skema): tidak dapat diproses ulang — Finance mencatat manual lalu Tandai selesai. */
-export const LMS_RAW_REASONS: ReadonlySet<string> = new Set(["PAYLOAD_INVALID", "IDEMPOTENCY_KEY_REUSED", "PAYLOAD_TOO_LARGE"]);
+export const LMS_RAW_REASONS: ReadonlySet<string> = new Set(["PAYLOAD_INVALID", "IDEMPOTENCY_KEY_REUSED"]);
 
 export const isLmsExceptionReason = (v: unknown): v is LmsExceptionReason => typeof v === "string" && Object.hasOwn(LMS_EXCEPTION_REASONS, v);
 

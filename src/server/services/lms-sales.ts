@@ -526,7 +526,7 @@ export async function listLmsSaleNotices(actor: Actor, opts: { limit?: number } 
 
 // ───────────────────────────── Penolakan atas badan MENTAH → kotak Pengecualian (LMS-R2, audit PR #15 T15-2) ─────────────────────────────
 
-const RAW_SUFFIX: Record<string, string> = { PAYLOAD_INVALID: "bentuk", IDEMPOTENCY_KEY_REUSED: "kunci-ganda", PAYLOAD_TOO_LARGE: "terlalu-besar" };
+const RAW_SUFFIX: Record<string, string> = { PAYLOAD_INVALID: "bentuk", IDEMPOTENCY_KEY_REUSED: "kunci-ganda" };
 const RAW_TEXT_MAX = 4_000;
 const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 /** Teks aman untuk JSONB: tanpa NUL, surrogate tunggal diganti U+FFFD. */
@@ -540,15 +540,15 @@ function sanitize(v: unknown, depth = 0): unknown {
 }
 
 /**
- * Catat penolakan yang terjadi SEBELUM penjualan lolos skema (bentuk data, kunci idempotensi dipakai ulang dengan isi beda, badan terlalu besar) ke kotak Pengecualian
+ * Catat penolakan yang terjadi SEBELUM penjualan lolos skema (bentuk data, kunci idempotensi dipakai ulang dengan isi beda) ke kotak Pengecualian
  * bersumber LMS. Badan disimpan apa adanya bila JSON objek (ditandai `_lms: true`, data pribadi `buyer`/`company` ikut retensi #120), selain itu hanya potongan teks awal
  * (`_rawText`, juga dikaburkan oleh retensi). Kunci baris: `<kunci idempotensi atau lms-raw:<sha>>#<jenis>` — tidak menimpa pengecualian bisnis transaksi yang sama.
  * Tidak dapat diproses ulang (`LMS_RAW_REASONS`): Finance mencatat manual lalu Tandai selesai. Tidak pernah melempar.
  */
-export async function recordLmsRawRejection(principal: MachinePrincipal, r: { reason: "PAYLOAD_INVALID" | "IDEMPOTENCY_KEY_REUSED" | "PAYLOAD_TOO_LARGE"; message: string; rawBody: string; idempotencyKey: string }): Promise<void> {
+export async function recordLmsRawRejection(principal: MachinePrincipal, r: { reason: "PAYLOAD_INVALID" | "IDEMPOTENCY_KEY_REUSED"; message: string; rawBody: string; idempotencyKey: string }): Promise<void> {
   try {
     let parsed: unknown = null;
-    if (r.reason !== "PAYLOAD_TOO_LARGE") { try { parsed = JSON.parse(r.rawBody); } catch { parsed = null; } }
+    try { parsed = JSON.parse(r.rawBody); } catch { parsed = null; }
     const obj = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (sanitize(parsed) as Record<string, unknown>) : null;
     const body = obj ? { ...obj, _lms: true } : { _lms: true, _rawText: safeText(r.rawBody.slice(0, RAW_TEXT_MAX)) };
     const keyOk = /^lms-tx:[1-9][0-9]{0,17}(:r[1-9][0-9]{0,5})?$/.test(r.idempotencyKey);

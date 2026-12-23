@@ -14,9 +14,9 @@ import { RETENTION_PLACEHOLDER, runIntegrationRetention } from "@/server/service
 import type { AppError } from "@/server/errors";
 
 /**
- * LMS-R2 (audit PR #15 T15-2, #136 L-6): penolakan SEBELUM skema lolos — bentuk data (422 VALIDATION / JSON rusak), kunci idempotensi dipakai ulang dengan isi beda
- * (422 IDEMPOTENCY_KEY_REUSED), dan badan terlalu besar (413) — atas kiriman bertanda tangan SAH dicatat ke kotak Pengecualian sumber LMS dengan badan mentah (retensi #120),
- * tanpa Proses ulang. Kiriman bertanda tangan TIDAK sah tidak pernah menulis ke kotak.
+ * LMS-R2 (audit PR #15 T15-2, #136 L-6): penolakan SEBELUM skema lolos — bentuk data (422 VALIDATION / JSON rusak) dan kunci idempotensi dipakai ulang dengan isi beda
+ * (422 IDEMPOTENCY_KEY_REUSED) — atas kiriman yang lolos autentikasi lengkap dicatat ke kotak Pengecualian sumber LMS dengan badan mentah (retensi #120), tanpa Proses ulang.
+ * [LMS-R8, T15-12] 413 tidak dicatat ke kotak (terjadi sebelum autentikasi lengkap; dapat diulang).
  */
 let fx: Fixtures;
 let lms: MachineCreds & { id: string };
@@ -65,7 +65,7 @@ describe("LMS-R2: penolakan bentuk data → kotak Pengecualian", () => {
   });
 });
 
-describe("LMS-R2: penolakan lapisan mesin atas kiriman sah → kotak Pengecualian", () => {
+describe("LMS-R2/R8: penolakan lapisan mesin atas kiriman sah", () => {
   it("kunci sama + isi beda → 422 IDEMPOTENCY_KEY_REUSED; baris OPEN <kunci>#kunci-ganda; penjualan pertama tetap satu", async () => {
     const p = lmsSale();
     expect((await post(p)).status).toBe(201);
@@ -75,16 +75,15 @@ describe("LMS-R2: penolakan lapisan mesin atas kiriman sah → kotak Pengecualia
     expect(await prisma.invoice.count({ where: { externalSource: "lms-checkout" } })).toBe(1);
   });
 
-  it("badan > 1 MB bertanda tangan sah → 413; baris OPEN PAYLOAD_TOO_LARGE berisi potongan 4.000 karakter. Tanda tangan salah → 413 tanpa baris", async () => {
+  it("[LMS-R8, T15-12] badan > 1 MB → 413 TANPA baris kotak, juga saat permintaan bertanda tangan sah yang sama diulang dengan Idempotency-Key berbeda (tidak dapat membanjiri kotak)", async () => {
     const p = { ...lmsSale(), pad: "x".repeat(1_100_000) };
-    const r = await post(p);
-    expect(r.status).toBe(413);
-    const row = await ev(`${keyOf(p)}#terlalu-besar`);
-    expect(row).toMatchObject({ status: "OPEN", reason: "PAYLOAD_TOO_LARGE" });
-    expect(((row!.requestBody as { _rawText: string })._rawText).length).toBe(4_000);
-    const q = { ...lmsSale(), pad: "y".repeat(1_100_000) };
-    expect((await post(q, {}, { keyId: lms.keyId, secret: `${lms.secret}x` })).status).toBe(413);
-    expect(await ev(`${keyOf(q)}#terlalu-besar`)).toBeNull();
+    const body = JSON.stringify(p);
+    for (const idem of ["lms-tx:1", "lms-tx:2", "lms-tx:3", keyOf(p)]) {
+      const r = await machineCall(POST, lms, { path: LMS_PATH, rawBody: body, idem, nonce: "nonce-replay-0123456789", now: Date.now() });
+      expect(r.status).toBe(413);
+    }
+    expect(await prisma.integrationEvent.count()).toBe(0);
+    expect(await prisma.notificationOutbox.count()).toBe(0);
   });
 
   it("retensi #120: baris mentah yang ditutup > 90 hari — pembeli dan potongan teks dikaburkan", async () => {

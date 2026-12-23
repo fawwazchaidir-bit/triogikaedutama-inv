@@ -3231,19 +3231,6 @@
     ]
   },
   {
-    "id": "LMS-R2-413-sig",
-    "why": "penolakan 413 dicatat ke kotak walau tanda tangan tidak sah",
-    "file": "src/server/integration/machine-route.ts",
-    "find": "        if (good) {\n",
-    "replace": "        if (true) {\n",
-    "targets": [
-      {
-        "project": "integration",
-        "file": "tests/integration/lms-sales-raw-rejections.test.ts"
-      }
-    ]
-  },
-  {
     "id": "LMS-R2-schema",
     "why": "penolakan bentuk data LMS tidak lagi dicatat ke kotak Pengecualian",
     "file": "src/server/services/lms-sales.ts",
@@ -3391,6 +3378,19 @@
       {
         "project": "integration",
         "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R8-no-413-hook",
+    "why": "413 kembali dicatat ke kotak Pengecualian (kait di depan autentikasi lengkap)",
+    "file": "src/server/integration/machine-route.ts",
+    "find": "  if (Buffer.byteLength(rawBody) > MAX_BODY_BYTES) throw new MachineError(413, \"PAYLOAD_TOO_LARGE\", \"Isi permintaan terlalu besar.\");\n",
+    "replace": "  if (Buffer.byteLength(rawBody) > MAX_BODY_BYTES) { const c0 = await prisma.apiClient.findUnique({ where: { keyId } }); if (c0) await opts.onRejected?.({ principal: { clientId: c0.id, keyId, name: \"x\", scopes: [], ip: null, userAgent: null, requestId }, code: \"IDEMPOTENCY_KEY_REUSED\", message: \"x\", rawBody: \"{}\", idempotencyKey: h.get(HEADER.idempotency) ?? \"\" }); throw new MachineError(413, \"PAYLOAD_TOO_LARGE\", \"Isi permintaan terlalu besar.\"); }\n",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-raw-rejections.test.ts"
       }
     ]
   }
