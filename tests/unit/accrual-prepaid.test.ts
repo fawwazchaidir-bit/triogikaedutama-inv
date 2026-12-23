@@ -268,5 +268,5 @@ describe(`fuzz R9 + saldo awal 1-1500: ${SCENARIOS} skenario bersemi (seed ${SEE
     }
     // cakupan: setiap cabang benar-benar terlatih
     expect(Object.values(cover).every((x) => x > 20), JSON.stringify(cover)).toBe(true);
-  });
+  }, 30_000);
 });

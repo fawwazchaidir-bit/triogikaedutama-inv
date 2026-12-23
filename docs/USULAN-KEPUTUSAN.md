@@ -10,6 +10,7 @@
 | U-2 | 21 Des 2026 | Urutan kode akun pada hash foto (C-18) — pengesahan perubahan `period-hash.ts` | ~~Menunggu CEO~~ **Disetujui CEO 21 Des 2026: opsi A (sahkan urutan hash code unit C-18)** — belum dicatat di BUSINESS-DECISIONS (wewenang CEO/sesi audit, #98a) → **dicatat sebagai #100 oleh sesi audit, 21 Des 2026** |
 | U-3 | 21 Des 2026 | Selisih PPN > Rp1 setelah nota kredit pada invoice berpembayaran lama: galat atau peringatan `db:reconcile` | ~~Menunggu CEO~~ **Dijawab CEO 21 Des 2026: opsi A (tetap GALAT)** — belum dicatat di BUSINESS-DECISIONS (wewenang CEO/sesi audit, #98a) → **dicatat sebagai #101 oleh sesi audit, 21 Des 2026** |
 | U-4 | 21 Des 2026 | R6-B1: penyesuaian berbatas mode pada 7 berkas test integrasi lama + 2 skip beralasan (perluasan pengecualian §2.4 #90(b)) | **Disetujui CEO 21 Des 2026: opsi A** — dicatat sesi audit sebagai **#103** |
+| U-5 | 21 Des 2026 | P6-8: kolom nota kredit laporan Piutang/Jatuh Tempo pada paket PR #5 (`7a7d490`) — kolom CSV bergeser dua kali bila PR #5 di-deploy terpisah | ~~Menunggu CEO~~ **Disetujui CEO 22 Des 2026: opsi A** — dicatat sesi audit sebagai **#118** |
 | W-3 | 21 Des 2026 | Pengecualian aturan main RENCANA-AKRUAL §2 oleh PR #7: kolom baru pada tabel lama `invoices` dan `payments` (§2.3), trigger baru pada tabel lama (`invoices_external_immutable`, `customers_external_immutable`; K-12), penggantian indeks unik pelanggan dengan indeks parsial, dan perubahan 14 berkas test lama (§2.4) (audit P7-G5) | ~~**Menunggu CEO** — setelah dijawab, sesi audit menambahkannya ke RENCANA §2 dengan nomor keputusan~~ **Dijawab CEO 22 Des 2026 → #119 (disahkan, opsi A)** — syarat #119: bukti kesetaraan (butir 1–4 di bawah) dan test emas kas tetap lulus tanpa memperbarui baseline; perubahan tabel/test lama berikutnya oleh integrasi wajib usulan baru. Pencatatan di BUSINESS-DECISIONS dan RENCANA §2 = wewenang sesi audit (#98a) |
 | W-4 | 21 Des 2026 | Retensi data pribadi pada `integration_events.requestBody` (audit P7-6; INSTRUKSI-PERBAIKAN-PR7 R7-C7(d)) | ~~**Menunggu CEO** — pengerjaan menunggu keputusan~~ **Dijawab CEO 22 Des 2026 → #120 (opsi A)** — dikaburkan > 90 hari setelah ditutup + pembersihan terjadwal harian untuk jawaban idempotensi (7 hari); pengerjaan: paket R7-E7 (wajib sebelum go-live) — **terimplementasi pada 22 Des 2026** (kontrak §8.13; jadwal: DEPLOYMENT.md bagian 5b) |
 | W-5 | 21 Des 2026 | Pembayaran web yang sudah dibalik atau direfund di FMS tidak dapat "dibersihkan" dari lonceng dan ringkasan harian pencocokan settlement (tinjauan adversarial tahap R; kontrak §8.12 butir 3) | ~~**Menunggu CEO** — pengerjaan menunggu keputusan~~ **Dijawab CEO 22 Des 2026 → #121 (opsi C)** — catatan tinjauan di tabel integrasi baru; **dikerjakan R7-E8** (terimplementasi; kontrak §8.12 butir 3a) |
@@ -104,6 +105,33 @@ kredit), serta jam palsu opsional (`TEST_FAKE_TODAY`) di `tests/helpers/integrat
 **Jawaban CEO:** "Opsi A: setuju" — disampaikan langsung oleh CEO di sesi developer, 21 Des 2026 → **opsi A**. Pencatatan sebagai keputusan
 bernomor di `BUSINESS-DECISIONS.md` dan baris pengecualian di RENCANA §2 mengikuti nomor itu (CEO/sesi audit).
 
+---
+
+## U-5 · P6-8: urutan kolom laporan Piutang / Invoice Jatuh Tempo pada paket PR #5 (deploy 6 Jan)
+
+**Latar.** Laporan **Daftar Piutang** dan **Invoice Jatuh Tempo** (modul Laporan; CSV/Excel) di produksi saat ini berkolom: Nomor, Pelanggan,
+Tanggal, Jatuh Tempo, Total Invoice, Dibayar, Sisa Tagihan, Hari Terlambat, Umur Piutang. PR #5 (WP-05) menyisipkan **Nota Kredit** dan **Sisa
+setelah Nota Kredit** **di tengah** (sesudah Sisa Tagihan). Perbaikan P6-8 (branch `claude/wonderful-archimedes-hj018u`, sesudah PR #6) memindahkan
+kedua kolom itu ke **akhir** baris. Namun paket rilis PR #5 yang ditetapkan #97 adalah `7a7d490` (tanpa perbaikan ini).
+
+**Akibat per jalur deploy (#97):**
+- **Deploy gabungan 6 Jan** (PR #5 + PR #6 sekaligus, termasuk perbaikan P6-8): urutan kolom lama **tidak bergeser**; dua kolom baru di akhir.
+- **PR #5 sendiri 6 Jan (`7a7d490`), PR #6 menyusul 6–20 Jan:** kolom bergeser **dua kali** — 6 Jan (kolom ke-8/9 menjadi Nota Kredit/Sisa
+  setelah Nota Kredit) dan lagi saat PR #6 (kembali ke urutan lama + dua kolom di akhir). Lembar/makro Excel yang membaca posisi kolom
+  perlu disesuaikan dua kali.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | Paket PR #5 tetap `7a7d490`. Catatan rilis & pengumuman ke pengguna ekspor (FM/Admin) menyebut pergeseran pada jalur terpisah; pada jalur gabungan tidak ada pergeseran | Tanpa perubahan paket yang sudah diuji; pengguna ekspor diberi tahu |
+| B | Paket PR #5 baru = `7a7d490` + satu commit pemindahan kolom (SHA baru di gerbang PR #5) | Kolom tidak pernah bergeser; paket PR #5 harus diuji ulang (CI lokal + gerbang 1–2 PR #5 diisi ulang) dan runbook/gerbang diperbarui SHA-nya |
+| C | Tetapkan deploy **gabungan** 6 Jan sebagai satu-satunya jalur | Kolom tidak bergeser; menghapus jalur cadangan "PR #5 sendiri" di #97 |
+
+**Rekomendasi developer:** A — risikonya kosmetik (urutan kolom ekspor, angka tidak berubah) dan pengguna ekspor sedikit; B/C mengubah paket atau
+jadwal rilis yang sudah disahkan. Bila FM memakai makro/lembar yang membaca posisi kolom laporan Piutang, pilih B.
+
+**Jawaban CEO:** "U-5 opsi A setuju" — disampaikan langsung oleh CEO di sesi developer, 22 Des 2026 → **opsi A** (paket PR #5 tetap
+`7a7d490`; pengguna ekspor diberi tahu). Pemberitahuan ditambahkan di catatan rilis PR #5 (`CATATAN-RILIS-AKRUAL-P0.md` §4) dan PR #6. Pencatatan
+sebagai keputusan bernomor di `BUSINESS-DECISIONS.md` dilakukan CEO/sesi audit.
 
 ---
 
@@ -264,3 +292,22 @@ Penyebab semua perubahan assertion lama sama: **satu izin baru** (`integration:e
 
 **Jawaban CEO:** belum ada.
 
+---
+
+## W-8 · Batas waktu tes dan job CI agar CI GitHub hijau di PR #7: timeout tes fuzz unit lama dan batas 45 menit job `test-prod-config` (CI merah di `cda17f4`/`eca5e9a`; berkas milik `main` dan `ci.yml`; #119)
+
+> Status: **Menunggu CEO**. Dikerjakan atas instruksi pemilik pada 22 Des 2026 agar CI GitHub hijau di head PR #7 (perintah sesi audit: "pastikan CI GitHub hijau"); usulan ini mencatatnya karena #119 mewajibkan perubahan pada tes lama dicatat. **Belum ada nomor keputusan resmi**; jangan dibaca sebagai "disetujui". Tidak ada perubahan perilaku produk, skema, atau assertion.
+
+**Butir (a) — tes fuzz unit lama kena batas 5 detik.** Project `unit` memakai batas bawaan vitest 5 detik (project integrasi sudah 30 detik). `tests/unit/accrual-prepaid.test.ts` ("fuzz R9 + saldo awal 1-1500 … model bayangan = mesin") gagal "Test timed out in 5000ms" di CI GitHub pada run `50968371093` (PR #10; 7.062 ms) dan run `51177173556` (push, PR #11, `eca5e9a`). Pada run normal tes itu 3,8–4,0 detik (sekitar 80% batas); runner yang lambat terukur 1,8–2,2× lebih lambat, sehingga CI flaky. **Perubahan:** argumen ketiga `it()` = `30_000` ms pada empat tes fuzz unit yang belum punya timeout eksplisit dan puncak durasinya di GitHub ≥ 3.000 ms (`accrual-prepaid`, `b09-equivalence` "checkCrossInvariants", `accrual-journal-engine` "fuzz R6", `r6-a1-i8-fuzz` "buku bersih"). **Isinya identik dengan commit `e0c0740` pada branch PR #10** (CI hijau di sana); setelah PR #10 digabung ke `main`, bagian ini menjadi no-op di PR #7. Berkas-berkasnya milik `main`; logika dan assertion tidak diubah.
+
+**Butir (b) — job `test-prod-config` melampaui `timeout-minutes: 45` di `.github/workflows/ci.yml`.** Dengan rangkaian tes PR #7 (default 2.580 tes; konfigurasi produksi 1.813 tes), GitHub **membatalkan** job itu (bukan gagal di tes) pada run `51177236101` dan `51177173556`: suite mode active 19 m 44 d dan mode prestart 19 m 56 d (keduanya lulus), lalu E2E konfigurasi produksi dibatalkan pada menit ke-3,7 dari sekitar 5 menit; pada run yang lebih lambat, suite mode active saja 29 m 20 d. Pada `main` (PR #10, suite lebih kecil) job yang sama 26 m 49 d–34 m 42 d. Job `test` 28 menit pada run yang lulus penuh (termasuk E2E). **Perubahan:** `timeout-minutes` job `test` dan `test-prod-config` menjadi 90; langkah workflow tidak diubah (hanya dua angka). Batas ini batas atas, bukan jatah menit. `ci.yml` tidak diubah PR #7 sebelum ini.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (diterapkan)** | Timeout tes fuzz 30 detik; batas job 90 menit | Perubahan minimal; waktu tunggu CI `test-prod-config` tetap sekitar 50–75 menit |
+| B | Memecah `test-prod-config` menjadi job paralel (suite active, suite prestart, E2E konfigurasi produksi) dan/atau membagi vitest per shard | Waktu tunggu CI turun ke sekitar 20–25 menit dan tiap job di bawah 45 menit; struktur workflow berubah lebih besar dan perlu diuji ulang |
+| C | Tanpa perubahan | CI PR #7 tidak dapat hijau secara andal (tes fuzz flaky; job dibatalkan karena batas waktu) |
+
+**Rekomendasi reviewer:** A (sudah diterapkan di PR ini); B sebagai paket terpisah bila lamanya CI mengganggu.
+
+**Jawaban CEO:** belum ada.

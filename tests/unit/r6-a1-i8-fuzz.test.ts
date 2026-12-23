@@ -44,7 +44,7 @@ describe(`fuzz I-8 sub-buku PPN (${SCENARIOS} skenario, seed ${SEED})`, () => {
     expect([...keys].sort()).toEqual(expect.arrayContaining([
       "ACCRUAL_OPENING:opening:advance", "ACCRUAL_OPENING:opening:receivable", "ACCRUAL_OPENING:opening:transfer", "CREDIT_NOTE", "INVOICE_CANCEL", "INVOICE_ISSUE",
     ]));
-  });
+  }, 30_000);
 
   it("satu perusakan PPN acak yang tetap seimbang → I-8 terpicu di 100% skenario; I-1…I-6 tidak selalu menangkapnya", () => {
     let tampered = 0, caught = 0, missedByOthers = 0;

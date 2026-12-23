@@ -160,7 +160,9 @@ export async function runReport(actor: Actor, type: string, raw: unknown = {}): 
           LEFT JOIN (SELECT "invoiceId", SUM("amount") AS credited FROM credit_notes WHERE "status" = 'ISSUED' GROUP BY "invoiceId") cn ON cn."invoiceId" = i."id"
          WHERE i."status" = 'ISSUED' AND i."balanceAmount" > 0 ${onlyOverdue} ${customer}
          ORDER BY i."dueDate", i."numberSeq"`;
-      columns = [text("number", "Nomor", 14), text("customer", "Pelanggan", 32), date("invoiceDate", "Tanggal"), date("dueDate", "Jatuh Tempo"), money("total", "Total Invoice"), money("paid", "Dibayar"), money("balance", "Sisa Tagihan"), money("credited", "Nota Kredit"), money("afterCredit", "Sisa setelah Nota Kredit"), num("daysOverdue", "Hari Terlambat"), text("aging", "Umur Piutang", 20)];
+      columns = [text("number", "Nomor", 14), text("customer", "Pelanggan", 32), date("invoiceDate", "Tanggal"), date("dueDate", "Jatuh Tempo"), money("total", "Total Invoice"), money("paid", "Dibayar"), money("balance", "Sisa Tagihan"), num("daysOverdue", "Hari Terlambat"), text("aging", "Umur Piutang", 20),
+        // P6-8 (audit 21 Des): kolom nota kredit (WP-05) di AKHIR baris — urutan kolom lama CSV/Excel tidak bergeser (pola R6-A3).
+        money("credited", "Nota Kredit"), money("afterCredit", "Sisa setelah Nota Kredit")];
       rows = r.map((x) => {
         const afterCredit = n(x.balanceAmount) - n(x.credited);
         const late = afterCredit > 0 ? Math.max(0, diffDays(d(x.dueDate as Date)!, today)) : 0;
