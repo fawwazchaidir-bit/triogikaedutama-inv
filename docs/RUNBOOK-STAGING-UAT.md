@@ -290,8 +290,9 @@ bash $ALAT/latihan-rollback.sh /srv/backup-produksi/trilogika_YYYYmmdd_HHMMSS.du
 ```
 
 `<commit-produksi-sekarang>` = commit yang sedang berjalan di produksi (lihat di server produksi: `git -C <folder aplikasi> log -1 --oneline`, baca
-saja). Selama latihan, aplikasi staging menjalankan versi lama berisi **data yang belum disamarkan** — jangan ada yang login; latihan dilakukan
-Alfina sendiri sebelum/terpisah dari sesi UAT. Harus berakhir **`LATIHAN ROLLBACK LULUS dalam … menit`** → catat durasi & log di **gerbang 5**.
+saja; per 23 Des: `192348a`). Sebelum aplikasi lama dinyalakan, skrip **menyamarkan data dan mematikan semua password/2FA produksi** (langkah
+2a skrip) dan menolak melanjutkan bila masih ada akun yang dapat login — staging tidak pernah melayani data produksi mentah, juga selama latihan.
+Latihan tetap dilakukan Alfina sendiri, terpisah dari sesi UAT (database UAT diganti). Harus berakhir **`LATIHAN ROLLBACK LULUS dalam … menit`** → catat durasi & log di **gerbang 5**.
 
 **Maju kembali ke `main` (wajib sebelum UAT):**
 

@@ -2,6 +2,8 @@
 # LATIHAN ROLLBACK di STAGING (gerbang 5 PR #5 / PR #6; DEPLOYMENT.md §7.6), versi Docker Compose:
 #   1. aplikasi dihentikan; database hasil migrasi DIGANTI NAMA (disimpan untuk penyelidikan, seperti §7.6) — tidak dihapus;
 #   2. arsip PRA-MIGRASI dipulihkan ke database `trilogika_invoice` yang BARU dan kosong (pg_restore 16 di kontainer db);
+#   2a. data pribadi DISAMARKAN dan password/2FA/sesi produksi dimatikan SEBELUM aplikasi menyala (audit T17-1) — aplikasi staging tidak
+#       pernah melayani data produksi mentah atau menerima password produksi, juga selama latihan rollback;
 #   3. kode dikembalikan ke commit/tag lama, image dibangun ulang, layanan dinyalakan (migrate lama = tanpa migrasi baru);
 #   4. db:reconcile (kode lama) + /api/health. Lulus = rollback terbukti dapat dilakukan; catat waktunya di lembar gerbang.
 #
@@ -40,6 +42,13 @@ judul "2. Pulihkan arsip pra-migrasi ke database BARU"
 docker compose exec -T db createdb -U trilogika trilogika_invoice
 docker compose exec -T db pg_restore -U trilogika -d trilogika_invoice --no-owner --no-privileges --exit-on-error --single-transaction < "$ARSIP"
 hijau "✔ Arsip dipulihkan."
+
+judul "2a. Samarkan data pribadi & matikan akses produksi SEBELUM aplikasi menyala (T17-1)"
+psql_db -v konfirmasi=STAGING < "$(dirname "$0")/samarkan-data-pribadi.sql" > "$LOG.penyamaran" 2>&1 || { tail -20 "$LOG.penyamaran"; gagal "Penyamaran gagal — aplikasi TIDAK dinyalakan."; }
+grep -A3 'ringkasan setelah penyamaran' "$LOG.penyamaran" | tail -2
+BISA="$(psql_db -At -c "SELECT count(*) FROM users WHERE \"passwordHash\" <> '!dinonaktifkan-di-staging'")"
+[ "$BISA" = 0 ] || gagal "Masih ada $BISA akun yang dapat login dengan password produksi — aplikasi TIDAK dinyalakan."
+hijau "✔ Data disamarkan; 0 akun produksi dapat login."
 
 judul "3. Kode lama ($LAMA): build & nyalakan"
 git checkout -q "$LAMA"

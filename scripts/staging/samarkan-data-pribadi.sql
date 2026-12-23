@@ -117,6 +117,19 @@ BEGIN
   RETURN regexp_replace(t, '^(\s*).*$', '\1') || out;   -- spasi di awal (bila ada) juga dipertahankan
 END $f$;
 
+-- Tahan-skema: pernyataan untuk tabel yang belum ada di skema lama (sebelum migrasi buku akrual: vendors, vendor_bills, …) hanya
+-- dijalankan bila tabelnya ada. Dipakai latihan rollback, yang memulihkan arsip PRA-migrasi lalu menyamarkannya sebelum aplikasi lama menyala.
+CREATE FUNCTION pg_temp.bila_ada(tabel text[], q text) RETURNS void LANGUAGE plpgsql AS $f$
+BEGIN
+  IF (SELECT bool_and(to_regclass('public.' || t) IS NOT NULL) FROM unnest(tabel) t) THEN EXECUTE q; END IF;
+END $f$;
+CREATE FUNCTION pg_temp.hitung(tabel text, q text) RETURNS bigint LANGUAGE plpgsql AS $f$
+DECLARE n bigint;
+BEGIN
+  IF to_regclass('public.' || tabel) IS NULL THEN RETURN 0; END IF;
+  EXECUTE q INTO n; RETURN n;
+END $f$;
+
 -- ── 1. Peta nama asli → samaran (untuk teks bebas), dibangun SEBELUM kolom terstruktur diubah ─────────────
 CREATE TEMP TABLE peta (lama text NOT NULL, baru text NOT NULL) ON COMMIT DROP;
 
@@ -125,9 +138,15 @@ INSERT INTO peta SELECT i."customerNameSnapshot", pg_temp.samaran(c.name, 'Pelan
 INSERT INTO peta SELECT "contactName", 'Kontak-' || pg_temp.hx('Kontak:' || id::text) FROM customers WHERE "contactName" IS NOT NULL;
 INSERT INTO peta SELECT i."customerSnapshot"->>'contactName', 'Kontak-' || pg_temp.hx('Kontak:' || i."customerId"::text)
   FROM invoices i WHERE jsonb_typeof(i."customerSnapshot") = 'object' AND i."customerSnapshot"->>'contactName' IS NOT NULL;
-INSERT INTO peta SELECT name, pg_temp.samaran(name, 'Pemasok', id) FROM vendors;
-INSERT INTO peta SELECT b."vendorNameSnapshot", pg_temp.samaran(v.name, 'Pemasok', v.id) FROM vendor_bills b JOIN vendors v ON v.id = b."vendorId" WHERE b."vendorNameSnapshot" IS NOT NULL;
-INSERT INTO peta SELECT "contactName", 'Kontak-' || pg_temp.hx('KontakPemasok:' || id::text) FROM vendors WHERE "contactName" IS NOT NULL;
+SELECT pg_temp.bila_ada(ARRAY['vendors'], $q$
+INSERT INTO peta SELECT name, pg_temp.samaran(name, 'Pemasok', id) FROM vendors
+$q$);
+SELECT pg_temp.bila_ada(ARRAY['vendors','vendor_bills'], $q$
+INSERT INTO peta SELECT b."vendorNameSnapshot", pg_temp.samaran(v.name, 'Pemasok', v.id) FROM vendor_bills b JOIN vendors v ON v.id = b."vendorId" WHERE b."vendorNameSnapshot" IS NOT NULL
+$q$);
+SELECT pg_temp.bila_ada(ARRAY['vendors'], $q$
+INSERT INTO peta SELECT "contactName", 'Kontak-' || pg_temp.hx('KontakPemasok:' || id::text) FROM vendors WHERE "contactName" IS NOT NULL
+$q$);
 INSERT INTO peta SELECT DISTINCT payee, 'Penerima-' || pg_temp.hx('Penerima:' || lower(btrim(payee))) FROM cash_entries
   WHERE payee IS NOT NULL AND payee !~ '^Penerima-[0-9A-F]{8}$';
 
@@ -145,10 +164,14 @@ INSERT INTO peta SELECT j.v, pg_temp.samaran(c.name, 'Pelanggan', c.id) FROM jej
 INSERT INTO peta SELECT j.v, 'Kontak-' || pg_temp.hx('Kontak:' || j.eid) FROM jejak j WHERE j.et = 'Customer' AND j.k = 'contactName';
 INSERT INTO peta SELECT j.v, pg_temp.samaran(c.name, 'Pelanggan', c.id) FROM jejak j JOIN invoices i ON i.id = j.eid::uuid JOIN customers c ON c.id = i."customerId"
   WHERE j.et = 'Invoice' AND j.k IN ('customerName', 'customerNameSnapshot');
-INSERT INTO peta SELECT j.v, pg_temp.samaran(v.name, 'Pemasok', v.id) FROM jejak j JOIN vendors v ON v.id = j.eid::uuid WHERE j.et = 'Vendor' AND j.k = 'name';
+SELECT pg_temp.bila_ada(ARRAY['vendors'], $q$
+INSERT INTO peta SELECT j.v, pg_temp.samaran(v.name, 'Pemasok', v.id) FROM jejak j JOIN vendors v ON v.id = j.eid::uuid WHERE j.et = 'Vendor' AND j.k = 'name'
+$q$);
 INSERT INTO peta SELECT j.v, 'Kontak-' || pg_temp.hx('KontakPemasok:' || j.eid) FROM jejak j WHERE j.et = 'Vendor' AND j.k = 'contactName';
+SELECT pg_temp.bila_ada(ARRAY['vendors','vendor_bills'], $q$
 INSERT INTO peta SELECT j.v, pg_temp.samaran(v.name, 'Pemasok', v.id) FROM jejak j JOIN vendor_bills b ON b.id = j.eid::uuid JOIN vendors v ON v.id = b."vendorId"
-  WHERE j.et = 'VendorBill' AND j.k IN ('vendorName', 'vendorNameSnapshot', 'vendor');
+  WHERE j.et = 'VendorBill' AND j.k IN ('vendorName', 'vendorNameSnapshot', 'vendor')
+$q$);
 INSERT INTO peta SELECT j.v, 'Penerima-' || pg_temp.hx('Penerima:' || lower(btrim(j.v))) FROM jejak j WHERE j.k = 'payee';
 
 -- Buang entri yang tidak aman/berguna: terlalu pendek, angka saja, sudah samaran, atau termuat di samaran lain (mencegah ulang tanpa akhir).
@@ -188,6 +211,7 @@ UPDATE invoices i SET
     ELSE i."customerSnapshot" END
 FROM customers c WHERE c.id = i."customerId";
 
+SELECT pg_temp.bila_ada(ARRAY['vendors'], $q$
 UPDATE vendors SET
   name           = pg_temp.samaran(name, 'Pemasok', id),
   "normalizedName" = 'pemasok ' || replace(id::text, '-', ''),
@@ -197,12 +221,15 @@ UPDATE vendors SET
   phone          = pg_temp.telp_palsu(phone, id),
   email          = pg_temp.email_palsu(email, 'pemasok', id),
   address        = pg_temp.isi(address, 'Alamat disamarkan (staging)'),
-  "internalNote" = pg_temp.isi("internalNote", '[catatan disamarkan untuk staging]');
+  "internalNote" = pg_temp.isi("internalNote", '[catatan disamarkan untuk staging]')
+$q$);
 
+SELECT pg_temp.bila_ada(ARRAY['vendors','vendor_bills'], $q$
 UPDATE vendor_bills b SET
   "vendorNameSnapshot" = CASE WHEN b."vendorNameSnapshot" IS NULL THEN NULL ELSE v.name END,
   "vendorNpwpSnapshot" = CASE WHEN b."vendorNpwpSnapshot" IS NULL THEN NULL ELSE pg_temp.npwp_palsu(b."vendorNpwpSnapshot", v.id) END
-FROM vendors v WHERE v.id = b."vendorId";
+FROM vendors v WHERE v.id = b."vendorId"
+$q$);
 
 UPDATE cash_entries SET payee = 'Penerima-' || pg_temp.hx('Penerima:' || lower(btrim(payee)))
  WHERE payee IS NOT NULL AND btrim(payee) <> '' AND payee !~ '^Penerima-[0-9A-F]{8}$';
@@ -347,7 +374,7 @@ SELECT
   (SELECT count(*) FROM customers) AS pelanggan,
   (SELECT count(*) FROM customers WHERE name !~ 'Pelanggan-[0-9A-F]{8}$') AS "pelanggan tersisa",
   (SELECT count(*) FROM customers WHERE email IS NOT NULL AND email NOT LIKE '%@contoh.invalid') AS "email pelanggan tersisa",
-  (SELECT count(*) FROM vendors WHERE name !~ 'Pemasok-[0-9A-F]{8}$') AS "pemasok tersisa",
+  pg_temp.hitung('vendors', $q$SELECT count(*) FROM vendors WHERE name !~ 'Pemasok-[0-9A-F]{8}$'$q$) AS "pemasok tersisa",
   (SELECT count(*) FROM invoices i JOIN customers c ON c.id = i."customerId" WHERE i."customerNameSnapshot" <> c.name) AS "invoice tersisa",
   (SELECT count(*) FROM users WHERE "passwordHash" <> '!dinonaktifkan-di-staging') AS "pengguna masih bisa login";
 
