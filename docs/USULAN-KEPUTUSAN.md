@@ -19,6 +19,7 @@
 | W-9 | 23 Des 2026 | Pagar akun penampung (R7-F7; audit tahap 2, T2-8): menolak entri kas manual dan pembayaran invoice manual bertabrakan dengan dua prosedur yang sudah ditetapkan | **Menunggu CEO** — paket R7-F7 dihentikan; tidak ada kode |
 | W-10 | 23 Des 2026 | Baris bermasalah biasa yang lebih baru dari baris lengket menahan SELISIH selamanya (R7-F8; audit tahap 2, T2-6) | **Menunggu CEO** — butir T2-6 tidak dikerjakan; T2-9 dan T2-10 dikerjakan |
 | W-11 | 23 Des 2026 | Batas waktu dinding 2 detik pada tes performa parser CSV settlement flaky di runner GitHub (R7-CI; tes milik PR #7; usulan sesi audit 23 Des 2026) | **Menunggu nomor keputusan** — opsi A dijawab CEO di sesi developer pada 23 Des 2026 dan diterapkan; belum dicatat sebagai keputusan bernomor |
+| W-12 | 23 Des 2026 | Kebijakan produk `WEB-<id>` untuk pesanan pertama tiap program tanpa jadwal pada era akrual: produk tidak dapat ditandai "diakui saat terbit" sebelum pesanan pertamanya (jawaban audit website, paket B5, pertanyaan Q1) | **Menunggu CEO** — tidak ada kode; dokumen yang bertentangan dengan kode sudah dikoreksi sebagai pernyataan perilaku sekarang |
 
 > **Catatan penomoran (R7-A1, revisi 21 Des 2026).** Usulan integrasi web utama dinomori mulai **W-3**: dua usulan awal sebelumnya (integrasi fase 1 beserta sembilan pertanyaan kontrak, dan ketetapan WI-1…WI-11 era buku akrual) sudah **dijawab CEO pada 21 Des 2026** dan dicatat sesi audit sebagai keputusan resmi **#104–#117** di [`BUSINESS-DECISIONS.md`](BUSINESS-DECISIONS.md), sehingga tidak ada lagi di daftar ini (lembar keputusan: [`KEPUTUSAN-CEO-PR7-2026-12-21.md`](KEPUTUSAN-CEO-PR7-2026-12-21.md); pemetaan label kontrak → nomor resmi: [`INTEGRASI-WEB-UTAMA.md`](INTEGRASI-WEB-UTAMA.md) §1.1). Nomor W-3 dan W-4 tidak diganti agar rujukan yang sudah beredar tetap berlaku.
 
@@ -400,3 +401,38 @@ Keduanya juga mengubah kalimat aturan di kepala `settlement-match.ts` ("SEMUA ba
 **Rekomendasi developer:** A (sudah diterapkan).
 
 **Jawaban CEO:** "A", disampaikan langsung oleh CEO di sesi developer, 23 Des 2026 → **opsi A**. Pencatatan sebagai keputusan bernomor di `BUSINESS-DECISIONS.md` dilakukan CEO/sesi audit; usulan tidak dianggap final sebelum nomor itu ada.
+
+---
+
+## W-12 · Kebijakan produk `WEB-<id>` untuk pesanan pertama tiap program tanpa jadwal pada era akrual: produk tidak dapat ditandai "diakui saat terbit" sebelum pesanan pertamanya (jawaban audit website, paket B5, pertanyaan Q1; nomor W-6 tetap dicadangkan)
+
+> Status: **Menunggu CEO**. **Tidak ada kode, tes, skema, atau perubahan perilaku** dalam usulan ini. Yang dikerjakan paket B5 hanya jawaban tertulis ([`JAWABAN-AUDIT-WEB-B5.md`](JAWABAN-AUDIT-WEB-B5.md)) dan koreksi kalimat dokumen yang bertentangan dengan kode; koreksi itu **bukan keputusan baru** (ia menyatakan perilaku sekarang dan berlaku apa pun jawaban untuk opsi di bawah). **Belum ada nomor keputusan resmi**: jangan dibaca sebagai "disetujui" (#98a). Pencatatan nomor oleh CEO/sesi audit.
+
+**Pertanyaan.** Tim audit website bertanya apakah akuntan dapat menandai produk `WEB-<id>` "diakui saat terbit" **sebelum** pesanan web pertama program itu. Jawaban developer: **sebagian**. Sebelum pesanan pertama tidak ada jalur resmi di aplikasi untuk membuat produknya; sesudah pesanan pertama ditolak karena periode, produknya sudah ada dan dapat ditandai, lalu Proses ulang berhasil. Akibatnya setiap program tanpa jadwal pada era akrual **menahan sedikitnya satu pesanan pertama di kotak Pengecualian** sampai peninjau harian bertindak. Apakah itu diterima sebagai prosedur, atau perlu jalur resmi baru, adalah keputusan bisnis dan lingkup (fitur baru), bukan keputusan teknis.
+
+**Fakta (kode di head `2e048fd`; rincian dan bukti di `JAWABAN-AUDIT-WEB-B5.md` bagian 1).**
+
+1. Awalan `WEB-` dicadangkan: layanan Produk menolak `422` membuat produk berawalan itu untuk semua peran (`src/server/services/products.ts:55-59`, `:77`). Produk `WEB-<id>` hanya lahir dari integrasi: `upsertWebProduct` (`src/server/services/participant-payments.ts:396-418`), dipanggil dari jalur sukses (`:800`) dan dari penyimpanan sesudah penolakan periode (`:684-696`).
+2. Pesanan pertama tanpa jadwal pada era akrual ditolak **sebelum** produk dibuat (`resolveProgramPeriod` `:792` mendahului `upsertWebProduct` `:800`); produknya kemudian disimpan di transaksi terpisah dan sudah ada ketika baris Pengecualian muncul (`:671-675`).
+3. Sesudah itu Administrator dan Finance Manager (izin `revenue:reschedule`) dapat menandainya (Produk -> Edit -> Pengakuan pendapatan -> Simpan), lalu **Proses ulang** berhasil dan pesanan berikutnya program itu langsung terbit sebagai `AT_ISSUE` (tes `participant-payments-eras.test.ts:386`, `web-product-reserved.test.ts:170`).
+4. Jalur praktis: bila program sudah punya pesanan yang lolos pada era kas (tanggal invoice < `S`), produknya sudah ada dan dapat ditandai lebih dulu (`participant-payments.ts:460`, `:800`). Relevan di staging (era kas); di produksi go-live paling cepat Februari 2027 (#104), sesudah `S` bawaan, sehingga praktis tidak tersedia.
+5. Dokumen sebelumnya (kontrak §11, panduan Administrator Bab 20, catatan rilis) menyuruh membuat dan menandai produk **sebelum** pesanan pertama. Itu mustahil sejak pencadangan awalan `WEB-` (commit `056700b`, 21 Des 2026) dan sudah dikoreksi pada paket B5.
+6. Produk `WEB-<angka>` yang dibuat lewat SQL langsung akan dipakai integrasi tanpa menimpa penandanya, tetapi melawan prosedur R7-E6 (produk tanpa audit `product.create` berpelaku `api:%` dianggap "bukan buatan integrasi" dan wajib dikosongkan; `scripts/sql/pra-deploy-produk-web.sql:8-9`).
+
+**Opsi.**
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (rekomendasi developer)** | **Terima dan dokumentasikan; tanpa kode.** Prosedur: kebijakan pengakuan per program diputuskan sebelum go-live; penandaan produk dilakukan **sesudah** pesanan pertama program tanpa jadwal ditolak, lalu Proses ulang (satu kali per program). Program yang sudah punya pesanan era kas dapat ditandai lebih dulu | Nol perubahan kode; sesuai pembekuan 23 Des 2026 - 5 Jan 2027, #115 (FMS tidak menebak tanggal), dan #116 (tanpa layar isi periode). Biaya: sedikitnya satu pesanan pertama per program tertahan di Pengecualian sampai peninjau harian bertindak (#107, #123); pesanan tanpa jadwal berikutnya ikut tertahan sampai produk ditandai |
+| B | Fitur resmi "siapkan produk `WEB-<id>`" khusus Administrator (izin `revenue:reschedule`): membuat produk dengan penanda **sebelum** pesanan pertama, beraudit | Fitur baru: perlu keputusan CEO dan di luar pembekuan. Perlu menyelaraskan definisi "buatan integrasi" yang kini bergantung pada audit `product.create` berpelaku `api:%` (skrip R7-E6), penanda `systemManaged`, dan pencadangan awalan `WEB-` |
+| C | Endpoint mesin "siapkan program" (tanpa pembayaran), **kontrak v1.3**: web memanggilnya saat program dipublikasikan, sehingga produk lahir lebih awal lewat jalur integrasi dan akuntan menandainya sebelum penjualan | Perubahan di dua sisi (FMS dan web), scope baru, kontrak naik versi; keputusan CEO; di luar pembekuan |
+| D | Prosedur SQL sekali oleh tim teknis di produksi (membuat produk `WEB-<id>` dengan penanda, beraudit atas pengguna sistem) | **Tidak direkomendasikan**: melawan prosedur R7-E6 dan membuat jejak audit tidak dapat dipercaya; hanya bila CEO menyetujui prosedur tertulisnya |
+
+**Rekomendasi developer (bukan keputusan):** **opsi A** untuk 30 Des 2026 dan masa pembekuan: nol perubahan kode, sesuai #115 dan #116. Bila satu penolakan per program tidak dapat diterima operasional, ajukan B atau C ke CEO untuk dikerjakan **sesudah** pembekuan.
+
+**Usulan kecil terpisah (bukan bagian dari opsi A-D; belum dikerjakan; fitur dan tes baru butuh persetujuan).**
+
+1. Tampilkan kode `WEB-<id>` (atau id program) pada baris Pengecualian: kini DTO hanya memuat judul program, sehingga Finance mencari produk lewat judul dan dua program berjudul sama tidak terbedakan (`src/server/services/integration-exceptions.ts:66-74`, `summarizeBody` tanpa `program.id`).
+2. Tambahkan tes (dan mutan) untuk cabang gagal `keepWebProductAfterRejection` (kredensial tidak aktif, galat database): cabang itu kini kembali diam-diam atau hanya `console.error` (`participant-payments.ts:688`, `:693-695`) dan tidak punya tes maupun mutan.
+
+**Jawaban CEO:** belum ada.
