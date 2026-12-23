@@ -92,12 +92,20 @@ nomor_invoice;no_baris;tanggal_mulai;tanggal_selesai;catatan
 | `tanggal_tagihan` | ✔ | Tanggal **tagihan diterima/diterbitkan pemasok** (bukan tanggal bayar) |
 | `jatuh_tempo` | ✔ | Tanggal jatuh tempo. Bila tidak ada, sama dengan `tanggal_tagihan` |
 | `kode_akun` | ✔ | **Akun beban** dari `REFERENSI_kode-akun.csv` (FMS menolak akun lain pada tagihan pemasok) |
-| `nominal` | ✔ | Nilai **sebelum PPN** (DPP). Lihat perbedaan G0-3/G0-6 di bawah |
-| `ppn_masukan` | ✔ | PPN pada tagihan. Isi `0` bila pemasok bukan PKP / tanpa PPN |
+| `nominal` | ✔ | Nilai tagihan **TERMASUK PPN** (lembaga non-PKP, lihat kotak di bawah). Lihat perbedaan G0-3/G0-6 di bawah |
+| `ppn_masukan` | ✔ | **Selalu `0`** selama lembaga non-PKP. PPN yang tercantum di tagihan pemasok sudah ikut di `nominal` |
 | `keterangan` | — | Mis. "Honor asesor ToT batch 2, 3 hari" |
 
+> **PPN masukan — aturan sementara (lembaga NON-PKP, keputusan #110).** Lembaga non-PKP **tidak dapat mengkreditkan** PPN masukan, jadi PPN yang dibayar ke pemasok adalah bagian dari **beban**. Karena itu, selama non-PKP:
+> - `nominal` = nilai tagihan **termasuk PPN**;
+> - `ppn_masukan` = **0** (berlaku untuk G0-3 dan G0-6, termasuk saat mengetik di menu Tagihan Pemasok FMS).
+>
+> Contoh: tagihan DPP Rp8.000.000 + PPN Rp880.000 → `nominal` = `8880000`, `ppn_masukan` = `0`.
+>
+> Aturan ini **sementara**, sampai akuntan (Alfina Nur Atika) dan konsultan pajak (Nur Sahbir Khan) mengesahkan perlakuan PPN masukan untuk lembaga non-PKP. Bila lembaga kelak menjadi PKP (saklar #129), aturan kembali ke **DPP di `nominal` + PPN terpisah di `ppn_masukan`**.
+
 - **Pembelian aset secara kredit** (peralatan, kendaraan) yang belum dibayar **tidak** dimasukkan ke G0-3/G0-6, karena tagihan pemasok di FMS hanya untuk akun beban. Laporkan terpisah ke Finance Manager untuk dicatat lewat jurnal.
-- **Satu tagihan berisi beberapa jenis beban** (mis. sewa ruang + konsumsi): tulis **satu baris per jenis beban** dengan `pemasok` dan `no_tagihan` yang sama. PPN ditulis pada baris yang bersangkutan.
+- **Satu tagihan berisi beberapa jenis beban** (mis. sewa ruang + konsumsi): tulis **satu baris per jenis beban** dengan `pemasok` dan `no_tagihan` yang sama. PPN tiap jenis beban ikut dijumlahkan ke `nominal` baris itu.
 - **G0-3 (pembuka, per 31 Des 2026):** `nominal` dan `ppn_masukan` = **bagian yang BELUM dibayar per 31 Des 2026**. Tagihan yang sudah lunas tidak dicantumkan. Tagihan yang dibayar sebagian dicantumkan sisanya saja, dan sebut "dibayar sebagian" di `keterangan`.
 - **G0-6 (2027):** register sementara untuk tagihan yang diterima **1 Jan 2027 s.d. FMS versi baru live**. G0-6 **tidak diimpor**: setelah live, setiap baris diketik di menu *Tagihan Pemasok* FMS, lalu tagihan berikutnya dicatat langsung di FMS. `nominal` dan `ppn_masukan` = **nilai penuh tagihan**, walaupun langsung dibayar di bulan yang sama. Pembayarannya tetap dicatat seperti biasa di FMS (Pengeluaran). Tulis no. tagihan di kolom referensi pengeluaran FMS supaya nanti bisa ditautkan.
 
@@ -105,8 +113,8 @@ Contoh:
 
 ```
 pemasok;npwp;no_tagihan;tanggal_tagihan;jatuh_tempo;kode_akun;nominal;ppn_masukan;keterangan
-Hotel Sentosa;0123456789012000;INV/HS/2026/1187;2026-12-18;2027-01-17;5-1300;8000000;880000;Sewa ruang ToT batch 2
-Hotel Sentosa;0123456789012000;INV/HS/2026/1187;2026-12-18;2027-01-17;5-1400;4500000;495000;Konsumsi ToT batch 2
+Hotel Sentosa;0123456789012000;INV/HS/2026/1187;2026-12-18;2027-01-17;5-1300;8880000;0;Sewa ruang ToT batch 2 (termasuk PPN 880000)
+Hotel Sentosa;0123456789012000;INV/HS/2026/1187;2026-12-18;2027-01-17;5-1400;4995000;0;Konsumsi ToT batch 2 (termasuk PPN 495000)
 Budi Santoso;;TANPA-NO-20261222-1;2026-12-22;2027-01-05;5-1100;3000000;0;Honor asesor ToT batch 2 (3 hari)
 ```
 
@@ -159,6 +167,7 @@ tanggal_bayar;nominal;kode_akun;manfaat_mulai;manfaat_selesai;keterangan
 - [ ] Baris judul tidak berubah; pemisah `;`; tanggal `YYYY-MM-DD`; nominal tanpa titik/koma.
 - [ ] G0-1: dicocokkan dengan daftar invoice 2026 di FMS. Semua program yang berjalan/akan berjalan 2027 tercantum.
 - [ ] G0-3: dicocokkan dengan arsip tagihan fisik/email. Tidak ada tagihan yang sudah lunas.
+- [ ] G0-3/G0-6: `nominal` sudah **termasuk PPN** dan kolom `ppn_masukan` semuanya **0** (lembaga non-PKP).
 - [ ] G0-4: gaji/honor Desember sesuai rekap HRIS & daftar honor.
 - [ ] G0-5: setiap baris punya pasangan pengeluaran di FMS (tanggal & nominal sama persis).
 - [ ] Kode akun semuanya ada di `REFERENSI_kode-akun.csv`.
