@@ -3840,5 +3840,57 @@
         "file": "tests/integration/integration-settlement-refund-other-id.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-F6-no-books-lock",
+    "why": "R7-F6 (T2-7): pencatatan pengecualian tidak lagi mengambil 'books_lock' — pengecualian dapat komit di antara pemeriksaan butir wajib dan komit tutup buku, bulan tertutup dengan pengecualian OPEN",
+    "file": "src/server/services/integration-events.ts",
+    "find": "await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext('books_lock'))`;",
+    "replace": "await tx.$executeRaw`SELECT 1`;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-exception-books-lock.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F6-wrong-lock-key",
+    "why": "R7-F6 (T2-7): kunci penasihat salah ketik (bukan 'books_lock') — transaksi tampak mengunci tetapi tidak pernah bertemu kunci tutup buku",
+    "file": "src/server/services/integration-events.ts",
+    "find": "await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext('books_lock'))`;",
+    "replace": "await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext('books_lock_x'))`;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-exception-books-lock.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F6-exclusive-lock",
+    "why": "R7-F6 (T2-7): pencatatan mengambil 'books_lock' EKSKLUSIF, bukan bersama — pencatatan menunggu pemegang kunci bersama (pembayaran/pencatatan lain yang sedang berjalan) dan saling menghalangi",
+    "file": "src/server/services/integration-events.ts",
+    "find": "await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext('books_lock'))`;",
+    "replace": "await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('books_lock'))`;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-exception-books-lock.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F6-row-lock-before-books-lock",
+    "why": "R7-F6 (T2-7): baris pengecualian dikunci SEBELUM kunci buku (urutan terbalik) — pencatatan memegang kunci baris sambil menunggu antrean kunci buku, sehingga transaksi pemrosesan (kunci bersama lalu baris) tertahan olehnya dan siklus baru diurai PostgreSQL setelah deadlock_timeout",
+    "file": "src/server/services/integration-events.ts",
+    "find": "await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext('books_lock'))`;",
+    "replace": "await tx.$executeRaw`SELECT id FROM integration_events WHERE \"clientId\" = ${i.clientId}::uuid AND \"externalId\" = ${i.externalId} FOR UPDATE`; await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext('books_lock'))`;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-exception-books-lock.test.ts"
+      }
+    ]
   }
 ]

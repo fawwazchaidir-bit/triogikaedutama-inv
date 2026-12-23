@@ -914,19 +914,23 @@ describe("pencatatan pengecualian integrasi (D12)", () => {
     const p = payload();
     const input = { clientId: creds.id, requestId: null, externalId: extIdOf(p), orderId: orderOf(p), requestBody: p, notify: false };
     const rejection = () => new AppError("CONFLICT", "Buku sudah ditutup", undefined, { reason: "BOOKS_CLOSED" });
+    // R7-F6 (T2-7): pencatatan kini satu transaksi pendek (kunci 'books_lock' bersama, lalu upsert) — jadi sela uji dipasang pada KLIEN TRANSAKSI (`tx.integrationEvent.upsert`), bukan
+    // lagi pada `prisma.integrationEvent`. Hanya letak sela yang berubah; perilaku yang dikunci (satu baris OPEN, attempts 2; galat lain tidak diulang dan tidak melempar) sama.
+    const withUpsert = (upsert: (a: Prisma.IntegrationEventUpsertArgs) => Promise<unknown>) => new Proxy(prisma, {
+      get: (t, k) => {
+        if (k !== "$transaction") return Reflect.get(t, k);
+        return (fn: (tx: Prisma.TransactionClient) => Promise<unknown>, opts?: { maxWait?: number; timeout?: number }) => prisma.$transaction((tx) => fn(new Proxy(tx, {
+          get: (tt, kk) => { if (kk === "integrationEvent") return { upsert }; const v = Reflect.get(tt, kk); return typeof v === "function" ? v.bind(tt) : v; },
+        })), opts);
+      },
+    });
     // Pemenang balapan menulis barisnya tepat saat upsert milik yang kalah gagal P2002 (INSERT bentrok pada unik (kredensial, externalId)).
     let raced = false;
-    const racing = new Proxy(prisma, {
-      get: (t, k) => k === "integrationEvent"
-        ? {
-          upsert: async (a: Prisma.IntegrationEventUpsertArgs) => {
-            if (raced) return prisma.integrationEvent.upsert(a);
-            raced = true;
-            await prisma.integrationEvent.upsert(a);
-            throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "6.19.3", meta: {} });
-          },
-        }
-        : Reflect.get(t, k),
+    const racing = withUpsert(async (a) => {
+      if (raced) return prisma.integrationEvent.upsert(a);
+      raced = true;
+      await prisma.integrationEvent.upsert(a);
+      throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "6.19.3", meta: {} });
     });
     const r = await recordIntegrationException(racing as unknown as typeof prisma, { ...input, error: rejection() });
     expect(r).toMatchObject({ attempts: 2, reason: "BOOKS_CLOSED" });
@@ -935,9 +939,7 @@ describe("pencatatan pengecualian integrasi (D12)", () => {
     // galat DB lain (bukan P2002): tidak diulang, tidak melempar (galat asli ke web tak boleh tertutup), dan tak ada baris
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     let calls = 0;
-    const failing = new Proxy(prisma, {
-      get: (t, k) => k === "integrationEvent" ? { upsert: async () => { calls++; throw new Error("koneksi putus"); } } : Reflect.get(t, k),
-    });
+    const failing = withUpsert(async () => { calls++; throw new Error("koneksi putus"); });
     expect(await recordIntegrationException(failing as unknown as typeof prisma, { ...input, externalId: "midtrans:lain", error: rejection() })).toBeNull();
     expect(calls).toBe(1);
     expect(spy).toHaveBeenCalledWith("[integration] gagal mencatat pengecualian:", expect.anything());
