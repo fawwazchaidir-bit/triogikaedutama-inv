@@ -32,6 +32,7 @@ import {
   LMS_SALES_SCOPE, LMS_SOURCE, accessPeriod, amountProblem, parseLmsIdempotencyKey, saleFingerprint, type LmsSaleInput,
 } from "@/lib/integration/lms-sales";
 import { LMS_EXCEPTION_REASONS, isLmsExceptionReason } from "@/lib/integration/lms-exception-reasons";
+import { createHash } from "node:crypto";
 
 /**
  * ═══════════ PENJUALAN CHECKOUT LMS → INVOICE LUNAS OTOMATIS (seri KW-LMS-) ═══════════
@@ -467,6 +468,11 @@ export async function receiveLmsSale(principal: MachinePrincipal, req: { idempot
     s = req.parse();
   } catch (e) {
     await auditRejected(principal, idsFromRaw(req.rawBody), e);
+    // [LMS-R2, T15-2] Penjualan yang sudah dibayar tetapi kirimannya gagal bentuk tidak boleh hanya tercatat di audit: kotak Pengecualian (badan mentah, retensi #120).
+    if (e instanceof ZodError || e instanceof AppError) {
+      const message = e instanceof ZodError ? `Kiriman tidak sesuai bentuk kontrak: ${Object.entries(zodFieldErrors(e)).slice(0, 5).map(([k, v]) => `${k}: ${v}`).join("; ")}` : e.message;
+      await recordLmsRawRejection(principal, { reason: "PAYLOAD_INVALID", message, rawBody: req.rawBody, idempotencyKey: req.idempotencyKey });
+    }
     throw e;
   }
   const key = parseLmsIdempotencyKey(req.idempotencyKey);
@@ -509,4 +515,47 @@ export async function listLmsSaleNotices(actor: Actor, opts: { limit?: number } 
       method: meta.method ?? "(kosong)", amount: Number(p.amount), notices: meta.notices ?? [],
     };
   });
+}
+
+// ───────────────────────────── Penolakan atas badan MENTAH → kotak Pengecualian (LMS-R2, audit PR #15 T15-2) ─────────────────────────────
+
+const RAW_SUFFIX: Record<string, string> = { PAYLOAD_INVALID: "bentuk", IDEMPOTENCY_KEY_REUSED: "kunci-ganda", PAYLOAD_TOO_LARGE: "terlalu-besar" };
+const RAW_TEXT_MAX = 4_000;
+const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+/** Teks aman untuk JSONB: tanpa NUL, surrogate tunggal diganti U+FFFD. */
+const safeText = (v: string) => v.replace(/\u0000/g, "").replace(LONE, "\uFFFD");
+function sanitize(v: unknown, depth = 0): unknown {
+  if (typeof v === "string") return safeText(v).slice(0, 5_000);
+  if (depth > 6) return null;
+  if (Array.isArray(v)) return v.slice(0, 60).map((x) => sanitize(x, depth + 1));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as Record<string, unknown>).slice(0, 60).map(([k, x]) => [safeText(k).slice(0, 100), sanitize(x, depth + 1)]));
+  return v;
+}
+
+/**
+ * Catat penolakan yang terjadi SEBELUM penjualan lolos skema (bentuk data, kunci idempotensi dipakai ulang dengan isi beda, badan terlalu besar) ke kotak Pengecualian
+ * bersumber LMS. Badan disimpan apa adanya bila JSON objek (ditandai `_lms: true`, data pribadi `buyer`/`company` ikut retensi #120), selain itu hanya potongan teks awal
+ * (`_rawText`, juga dikaburkan oleh retensi). Kunci baris: `<kunci idempotensi atau lms-raw:<sha>>#<jenis>` — tidak menimpa pengecualian bisnis transaksi yang sama.
+ * Tidak dapat diproses ulang (`LMS_RAW_REASONS`): Finance mencatat manual lalu Tandai selesai. Tidak pernah melempar.
+ */
+export async function recordLmsRawRejection(principal: MachinePrincipal, r: { reason: "PAYLOAD_INVALID" | "IDEMPOTENCY_KEY_REUSED" | "PAYLOAD_TOO_LARGE"; message: string; rawBody: string; idempotencyKey: string }): Promise<void> {
+  try {
+    let parsed: unknown = null;
+    if (r.reason !== "PAYLOAD_TOO_LARGE") { try { parsed = JSON.parse(r.rawBody); } catch { parsed = null; } }
+    const obj = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (sanitize(parsed) as Record<string, unknown>) : null;
+    const body = obj ? { ...obj, _lms: true } : { _lms: true, _rawText: safeText(r.rawBody.slice(0, RAW_TEXT_MAX)) };
+    const keyOk = /^lms-tx:[1-9][0-9]{0,17}(:r[1-9][0-9]{0,5})?$/.test(r.idempotencyKey);
+    const base = keyOk ? r.idempotencyKey : `lms-raw:${createHash("sha256").update(r.rawBody).digest("hex").slice(0, 16)}`;
+    const orderId = typeof obj?.order_id === "string" && obj.order_id.trim() ? clip(obj.order_id.trim(), 100) : "(tidak terbaca)";
+    const error = new AppError("VALIDATION", r.message.slice(0, 2_000), undefined, { reason: r.reason });
+    await recordIntegrationException(prisma, {
+      clientId: principal.clientId, requestId: principal.requestId, externalId: `${base}#${RAW_SUFFIX[r.reason]}`, orderId, requestBody: body, error,
+      source: {
+        reasonOf: () => r.reason, label: (x) => (isLmsExceptionReason(x) ? LMS_EXCEPTION_REASONS[x].label : x),
+        invoiceKey: { externalSource: LMS_SOURCE, externalRef: typeof obj?.lms_transaction_id === "number" ? String(obj.lms_transaction_id) : "-" },
+      },
+    });
+  } catch (err) {
+    console.error("[integration] gagal mencatat penolakan mentah LMS:", err);
+  }
 }

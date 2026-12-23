@@ -102,6 +102,24 @@ export const LMS_EXCEPTION_REASONS = {
     "Periksa tanggal go-live kredensial LMS (Pengaturan → Integrasi): bila keliru (mis. backfill bulan yang belum ditutup, #125), Administrator mengoreksinya lalu klik Proses ulang. Bila benar (penjualan sebelum buku/integrasi berjalan), catat manual sesuai SOP Finance lalu klik Tandai selesai beserta alasannya.",
     true,
   ),
+  PAYLOAD_INVALID: reason(
+    "Kiriman LMS tidak terbaca (bentuk data)",
+    "Kiriman penjualan dari LMS tidak sesuai bentuk kontrak (mis. email pembeli tidak lolos validasi, nama terlalu panjang, lebih dari 50 item, atau JSON rusak), sehingga tidak dapat diproses. Penjualannya mungkin sudah dibayar.",
+    "Proses ulang tidak tersedia untuk jenis ini. Periksa isi kiriman di bawah dan transaksi di admin LMS/dasbor Midtrans; catat penjualan manual bila sah, lalu klik Tandai selesai beserta alasannya. Laporkan ke pengembang LMS bila berulang.",
+    false,
+  ),
+  IDEMPOTENCY_KEY_REUSED: reason(
+    "Kunci kiriman LMS dipakai ulang dengan isi berbeda",
+    "LMS mengirim ulang dengan kunci idempotensi yang sama (lms-tx:<id> atau :r<n>) tetapi isinya berbeda dari kiriman pertama, sehingga FMS menolaknya tanpa memproses.",
+    "Proses ulang tidak tersedia untuk jenis ini. Bandingkan dengan penjualan yang sudah tercatat (bila ada); bila perlu dicatat, catat manual atau minta LMS mengirim ulang dengan kunci :r<n> baru, lalu klik Tandai selesai beserta alasannya.",
+    false,
+  ),
+  PAYLOAD_TOO_LARGE: reason(
+    "Kiriman LMS terlalu besar",
+    "Kiriman penjualan dari LMS melebihi batas ukuran FMS (1 MB), sehingga tidak diproses. Yang tersimpan hanya potongan awal kiriman.",
+    "Proses ulang tidak tersedia untuk jenis ini. Periksa transaksi di admin LMS, catat manual bila sah, lalu klik Tandai selesai beserta alasannya; laporkan ke pengembang LMS.",
+    false,
+  ),
   SETTLED_BY_CREDIT_NOTE: reason(
     "Sisa tagihan sudah habis oleh nota kredit",
     "Invoice penjualan ini sudah punya nota kredit sehingga pembayaran tidak dapat dicatat otomatis.",
@@ -112,6 +130,9 @@ export const LMS_EXCEPTION_REASONS = {
 
 export type LmsExceptionReason = keyof typeof LMS_EXCEPTION_REASONS;
 export const LMS_EXCEPTION_REASON_IDS = Object.keys(LMS_EXCEPTION_REASONS) as LmsExceptionReason[];
+/** Alasan yang dicatat dari badan MENTAH (sebelum/tanpa lolos skema): tidak dapat diproses ulang — Finance mencatat manual lalu Tandai selesai. */
+export const LMS_RAW_REASONS: ReadonlySet<string> = new Set(["PAYLOAD_INVALID", "IDEMPOTENCY_KEY_REUSED", "PAYLOAD_TOO_LARGE"]);
+
 export const isLmsExceptionReason = (v: unknown): v is LmsExceptionReason => typeof v === "string" && Object.hasOwn(LMS_EXCEPTION_REASONS, v);
 
 /** Keterangan alasan untuk baris pengecualian LMS; kode di luar katalog (mis. Proses ulang yang gagal karena alasan lain) tetap punya keterangan. */

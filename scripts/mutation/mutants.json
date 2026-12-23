@@ -3242,5 +3242,44 @@
         "file": "tests/integration/lms-pkp-switch.test.ts"
       }
     ]
+  },
+  {
+    "id": "LMS-R2-413-sig",
+    "why": "penolakan 413 dicatat ke kotak walau tanda tangan tidak sah",
+    "file": "src/server/integration/machine-route.ts",
+    "find": "        if (good) {\n",
+    "replace": "        if (true) {\n",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-raw-rejections.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R2-schema",
+    "why": "penolakan bentuk data LMS tidak lagi dicatat ke kotak Pengecualian",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "if (e instanceof ZodError || e instanceof AppError) {",
+    "replace": "if (false) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-raw-rejections.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R2-rawtext-retention",
+    "why": "potongan teks mentah tidak dikaburkan retensi #120",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "WHEN e.\"requestBody\" ? '_rawText' THEN",
+    "replace": "WHEN false THEN",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-raw-rejections.test.ts"
+      }
+    ]
   }
 ]

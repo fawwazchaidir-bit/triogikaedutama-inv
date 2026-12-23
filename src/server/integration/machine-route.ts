@@ -46,7 +46,16 @@ export interface MachineRouteOptions {
   scope?: IntegrationScope;
   /** Wajib Idempotency-Key untuk metode penulis (bawaan benar). Matikan hanya untuk endpoint yang memang murni-baca. */
   idempotent?: boolean;
+  /**
+   * [LMS-R2, audit PR #15 T15-2] Kait OPSIONAL untuk penolakan di lapisan mesin yang terjadi SEBELUM handler, atas permintaan yang tanda tangannya SAH: `IDEMPOTENCY_KEY_REUSED`
+   * dan `PAYLOAD_TOO_LARGE` (badan ≤ 5 MB dibaca untuk memeriksa tanda tangan; lebih besar dari itu tidak dicatat). Dipakai endpoint `lms-sales` untuk mencatat penolakan ke kotak
+   * Pengecualian. Tanpa kait: perilaku persis seperti sebelumnya. Galat di dalam kait tidak pernah mengubah jawaban.
+   */
+  onRejected?: (r: { principal: MachinePrincipal; code: "IDEMPOTENCY_KEY_REUSED" | "PAYLOAD_TOO_LARGE"; message: string; rawBody: string; idempotencyKey: string }) => Promise<void>;
 }
+
+/** Batas badan yang masih dibaca untuk memeriksa tanda tangan penolakan 413 (hanya rute ber-kait `onRejected`). */
+const REJECTION_BODY_CAP = 5_000_000;
 
 const MAX_BODY_BYTES = 1_000_000;
 const STALE_IN_PROGRESS_MS = 120_000;
@@ -108,9 +117,25 @@ async function process<P>(
 
   // 3. Badan mentah (dibaca SEKALI; ditandatangani apa adanya).
   const declared = Number(h.get("content-length") ?? 0);
-  if (declared > MAX_BODY_BYTES) throw new MachineError(413, "PAYLOAD_TOO_LARGE", "Isi permintaan terlalu besar.");
+  const tooLarge = async (body: string | null): Promise<never> => {
+    // [LMS-R2] Rute ber-kait: catat penolakan 413 hanya bila tanda tangannya sah (pihak luar tidak dapat menulis ke kotak Pengecualian).
+    if (opts.onRejected && body !== null) {
+      const c = await prisma.apiClient.findUnique({ where: { keyId } }).catch(() => null);
+      if (c && c.isActive) {
+        const canon = canonicalString({ method, path: url.pathname, query: url.searchParams, timestamp, nonce, body });
+        let good = safeEqualHex(signCanonical(deriveSecret(c.id, c.secretVersion), canon), signature);
+        if (c.prevSecretVersion && c.prevValidUntil && c.prevValidUntil.getTime() > Date.now()) good = safeEqualHex(signCanonical(deriveSecret(c.id, c.prevSecretVersion), canon), signature) || good;
+        if (good) {
+          const p: MachinePrincipal = { clientId: c.id, keyId: c.keyId, name: c.name, scopes: c.scopes.filter(isScope), ip: meta.ip, userAgent: meta.userAgent, requestId };
+          await opts.onRejected({ principal: p, code: "PAYLOAD_TOO_LARGE", message: "Isi permintaan terlalu besar.", rawBody: body, idempotencyKey: h.get(HEADER.idempotency) ?? "" }).catch(() => undefined);
+        }
+      }
+    }
+    throw new MachineError(413, "PAYLOAD_TOO_LARGE", "Isi permintaan terlalu besar.");
+  };
+  if (declared > MAX_BODY_BYTES) return tooLarge(opts.onRejected && declared <= REJECTION_BODY_CAP && !SAFE.has(method) ? await req.text() : null);
   const rawBody = SAFE.has(method) ? "" : await req.text();
-  if (Buffer.byteLength(rawBody) > MAX_BODY_BYTES) throw new MachineError(413, "PAYLOAD_TOO_LARGE", "Isi permintaan terlalu besar.");
+  if (Buffer.byteLength(rawBody) > MAX_BODY_BYTES) return tooLarge(Buffer.byteLength(rawBody) <= REJECTION_BODY_CAP ? rawBody : null);
 
   // 4. Tanda tangan. Kunci tak dikenal/dicabut tetap menghitung HMAC (waktu seragam) lalu gagal dengan jawaban yang sama.
   const client = await prisma.apiClient.findUnique({ where: { keyId } });
@@ -203,7 +228,10 @@ async function process<P>(
     if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
     const prev = await prisma.apiIdempotency.findUnique({ where: { clientId_key: { clientId: client.id, key: idemKey } } });
     if (!prev) throw new MachineError(409, "IDEMPOTENCY_IN_PROGRESS", "Permintaan dengan kunci yang sama sedang diproses. Coba lagi sebentar.", undefined, { "Retry-After": "2" });
-    if (prev.requestHash !== requestHash) throw new MachineError(422, "IDEMPOTENCY_KEY_REUSED", "Idempotency-Key ini sudah dipakai untuk permintaan yang isinya berbeda.");
+    if (prev.requestHash !== requestHash) {
+      await opts.onRejected?.({ principal, code: "IDEMPOTENCY_KEY_REUSED", message: "Idempotency-Key ini sudah dipakai untuk permintaan yang isinya berbeda.", rawBody, idempotencyKey: idemKey }).catch(() => undefined);
+      throw new MachineError(422, "IDEMPOTENCY_KEY_REUSED", "Idempotency-Key ini sudah dipakai untuk permintaan yang isinya berbeda.");
+    }
     if (prev.state === "DONE" && prev.responseBody !== null) return jsonResponse(prev.responseStatus ?? 200, prev.responseBody, requestId, { "Idempotent-Replay": "true" });
     // [R7-E7, #120] DONE tetapi jawabannya NULL = jawaban tersimpan sudah dibersihkan pekerja retensi (> 7 hari; jawaban asli selalu objek, tidak pernah NULL). Kunci
     // diperlakukan KEDALUWARSA, persis seperti baris yang dihapus `pruneIntegrationLogs`: diambil alih atomik (isi permintaan sudah dicek sama lewat `requestHash` di atas) lalu

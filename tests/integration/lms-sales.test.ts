@@ -180,11 +180,12 @@ describe("LMS-F1: idempotensi dan kode respons (kontrak LMS §3, L-7)", () => {
     expect(await prisma.integrationEvent.count()).toBe(0);
   });
 
-  it("galat bentuk → 422 VALIDATION tanpa reason dan tanpa pengecualian", async () => {
-    const r = await postLms(lmsSale({ gross_amount: 0 }));
+  it("galat bentuk → 422 VALIDATION tanpa reason; dicatat ke kotak sebagai PAYLOAD_INVALID (LMS-R2, T15-2)", async () => {
+    const p = lmsSale({ gross_amount: 0 });
+    const r = await postLms(p);
     expect(r.status).toBe(422);
     expect(r.body.error?.reason).toBeUndefined();
-    expect(await prisma.integrationEvent.count()).toBe(0);
+    expect(await prisma.integrationEvent.findMany({ select: { externalId: true, reason: true } })).toEqual([{ externalId: `${keyOf(p)}#bentuk`, reason: "PAYLOAD_INVALID" }]);
   });
 
   it("scope: kredensial web tidak dapat memakai lms-sales (403); kredensial LMS tidak dapat memakai participant-payments (403)", async () => {

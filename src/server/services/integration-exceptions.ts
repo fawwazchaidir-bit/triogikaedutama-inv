@@ -10,7 +10,7 @@ import { writeAudit } from "../audit";
 import type { MachinePrincipal } from "../integration/machine-route";
 import { PAYMENT_WRITE_SCOPE, participantPaymentSchema, processParticipantPayment, scopeMissingError } from "./participant-payments";
 import { describeExceptionReason } from "@/lib/integration/exception-reasons";
-import { describeLmsExceptionReason } from "@/lib/integration/lms-exception-reasons";
+import { LMS_RAW_REASONS, describeLmsExceptionReason } from "@/lib/integration/lms-exception-reasons";
 import { LMS_SALES_SCOPE, lmsSaleSchema } from "@/lib/integration/lms-sales";
 import { lmsExternalId, processLmsSale } from "./lms-sales";
 import { isScope } from "@/lib/integration/scopes";
@@ -66,7 +66,7 @@ const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 /** [LMS-F2] Baris dari penjualan checkout LMS (badan berformat kontrak LMS, `source = lms_checkout`). */
-const isLmsBody = (body: unknown): boolean => rec(body)?.source === "lms_checkout";
+const isLmsBody = (body: unknown): boolean => rec(body)?.source === "lms_checkout" || rec(body)?._lms === true;
 
 /** Ringkasan badan permintaan yang tersimpan — pembaca TOLERAN (baris lama/aneh tidak boleh merusak daftar) dan hanya mengambil field yang boleh tampil. */
 function summarizeBody(body: unknown) {
@@ -103,7 +103,7 @@ function toDto(r: Row): IntegrationExceptionDto {
     resolvedAt: r.resolvedAt?.toISOString() ?? null, resolvedByName: r.resolvedBy?.name ?? null,
     resolution: r.resolution === "PROCESSED" || r.resolution === "DISMISSED" ? r.resolution : null, resolutionNote: r.resolutionNote,
     invoiceId: r.invoiceId, invoiceNumber: r.invoice?.number ?? null,
-    canReprocess: r.status === "OPEN" && !clientRevoked && !clientScopeMissing,
+    canReprocess: r.status === "OPEN" && !clientRevoked && !clientScopeMissing && !(lms && LMS_RAW_REASONS.has(r.reason)),
   };
 }
 
@@ -248,6 +248,9 @@ export async function reprocessIntegrationException(actor: Actor, idRaw: string,
  * tersimpan. Aturan sama dengan web: scope `lms-sales:write` diperiksa ulang, gagal → tetap OPEN (percobaan + 1), sukses → RESOLVED/PROCESSED atas nama manusia.
  */
 async function reprocessLms(actor: Actor, ev: Prisma.IntegrationEventGetPayload<{ include: typeof include & { client: true } }>, reqId: string): Promise<IntegrationReprocessResultDto> {
+  if (LMS_RAW_REASONS.has(ev.reason)) {
+    throw new AppError("CONFLICT", "Pengecualian ini berasal dari kiriman LMS yang tidak lolos bentuk/kunci/ukuran, sehingga tidak dapat diproses ulang. Catat penjualan manual bila sah, lalu klik Tandai selesai beserta alasannya.", undefined, { reason: "NOT_REPROCESSABLE" });
+  }
   if (!ev.client.scopes.includes(LMS_SALES_SCOPE)) {
     throw new AppError("CONFLICT", `Kredensial integrasi "${ev.client.name}" sudah tidak memiliki izin (scope) ${LMS_SALES_SCOPE}, sehingga penjualan ini tidak dapat diproses ulang atas namanya. Administrator dapat mengembalikan izin itu di Pengaturan → Integrasi lalu Proses ulang; bila sudah ditangani di luar jalur otomatis, klik Tandai selesai beserta alasannya.`, undefined, { reason: "CLIENT_SCOPE_MISSING" });
   }
