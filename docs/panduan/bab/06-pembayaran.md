@@ -24,6 +24,8 @@ Setelah dicatat, status pembayaran berubah otomatis dan uang masuk ke buku kas a
 
 **Aturan tanggal dan saldo awal:** tanggal uang diterima boleh lebih awal dari tanggal invoice, tetapi **tidak boleh sebelum saldo awal rekening** (ditolak; pilih rekening/tanggal yang benar). Bila tanggalnya **sama dengan tanggal saldo awal**, centang konfirmasi bahwa saldo awal belum memuat transaksi hari itu — supaya tidak terhitung dua kali.
 
+**Akun Midtrans ("Midtrans (dalam penyelesaian)") hanya untuk pelunasan invoice asal website.** Akun ini adalah akun penampung payment gateway (keputusan CEO #108): uang peserta website masuk ke sana lewat sistem dan keluar lewat Transfer ke bank. Karena itu pembayaran yang Anda catat **manual** ke akun ini hanya boleh untuk **invoice asal website** (mis. pelunasan peserta yang belum otomatis). Pada invoice yang dibuat di sistem ini, memilih akun Midtrans di *Diterima di* membuat **Simpan** ditolak dengan pesan merah di bawah kolom itu: *"…" adalah akun penampung payment gateway: hanya invoice asal website yang boleh dicatat pembayarannya ke sini (keputusan CEO #145). Pilih rekening bank tempat uang benar-benar masuk.* Pilih rekening bank atau kas tempat uang itu benar-benar masuk. Hal yang sama berlaku bagi **DP** yang dibukukan saat invoice diajukan atau diterbitkan (ganti akun penerima DP pada draft lewat **Edit draft**). Selisih pencairan Midtrans bukan pembayaran invoice: dicatat sebagai entri kas (Bab {{ref:8.3}}).
+
 {{fig:pay-recorded}}
 
 ### Bukti pembayaran: Lihat atau Unduh

@@ -545,6 +545,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <p>Setelah dicatat, status pembayaran berubah otomatis dan uang masuk ke buku kas akun yang dipilih.</p>
 <p><strong>Akun penerima tidak terpilih sendiri.</strong> Kolom <em>Diterima di</em> dimulai kosong dan <strong>Simpan</strong> baru aktif setelah Anda memilih rekening yang benar-benar menerima uang. Tombol <strong>Pakai saran</strong> hanya mengisi bank (Transfer/QRIS/VA) atau kas (Tunai) bawaan. Bila ada pembayaran/DP lain yang sudah tercatat pada invoice itu, daftarnya tampil di dalam dialog agar tidak tercatat dua kali.</p>
 <p><strong>Aturan tanggal dan saldo awal:</strong> tanggal uang diterima boleh lebih awal dari tanggal invoice, tetapi <strong>tidak boleh sebelum saldo awal rekening</strong> (ditolak; pilih rekening/tanggal yang benar). Bila tanggalnya <strong>sama dengan tanggal saldo awal</strong>, centang konfirmasi bahwa saldo awal belum memuat transaksi hari itu — supaya tidak terhitung dua kali.</p>
+<p><strong>Akun Midtrans (&quot;Midtrans (dalam penyelesaian)&quot;) hanya untuk pelunasan invoice asal website.</strong> Akun ini adalah akun penampung payment gateway (keputusan CEO #108): uang peserta website masuk ke sana lewat sistem dan keluar lewat Transfer ke bank. Karena itu pembayaran yang Anda catat <strong>manual</strong> ke akun ini hanya boleh untuk <strong>invoice asal website</strong> (mis. pelunasan peserta yang belum otomatis). Pada invoice yang dibuat di sistem ini, memilih akun Midtrans di <em>Diterima di</em> membuat <strong>Simpan</strong> ditolak dengan pesan merah di bawah kolom itu: <em>&quot;…&quot; adalah akun penampung payment gateway: hanya invoice asal website yang boleh dicatat pembayarannya ke sini (keputusan CEO #145). Pilih rekening bank tempat uang benar-benar masuk.</em> Pilih rekening bank atau kas tempat uang itu benar-benar masuk. Hal yang sama berlaku bagi <strong>DP</strong> yang dibukukan saat invoice diajukan atau diterbitkan (ganti akun penerima DP pada draft lewat <strong>Edit draft</strong>). Selisih pencairan Midtrans bukan pembayaran invoice: dicatat sebagai entri kas (Bab 7.3).</p>
 <figure id="fig-pay-recorded"><figcaption class="ft">Gambar 44 — Setelah pembayaran dicatat</figcaption><img src="img/pay-recorded.jpg" alt="Setelah pembayaran dicatat" ><p class="cap">Status pembayaran berubah otomatis (Belum Dibayar → Dibayar Sebagian → Lunas). Pembayaran masuk ke buku kas akun yang dipilih.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Status pembayaran.</span></li><li value="2"><span class="n">2</span><span>Daftar pembayaran (termasuk DP) beserta pencatatnya.</span></li><li value="3"><span class="n">3</span><span>Sisa tagihan terkini.</span></li><li value="4"><span class="n">4</span><span>Bukti pembayaran: Lihat membuka di tab baru, Unduh menyimpan berkas.</span></li></ol></figure>
 
 
@@ -659,6 +660,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <li>Lampirkan bukti. <strong>Wajib</strong> bila nominal di atas Rp 1.000.000.</li>
 <li><strong>Simpan</strong>.</li>
 </ol>
+<p><strong>Dibayar dari akun Midtrans?</strong> Akun &quot;Midtrans (dalam penyelesaian)&quot; adalah akun penampung payment gateway: pengeluaran manual dari akun itu hanya boleh berkategori <strong>6-1800 Administrasi &amp; Biaya Bank</strong> (selisih pencairan yang <strong>kurang</strong>, keputusan CEO #109 dan #145). Kategori lain ditolak saat <strong>Simpan</strong>, dengan pesan merah di bawah <em>Kategori</em> dan <em>Dibayar dari</em>; pilih rekening bank atau kas yang sebenarnya membayar.</p>
 <figure id="fig-exp-proof-required"><figcaption class="ft">Gambar 58 — Bukti wajib untuk pengeluaran di atas Rp1 juta</figcaption><img src="img/exp-proof-required.jpg" alt="Bukti wajib untuk pengeluaran di atas Rp1 juta" ><p class="cap">Pengeluaran lebih dari Rp1.000.000 tidak dapat disimpan tanpa bukti (nota/kuitansi). Di bawah itu bukti opsional tetapi dianjurkan.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Pesan: bukti wajib.</span></li></ol></figure>
 
 
@@ -717,7 +719,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <li>Pemberitahuan di atas halaman: <strong>saldo negatif</strong> (merah; periksa penerimaan yang belum dicatat atau salah input), <strong>pembayaran invoice lama yang belum dialokasikan ke akun</strong> (kuning; pembayaran baru wajib berakun sehingga peringatan ini hanya untuk data lama), dan <strong>entri menunggu persetujuan</strong> (biru; belum dihitung dalam saldo).</li>
 </ul>
 <h2 id="s-49">7.2 Transfer antar akun</h2>
-<p>Memindahkan dana antar kas/bank (mis. isi kas kecil). Total kas tidak berubah dan laba rugi tidak terpengaruh. Transfer <strong>langsung berlaku</strong> tanpa persetujuan.</p>
+<p>Memindahkan dana antar kas/bank (mis. isi kas kecil). Total kas tidak berubah dan laba rugi tidak terpengaruh. Transfer <strong>langsung berlaku</strong> tanpa persetujuan. Transfer dari atau ke akun Midtrans (&quot;Midtrans (dalam penyelesaian)&quot;, akun penampung payment gateway) <strong>tidak dibatasi</strong>: pencairan Midtrans ke rekening bank dicatat di sini, begitu pula pembalikannya. Uang antar-rekening <strong>tidak</strong> dicatat sebagai entri kas pada akun Midtrans (ditolak; keputusan CEO #145).</p>
 <figure id="fig-cash-transfer"><figcaption class="ft">Gambar 64 — Formulir transfer antar akun</figcaption><img src="img/cash-transfer.jpg" alt="Formulir transfer antar akun" ><p class="cap">Total kas tidak berubah dan laba rugi tidak terpengaruh. Transfer langsung berlaku (tanpa persetujuan).</p><ol class="legend"><li value="1"><span class="n">1</span><span>Tanggal transfer (tidak boleh melewati hari ini).</span></li><li value="2"><span class="n">2</span><span>Jumlah yang dipindahkan.</span></li><li value="3"><span class="n">3</span><span>Akun sumber dana.</span></li><li value="4"><span class="n">4</span><span>Akun tujuan (harus berbeda dari sumber).</span></li><li value="5"><span class="n">5</span><span>Catatan opsional.</span></li><li value="6"><span class="n">6</span><span>Simpan.</span></li></ol></figure>
 
 
@@ -735,6 +737,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 <p>Untuk uang masuk yang <strong>bukan</strong> pembayaran invoice (bunga, jasa giro, hibah).</p>
 <ul>
 <li>Kategori terbatas pada akun pendapatan; arah otomatis <em>Masuk</em>; entri <strong>menunggu persetujuan</strong> Finance Manager dan belum dihitung dalam saldo sampai disetujui.</li>
+<li><strong>Akun Midtrans:</strong> pada akun penampung payment gateway (&quot;Midtrans (dalam penyelesaian)&quot;) penerimaan manual hanya boleh berkategori <strong>4-2100 Pendapatan Lain-lain</strong> — selisih pencairan yang <strong>lebih</strong> (keputusan CEO #109 dan #145). Kategori lain ditolak saat <strong>Simpan</strong> dengan pesan merah di bawah <em>Kategori</em> dan <em>Akun kas/bank</em>; pilih rekening bank atau kas yang sebenarnya menerima uang.</li>
 <li>Perlindungan dari entri ganda (kirim ulang aman, pengajuan yang dibatalkan tidak hidup lagi, peringatan entri serupa) sama dengan pengeluaran — lihat bagian 6.4.</li>
 <li>Penerimaan lain juga <strong>dibandingkan dengan DP dan pembayaran invoice</strong> (rekening, nominal uang, dan tanggal ±7 hari sama): bila serupa, penyimpanan ditahan dan catatan yang sudah ada ditampilkan; lanjutkan hanya dengan konfirmasi dan alasan (lihat Bab 5, perlindungan pembayaran ganda).</li>
 </ul>
@@ -1153,7 +1156,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 
 
 <h2 id="s-92">14.4 Keuangan</h2>
-<p>Akun kas/bank, saldo awal, dan bagan akun. Bila akun kas belum ada, menu Kas &amp; Bank memintanya dibuat Administrator. Akun bagan yang sudah dipakai akun penampung payment gateway (Midtrans) tidak dapat dipakai akun kas/bank baru; bila Administrator menyampaikan penolakan itu, itu aturan sistem (saldo Midtrans tidak boleh bercampur), bukan kesalahan data.</p>
+<p>Akun kas/bank, saldo awal, dan bagan akun. Bila akun kas belum ada, menu Kas &amp; Bank memintanya dibuat Administrator. Akun bagan yang sudah dipakai akun penampung payment gateway (Midtrans) tidak dapat dipakai akun kas/bank baru; bila Administrator menyampaikan penolakan itu, itu aturan sistem (saldo Midtrans tidak boleh bercampur), bukan kesalahan data. Hal serupa berlaku pada akun Midtrans itu sendiri: saldo awal dan tanggal saldo awalnya tidak dapat diubah sesudah ditetapkan sebagai akun penampung, dan entri kas serta pembayaran manual padanya dibatasi (keputusan CEO #145; Bab 7.3 dan 5.1).</p>
 <figure id="fig-set-finance"><figcaption class="ft">Gambar 101 — Pengaturan: Keuangan</figcaption><img src="img/set-finance.jpg" alt="Pengaturan: Keuangan" ><p class="cap">Akun kas/bank beserta saldo awal dan bagan akun. Finance Manager dan Staf Administrasi Keuangan hanya melihat; Administrator mengelola.</p><ol class="legend"><li value="1"><span class="n">1</span><span>Bagian pengaturan yang terlihat untuk peran Anda.</span></li></ol></figure>
 
 
@@ -3308,6 +3311,26 @@ Membalik entri yang sudah berlaku adalah wewenang Finance Manager — minta Fina
 <td>“ID permintaan ini sudah dipakai untuk pembayaran lain”</td>
 <td>Isian diubah setelah pengiriman yang terputus (mungkin sudah tersimpan)</td>
 <td>Periksa daftar pembayaran invoice; bila belum ada, tutup dialog dan catat ulang dari awal</td>
+</tr>
+<tr>
+<td>“Akun penampung &quot;…&quot;: hanya kategori 4-2100 (uang masuk) atau 6-1800 (uang keluar) untuk selisih pencairan (keputusan CEO #145). Pilih kategori itu, atau pilih akun kas/bank lain.” (di bawah <em>Kategori</em>; di bawah <em>Dibayar dari</em> / <em>Akun kas/bank</em> tampil pesan pendamping: “&quot;…&quot; adalah akun penampung payment gateway: entri manual hanya untuk selisih pencairan (4-2100 masuk / 6-1800 keluar; keputusan CEO #145). Pilih akun kas/bank lain, atau catat uang antar-rekening lewat Transfer.”)</td>
+<td>Entri kas (pengeluaran, penerimaan, setoran pajak, pembayaran tagihan pemasok, atau entri dari mutasi bank) dicatat pada akun Midtrans (&quot;Midtrans (dalam penyelesaian)&quot;, akun penampung payment gateway) dengan kategori selain 4-2100 (masuk) atau 6-1800 (keluar)</td>
+<td>Pilih kategori selisih pencairan (4-2100 uang masuk; 6-1800 uang keluar), atau pilih rekening bank/kas yang sebenarnya menerima atau membayar. Uang antar-rekening dicatat lewat <strong>Transfer</strong>, bukan entri kas. Salah catat: minta Finance Manager membalikkan entri itu, lalu catat ulang pada kategori yang benar (Koreksi kategori pada akun ini ditolak)</td>
+</tr>
+<tr>
+<td>“Pada akun penampung 6-1800 hanya untuk uang keluar (keputusan CEO #145).” (di bawah <em>Arah</em>; 4-2100 hanya untuk uang masuk)</td>
+<td>Kategori selisih pencairan dipilih dengan arah terbalik pada akun Midtrans</td>
+<td>Samakan arah: 4-2100 = masuk (selisih lebih), 6-1800 = keluar (selisih kurang)</td>
+</tr>
+<tr>
+<td>“&quot;…&quot; adalah akun penampung payment gateway: hanya invoice asal website yang boleh dicatat pembayarannya ke sini (keputusan CEO #145). Pilih rekening bank tempat uang benar-benar masuk.” (di bawah <em>Diterima di</em>)</td>
+<td>Pembayaran manual pada invoice yang dibuat di sistem ini dicatat ke akun Midtrans; akun itu hanya untuk invoice asal website</td>
+<td>Pilih rekening bank atau kas tempat uang benar-benar masuk. Pelunasan manual peserta <strong>website</strong> pada invoice pesanannya tetap boleh ke akun Midtrans</td>
+</tr>
+<tr>
+<td>“Akun &quot;…&quot; adalah akun penampung payment gateway (keputusan CEO #108): Down Payment (DP) yang dibukukan saat invoice diterbitkan hanya boleh pada invoice asal website … Ganti akun penerima DP pada draft invoice: staf lewat Edit draft; bila invoice sedang diajukan, Finance Manager memakai Kembalikan ke staff agar staf menggantinya.” (di dalam dialog <strong>Ajukan untuk verifikasi</strong> atau <strong>Setujui &amp; terbitkan invoice</strong>, atau toast saat menyimpan dan mengajukan; tanpa pesan di bawah kolom DP)</td>
+<td><em>Diterima di</em> pada DP draft invoice adalah akun Midtrans, padahal invoicenya dibuat di sistem ini</td>
+<td>Staf: <strong>Edit draft</strong>, ganti akun penerima DP ke rekening bank tempat uang benar-benar masuk, lalu ajukan lagi. Finance Manager: <strong>Kembalikan ke staff</strong> agar staf menggantinya. Invoice tetap draft dan nomornya belum terpakai</td>
 </tr>
 <tr>
 <td>Tombol <strong>Aktifkan notifikasi desktop</strong> nonaktif</td>

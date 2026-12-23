@@ -24,7 +24,7 @@ Saldo = saldo awal (diinput Administrator) + seluruh mutasi **berlaku** sejak ta
 
 ## 8.2 Transfer antar akun
 
-Memindahkan dana antar kas/bank (mis. isi kas kecil). Total kas tidak berubah dan laba rugi tidak terpengaruh. Transfer **langsung berlaku** tanpa persetujuan.
+Memindahkan dana antar kas/bank (mis. isi kas kecil). Total kas tidak berubah dan laba rugi tidak terpengaruh. Transfer **langsung berlaku** tanpa persetujuan. Transfer dari atau ke akun Midtrans ("Midtrans (dalam penyelesaian)", akun penampung payment gateway) **tidak dibatasi**: pencairan Midtrans ke rekening bank dicatat di sini, begitu pula pembalikannya. Uang antar-rekening **tidak** dicatat sebagai entri kas pada akun Midtrans (ditolak; keputusan CEO #145).
 
 {{fig:cash-transfer}}
 
@@ -48,6 +48,7 @@ Untuk uang masuk yang **bukan** pembayaran invoice (bunga, jasa giro, hibah).
 <!--role:FINANCE-->
 - Anda dapat memilih kategori non-operasional (modal, prive, pinjaman, aset); entri **langsung berlaku**. Penerimaan yang diajukan Staf Administrasi Keuangan terbatas pada akun pendapatan dan menunggu persetujuan Anda.
 <!--/role-->
+- **Akun Midtrans:** pada akun penampung payment gateway ("Midtrans (dalam penyelesaian)") penerimaan manual hanya boleh berkategori **4-2100 Pendapatan Lain-lain** — selisih pencairan yang **lebih** (keputusan CEO #109 dan #145). Kategori lain ditolak saat **Simpan** dengan pesan merah di bawah *Kategori* dan *Akun kas/bank*; pilih rekening bank atau kas yang sebenarnya menerima uang.
 - Perlindungan dari entri ganda (kirim ulang aman, pengajuan yang dibatalkan tidak hidup lagi, peringatan entri serupa) sama dengan pengeluaran — lihat bagian {{ref:7.4b}}.
 - Penerimaan lain juga **dibandingkan dengan DP dan pembayaran invoice** (rekening, nominal uang, dan tanggal ±7 hari sama): bila serupa, penyimpanan ditahan dan catatan yang sudah ada ditampilkan; lanjutkan hanya dengan konfirmasi dan alasan (lihat Bab {{ref:6}}, perlindungan pembayaran ganda).
 
