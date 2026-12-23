@@ -6,8 +6,8 @@
 #   cd /opt/fms-staging && bash scripts/staging/pulihkan-backup-produksi.sh /srv/backup-produksi/trilogika_20261228_013000.dump
 #
 # Database staging `trilogika_invoice` DIHAPUS dan dibuat ulang (staging = data yang boleh dibuang). Tidak menyentuh produksi apa pun:
-# arsip dibaca dari disk server staging. pg_restore memakai PostgreSQL 16 di kontainer `db` (bukan image alat — lihat USULAN U-6:
-# klien PostgreSQL di image alat versi 15 tidak dapat membaca arsip PostgreSQL 16).
+# arsip dibaca dari disk server staging. pg_restore memakai PostgreSQL 16 di kontainer `db`, sehingga tidak bergantung pada versi klien di image
+# alat (sebelum hotfix U-6 / #142 image alat memakai klien 15 yang tidak dapat membaca arsip PostgreSQL 16).
 source "$(dirname "$0")/_umum.sh"
 pastikan_staging
 

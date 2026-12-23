@@ -156,9 +156,16 @@ docker compose run --rm --no-deps migrate npm run -s db:reconcile | tail -2     
 (`fms-staging-migrate` = nama image alat; diturunkan dari nama folder `/opt/fms-staging`. Smoke dijalankan dengan jaringan host agar
 `127.0.0.1:3000` adalah aplikasi — smoke hanya menerima HTTP untuk localhost.)
 
-Lalu hapus `ADMIN_PASSWORD` dari `.env` (`nano .env`). **Catatan penting:** layanan `backup` bawaan compose **sengaja tidak dinyalakan** di staging
-(`up -d db app`): dengan image saat ini ia gagal (`pg_dump: server version mismatch`, lihat [USULAN-KEPUTUSAN.md](USULAN-KEPUTUSAN.md) U-6).
-Backup staging memakai cara di langkah 15.
+Lalu hapus `ADMIN_PASSWORD` dari `.env` (`nano .env`). Nyalakan backup harian staging (layanan `backup` bawaan compose):
+
+```bash
+docker compose up -d backup && sleep 20 && docker compose logs --tail 3 backup     # "[backup] OK — …, sha256 tersimpan."
+docker compose exec backup pg_dump --version                                      # PostgreSQL 16.x (hotfix U-6, PR #18, #142)
+```
+
+Sejak `main` memuat hotfix U-6 (`cc7cecb`, keputusan #142) image alat memakai klien PostgreSQL 16, sehingga layanan `backup` dan
+`npm run db:restore` bekerja terhadap `postgres:16` dan berkas `.sha256` memakai nama berkas saja. (Diuji 23 Des di stack staging uji:
+`[backup] OK`, `sha256sum -c` dari host `OK`.) Skrip staging tetap memulihkan lewat kontainer `db` agar tidak bergantung pada image.
 
 ## 7. Batasi akses: hanya tim (IP + password pintu)
 
@@ -195,9 +202,10 @@ ls -la /srv/backup-produksi/                     # .dump dan .dump.sha256
 ```
 
 **Catatan hasil cek produksi 23 Des 2026** (USULAN U-6, pembaruan): backup harian produksi sehat (`/opt/trilogika-invoice/backups`, ±10.24 WIB) karena
-`Dockerfile` di server ditambal lokal. Di server produksi **jangan pernah** menjalankan `git reset --hard`, `git stash`, atau `git checkout -- .` — tambalan
-itu hilang dan backup kembali gagal tanpa tanda. Berkas `.sha256` produksi mencatat jalur `/backups/…` (jalur di dalam kontainer): `sha256sum -c` dari host
-memang gagal "No such file" walau arsip utuh; skrip staging membandingkan nilai hash-nya saja. Salinan backup FMS ke luar server **belum ada** — lihat U-6 (C).
+`Dockerfile` di server ditambal lokal; isi tambalan yang sama kini ada di `main` (PR #18, #142). Di server produksi **jangan pernah** menjalankan
+`git reset --hard`, `git stash`, atau `git checkout -- .`, dan deploy berikutnya mengikuti [DEPLOYMENT.md](DEPLOYMENT.md) §6a. Berkas `.sha256` produksi
+yang dibuat sebelum hotfix terpasang mencatat jalur `/backups/…` (di dalam kontainer): `sha256sum -c` dari host gagal "No such file" walau arsip utuh;
+skrip staging membandingkan nilai hash-nya saja. Salinan backup ke luar server: PR #19 (#141).
 
 Backup berisi data pribadi asli: berkas di `/srv/backup-produksi` hanya untuk pemulihan, jangan disalin ke laptop/drive bersama.
 
@@ -317,7 +325,7 @@ Review manusia (#140a) dicatat bersamaan dengan UAT.
 
 | Kebutuhan | Perintah (dari `/opt/fms-staging`) |
 |---|---|
-| Backup harian staging (cron `crontab -e`) | `30 2 * * * cd /opt/fms-staging && docker compose exec -T db pg_dump -U trilogika -Fc --no-owner --no-privileges trilogika_invoice > /srv/backup-staging/staging_$(date +\%F).dump 2>>/srv/backup-staging/gagal.log` (buat folder dulu: `sudo mkdir -p /srv/backup-staging && sudo chown $USER /srv/backup-staging`) |
+| Backup harian staging | layanan `backup` (langkah 6) → `./backups`, retensi `BACKUP_KEEP_DAYS`; cek: `docker compose logs --tail 3 backup` |
 | Rekonsiliasi harian (cron) | `0 3 * * * cd /opt/fms-staging && docker compose run --rm --no-deps migrate npm run -s db:reconcile >> /srv/backup-staging/reconcile.log 2>&1` |
 | Lihat log aplikasi | `docker compose logs -f app` (Ctrl+C untuk keluar) |
 | Kode `main` diperbarui (deploy ke staging) | `git fetch origin && git checkout <SHA-baru> && docker compose build && docker compose up -d db app` → reconcile → smoke. Catat SHA. |
@@ -329,7 +337,7 @@ Review manusia (#140a) dicatat bersamaan dengan UAT.
 | Gejala | Arti & tindakan |
 |---|---|
 | Skrip: `APP_URL … tidak memuat kata 'staging'` / `Penanda STAGING=ya tidak ada` | Pagar pengaman: Anda tidak di folder staging atau `.env` belum lengkap (langkah 5). |
-| `pg_dump: server version mismatch` di log `backup` | Diketahui (U-6). Di staging layanan `backup` tidak dipakai; gunakan langkah 15. |
+| `pg_dump: server version mismatch` di log `backup` | Image dibangun dari kode sebelum hotfix U-6 (`main` < `cc7cecb`). `git log -1` harus ≥ `cc7cecb`, lalu `docker compose build && docker compose up -d backup`. |
 | `pg_restore: unsupported version … in file header` | Arsip dibuat PostgreSQL yang lebih baru dari 16. Berhenti, laporkan (versi PostgreSQL produksi). |
 | `Checksum arsip TIDAK cocok` | Berkas terpotong saat disalin. Salin ulang (langkah 8). |
 | `sha256sum -c` manual: `/backups/…: No such file` | Normal untuk backup produksi (jalur di dalam kontainer). Bandingkan nilainya: `sha256sum <berkas>.dump` vs isi `<berkas>.dump.sha256`. |
