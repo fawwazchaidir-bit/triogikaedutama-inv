@@ -30,13 +30,31 @@ RETENSI_HARI="${RETENSI_HARI:-30}"; BATAS_UMUR_JAM="${BATAS_UMUR_JAM:-26}"; SIMP
 STATUS_FILE="${STATUS_FILE:-/var/lib/trilogika-offsite/status}"; KERJA="${KERJA:-/var/lib/trilogika-offsite/kerja}"
 export RCLONE_CONFIG
 mkdir -p "$(dirname "$STATUS_FILE")" "$KERJA"
+# shellcheck source=scripts/offsite/_notifikasi.sh
+. "$(dirname "$0")/_notifikasi.sh"
+
+# Audit T19-2: bila skrip berhenti di tengah (galat tak terduga di bawah `set -e`, sinyal), status TIDAK boleh tetap "SUKSES" lama.
+SELESAI=0; BARIS="?"
+trap 'BARIS=$LINENO' ERR
+akhir() {
+  local rc=$?
+  if [ "$SELESAI" != 1 ] && [ "$COBA" = 0 ]; then
+    printf 'GAGAL %s
+  - skrip berhenti di tengah (kode %s, sekitar baris %s) — lihat log
+' "$(date '+%F %T %Z')" "$rc" "$BARIS" > "$STATUS_FILE"
+    log "=== GAGAL: skrip berhenti di tengah (kode ${rc}, sekitar baris ${BARIS})"
+    kirim_notifikasi "GAGAL (berhenti di tengah)" "Skrip salin berhenti di tengah: kode ${rc}, sekitar baris ${BARIS}."
+  fi
+}
+trap akhir EXIT
+trap 'exit 130' INT TERM
 
 log() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
 GAGAL=()
 catat_gagal() { log "GAGAL: $*"; GAGAL+=("$*"); }
 
 exec 9>"$KERJA/.kunci"
-flock -n 9 || { log "Proses lain masih berjalan — dilewati."; exit 0; }
+flock -n 9 || { SELESAI=1; log "Proses lain masih berjalan — dilewati."; exit 0; }
 
 for alat in age rclone sha256sum find flock; do command -v "$alat" >/dev/null || { log "GAGAL: alat '$alat' tidak terpasang"; exit 2; }; done
 [ -s "$PENERIMA_AGE" ] || { log "GAGAL: berkas kunci publik penerima $PENERIMA_AGE kosong/tidak ada"; exit 2; }
@@ -128,10 +146,13 @@ for entri in "${DAFTAR[@]}"; do
   log "${NAMA}: di Drive sekarang ${JUMLAH} arsip terenkripsi"
 done
 
+SELESAI=1
 if [ ${#GAGAL[@]} -eq 0 ]; then
   [ $COBA = 1 ] || printf 'SUKSES %s\n' "$(date '+%F %T %Z')" > "$STATUS_FILE"
   log "=== SUKSES"
 else
   [ $COBA = 1 ] || { printf 'GAGAL %s\n' "$(date '+%F %T %Z')"; printf '  - %s\n' "${GAGAL[@]}"; } > "$STATUS_FILE"
-  log "=== GAGAL (${#GAGAL[@]} masalah) — lihat di atas"; exit 1
+  log "=== GAGAL (${#GAGAL[@]} masalah) — lihat di atas"
+  [ $COBA = 1 ] || kirim_notifikasi "GAGAL" "$(printf -- '- %s\n' "${GAGAL[@]}")"
+  exit 1
 fi

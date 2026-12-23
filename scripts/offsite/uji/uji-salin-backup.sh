@@ -34,7 +34,7 @@ export OFFSITE_KONFIG="$U/etc/offsite.env"
 SALIN="$DIR/salin-backup-ke-drive.sh"; CEK="$DIR/cek-status.sh"; PULIH="$DIR/pulihkan-dari-drive.sh"
 arsip() { # arsip <folder> <nama> <umur> — arsip acak + .sha256 berjalur relatif, waktu berkas mundur
   head -c 50000 /dev/urandom > "$1/$2"; (cd "$1" && sha256sum "$2" > "$2.sha256"); touch -d "$3" "$1/$2" "$1/$2.sha256"; }
-jalankan() { bash "$SALIN" "$@" > "$U/keluaran.txt" 2>&1; echo $?; }
+jalankan() { bash "$SALIN" > "$U/keluaran.txt" 2>&1; echo $?; }
 
 echo "1. Kirim pertama: 12 arsip harian FMS + 2 HRIS"
 for i in $(seq 1 12); do arsip "$U/fms" "trilogika_hari$(printf %02d "$i").dump" "$i days ago"; done
@@ -55,7 +55,7 @@ cek "kode keluar 1 (backup lokal basi)" [ "$RC" = 1 ]
 cek "status GAGAL menyebut backup berhenti" grep -q 'berumur' "$U/var/status"
 cek "retensi dilewati" grep -q 'retensi DILEWATI' "$U/keluaran.txt"
 cek "Drive tetap 10 arsip (≥ 7)" [ "$(jumlah_drive fms)" = 10 ]
-for k in 1 2 3; do jalankan >/dev/null; done
+for _ in 1 2 3; do jalankan >/dev/null; done
 cek "setelah 3 putaran lagi Drive tetap 10 arsip" [ "$(jumlah_drive fms)" = 10 ]
 
 echo "3. Backup pulih: 1 arsip baru → retensi berjalan, 7 terbaru disimpan"
@@ -73,7 +73,7 @@ cek "retensi dilewati (tidak ada arsip baru)" grep -q 'retensi dilewati (tidak a
 
 if [ -f "$CEK" ]; then
   echo "5. T19-2 — status & pemberitahuan"
-  cek "cek-status: SUKSES baru → kode 0" bash "$CEK" >/dev/null
+  cek "cek-status: SUKSES baru → kode 0" bash -c "bash '$CEK' >/dev/null"
   touch -d "30 hours ago" "$U/var/status"
   bash "$CEK" > "$U/cek.txt" 2>&1; RC=$?
   cek "cek-status: status > 26 jam → GAGAL (kode 1)" [ "$RC" = 1 ]
@@ -91,6 +91,23 @@ if [ -f "$CEK" ]; then
   : > "$U/var/notifikasi.txt"; touch -d "30 hours ago" "$U/var/status"
   bash "$CEK" >/dev/null 2>&1
   cek "cek-status basi → pemberitahuan terkirim" grep -qi 'basi\|tidak diperbarui\|GAGAL' "$U/var/notifikasi.txt"
+  # jalur email (sendmail tiruan) dan webhook (server HTTP lokal)
+  printf '#!/bin/sh\ncat > "%s/var/surel.txt"\n' "$U" > "$U/bin/sendmail"; chmod +x "$U/bin/sendmail"; rm -f "$U/bin/sha256sum"
+  python3 -c '
+import http.server, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0)); open(sys.argv[1], "wb").write(self.rfile.read(n))
+        self.send_response(200); self.end_headers()
+    def log_message(self, *a): pass
+http.server.HTTPServer(("127.0.0.1", 18765), H).handle_request()' "$U/var/webhook.txt" &
+  sleep 0.5
+  tulis_konfig "fms|$U/fms|trilogika_*.dump" "NOTIFIKASI_EMAIL=\"alfina@contoh.invalid\"
+NOTIFIKASI_WEBHOOK=\"http://127.0.0.1:18765/kait\""
+  touch -d "30 hours ago" "$U/var/status"
+  PATH="$U/bin:$PATH_ASLI" bash "$CEK" >/dev/null 2>&1; wait
+  cek "email: To + Subject + isi GAGAL" bash -c "grep -q '^To: alfina@contoh.invalid' '$U/var/surel.txt' && grep -q '^Subject: \[Backup luar server\]' '$U/var/surel.txt' && grep -q 'basi' '$U/var/surel.txt'"
+  cek "webhook menerima pesan" grep -q 'Backup luar server' "$U/var/webhook.txt"
   tulis_konfig
 fi
 

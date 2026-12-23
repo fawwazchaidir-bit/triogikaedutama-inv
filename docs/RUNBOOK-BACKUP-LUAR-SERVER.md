@@ -4,7 +4,7 @@
 di VPS produksi yang sama — VPS rusak/diretas = data dan semua backup hilang bersamaan.
 **Untuk:** Alfina Nur Atika (Administrator) — pemasangan & cek rutin; CEO — memegang kunci dan Google Workspace. Bahasa non-developer; salin-tempel perintah persis.
 **Skrip:** `scripts/offsite/salin-backup-ke-drive.sh` (harian, di server produksi), `scripts/offsite/pulihkan-dari-drive.sh` (uji pemulihan),
-`scripts/offsite/offsite.env.example`. **Status:** diuji di container developer dengan Drive tiruan (lihat §12); belum pernah tersambung ke Drive sungguhan.
+`scripts/offsite/cek-status.sh` (cek status + pemberitahuan), `scripts/offsite/offsite.env.example`. **Status:** diuji di container developer dengan Drive tiruan (lihat §12); belum pernah tersambung ke Drive sungguhan.
 
 ## Cara kerjanya (1 menit)
 
@@ -135,19 +135,54 @@ Backup FMS berjalan tiap 24 jam sejak kontainernya terakhir dinyalakan (jamnya b
 dan hanya mengirim arsip yang belum ada, jadi murah:
 
 ```bash
-echo '15 */6 * * * root /opt/trilogika-offsite/scripts/offsite/salin-backup-ke-drive.sh >> /var/log/trilogika-offsite.log 2>&1' | sudo tee /etc/cron.d/trilogika-offsite
+sudo tee /etc/cron.d/trilogika-offsite >/dev/null <<'EOF'
+15 */6 * * * root /opt/trilogika-offsite/scripts/offsite/salin-backup-ke-drive.sh >> /var/log/trilogika-offsite.log 2>&1
+5 8 * * *    root /opt/trilogika-offsite/scripts/offsite/cek-status.sh >> /var/log/trilogika-offsite.log 2>&1
+EOF
 printf '/var/log/trilogika-offsite.log {\n  weekly\n  rotate 8\n  compress\n  missingok\n  notifempty\n}\n' | sudo tee /etc/logrotate.d/trilogika-offsite
 ```
 
 ## 8. Cek rutin (Alfina: setiap hari kerja, 1 menit)
 
 ```bash
-cat /var/lib/trilogika-offsite/status                      # harus "SUKSES" dengan tanggal hari ini
-sudo tail -20 /var/log/trilogika-offsite.log               # baris "=== SUKSES" terakhir
+sudo /opt/trilogika-offsite/scripts/offsite/cek-status.sh   # "✔ SUKSES — … (N jam lalu)"; "✘ GAGAL — …" = tindak lanjuti
+sudo tail -20 /var/log/trilogika-offsite.log               # rincian putaran terakhir
 ```
 
+`cek-status.sh` menyatakan **GAGAL** juga bila status **tidak diperbarui > 26 jam** (skrip salin tidak berjalan sama sekali: cron mati, server
+mati, konfigurasi rusak). Bila skrip salin berhenti di tengah, `trap` menulis `GAGAL … skrip berhenti di tengah` — status tidak pernah tertinggal
+"SUKSES" lama.
+
+### 8a. Nyalakan pemberitahuan (disarankan; bawaan nonaktif)
+
+Pemberitahuan dikirim saat putaran salin **GAGAL** atau `cek-status.sh` (pukul 08.05) menemukan status **GAGAL/basi**. Isi salah satu di
+`/etc/trilogika-offsite/offsite.env` (`sudo nano …`):
+
+- **Email** — pasang pengirim SMTP ringan lalu isi alamat penerima:
+  ```bash
+  sudo apt-get install -y msmtp-mta
+  sudo tee /etc/msmtprc >/dev/null <<'EOF'
+  account default
+  host smtp.gmail.com
+  port 587
+  tls on
+  auth on
+  user notifikasi.server@trilogikaedutama.id
+  passwordeval cat /etc/trilogika-offsite/smtp-sandi
+  from notifikasi.server@trilogikaedutama.id
+  EOF
+  sudo chmod 600 /etc/msmtprc
+  # sandi aplikasi akun pengirim (Google: Akun → Keamanan → Sandi aplikasi) — tempel ke berkas berizin 600, bukan ke chat:
+  sudo nano /etc/trilogika-offsite/smtp-sandi && sudo chmod 600 /etc/trilogika-offsite/smtp-sandi
+  ```
+  lalu di `offsite.env`: `NOTIFIKASI_EMAIL="alfina@trilogikaedutama.id, ceo@trilogikaedutama.id"`.
+- **Webhook** (mis. ruang Google Chat kantor: *Apps & integrations → Webhooks*): `NOTIFIKASI_WEBHOOK="https://chat.googleapis.com/…"`. URL webhook = rahasia.
+
+Uji: `sudo touch -d '30 hours ago' /var/lib/trilogika-offsite/status && sudo /opt/trilogika-offsite/scripts/offsite/cek-status.sh` → pesan
+"GAGAL / basi" harus diterima; lalu jalankan skrip salin sekali agar status kembali SUKSES.
+
 Mingguan (CEO, dari peramban): Shared Drive → `backup-server/fms` dan `/hris` → berkas terbaru bertanggal **kemarin/hari ini**.
-Belum ada peringatan otomatis (email/WA) — status harus dibaca. Bila `GAGAL`, baris di bawahnya menyebut penyebab:
+Tanpa langkah 8a tidak ada peringatan otomatis — status harus dibaca. Bila `GAGAL`, baris di bawahnya menyebut penyebab:
 
 | Pesan | Arti / tindakan |
 |---|---|
@@ -155,6 +190,8 @@ Belum ada peringatan otomatis (email/WA) — status harus dibaca. Bila `GAGAL`, 
 | `tidak dapat membuka/membuat folder tujuan` / `pengiriman … gagal` | Internet/Drive/akun layanan. Coba `sudo rclone --config /etc/trilogika-offsite/rclone.conf lsd drive-backup:`. Kunci akun layanan dicabut/kedaluwarsa → langkah 2.2. |
 | `memuat KUNCI PRIVAT` | Ada kunci privat di server — hapus segera baris `AGE-SECRET-KEY` dari `penerima-age.txt`; anggap kunci itu bocor: buat pasangan baru (langkah 1). |
 | `alat 'age'/'rclone' tidak terpasang` | Langkah 3. |
+| `skrip berhenti di tengah (kode …, sekitar baris …)` | Galat tak terduga; baca log di sekitar waktu itu, jalankan ulang manual. Berulang → kirim log ke developer. |
+| `Status basi: tidak diperbarui selama N jam` | Skrip salin tidak berjalan: `ls /etc/cron.d/trilogika-offsite`, `systemctl status cron`, jalankan manual (langkah 6). |
 
 ## 9. UJI PEMULIHAN bulanan (Alfina; minggu pertama setiap bulan, ±30 menit) — di server STAGING, bukan produksi
 
