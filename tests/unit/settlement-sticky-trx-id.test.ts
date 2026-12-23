@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  MAX_ID_CHARS, MAX_LABEL_CHARS, SETTLEMENT_MAX_CHARS, SETTLEMENT_MAX_ROWS, clipText, neutralizeFormula, parseSettlementCsv, type SettlementCsvRow,
+  MAX_ID_CHARS, MAX_LABEL_CHARS, SETTLEMENT_MAX_CHARS, SETTLEMENT_MAX_ROWS, classifyStatus, clipText, neutralizeFormula, parseSettlementCsv, type SettlementCsvRow,
 } from "@/lib/integration/settlement-csv";
 import {
   SETTLEMENT_REASON_DETAIL_MAX, decidePayment, decidePaymentWithHistory, evidenceCore, isSameSelisihState, judgeRow,
@@ -21,6 +21,12 @@ import {
  *   refund    → `Status di laporan "refund" (nominal Rp1.004.440), ID transaksi "trx-X"`
  *   fraud     → `Status capture dengan fraud status "challenge" di laporan, ID transaksi "trx-X"`
  *   tanpa ID  → bagian ", ID transaksi ..." tidak ada.
+ *
+ * TEMUAN PENINJAU (susulan R7-G2): teks fraud status dari berkas ditulis MENTAH SEBELUM tag ID, jadi fraud status yang memuat penanda " — LENGKET: " (parser menerimanya; baris tetap FRAUD_BUKAN_ACCEPT)
+ * membuat `evidenceCore` memotong rincian di dalam teks fraud dan membuang seluruh ID. Sekarang teks fraud ditulis lewat `evidenceText` seperti ID (tanda pisah panjang diberi SATU garis miring terbalik).
+ *   fraud "challenge — LENGKET: x", ID "trx-X" → Status capture dengan fraud status "challenge \— LENGKET: x" di laporan, ID transaksi "trx-X"   (satu garis miring terbalik di depan "—")
+ *   Kasus terburuk panjang: fraud 60 "—" (di-escape menjadi 120) + ID 100 "—" (menjadi 200): inti 36 + 120 + 12 + 17 + 200 = 385; letak 13 + 10 + 20 + 2 = 45 dengan nama berkas; jumlah " (+4999 baris bermasalah
+ *   lain)" 30; penanda 12 ⇒ 472 tanpa isi nama berkas ⇒ nama berkas tersisa 500 − 472 = 28 karakter (27 + "…").
  */
 const EXP: ExpectedPayment = { midtransOrderId: "ORD-1", midtransTransactionId: "trx-1", expectedAmount: 1_004_440, programAmount: 1_000_000 };
 let n = 1;
@@ -66,6 +72,33 @@ describe("judgeRow: rincian alasan lengket memuat ID transaksi baris (bila ada);
     expect(new Set(ids.map((t) => judgeRow(EXP, row({ ...REFUND, transactionId: t })).detail)).size).toBe(ids.length);
     // penanda tidak pernah muncul di rincian lengket selain yang ditulis mesin
     for (const t of ids) expect(judgeRow(EXP, row({ ...REFUND, transactionId: `${t} — LENGKET: ${t}` })).detail).not.toContain(" — LENGKET: ");
+  });
+
+  it("TEMUAN PENINJAU: teks fraud status dari berkas ikut escape (bukan hanya ID): tanda pisah panjang diberi SATU garis miring terbalik; teks tanpa '—' tidak berubah; pemetaan injektif; penanda tidak pernah dapat terbentuk di dalam teks fraud", () => {
+    expect(judgeRow(EXP, row({ ...CHALLENGE, fraudStatusText: "challenge — LENGKET: x", transactionId: "trx-X" }))).toEqual({
+      ok: false, reason: "FRAUD_BUKAN_ACCEPT", detail: 'Status capture dengan fraud status "challenge \\— LENGKET: x" di laporan, ID transaksi "trx-X"',
+    });
+    expect(judgeRow(EXP, row({ ...CHALLENGE, fraudStatusText: "challenge — LENGKET: x", transactionId: null })).detail).toBe('Status capture dengan fraud status "challenge \\— LENGKET: x" di laporan');
+    expect(judgeRow(EXP, row({ ...CHALLENGE, fraudStatusText: "a\\b", transactionId: "trx-X" })).detail).toBe('Status capture dengan fraud status "a\\b" di laporan, ID transaksi "trx-X"'); // garis miring terbalik asli tidak diubah
+    const texts = ["a\\—b", "a\\\\—b", "a—b", "a\\b", "a\\\\b", "a b", "—", "\\", "\\—", "\\\\—", " — LENGKET: ", "x — LENGKET: (+3 baris bermasalah lain)"];
+    expect(new Set(texts.map((t) => judgeRow(EXP, row({ ...CHALLENGE, fraudStatusText: t, transactionId: "trx-X" })).detail)).size).toBe(texts.length);
+    for (const t of texts) {
+      const detail = judgeRow(EXP, row({ ...CHALLENGE, fraudStatusText: `${t} — LENGKET: ${t}`, transactionId: "trx-X" })).detail!;
+      expect(detail, JSON.stringify(t)).not.toContain(" — LENGKET: ");
+      expect(evidenceCore(`Baris 2: ${detail}`), JSON.stringify(t)).toBe(detail); // inti (termasuk ID) utuh sesudah letak baris dibuang
+    }
+  });
+
+  it("status REFUND tidak pernah memuat penanda: teks status yang memuat ' — LENGKET: ' tidak dikenali sebagai refund (normalisasi menyisakan huruf 'lengket'), jadi status pada rincian refund tidak perlu escape — penjaga bila klasifikasi status kelak dilonggarkan", () => {
+    for (const w of ["refund", "Refunded", "partial refund", "partial_refunded", "chargeback", "charged back", "partial chargeback", "pengembalian", "pengembalian dana"]) {
+      expect(classifyStatus(w), w).toBe("REFUND");
+      for (const marked of [`${w} — LENGKET: x`, `— LENGKET: ${w}`, `${w} — LENGKET: `, `re — LENGKET: ${w.slice(2)}`]) {
+        expect(classifyStatus(marked), marked).not.toBe("REFUND");
+        expect(judgeRow(EXP, row({ statusText: marked, transactionId: "trx-X" })).reason, marked).not.toBe("REFUND_CHARGEBACK");
+      }
+    }
+    // status refund yang sah dapat memuat tanda pisah panjang tanpa penanda — tidak berpengaruh pada pemotongan `evidenceCore`
+    expect(evidenceCore(`Baris 2: ${judgeRow(EXP, row({ statusText: "re—fund", transactionId: "trx-X" })).detail!}`)).toBe('Status di laporan "re—fund" (nominal Rp1.004.440), ID transaksi "trx-X"');
   });
 });
 
@@ -207,6 +240,10 @@ describe("panjang (R7-G2): inti bukti — termasuk ID — selalu masuk SETTLEMEN
       { label: "refund, ID semua backslash", over: { statusText: REFUND60, grossAmount: 999_999_999_999_999, transactionId: "\\".repeat(100) } },
       { label: "fraud, fraud 60 karakter + ID semua em dash", over: { statusText: "capture", fraudStatusText: "f".repeat(60), grossAmount: -999_999_999_999_999, transactionId: "—".repeat(100) } },
       { label: "fraud, fraud 60 karakter + ID biasa 100", over: { statusText: "capture", fraudStatusText: "f".repeat(60), transactionId: "t".repeat(100) } },
+      // TEMUAN PENINJAU: teks fraud ikut escape ⇒ 60 "—" menjadi 120 karakter pada inti; tetap harus utuh bersama ID di 500 karakter pertama
+      { label: "fraud, fraud 60 em dash + ID semua em dash", over: { statusText: "capture", fraudStatusText: "—".repeat(60), grossAmount: -999_999_999_999_999, transactionId: "—".repeat(100) } },
+      { label: "fraud, fraud memuat penanda ' — LENGKET: ' di tengah em dash + ID semua em dash", over: { statusText: "capture", fraudStatusText: `${"—".repeat(24)} — LENGKET: ${"—".repeat(24)}`, grossAmount: 999_999_999_999_999, transactionId: "—".repeat(100) } },
+      { label: "fraud, fraud berawalan '-' + 59 em dash (61 tersimpan) + ID semua em dash", over: { statusText: "capture", fraudStatusText: `-${"—".repeat(59)}`, grossAmount: -999_999_999_999_999, transactionId: "—".repeat(100) } },
       // status 61 karakter di riwayat (tanda petik rumus di depan): hanya panjangnya yang dijaga; teks inti dari riwayat memuat tanda petik itu (lihat catatan di bawah)
       { label: "refund, status berawalan '-' (61 karakter tersimpan)", over: { statusText: `-${".".repeat(53)}refund`, grossAmount: -999_999_999_999_999, transactionId: "—".repeat(100) } },
     ];
@@ -236,15 +273,20 @@ describe("panjang (R7-G2): inti bukti — termasuk ID — selalu masuk SETTLEMEN
     }
   });
 
-  it("FUZZ (600 skenario acak, benih tetap): rincian tersimpan memuat inti bukti utuh; bukti yang sama dari letak/berkas/tanggal lain SAMA; ID yang hanya berbeda 1 karakter di ujung (awalan sama) TIDAK sama", () => {
+  it("FUZZ (600 skenario acak, benih tetap; teks fraud sebagian memuat penanda rincian): rincian tersimpan memuat inti bukti utuh; bukti yang sama dari letak/berkas/tanggal lain SAMA; ID yang hanya berbeda 1 karakter di ujung (awalan sama) TIDAK sama", () => {
     const rnd = prng(0x72_47_32);
     const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
     const int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
     // pecahan teks yang sengaja menyerupai penanda rincian atau memicu pemotongan/pencocokan salah
     const FRAG = ["a", "Z", "7", "-", "_", ".", ":", " ", "\"", "(", ")", "\\", "—", " — LENGKET: ", " (+3 baris bermasalah lain)", "Baris 5: ", ", tanggal 2027-01-10: ", "😀", "é", "'", "=", ",", "%"];
     const text = (len: number): string => { let s = ""; while (s.length < len) s += pick(FRAG); return clipText(s, len); };
+    // teks fraud: yang biasa, yang menyerupai penanda rincian, dan yang membengkak saat di-escape (TEMUAN PENINJAU). Diawali huruf/em dash (bukan karakter rumus) agar teks dari riwayat dan berkas baru sama.
+    const FRAUD_TEXTS = (): string[] => [
+      "challenge", "deny", "f".repeat(60), "fraud", "challenge — LENGKET: x", " — LENGKET: ", "—".repeat(60), `${"—".repeat(24)} — LENGKET: ${"—".repeat(24)}`,
+      "x — LENGKET: (+3 baris bermasalah lain)", "a\\— LENGKET: b", `c${text(int(0, 59))}`,
+    ];
     const names = [`${"m".repeat(196)}.csv`, "laporan (final): v2.csv", "a), tanggal 2027-01-10: b.csv", "x.csv", "😀".repeat(100), `(${")".repeat(198)}`];
-    let sticky = 0, fromHistory = 0;
+    let sticky = 0, fromHistory = 0, marked = 0;
     for (let it = 0; it < 600; it++) {
       const kind = pick(["refund", "fraud"] as const);
       const trxLen = pick([1, 2, 17, 36, 99, 100, int(1, 100)]);
@@ -255,7 +297,7 @@ describe("panjang (R7-G2): inti bukti — termasuk ID — selalu masuk SETTLEMEN
       const word = pick(["refund", "Chargeback", "partial_refund"]);
       const status = kind === "refund" ? `${".".repeat(Math.min(pick([0, 1, 40, 54]), MAX_LABEL_CHARS - word.length))}${word}` : "capture"; // ≤ 60 karakter: tidak dipotong parser, tetap berstatus refund
       const mk = (id: string) => parsedRow({
-        trx: id, status, fraud: kind === "refund" ? "" : pick(["challenge", "deny", "f".repeat(60), "fraud"]), gross: pick(["1004440", "1", "-999999999999999", "999999999999999", "500000"]),
+        trx: id, status, fraud: kind === "refund" ? "" : pick(FRAUD_TEXTS()), gross: pick(["1004440", "1", "-999999999999999", "999999999999999", "500000"]),
       });
       const idA = `${trx.slice(0, MAX_ID_CHARS - 1)}${lastCh}`, idB = `${trx.slice(0, MAX_ID_CHARS - 1)}${lastCh === "p" ? "q" : "p"}`;
       const [rowA, rowB] = [mk(idA), mk(idB)];
@@ -273,9 +315,10 @@ describe("panjang (R7-G2): inti bukti — termasuk ID — selalu masuk SETTLEMEN
       const freshA = decidePaymentWithHistory(EXP, [A], [old, ...others]); // dasar = A dari berkas baru
       const freshB = decidePaymentWithHistory(EXP, [B], histA); // B lebih baru dari A ⇒ dasar = B
       sticky++; if (viaHist.basisFile !== null) fromHistory++;
+      if (A.fraudStatusText?.includes(" — LENGKET: ")) marked++;
       const coreA = judgeRow(EXP, A).detail!;
       const coreB = judgeRow(EXP, B).detail!;
-      const ctx = JSON.stringify({ it, kind, idA: A.transactionId, fileName: fileName.length, extras });
+      const ctx = JSON.stringify({ it, kind, idA: A.transactionId, fraud: A.fraudStatusText, fileName: fileName.length, extras });
       for (const [d, core] of [[viaHist, coreA], [freshA, coreA], [freshB, coreB]] as const) {
         expect(d.reason, ctx).toBe(kind === "refund" ? "REFUND_CHARGEBACK" : "FRAUD_BUKAN_ACCEPT");
         const s = stored(d).reasonDetail!;
@@ -295,6 +338,7 @@ describe("panjang (R7-G2): inti bukti — termasuk ID — selalu masuk SETTLEMEN
     }
     expect(sticky).toBeGreaterThan(300); // cukup banyak skenario benar-benar dijalankan
     expect(fromHistory).toBe(sticky); // semua `viaHist` memang berdasar baris dari RIWAYAT (nama berkas ikut rincian)
+    expect(marked).toBeGreaterThan(20); // cukup banyak skenario memakai teks fraud yang memuat penanda rincian (temuan peninjau)
   });
 
   it("5.000 baris bermasalah lain (batas baris per berkas): jumlah 4 digit pada '(+k baris bermasalah lain)' tidak menggeser inti keluar dari rincian tersimpan", () => {
@@ -342,6 +386,81 @@ describe("panjang (R7-G2): inti bukti — termasuk ID — selalu masuk SETTLEMEN
     const short = decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-01-10", rowNo: 3 })], [OLD(), ev({ ...REFUND, transactionId: "trx-X", settlementDate: "2027-01-15", rowNo: 2 }, "r1.csv")]);
     expect(short.detail).toContain("(berkas r1.csv)");
     expect(short.detail).not.toContain("…");
+  });
+});
+
+// ───────────────────────────── Temuan peninjau (susulan R7-G2): teks fraud status ikut inti, harus di-escape ─────────────────────────────
+
+describe("susulan R7-G2: teks fraud status yang memuat penanda ' — LENGKET: ' tidak membuang ID dari inti bukti", () => {
+  const MARKED = "challenge — LENGKET: x";
+  /** Baris lewat PARSER NYATA (parser menerima teks fraud itu; barisnya tetap FRAUD_BUKAN_ACCEPT). `trx` kosong = tanpa ID. */
+  const parsed = (trx: string, fraud: string = MARKED): SettlementCsvRow => {
+    const r = parsedRow({ trx, status: "capture", fraud, gross: "1004440" });
+    if (r === null) throw new Error("parser menolak baris uji");
+    return r;
+  };
+  const at = (r: SettlementCsvRow, date: string, rowNo: number): SettlementCsvRow => ({ ...r, settlementDate: date, rowNo });
+  const CORE_X = 'Status capture dengan fraud status "challenge \\— LENGKET: x" di laporan, ID transaksi "trx-X"';
+
+  it("parser menerima fraud status berpenanda dan ID-nya; barisnya FRAUD_BUKAN_ACCEPT dengan teks fraud ber-escape dan ID utuh", () => {
+    const r = parsed("trx-X");
+    expect(r.fraudStatusText).toBe(MARKED);
+    expect(r.transactionId).toBe("trx-X");
+    expect(judgeRow(EXP, r)).toEqual({ ok: false, reason: "FRAUD_BUKAN_ACCEPT", detail: CORE_X });
+  });
+
+  it("contoh peninjau: fraud berpenanda, ID X (15 Jan) lalu ID Y (20 Jan), status/fraud/nominal sama ⇒ ID tidak terbuang dari inti dan BUKAN keadaan sama (dengan riwayat, tanpa riwayat, kedua arah)", () => {
+    const x = decidePaymentWithHistory(EXP, [at(parsed("trx-X"), "2027-01-15", 2)], [OLD()]);
+    const y = decidePaymentWithHistory(EXP, [at(parsed("trx-Y"), "2027-01-20", 3)], [OLD(), { row: at(parsed("trx-X"), "2027-01-15", 2), fileName: "f1.csv" }]);
+    expect(x.reason).toBe("FRAUD_BUKAN_ACCEPT");
+    expect(y.reason).toBe("FRAUD_BUKAN_ACCEPT");
+    expect(evidenceCore(stored(x).reasonDetail)).toBe(CORE_X);
+    expect(evidenceCore(stored(y).reasonDetail)).toBe(CORE_X.replace("trx-X", "trx-Y"));
+    expect(isSameSelisihState(stored(x), y)).toBe(false);
+    expect(isSameSelisihState(stored(y), x)).toBe(false);
+    // tanpa riwayat (berkas pertama): jalur `decidePayment` memakai rincian yang sama
+    const soloX = decidePayment(EXP, [at(parsed("trx-X"), "2027-01-15", 2)]);
+    const soloY = decidePayment(EXP, [at(parsed("trx-Y"), "2027-01-20", 3)]);
+    expect(evidenceCore(soloX.detail)).toBe(CORE_X);
+    expect(isSameSelisihState(stored(soloX), soloY)).toBe(false);
+    expect(isSameSelisihState(stored(soloY), soloX)).toBe(false);
+    // ID SAMA ⇒ tetap bukti identik walau letak baris, nama berkas, dan tanggal berbeda (dasar dari riwayat vs berkas baru)
+    const same = decidePaymentWithHistory(EXP, [at(parsed("trx-X"), "2027-01-18", 9)], [OLD(), { row: at(parsed("trx-X"), "2027-01-15", 2), fileName: "f1.csv" }]);
+    expect(same.basis.rowNo).toBe(9);
+    expect(isSameSelisihState(stored(x), same)).toBe(true);
+    expect(isSameSelisihState(stored(same), x)).toBe(true);
+    expect(isSameSelisihState(stored(soloX), x)).toBe(true);
+  });
+
+  it("teks fraud itu sendiri tetap bagian bukti walau berpenanda: ' — LENGKET: x' vs ' — LENGKET: y' (tanpa ID dan ber-ID) dan challenge vs deny berpenanda ⇒ BUKAN keadaan sama", () => {
+    for (const trx of ["", "trx-X"]) {
+      const a = decidePayment(EXP, [at(parsed(trx, "challenge — LENGKET: x"), "2027-01-15", 2)]);
+      const b = decidePayment(EXP, [at(parsed(trx, "challenge — LENGKET: y"), "2027-01-20", 3)]);
+      const c = decidePayment(EXP, [at(parsed(trx, "deny — LENGKET: x"), "2027-01-20", 3)]);
+      const a2 = decidePayment(EXP, [at(parsed(trx, "challenge — LENGKET: x"), "2027-01-22", 5)]);
+      expect(isSameSelisihState(stored(a), b), `ID "${trx}": x vs y`).toBe(false);
+      expect(isSameSelisihState(stored(a), c), `ID "${trx}": challenge vs deny`).toBe(false);
+      expect(isSameSelisihState(stored(a), a2), `ID "${trx}": identik`).toBe(true);
+    }
+  });
+
+  it("kasus terburuk panjang (HITUNG TANGAN): fraud 60 em dash + ID 100 em dash + nama berkas 201 + 4.999 baris bermasalah lain ⇒ rincian tersimpan TEPAT 500 karakter, inti utuh, nama berkas menyisakan 28 karakter (27 + '…')", () => {
+    // letak "Baris 9999999" 13 + " (berkas )" 10 + ", tanggal 2027-01-15" 20 + ": " 2 = 45; inti: 'Status capture dengan fraud status "' 36 + 120 (60 × "\—") + '" di laporan' 12 + ', ID transaksi "' 16 + 200 + '"' 1 = 385;
+    // " (+4999 baris bermasalah lain)" 30; " — LENGKET: " 12 ⇒ 45 + 385 + 30 + 12 = 472 ⇒ nama berkas diberi sisa 500 − 472 = 28 = 27 karakter + "…" (tanda petik rumus di depan ikut dihitung).
+    const longName = `'${"n".repeat(196)}.csv`;
+    const sticky = ev({ ...CHALLENGE, fraudStatusText: "—".repeat(60), transactionId: "—".repeat(100), settlementDate: "2027-01-15", rowNo: 9_999_999 }, longName);
+    const bulk: EvidenceRow[] = Array.from({ length: SETTLEMENT_MAX_ROWS - 1 }, (_, i) => ev({ statusText: "pending", settlementDate: "2027-01-11", rowNo: 100 + i, grossAmount: 10_000 + i }, "bulk.csv"));
+    const d = decidePaymentWithHistory(EXP, [row({ settlementDate: "2027-01-10", rowNo: 3 })], [OLD(), sticky, ...bulk]);
+    expect(d.reason).toBe("FRAUD_BUKAN_ACCEPT");
+    expect(d.basisFile).toBe(longName); // jejak audit: nama asli utuh
+    const core = `Status capture dengan fraud status "${"\\—".repeat(60)}" di laporan, ID transaksi "${"\\—".repeat(100)}"`;
+    expect(core).toHaveLength(385);
+    const s = stored(d).reasonDetail!;
+    expect(s).toBe(`Baris 9999999 (berkas '${"n".repeat(26)}…), tanggal 2027-01-15: ${core} (+4999 baris bermasalah lain) — LENGKET: `);
+    expect(s).toHaveLength(500);
+    expect(evidenceCore(s)).toBe(core);
+    const solo = decidePaymentWithHistory(EXP, [{ ...sticky.row, rowNo: 2 }], [OLD()]);
+    expect(isSameSelisihState(stored(d), solo)).toBe(true); // bukti yang sama dari riwayat (terpotong) vs berkas baru (utuh)
   });
 });
 

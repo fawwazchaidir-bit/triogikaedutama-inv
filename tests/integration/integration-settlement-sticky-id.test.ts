@@ -21,6 +21,8 @@ import type { AppError } from "@/server/errors";
  *   B  : capture + challenge ber-ID "…-c1" 10 Jan ditinjau ⇒ capture + challenge ber-ID "…-c2" 12 Jan ⇒ UPDATED_SELISIH, tinjauan gugur; bukti identik (ID "…-c2") 13 Jan ⇒ TIDAK berubah
  *   C  : berkas TANPA kolom ID transaksi: refund 15 Jan ⇒ rincian tanpa ID; refund lain 18 Jan tanpa ID ⇒ TIDAK berubah (tanpa ID ↔ tanpa ID); berkas BER-kolom ID: refund 20 Jan ⇒ UPDATED_SELISIH (konservatif)
  *   D  : ID 100 em dash (di-escape menjadi 200), nama berkas 200 karakter, status 60 karakter: rincian TERSIMPAN tepat 500 karakter, memuat ID utuh dan penanda lengket; impor ulang laporan lama ⇒ TIDAK berubah
+ *   E  : (susulan, temuan peninjau) fraud status "challenge — LENGKET: x" (memuat penanda rincian; teks itu di-escape pada rincian: "challenge \— LENGKET: x"): capture ber-ID "…-e1" 10 Jan ditinjau ⇒ capture dengan teks
+ *        fraud sama ber-ID "…-e2" 12 Jan ⇒ UPDATED_SELISIH, tinjauan gugur (dulu: rincian terpotong di dalam teks fraud, ID hilang, dianggap keadaan sama); bukti identik ("…-e2") 13 Jan ⇒ TIDAK berubah
  */
 let w: SettlementWorld;
 const ADMIN = () => w.fx.admin;
@@ -152,6 +154,37 @@ describe("T3-2: refund/fraud transaksi LAIN dengan status dan nominal sama membu
     expect(withId.changes).toEqual([expect.objectContaining({ change: "UPDATED_SELISIH", reason: "REFUND_CHARGEBACK" })]); // ID hadir hanya di satu sisi ⇒ tulis ulang
     expect((await matchOf("SIM-G2C")).reasonDetail).toContain('ID transaksi "sim-g2c-trx"');
     expect(await unreviewed()).toBe(1);
+  });
+
+  it("E (susulan, teks fraud berpenanda): fraud status 'challenge — LENGKET: x' ber-ID e1 ditinjau → ID e2 (alasan, teks fraud, nominal sama) ⇒ ditulis ulang, tinjauan gugur; bukti identik (ID e2, tanggal/baris lain) ⇒ tidak berubah", async () => {
+    const Ep = await pay("SIM-G2E");
+    const marked = "challenge — LENGKET: x";
+    const e1 = await importCsv(ADMIN(), fileFraud(lnFraud("SIM-G2E", J10, "capture", marked, "sim-g2e-e1")), "e-e1.csv");
+    const m1 = await matchOf("SIM-G2E");
+    expect([m1.status, m1.reasonCode]).toEqual(["SELISIH", "FRAUD_BUKAN_ACCEPT"]);
+    expect(m1.batchId).toBe(e1.batch.id);
+    expect(m1.reasonDetail).toBe('Baris 2, tanggal 2027-01-10: Status capture dengan fraud status "challenge \\— LENGKET: x" di laporan, ID transaksi "sim-g2e-e1"');
+    await rv(Ep, "FRAUD_BUKAN_ACCEPT", "Challenge e1 diperiksa di dashboard Midtrans");
+    expect(await unreviewed()).toBe(0);
+
+    const e2 = await importCsv(ADMIN(), fileFraud(lnFraud("SIM-G2E", J12, "capture", marked, "sim-g2e-e2")), "e-e2.csv");
+    expect(e2.changes).toEqual([expect.objectContaining({ change: "UPDATED_SELISIH", reason: "FRAUD_BUKAN_ACCEPT" })]);
+    const m2 = await matchOf("SIM-G2E");
+    expect(m2.batchId).toBe(e2.batch.id);
+    expect(m2.reasonDetail).toContain('fraud status "challenge \\— LENGKET: x" di laporan, ID transaksi "sim-g2e-e2" (+1 baris bermasalah lain) — LENGKET: ');
+    expect(m2.reasonDetail).not.toContain("sim-g2e-e1");
+    expect((await reviewsOf(Ep.paymentId)).map((r) => [r.seq, r.batchIdAtReview])).toEqual([[1, e1.batch.id]]);
+    expect(await unreviewed()).toBe(1);
+    expect(await bell()).toEqual({ "settlement-mismatch": 1 });
+    expect((await tab())[0]).toMatchObject({ reviewed: false, review: null, reason: "FRAUD_BUKAN_ACCEPT" });
+    await rv(Ep, "FRAUD_BUKAN_ACCEPT", "Challenge e2 diperiksa di dashboard Midtrans");
+    expect(await unreviewed()).toBe(0);
+
+    const same = await importCsv(ADMIN(), fileFraud(lnFraud("ASING-3", J10, "capture", "accept"), lnFraud("SIM-G2E", J13, "capture", marked, "sim-g2e-e2")), "e-e2-lagi.csv");
+    expect(same.changes).toEqual([]);
+    expect((await matchOf("SIM-G2E")).batchId).toBe(e2.batch.id);
+    expect(await unreviewed()).toBe(0);
+    expect((await reviewsOf(Ep.paymentId)).map((r) => r.seq)).toEqual([1, 2]);
   });
 
   it("D (panjang): ID 100 em dash (di-escape menjadi 200), nama berkas 200 karakter, status 60 karakter ⇒ rincian tersimpan tepat 500 karakter dengan ID utuh dan penanda lengket; laporan lama diunduh ulang ⇒ tidak berubah", async () => {

@@ -4503,5 +4503,48 @@
         "file": "tests/unit/settlement-sticky-trx-id.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-G2-fraud-text-not-escaped",
+    "why": "R7-G2 susulan (temuan peninjau): teks fraud status ditulis MENTAH pada rincian FRAUD_BUKAN_ACCEPT (hanya ID yang di-escape) — fraud status yang memuat ' — LENGKET: ' dipotong `evidenceCore` SEBELUM tag ID, seluruh ID hilang dari inti dan fraud transaksi lain dianggap keadaan sama dengan yang sudah ditinjau Finance",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "fraud status \"${evidenceText(row.fraudStatusText)}\" di laporan`",
+    "replace": "fraud status \"${row.fraudStatusText}\" di laporan`",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-sticky-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-escape-first-only",
+    "why": "R7-G2 susulan: escape tanda pisah panjang hanya pada kemunculan PERTAMA (tanpa bendera global) — teks/ID dengan beberapa '—' tetap dapat membentuk penanda ' — LENGKET: ' sesudah '—' pertama, jadi inti terpotong di dalam teks dari berkas dan ID/teks berbeda dianggap bukti yang sama",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "s.replace(/\\u2014/g, \"\\\\\\u2014\")",
+    "replace": "s.replace(/\\u2014/, \"\\\\\\u2014\")",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-G2-refund-status-loose-classification",
+    "why": "R7-G2 susulan: klasifikasi status refund dilonggarkan (awalan kata refund cukup) — status 'refund — LENGKET: x' menjadi REFUND dan ditulis MENTAH pada rincian (status refund tidak di-escape karena tidak dapat memuat penanda); penanda di dalam status memotong inti sebelum tag ID. Penjaga: status berpenanda tidak boleh berstatus refund",
+    "file": "src/lib/integration/settlement-csv.ts",
+    "find": "if (REFUND_STATUS.has(k)) return \"REFUND\";",
+    "replace": "if ([...REFUND_STATUS].some((w) => k.startsWith(w))) return \"REFUND\";",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-sticky-trx-id.test.ts"
+      }
+    ]
   }
 ]
