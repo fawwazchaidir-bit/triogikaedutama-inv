@@ -15,7 +15,7 @@ import {
   type SettlementCsvIssue, type SettlementCsvOk, type SettlementCsvRow,
 } from "@/lib/integration/settlement-csv";
 import {
-  SETTLEMENT_REASONS, decidePaymentWithHistory, duplicateKey, isSettlementReason, type EvidenceRow, type PaymentDecision, type SettlementReasonCode,
+  SETTLEMENT_REASONS, SETTLEMENT_REASON_DETAIL_MAX, decidePaymentWithHistory, duplicateKey, isSameSelisihState, isSettlementReason, type EvidenceRow, type PaymentDecision, type SettlementReasonCode,
 } from "@/lib/integration/settlement-match";
 import {
   isSettlementReviewed, isStaleUnmatched, settlementNeedsAttention, settlementReviewKey, type SettlementReviewDto, type SettlementReviewKey,
@@ -39,7 +39,7 @@ import { uuid } from "@/lib/validation/common";
  *     dihitung di berkas impor (`changedCount`), dan ditandai di hasil impor.
  *   • CATATAN TINJAUAN (R7-E8, #121): pembayaran SELISIH / BELUM_DICOCOKKAN dapat diberi catatan tinjauan (`integration-settlement-review.ts`; tabel `integration_settlement_reviews`,
  *     append-only). Lonceng, ringkasan harian, dan butir peringatan tutup buku hanya menghitung yang BELUM ditinjau menurut SATU aturan efektif (`lib/integration/settlement-review.ts`;
- *     dibuka kembali otomatis bila impor mengubah alasan atau membalik keputusan — dihitung, tanpa UPDATE); tab status dan daftar tetap menampilkan semuanya.
+ *     dibuka kembali otomatis bila impor mengubah alasan, nominal laporan, atau isi baris dasar (SELISIH → SELISIH ditulis ulang dengan batch baru, R7-F3/T2-3) atau membalik keputusan — dihitung, tanpa UPDATE); tab status dan daftar tetap menampilkan semuanya.
  *   • TIDAK mengubah buku: pencocokan hanya bukti. Tidak ada jurnal, tidak ada pembayaran/invoice yang diubah; selisih pencairan (4-2100 / 6-1800, #109) TIDAK diautomasi di sini.
  */
 
@@ -50,7 +50,6 @@ const TX_OPTIONS = { maxWait: 10_000, timeout: 120_000 } as const;
 /** Pembayaran web yang belum dicocokkan lebih dari sekian hari dihitung "terlambat": ringkasan di halaman, lonceng, dan notifikasi harian memakai angka yang sama. */
 export const STALE_UNMATCHED_DAYS = 2;
 const PREVIEW_ROW_LIMIT = 300;
-const MAX_REASON_DETAIL = 500;
 
 // ───────────────────────────── Sisi tulis pembayaran web ─────────────────────────────
 
@@ -232,7 +231,8 @@ export async function planSettlementImport(db: Pick<Tx, "integrationSettlementMa
     if (decision.status === "COCOK") change = prev === "COCOK" ? "UNCHANGED" : prev === "BELUM_DICOCOKKAN" ? "NEW_COCOK" : "CHANGED_TO_COCOK";
     else if (prev === "BELUM_DICOCOKKAN") change = "NEW_SELISIH";
     else if (prev === "COCOK") change = "CHANGED_TO_SELISIH";
-    else change = match.reasonCode === decision.reason ? "UNCHANGED" : "UPDATED_SELISIH";
+    // R7-F3 (T2-3): SELISIH → SELISIH hanya "tidak berubah" bila kode alasan, nominal laporan, DAN isi baris dasar sama; selain itu ditulis ulang (batch baru) sehingga tinjauan lama gugur.
+    else change = isSameSelisihState({ reasonCode: match.reasonCode, reasonDetail: match.reasonDetail, reportAmount: match.reportAmount === null ? null : Number(match.reportAmount) }, decision) ? "UNCHANGED" : "UPDATED_SELISIH";
     payments.push({ match, decision, change });
     for (const { row, verdict } of decision.verdicts) {
       const outcome: SettlementRowOutcome = verdict.ok ? (prev === "COCOK" ? "SUDAH_COCOK" : "COCOK") : "SELISIH";
@@ -400,7 +400,7 @@ export async function importSettlementCsv(actor: Actor, raw: unknown): Promise<S
       const d = p.decision;
       const data: Prisma.IntegrationSettlementMatchUncheckedUpdateManyInput = d.status === "COCOK"
         ? { status: "COCOK", matchedAt: now, batchId: batch.id, reasonCode: null, reasonDetail: null, reportAmount: BigInt(d.basis.grossAmount), settlementDate: d.basis.settlementDate ? isoToDate(d.basis.settlementDate) : null }
-        : { status: "SELISIH", matchedAt: null, batchId: batch.id, reasonCode: d.reason, reasonDetail: (d.detail ?? "").slice(0, MAX_REASON_DETAIL), reportAmount: BigInt(d.basis.grossAmount), settlementDate: d.basis.settlementDate ? isoToDate(d.basis.settlementDate) : null };
+        : { status: "SELISIH", matchedAt: null, batchId: batch.id, reasonCode: d.reason, reasonDetail: (d.detail ?? "").slice(0, SETTLEMENT_REASON_DETAIL_MAX), reportAmount: BigInt(d.basis.grossAmount), settlementDate: d.basis.settlementDate ? isoToDate(d.basis.settlementDate) : null };
       // Compare-and-set pada status yang dibaca: kunci penasihat sudah menyerialkan impor; ini pagar terakhir bila ada penulis lain.
       const r = await tx.integrationSettlementMatch.updateMany({ where: { id: p.match.id, status: p.match.status }, data });
       if (r.count !== 1) throw new AppError("CONFLICT", "Status pencocokan berubah oleh proses lain selama impor. Impor dibatalkan; ulangi.", undefined, { reason: "SETTLEMENT_CONCURRENT_CHANGE" });

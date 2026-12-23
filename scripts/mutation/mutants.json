@@ -3321,5 +3321,206 @@
         "file": "tests/integration/integration-settlement-supersede-base.test.ts"
       }
     ]
+  },
+  {
+    "id": "R7-F3-same-ignores-report-amount",
+    "why": "R7-F3 (T2-3): keadaan SELISIH dianggap sama walau NOMINAL LAPORAN (baris dasar) berubah — selisih Rp2.500 → Rp5.000.000 pada alasan sama tidak membuka tinjauan",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "stored.reportAmount === next.basis.grossAmount && ",
+    "replace": "",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-same-ignores-evidence-text",
+    "why": "R7-F3 (T2-3): keadaan SELISIH dianggap sama walau ISI baris dasar berubah (pending → deny, ID transaksi lain, fraud challenge → deny) selama alasan dan nominal sama",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": " && evidenceCore(stored.reasonDetail) === evidenceCore(next.detail)",
+    "replace": "",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-same-ignores-reason-code",
+    "why": "R7-F3 (T2-3): kolom kode alasan tersimpan tidak dibandingkan (hanya teks rincian) — kode alasan lain dengan rincian dan nominal yang sama dianggap keadaan sama",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "stored.reasonCode === next.reason && ",
+    "replace": "",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-core-keeps-row-position",
+    "why": "R7-F3 (T2-3): inti bukti tidak membuang letak baris (\"Baris N\", \"(berkas F)\", tanggal) — impor ulang bukti yang sama di baris/berkas lain menggugurkan tinjauan",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "let s = (detail ?? \"\").replace(DETAIL_WHERE, \"\");",
+    "replace": "let s = detail ?? \"\";",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-core-keeps-lengket-explanation",
+    "why": "R7-F3 (T2-3): inti bukti tidak membuang penjelasan lengket (\" — LENGKET: …\") — penjelasan yang muncul/berubah karena himpunan bukti lain menggugurkan tinjauan",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "if (at >= 0) s = s.slice(0, at);",
+    "replace": "if (at >= 0) s = s;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-core-keeps-extra-count",
+    "why": "R7-F3 (T2-3): inti bukti tidak membuang \"(+k baris bermasalah lain)\" — batas yang disengaja (baris bermasalah tambahan beralasan sama tidak membuka tinjauan) hilang",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "return s.replace(DETAIL_EXTRA, \"\");",
+    "replace": "return s;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-where-regex-drops-date-part",
+    "why": "R7-F3 (T2-3): awalan letak baris tidak mengenali \", tanggal YYYY-MM-DD\" — rincian alasan lengket (baris dasar bertanggal) tidak terpotong awalannya",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "(?:, tanggal \\d{4}-\\d{2}-\\d{2})?: /;",
+    "replace": ": /;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-where-regex-drops-file-part",
+    "why": "R7-F3 (T2-3): awalan letak baris tidak mengenali \"(berkas F)\" — baris dasar yang berpindah dari berkas baru ke riwayat (laporan lama diimpor ulang) menggugurkan tinjauan",
+    "file": "src/lib/integration/settlement-match.ts",
+    "find": "(?: \\(berkas [\\s\\S]*?\\))?",
+    "replace": "",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/settlement-same-state.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-planner-reason-only",
+    "why": "R7-F3 (T2-3): perencana impor kembali ke aturan lama — SELISIH → SELISIH dengan kode alasan sama selalu UNCHANGED (nominal laporan/rincian/batch tidak diperbarui, tinjauan lama tetap berlaku)",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "isSameSelisihState({ reasonCode: match.reasonCode, reasonDetail: match.reasonDetail, reportAmount: match.reportAmount === null ? null : Number(match.reportAmount) }, decision) ? \"UNCHANGED\" : \"UPDATED_SELISIH\"",
+    "replace": "match.reasonCode === decision.reason ? \"UNCHANGED\" : \"UPDATED_SELISIH\"",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-planner-always-rewrite",
+    "why": "R7-F3 (T2-3): perencana impor selalu menulis ulang SELISIH → SELISIH — impor ulang bukti yang sama menggugurkan tinjauan (dan menggandakan audit)",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "isSameSelisihState({ reasonCode: match.reasonCode, reasonDetail: match.reasonDetail, reportAmount: match.reportAmount === null ? null : Number(match.reportAmount) }, decision) ? \"UNCHANGED\" : \"UPDATED_SELISIH\"",
+    "replace": "false ? \"UNCHANGED\" : \"UPDATED_SELISIH\"",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-reviews.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-rewrite-keeps-old-batch",
+    "why": "R7-F3 (T2-3): penulisan ulang SELISIH → SELISIH tidak memberi batch baru — batchId lama tetap, sehingga catatan tinjauan lama (batchIdAtReview) tetap berlaku",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "matchedAt: null, batchId: batch.id, reasonCode: d.reason,",
+    "replace": "matchedAt: null, batchId: p.change === \"UPDATED_SELISIH\" ? p.match.batchId : batch.id, reasonCode: d.reason,",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-rewrite-keeps-old-detail",
+    "why": "R7-F3 (T2-3): penulisan ulang SELISIH → SELISIH tidak memperbarui rincian alasan — halaman masih menampilkan rincian lama",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "reasonDetail: (d.detail ?? \"\").slice(0, SETTLEMENT_REASON_DETAIL_MAX), reportAmount: BigInt(d.basis.grossAmount),",
+    "replace": "reasonDetail: p.change === \"UPDATED_SELISIH\" ? p.match.reasonDetail : (d.detail ?? \"\").slice(0, SETTLEMENT_REASON_DETAIL_MAX), reportAmount: BigInt(d.basis.grossAmount),",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "R7-F3-rewrite-keeps-old-report-amount",
+    "why": "R7-F3 (T2-3): penulisan ulang SELISIH → SELISIH tidak memperbarui nominal laporan — halaman masih menampilkan nominal lama",
+    "file": "src/server/services/integration-settlement.ts",
+    "find": "reasonDetail: (d.detail ?? \"\").slice(0, SETTLEMENT_REASON_DETAIL_MAX), reportAmount: BigInt(d.basis.grossAmount),",
+    "replace": "reasonDetail: (d.detail ?? \"\").slice(0, SETTLEMENT_REASON_DETAIL_MAX), reportAmount: p.change === \"UPDATED_SELISIH\" ? p.match.reportAmount : BigInt(d.basis.grossAmount),",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement-rewrite.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-settlement.test.ts"
+      }
+    ]
   }
 ]

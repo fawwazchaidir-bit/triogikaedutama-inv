@@ -174,6 +174,8 @@ Baris laporan yang order id-nya **tidak dikenal** hanya **informasi** (mungkin p
 - pembayaran itu **tidak lagi dihitung** di lonceng dan ringkasan harian;
 - catatan **tidak dapat diubah atau dihapus**. Semua catatan tersimpan di **Riwayat tinjauan** pada baris itu (terbaru di atas); untuk menambah keterangan, klik **Tambah catatan**;
 - bila laporan berikutnya **mengubah alasan selisihnya** (mis. dari *Nominal berbeda* menjadi *Refund / chargeback*), atau pembayaran yang sempat Cocok **kembali Selisih**, baris itu **otomatis kembali "Belum ditinjau"** dan menyala lagi di lonceng: tinjau keadaan yang baru. Pembayaran yang menjadi Cocok keluar dari lonceng dengan sendirinya;
+
+- hal yang sama berlaku bila alasannya **sama** tetapi **nominal di laporan atau isi barisnya berubah** — mis. selisih *Nominal berbeda* yang tadinya Rp2.500 (sudah Anda tinjau sebagai selisih biaya) di laporan berikutnya menjadi Rp5.000.000, atau status yang tadinya *pending* menjadi *deny*. Rincian dan nominal laporan di halaman **diperbarui** ke yang terbaru dan catatan lama **tidak berlaku lagi** (tetap ada di Riwayat tinjauan): tinjau lagi keadaan yang baru. Sebaliknya, mengimpor laporan lain yang **memuat bukti yang sama** (nominal dan status yang sama, walau barisnya bergeser atau tanggalnya berbeda) **tidak** menggugurkan catatan Anda;
 - saring daftar dengan **Tinjauan** (belum / sudah ditinjau). Hanya Administrator dan Finance Manager yang dapat meninjau; pembayaran yang sudah Cocok tidak dapat ditinjau.
 
 **Tinjauan bukan cara menutup selisih:** selisih tetap dicatat dan tetap dilihat; catatan hanya menghentikan pengingat selama keadaannya sama. Jangan menulis catatan sebelum benar-benar menelusuri pembayarannya — alasan Anda dibaca Finance dan auditor.

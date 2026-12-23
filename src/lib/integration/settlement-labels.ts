@@ -31,7 +31,7 @@ export const OUTCOME_HELP: Record<SettlementOutcomeKey, string> = {
 export const OUTCOME_ORDER: readonly SettlementOutcomeKey[] = ["COCOK", "SELISIH", "SUDAH_COCOK", "TAK_DIKENAL", "AMBIGU", "DUPLIKAT"];
 
 export const CHANGE_LABEL: Record<SettlementChangeKey, string> = {
-  NEW_COCOK: "Baru cocok", NEW_SELISIH: "Baru selisih", CHANGED_TO_COCOK: "DIBALIK: selisih → cocok", CHANGED_TO_SELISIH: "DIBALIK: cocok → selisih", UPDATED_SELISIH: "Alasan selisih berubah", UNCHANGED: "Tidak berubah",
+  NEW_COCOK: "Baru cocok", NEW_SELISIH: "Baru selisih", CHANGED_TO_COCOK: "DIBALIK: selisih → cocok", CHANGED_TO_SELISIH: "DIBALIK: cocok → selisih", UPDATED_SELISIH: "Selisih berubah (alasan, nominal, atau rincian)", UNCHANGED: "Tidak berubah",
 };
 export const CHANGE_TONE: Record<SettlementChangeKey, Tone> = { NEW_COCOK: "green", NEW_SELISIH: "red", CHANGED_TO_COCOK: "amber", CHANGED_TO_SELISIH: "amber", UPDATED_SELISIH: "red", UNCHANGED: "gray" };
 /** Pembalikan keputusan sebelumnya: ditonjolkan karena memengaruhi bukti yang sudah dipegang Finance. */

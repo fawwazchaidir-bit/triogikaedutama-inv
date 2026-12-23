@@ -49,6 +49,15 @@ import { classifyStatus, isFraudAccept, normalizeHeader, type SettlementCsvRow, 
  *     hasil berkas yang sama tanpa riwayat refund. Akibat desain (#134a): pembayaran yang baris lengketnya tergantikan dan yang memuat baris bermasalah biasa mengikuti berkas terakhir, seperti pembayaran
  *     tanpa baris lengket; berkas terakhir yang hanya memuat refund lama yang sudah tergantikan tidak memuat baris bermasalah ⇒ COCOK.
  *   • Tanpa baris lengket sama sekali, keputusan = `decidePayment` atas baris berkas baru (perilaku lama, tidak berubah).
+ *
+ * ── KEADAAN SELISIH YANG SAMA (R7-F3, temuan T2-3) — `isSameSelisihState` ──
+ * Pembayaran yang sudah SELISIH dan dinilai SELISIH lagi oleh impor berikutnya hanya dianggap TIDAK BERUBAH (baris pencocokan tidak disentuh; catatan tinjauan Finance tetap berlaku, #121) bila yang
+ * ditinjau sama: (1) KODE ALASAN sama, (2) NOMINAL LAPORAN (baris dasar) sama, dan (3) ISI baris dasar sama — teks pada rincian alasan setelah letak baris, mis. status "pending" vs "deny", ID transaksi
+ * lain, fraud challenge vs deny, selisih Rp2.500 vs Rp5.000.000. Selain itu baris pencocokan DITULIS ULANG (batch baru) dan tinjauan lama gugur (`batchIdAtReview` ≠ `batchId`, dihitung tanpa UPDATE).
+ * BUKAN bagian definisi (bukti yang sama ditulis ulang dengan bentuk lain tidak boleh membuka tinjauan): letak baris di berkas ("Baris N"), nama berkas asal baris dasar ("(berkas F)" — pada alasan
+ * lengket baris dasar berpindah dari berkas baru ke riwayat saat laporan lama diimpor ulang), tanggal baris, penjelasan lengket (" — LENGKET: …"), dan jumlah baris bermasalah LAIN
+ * ("(+k baris bermasalah lain)"; batas yang disengaja: baris bermasalah tambahan beralasan sama tidak membuka tinjauan, barisnya tetap terlihat di rincian berkas impor). Dasar perbandingan hanya
+ * yang disimpan di baris pencocokan (`reasonCode`, `reasonDetail` terpotong `SETTLEMENT_REASON_DETAIL_MAX`, `reportAmount`) — tanpa kolom baru; `evidenceCore` memotong awalan dan akhiran itu dari kedua sisi.
  */
 
 export type SettlementReasonCode =
@@ -197,6 +206,36 @@ export function decidePaymentWithHistory(expected: ExpectedPayment, fresh: Settl
           + (unlike.length > 0 ? `; ${unlike.length} baris lain memakai ${[...new Set(unlike.map((x) => DATE_ROLE_NOUN[roleOf(x)]))].join(" dan ")} yang tidak dapat dibandingkan dengan ${DATE_ROLE_NOUN[role]}` : "");
   const detail = `${where}: ${rep.verdict.detail}${others > 0 ? ` (+${others} baris bermasalah lain)` : ""}${history.length > 0 ? ` — LENGKET: ${why}` : ""}`;
   return { status: "SELISIH", reason: rep.verdict.reason, detail, basis: rep.e.row, basisFile: rep.e.fileName, verdicts: base.verdicts };
+}
+
+/** Panjang maksimal `reasonDetail` yang disimpan pada baris pencocokan: penulis (impor) memotongnya; `isSameSelisihState` membandingkan dengan nilai yang sudah terpotong itu. */
+export const SETTLEMENT_REASON_DETAIL_MAX = 500;
+
+const DETAIL_WHERE = /^Baris \d+(?: \(berkas [\s\S]*?\))?(?:, tanggal \d{4}-\d{2}-\d{2})?: /; // "Baris N", "Baris N (berkas F), tanggal D" — letak baris, bukan bukti
+const DETAIL_LENGKET = " — LENGKET: "; // penjelasan mengapa baris lengket belum tergantikan — turunan himpunan bukti, bukan bukti
+const DETAIL_EXTRA = / \(\+\d+ baris bermasalah lain\)$/; // jumlah baris bermasalah lain
+
+/**
+ * Inti BUKTI pada rincian alasan SELISIH: rincian penilaian baris dasar tanpa awalan letak baris/berkas/tanggal, tanpa penjelasan lengket, dan tanpa jumlah baris bermasalah lain (R7-F3).
+ * Aman terhadap pemotongan 500 karakter saat disimpan: alasan lengket (satu-satunya yang memuat nama berkas dan penjelasan) = awalan ≤ ≈ 245 (nama berkas ≤ 200) + inti ≤ ≈ 100 (teks status/fraud
+ * ≤ 60) + jumlah ≈ 30 + penanda 12 < 500; alasan lain = awalan ≤ 12 + inti ≤ ≈ 260 + jumlah ≈ 30 — inti dan penandanya selalu ada di 500 karakter pertama, yang terpotong hanya penjelasan lengket.
+ */
+export function evidenceCore(detail: string | null): string {
+  let s = (detail ?? "").replace(DETAIL_WHERE, "");
+  const at = s.indexOf(DETAIL_LENGKET);
+  if (at >= 0) s = s.slice(0, at);
+  return s.replace(DETAIL_EXTRA, "");
+}
+
+/** Bagian baris pencocokan yang ditulis impor untuk keadaan SELISIH (`reasonCode`, `reasonDetail`, `reportAmount`). */
+export interface StoredSelisihState { reasonCode: string | null; reasonDetail: string | null; reportAmount: number | null }
+
+/**
+ * `true` bila keputusan `next` (SELISIH) menyatakan keadaan yang SAMA dengan yang tersimpan: kode alasan sama, nominal laporan sama, dan isi baris dasar sama (lihat "KEADAAN SELISIH YANG SAMA" di kepala
+ * berkas). Dipakai perencana impor: sama = UNCHANGED (tidak ada penulisan; tinjauan lama berlaku); selain itu = UPDATED_SELISIH (baris pencocokan ditulis ulang dengan batch baru).
+ */
+export function isSameSelisihState(stored: StoredSelisihState, next: PaymentDecision): boolean {
+  return next.status === "SELISIH" && stored.reasonCode === next.reason && stored.reportAmount === next.basis.grossAmount && evidenceCore(stored.reasonDetail) === evidenceCore(next.detail);
 }
 
 /** Sebutan peran tanggal pada keterangan alasan (bahasa Indonesia, untuk Finance). */
