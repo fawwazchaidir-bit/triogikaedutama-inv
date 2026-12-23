@@ -21,8 +21,8 @@ import { isoDate, requiredText } from "@/lib/validation/common";
  *  • SAKLAR status PKP manual: Administrator (`tax:manage`) mencatat status PKP beserta TANGGAL BERLAKU dan alasannya; append-only (trigger), diaudit, tidak pernah
  *    diubah otomatis. `company_settings.isPkp` (profil pajak lama) TIDAK diubah oleh saklar ini: pengaman integrasi memeriksa keduanya (gagal-aman, `isPkpForIntegration`).
  *  • INDIKATOR omzet kumulatif tahun berjalan vs Rp4,8 M (peringatan 80%) — informasi saja.
- *  • LAPORAN PENJUALAN bulanan (dasar pajak) di samping Pendapatan Diakui (buku akrual). Definisi Penjualan (bruto, di luar PPN) = Σ (total − PPN) invoice TERBIT menurut
- *    TANGGAL INVOICE (invoice batal tidak dihitung), dikurangi nota kredit terbit (di luar PPN) menurut tanggal nota kredit. Untuk penjualan web/LMS tanggal invoice = tanggal
+ *  • LAPORAN PENJUALAN bulanan di samping Pendapatan Diakui (buku akrual) — ESTIMASI MANAJEMEN (#139, definisi sementara sampai dikonfirmasi konsultan pajak): Σ (total − PPN)
+ *    invoice yang pernah terbit menurut TANGGAL INVOICE, dikurangi pembatalan pada TANGGAL BATAL dan nota kredit pada tanggalnya (LMS-R5) — bulan lampau tidak berubah mundur. Untuk penjualan web/LMS tanggal invoice = tanggal
  *    dibayar (WIB), jadi sama dengan "saat dibayar". Ini estimasi manajemen — bukan SPT; perlakuan pajaknya dikonfirmasi konsultan pajak (#129(c)).
  */
 
@@ -137,8 +137,10 @@ export interface SalesMonthRow {
   month: string;
   bySource: Record<SalesSource, number>;
   invoices: number;
-  /** Penjualan bruto di luar PPN (Σ bySource). */
+  /** Penjualan bruto di luar PPN (Σ bySource): invoice yang pernah terbit, pada tanggal invoice. */
   gross: number;
+  /** Pembatalan invoice (di luar PPN) pada tanggal batalnya, positif = pengurang (LMS-R5). */
+  cancellations: number;
   /** Nota kredit terbit (di luar PPN), positif = pengurang. */
   creditNotes: number;
   net: number;
@@ -160,20 +162,35 @@ export interface SalesReport {
 const zeroBySource = (): Record<SalesSource, number> => ({ manual: 0, web: 0, lms: 0 });
 export const salesQuerySchema = z.object({ year: z.coerce.number().int().min(2000).max(MAX_YEAR).optional() });
 
-/** Penjualan per bulan dan asal (hanya membaca). Rentang: 1 Jan – 31 Des `year`, tetapi tidak melewati hari ini. */
-async function salesRows(year: number, upTo: string): Promise<{ sales: { month: string; source: string | null; amount: bigint; n: bigint }[]; cns: { month: string; amount: bigint }[] }> {
+/**
+ * [LMS-R5, audit PR #15 T15-5, #139] Penjualan per bulan dan asal, dihitung PER TANGGAL KEJADIAN sehingga bulan yang sudah lewat tidak berubah mundur (hanya membaca):
+ *  • invoice yang pernah TERBIT (bernomor; status terbit atau batal) dihitung pada tanggal invoicenya;
+ *  • pembatalan invoice dikurangkan pada TANGGAL BATAL (WIB; tidak sebelum tanggal invoice — sama dengan buku akrual);
+ *  • nota kredit yang pernah terbit dikurangkan pada tanggal nota kredit, dan pembatalan nota kredit menambah kembali pada tanggal batalnya.
+ * Semua nilai di luar PPN. Rentang: 1 Jan – `upTo`.
+ */
+async function salesRows(year: number, upTo: string) {
   const from = isoToDate(`${year}-01-01`), to = isoToDate(upTo);
-  const [sales, cns] = await Promise.all([
+  const [sales, cancels, cns, cnCancels] = await Promise.all([
     prisma.$queryRaw<{ month: string; source: string | null; amount: bigint; n: bigint }[]>`
       SELECT to_char("invoiceDate", 'YYYY-MM') AS "month", "externalSource" AS "source", sum("totalAmount" - "taxAmount")::bigint AS "amount", count(*)::bigint AS "n"
-        FROM invoices WHERE "status" = 'ISSUED' AND "invoiceDate" BETWEEN ${from} AND ${to}
+        FROM invoices WHERE "status" IN ('ISSUED', 'CANCELLED') AND "number" IS NOT NULL AND "invoiceDate" BETWEEN ${from} AND ${to}
        GROUP BY 1, 2`,
+    prisma.$queryRaw<{ month: string; source: string | null; amount: bigint }[]>`
+      SELECT to_char(d, 'YYYY-MM') AS "month", "source", sum("amount")::bigint AS "amount" FROM (
+        SELECT GREATEST(("cancelledAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta')::date, "invoiceDate") AS d, "externalSource" AS "source", "totalAmount" - "taxAmount" AS "amount"
+          FROM invoices WHERE "status" = 'CANCELLED' AND "number" IS NOT NULL AND "cancelledAt" IS NOT NULL) c
+       WHERE d BETWEEN ${from} AND ${to} GROUP BY 1, 2`,
     prisma.$queryRaw<{ month: string; amount: bigint }[]>`
       SELECT to_char("creditNoteDate", 'YYYY-MM') AS "month", sum("amount" - "vatAmount")::bigint AS "amount"
-        FROM credit_notes WHERE "status" = 'ISSUED' AND "creditNoteDate" BETWEEN ${from} AND ${to}
+        FROM credit_notes WHERE "status" IN ('ISSUED', 'CANCELLED') AND "issuedAt" IS NOT NULL AND "creditNoteDate" BETWEEN ${from} AND ${to}
+       GROUP BY 1`,
+    prisma.$queryRaw<{ month: string; amount: bigint }[]>`
+      SELECT to_char("cancelDate", 'YYYY-MM') AS "month", sum("amount" - "vatAmount")::bigint AS "amount"
+        FROM credit_notes WHERE "status" = 'CANCELLED' AND "issuedAt" IS NOT NULL AND "cancelDate" BETWEEN ${from} AND ${to}
        GROUP BY 1`,
   ]);
-  return { sales, cns };
+  return { sales, cancels, cns, cnCancels };
 }
 
 export async function getSalesReport(actor: Actor, raw: unknown = {}): Promise<SalesReport> {
@@ -184,19 +201,21 @@ export async function getSalesReport(actor: Actor, raw: unknown = {}): Promise<S
   const yearEnd = `${year}-12-31`;
   const asOf = yearEnd < today ? yearEnd : today;
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
-  const rows: SalesMonthRow[] = months.map((month) => ({ month, bySource: zeroBySource(), invoices: 0, gross: 0, creditNotes: 0, net: 0, recognized: null }));
+  const rows: SalesMonthRow[] = months.map((month) => ({ month, bySource: zeroBySource(), invoices: 0, gross: 0, cancellations: 0, creditNotes: 0, net: 0, recognized: null }));
   const byMonth = new Map(rows.map((r) => [r.month, r]));
   if (`${year}-01-01` <= asOf) {
-    const { sales, cns } = await salesRows(year, asOf);
+    const { sales, cancels, cns, cnCancels } = await salesRows(year, asOf);
     for (const s of sales) {
       const r = byMonth.get(s.month);
       if (!r) continue;
       r.bySource[salesSourceOf(s.source)] += Number(s.amount);
       r.invoices += Number(s.n);
     }
+    for (const c of cancels) { const r = byMonth.get(c.month); if (r) r.cancellations += Number(c.amount); }
     for (const c of cns) { const r = byMonth.get(c.month); if (r) r.creditNotes += Number(c.amount); }
+    for (const c of cnCancels) { const r = byMonth.get(c.month); if (r) r.creditNotes -= Number(c.amount); }
   }
-  for (const r of rows) { r.gross = r.bySource.manual + r.bySource.web + r.bySource.lms; r.net = r.gross - r.creditNotes; }
+  for (const r of rows) { r.gross = r.bySource.manual + r.bySource.web + r.bySource.lms; r.net = r.gross - r.cancellations - r.creditNotes; }
 
   // Pendapatan diakui (buku akrual) — kolom pembanding; kegagalan memuat buku akrual tidak menggagalkan laporan Penjualan.
   const S = await getAccrualStartDate();
@@ -215,7 +234,7 @@ export async function getSalesReport(actor: Actor, raw: unknown = {}): Promise<S
   const anyRecognized = rows.some((r) => r.recognized !== null);
   const total = {
     bySource: { manual: sum((r) => r.bySource.manual), web: sum((r) => r.bySource.web), lms: sum((r) => r.bySource.lms) },
-    invoices: sum((r) => r.invoices), gross: sum((r) => r.gross), creditNotes: sum((r) => r.creditNotes), net: sum((r) => r.net),
+    invoices: sum((r) => r.invoices), gross: sum((r) => r.gross), cancellations: sum((r) => r.cancellations), creditNotes: sum((r) => r.creditNotes), net: sum((r) => r.net),
     recognized: anyRecognized ? sum((r) => r.recognized ?? 0) : null,
   };
   return { year, asOf, rows, total, indicator: omzetIndicator(total.net), accrualStartDate: S, recognizedError };

@@ -3173,19 +3173,6 @@
     ]
   },
   {
-    "id": "LMS-F7-sales-cancelled",
-    "why": "invoice batal ikut dihitung sebagai Penjualan",
-    "file": "src/server/services/pkp-status.ts",
-    "find": "FROM invoices WHERE \"status\" = 'ISSUED' AND",
-    "replace": "FROM invoices WHERE \"status\" IN ('ISSUED', 'CANCELLED') AND",
-    "targets": [
-      {
-        "project": "integration",
-        "file": "tests/integration/lms-pkp-switch.test.ts"
-      }
-    ]
-  },
-  {
     "id": "LMS-F2-retention",
     "why": "badan LMS tidak lagi dikaburkan setelah 90 hari (#120)",
     "file": "src/server/services/integration-retention.ts",
@@ -3335,6 +3322,45 @@
     "file": "src/server/services/pkp-status.ts",
     "find": "  await db.$executeRaw`LOCK TABLE \"pkp_status_changes\" IN SHARE MODE`;\n",
     "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-pkp-switch.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R5-cancel-date",
+    "why": "pembatalan invoice dikurangkan pada tanggal invoice (bulan lampau berubah mundur)",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "SELECT GREATEST((\"cancelledAt\" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta')::date, \"invoiceDate\") AS d",
+    "replace": "SELECT \"invoiceDate\" AS d",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-pkp-switch.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R5-issued-only",
+    "why": "invoice yang kemudian batal tidak lagi dihitung pada tanggal invoicenya",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "FROM invoices WHERE \"status\" IN ('ISSUED', 'CANCELLED') AND \"number\" IS NOT NULL AND \"invoiceDate\" BETWEEN",
+    "replace": "FROM invoices WHERE \"status\" = 'ISSUED' AND \"number\" IS NOT NULL AND \"invoiceDate\" BETWEEN",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-pkp-switch.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R5-cn-cancel",
+    "why": "pembatalan nota kredit tidak menambah kembali penjualan",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "if (r) r.creditNotes -= Number(c.amount);",
+    "replace": "if (r) r.creditNotes -= 0;",
     "targets": [
       {
         "project": "integration",

@@ -247,7 +247,7 @@ function SalesAndPkp({ pkp, sales, canSwitch }: { pkp: PkpStatusDto; sales: Sale
   return (
     <div className="space-y-4" data-testid="sales-pkp">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label={`Omzet ${sales.year} s.d. ${formatDateShort(sales.asOf)}`} value={R(ind.amount)} hint={`${pct(ind.bps)} dari batas ${R(ind.threshold)}`} tone={ind.level === "normal" ? undefined : "warn"} />
+        <Stat label={`Omzet ${sales.year} s.d. ${formatDateShort(sales.asOf)} (estimasi manajemen)`} value={R(ind.amount)} hint={`${pct(ind.bps)} dari batas ${R(ind.threshold)}`} tone={ind.level === "normal" ? undefined : "warn"} />
         <Stat label="Batas peringatan 80%" value={R(ind.warnAt)} hint={ind.level === "normal" ? `Sisa ke batas PKP ${R(ind.remaining)}` : "Peringatan aktif — mulai konsultasi pajak (#129)"} tone={ind.level === "normal" ? undefined : "warn"} />
         <Stat label="Status PKP (saklar)" value={cur ? (cur.isPkp ? "PKP" : "Bukan PKP") : "Belum dicatat"} hint={cur ? `Berlaku sejak ${formatDateLong(cur.effectiveDate)}` : "Saklar belum pernah dipakai"} tone={cur?.isPkp ? "warn" : undefined} />
         <Stat label="Profil pajak (PPN invoice manual)" value={pkp.profileIsPkp ? "PKP" : "Bukan PKP"} hint={pkp.mismatch ? "Berbeda dengan saklar — selaraskan profil pajak" : "Sama dengan saklar"} tone={pkp.mismatch ? "warn" : undefined} />
@@ -277,15 +277,15 @@ function SalesAndPkp({ pkp, sales, canSwitch }: { pkp: PkpStatusDto; sales: Sale
         <FilterField label="Tahun"><input type="number" name="year" defaultValue={sales.year} min={2000} max={2200} className={filterInput} /></FilterField>
       </FilterBar>
       <Card>
-        <CardHeader title={`Penjualan bulanan ${sales.year} (dasar pajak)`} description="Penjualan = total invoice terbit di luar PPN menurut tanggal invoice (web/LMS: tanggal dibayar), dikurangi nota kredit terbit. Invoice batal tidak dihitung. Pendapatan diakui = buku akrual (4-1xxx neto)." />
+        <CardHeader title={`Penjualan bulanan ${sales.year} — estimasi manajemen`} description="Estimasi manajemen (#139), definisi sementara sampai dikonfirmasi konsultan pajak: invoice yang pernah terbit, di luar PPN, menurut tanggal invoice (web/LMS: tanggal dibayar); pembatalan dikurangkan pada tanggal batalnya dan nota kredit pada tanggalnya, sehingga bulan lampau tidak berubah. Pendapatan diakui = buku akrual (4-1xxx neto)." />
         <TableWrap>
           <Table>
-            <thead><tr><Th>Bulan</Th><Th align="right">{SALES_SOURCE_LABEL.manual}</Th><Th align="right">{SALES_SOURCE_LABEL.web}</Th><Th align="right">{SALES_SOURCE_LABEL.lms}</Th><Th align="right">Nota kredit</Th><Th align="right">Penjualan neto</Th><Th align="right">Pendapatan diakui</Th></tr></thead>
+            <thead><tr><Th>Bulan</Th><Th align="right">{SALES_SOURCE_LABEL.manual}</Th><Th align="right">{SALES_SOURCE_LABEL.web}</Th><Th align="right">{SALES_SOURCE_LABEL.lms}</Th><Th align="right">Pembatalan</Th><Th align="right">Nota kredit</Th><Th align="right">Penjualan neto</Th><Th align="right">Pendapatan diakui</Th></tr></thead>
             <tbody>
               {sales.rows.map((r) => (
-                <tr key={r.month}><Td>{MONTHS[Number(r.month.slice(5)) - 1]} {r.month.slice(0, 4)}</Td><Td align="right">{R(r.bySource.manual)}</Td><Td align="right">{R(r.bySource.web)}</Td><Td align="right">{R(r.bySource.lms)}</Td><Td align="right">{R(-r.creditNotes)}</Td><Td align="right" className="font-medium">{R(r.net)}</Td><Td align="right">{r.recognized === null ? "—" : R(r.recognized)}</Td></tr>
+                <tr key={r.month}><Td>{MONTHS[Number(r.month.slice(5)) - 1]} {r.month.slice(0, 4)}</Td><Td align="right">{R(r.bySource.manual)}</Td><Td align="right">{R(r.bySource.web)}</Td><Td align="right">{R(r.bySource.lms)}</Td><Td align="right">{R(-r.cancellations)}</Td><Td align="right">{R(-r.creditNotes)}</Td><Td align="right" className="font-medium">{R(r.net)}</Td><Td align="right">{r.recognized === null ? "—" : R(r.recognized)}</Td></tr>
               ))}
-              <tr className="border-t-2 border-ink/30 font-semibold"><Td>Total</Td><Td align="right">{R(sales.total.bySource.manual)}</Td><Td align="right">{R(sales.total.bySource.web)}</Td><Td align="right">{R(sales.total.bySource.lms)}</Td><Td align="right">{R(-sales.total.creditNotes)}</Td><Td align="right">{R(sales.total.net)}</Td><Td align="right">{sales.total.recognized === null ? "—" : R(sales.total.recognized)}</Td></tr>
+              <tr className="border-t-2 border-ink/30 font-semibold"><Td>Total</Td><Td align="right">{R(sales.total.bySource.manual)}</Td><Td align="right">{R(sales.total.bySource.web)}</Td><Td align="right">{R(sales.total.bySource.lms)}</Td><Td align="right">{R(-sales.total.cancellations)}</Td><Td align="right">{R(-sales.total.creditNotes)}</Td><Td align="right">{R(sales.total.net)}</Td><Td align="right">{sales.total.recognized === null ? "—" : R(sales.total.recognized)}</Td></tr>
             </tbody>
           </Table>
         </TableWrap>

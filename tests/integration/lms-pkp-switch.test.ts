@@ -7,6 +7,9 @@ import { D, GO_LIVE, OPENING, extIdOf, makeCallers, payloadAhead as payload } fr
 import { createApiClient } from "@/server/services/integration-clients";
 import { markClearing } from "../helpers/clearing";
 import { cancelInvoice, createDraft, issueInvoice } from "@/server/services/invoices";
+import { cancelCreditNote, createCreditNote, issueCreditNote } from "@/server/services/credit-notes";
+import { setAccrualStart } from "../helpers/accrual-era";
+import { randomUUID } from "node:crypto";
 import { reprocessIntegrationException } from "@/server/services/integration-exceptions";
 import { getPkpStatus, getSalesReport, isPkpForIntegration, pkpSwitchAt, recordPkpStatusChange } from "@/server/services/pkp-status";
 import type { AppError } from "@/server/errors";
@@ -144,7 +147,7 @@ describe("LMS-R4: balapan saklar PKP vs pesanan masuk (audit PR #15 T15-4)", () 
 });
 
 describe("LMS-F7: laporan Penjualan bulanan (hitung tangan)", () => {
-  it("2026: Jan = 14.000.000 (7 × 2.000.000 tanpa PPN) + 1.000.000 (DPP invoice ber-PPN 11%); invoice batal tidak dihitung; total = neto; indikator dari neto", async () => {
+  it("[LMS-R5, T15-5] per tanggal kejadian: Jan 2026 bruto 20.000.000 (14 jt + DPP 1 jt + 5 jt yang KEMUDIAN dibatalkan); pembatalan dikurangkan pada bulan tanggal batalnya, bukan mundur ke Januari", async () => {
     const base = demiChefInput(fx);
     const a = await createDraft(fx.finance, base);
     await issueInvoice(fx.finance, a.id);
@@ -152,15 +155,39 @@ describe("LMS-F7: laporan Penjualan bulanan (hitung tangan)", () => {
     await issueInvoice(fx.finance, b.id);
     const c = await createDraft(fx.finance, { ...base, lines: [{ ...base.lines[0], quantity: 1, unitPrice: 5_000_000 }] });
     await issueInvoice(fx.finance, c.id);
+    expect((await getSalesReport(fx.staff, { year: 2026 })).rows[0]).toMatchObject({ gross: 20_000_000, cancellations: 0, net: 20_000_000, invoices: 3 });
     await cancelInvoice(fx.finance, c.id, { reason: "Peserta batal ikut" });
     expect(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: b.id } })).totalAmount)).toBe(1_110_000);
 
     const r = await getSalesReport(fx.staff, { year: 2026 });
-    const jan = r.rows[0];
-    expect(jan).toMatchObject({ month: "2026-01", bySource: { manual: 15_000_000, web: 0, lms: 0 }, invoices: 2, gross: 15_000_000, creditNotes: 0, net: 15_000_000 });
-    expect(r.rows.slice(1).every((m) => m.net === 0 || m.month === D(2).slice(0, 7))).toBe(true);
+    // Januari TIDAK berubah sesudah pembatalan (hitung tangan 7 × 2.000.000 + 1.000.000 + 5.000.000).
+    expect(r.rows[0]).toMatchObject({ month: "2026-01", bySource: { manual: 20_000_000, web: 0, lms: 0 }, invoices: 3, gross: 20_000_000, cancellations: 0, net: 20_000_000 });
+    const cancelMonth = D(0).slice(0, 7);
+    const y = Number(cancelMonth.slice(0, 4));
+    const rc = y === 2026 ? r : await getSalesReport(fx.staff, { year: y });
+    expect(rc.rows.find((m) => m.month === cancelMonth)!.cancellations).toBe(5_000_000);
     expect(r.total.net).toBe(r.rows.reduce((s, m) => s + m.net, 0));
     expect(r.indicator).toMatchObject({ amount: r.total.net, level: "normal" });
+  });
+
+  it("[LMS-R5] nota kredit dikurangkan pada tanggal nota kredit; pembatalannya menambah kembali pada tanggal batal", async () => {
+    await setAccrualStart(D(45));
+    expect((await post(payload())).status).toBe(201);
+    const inv = await prisma.invoice.findFirstOrThrow({ where: { externalSource: "web-utama" } });
+    const cn = await createCreditNote(fx.finance, { invoiceId: inv.id, creditNoteDate: D(1), amount: 250_000, reason: "Penyesuaian harga uji laporan", requestKey: randomUUID() });
+    await issueCreditNote(fx.finance, cn.id);
+    const y1 = Number(D(1).slice(0, 4));
+    const before = await getSalesReport(fx.finance, { year: y1 });
+    expect(before.rows.find((m) => m.month === D(1).slice(0, 7))!.creditNotes).toBe(250_000);
+    await cancelCreditNote(fx.finance, cn.id, { reason: "Nota kredit keliru" });
+    const after = await getSalesReport(fx.finance, { year: y1 });
+    const cnMonth = D(1).slice(0, 7), cancelMonth = D(0).slice(0, 7);
+    if (cnMonth === cancelMonth) expect(after.rows.find((m) => m.month === cnMonth)!.creditNotes).toBe(0);
+    else {
+      expect(after.rows.find((m) => m.month === cnMonth)!.creditNotes).toBe(250_000); // bulan nota kredit tidak berubah mundur
+      const ac = Number(cancelMonth.slice(0, 4)) === y1 ? after : await getSalesReport(fx.finance, { year: Number(cancelMonth.slice(0, 4)) });
+      expect(ac.rows.find((m) => m.month === cancelMonth)!.creditNotes).toBe(-250_000);
+    }
   });
 
   it("penjualan web masuk kolom Web utama pada bulan tanggal dibayar (total invoice 3.250.000, bukan DP yang dibayar)", async () => {
