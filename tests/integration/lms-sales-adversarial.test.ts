@@ -46,15 +46,12 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("balapan", () => {
-  it("6 kirim ulang bersamaan (lms-tx:<id>:r1…r6, isi sama) → tepat satu invoice/pembayaran; jawaban hanya 201/200/409 sementara, tidak pernah 500", async () => {
+  it("6 kirim ulang bersamaan (lms-tx:<id>:r1…r6, isi sama) → tepat satu 201, sisanya 200 (kunci per transaksi menyerialkan; tidak ada 409 sementara yang tersimpan sebagai jawaban idempotensi — T15-6)", async () => {
     const p = lmsSale();
     const rs = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => postLms(p, { idem: keyOf(p, n) })));
     const statuses = rs.map((r) => r.status);
     expect(statuses.filter((s) => s === 201)).toHaveLength(1);
-    for (const r of rs) {
-      expect([200, 201, 409], JSON.stringify(r.body)).toContain(r.status);
-      if (r.status === 409) expect(r.body.error?.reason).toBe("CONCURRENT_DUPLICATE");
-    }
+    for (const r of rs) expect([200, 201], JSON.stringify(r.body)).toContain(r.status);
     expect(await prisma.invoice.count({ where: { externalSource: "lms-checkout" } })).toBe(1);
     expect(await prisma.payment.count({ where: { externalSource: "lms-checkout" } })).toBe(1);
   });

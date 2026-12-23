@@ -8,13 +8,11 @@ import { Notice } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { ApiClientError, api, errorMessage } from "@/lib/api-client";
 
-const today = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
-
 /**
  * Saklar status PKP manual (#129(a), hanya Administrator): status + TANGGAL BERLAKU + alasan. Append-only; tidak mengubah profil pajak, invoice, atau buku.
  * Selama status PKP berlaku, pesanan web/LMS bertanggal sejak tanggal itu masuk kotak Pengecualian (#110/#129(c)).
  */
-export function PkpSwitchButton({ currentIsPkp }: { currentIsPkp: boolean | null }) {
+export function PkpSwitchButton({ currentIsPkp, today }: { currentIsPkp: boolean | null; /** Hari ini menurut APP_TIMEZONE server (LMS-R7, T15-11c). */ today: string }) {
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -22,7 +20,7 @@ export function PkpSwitchButton({ currentIsPkp }: { currentIsPkp: boolean | null
   const [error, setError] = useState<string | null>(null);
   const [fe, setFe] = useState<Record<string, string>>({});
   const [isPkp, setPkp] = useState(currentIsPkp === true ? "false" : "true");
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(today);
   const [reason, setReason] = useState("");
   async function save() {
     setBusy(true); setError(null); setFe({});

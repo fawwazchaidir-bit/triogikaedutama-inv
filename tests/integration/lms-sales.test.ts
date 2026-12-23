@@ -280,6 +280,10 @@ describe("LMS-F5: penolakan bisnis → 422 + reason → kotak Pengecualian (sumb
     expect(LMS_EXCEPTION_REASONS.MANUAL_PAYMENT_NOT_SUPPORTED.fix).toMatch(/bukan akun penampung/);
   });
 
+  it.each([["MANUAL"], [" Manual "], ["man\u200Bual"], ["manual\uFEFF"], ["ｍａｎｕａｌ"]])("[LMS-R7, T15-8] payment_method %j (dengan ID Midtrans) tetap dikenali sebagai pelunasan manual", async (m) => {
+    await expectRejected(lmsSale({ payment_method: m }), "MANUAL_PAYMENT_NOT_SUPPORTED");
+  });
+
   it("FRAUD_NOT_ACCEPTED bila LMS mengirim capture tanpa accept (L-3); capture + accept dan settlement diterima", async () => {
     await expectRejected(lmsSale({ transaction_status: "capture", fraud_status: "challenge" }), "FRAUD_NOT_ACCEPTED");
     await expectRejected(lmsSale({ transaction_status: "capture" }), "FRAUD_NOT_ACCEPTED");
@@ -340,6 +344,14 @@ describe("LMS-F6: settlement — satu impor harian untuk web dan LMS (#130)", ()
     await importCsv(fx.admin, csv(csvLine(q.order_id as string, q.midtrans_transaction_id as string, "1000")));
     const items = await getNotifications(fx.admin);
     expect(items.find((i) => i.id === "settlement-mismatch")?.label).toBe("selisih settlement belum ditinjau (semuanya dari checkout LMS)");
+
+    // [LMS-R7, T15-9] pembayaran WEB yang externalId-nya kebetulan berawalan "lms-tx:" tidak dihitung sebagai LMS.
+    const { post } = makeCallers(() => webCreds);
+    const pw = payloadAhead({ payment: { externalId: "lms-tx:palsu-1", midtrans: { orderId: "WEB-ORDER-2", transactionId: "web-trx-2" } } });
+    expect((await post(pw)).status).toBe(201);
+    await importCsv(fx.admin, csv(csvLine("WEB-ORDER-2", "web-trx-2", "1")));
+    const items2 = await getNotifications(fx.admin);
+    expect(items2.find((i) => i.id === "settlement-mismatch")?.label).toBe("selisih settlement belum ditinjau (1 di antaranya dari checkout LMS)");
   });
 
   async function settlementWorldWeb() {

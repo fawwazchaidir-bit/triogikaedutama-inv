@@ -46,6 +46,20 @@
 
 Test emas kas tidak diubah dan baseline tidak diperbarui. Hasil suite lengkap dan CI GitHub: lihat deskripsi PR. Catatan CI: test performa lama PR #7 `settlement-csv-review` sesekali melewati batas 2.000 ms di runner GitHub — dicatat sebagai usulan **L-10** (tidak dilonggarkan di sini).
 
+## 4a. Perbaikan audit PR #15 (LMS-R1 … LMS-R7; keputusan #137, #138, #139)
+
+| Butir | Temuan | Perbaikan |
+|---|---|---|
+| LMS-R1 | T15-1 | `BEFORE_START_DATE` masuk kotak Pengecualian (petunjuk: periksa tanggal go-live kredensial / catat manual); fixture C15 disesuaikan |
+| LMS-R2 | T15-2 | Penolakan bentuk data (422 VALIDATION/JSON rusak), `IDEMPOTENCY_KEY_REUSED`, dan 413 atas kiriman bertanda tangan sah dicatat ke kotak Pengecualian sumber LMS (alasan `PAYLOAD_INVALID`, `IDEMPOTENCY_KEY_REUSED`, `PAYLOAD_TOO_LARGE`), badan mentah ikut retensi #120, tanpa Proses ulang. Kait opt-in `onRejected` di `machine-route.ts` (rute lain tidak berubah) |
+| LMS-R3 | T15-3 | Pemeriksaan "sudah tercatat" (di bawah kunci) sebelum aturan penolakan; sidik isi memuat `payment_method` dan `midtrans_transaction_id` (beda → 409 `LMS_TRANSACTION_CONFLICT`) |
+| LMS-R4 | T15-4 | Pengaman PKP membaca saklar dengan `LOCK pkp_status_changes IN SHARE MODE` (berlaku untuk web dan LMS); test balapan |
+| LMS-R5 | T15-5, #139 | Laporan Penjualan & indikator omzet per tanggal kejadian: invoice pada tanggal invoice, pembatalan pada tanggal batal, nota kredit dan pembatalannya pada tanggalnya; label **estimasi manajemen** |
+| LMS-R6 | #137 (sementara) | Spanduk ketidaksesuaian halaman Pajak juga memeriksa perubahan saklar bertanggal ke depan. Penurunan profil `isPkp` dari saklar = paket terpisah (belum dikerjakan) |
+| LMS-R7 | T15-6…T15-11 | Test balapan diperketat (hanya 200/201); galat tanpa alasan → `PROCESSING_REJECTED`, `CLIENT_INACTIVE` masuk katalog; "manual" dikenali walau beda huruf/spasi/karakter tak terlihat/lebar penuh; lonceng membedakan LMS dari `payments.externalSource`; runbook penghitung `KW-LMS-` (§5 butir 7); saklar PKP: garis dasar "bukan PKP" pertama diterima, peringatan invoice integrasi tanpa PPN sejak PKP berlaku, tanggal bawaan formulir dari zona server, `?year=` kosong = tahun berjalan |
+
+Keputusan #138 (acuan pengaman PKP = **tanggal bayar**) sudah sesuai perilaku kode; menunggu konfirmasi konsultan pajak. T15-11(e) (riwayat saklar dan laporan Penjualan dapat dibaca Staf lewat `finance:view`, sama dengan halaman Pajak yang ada) dibiarkan.
+
 ## 5. Sebelum go-live (#125: setelah tutup buku Januari 2027)
 
 1. PR #7 masuk `main`; PR ini diaudit dan di-merge sesudahnya.
@@ -53,4 +67,5 @@ Test emas kas tidak diubah dan baseline tidak diperbarui. Hasil suite lengkap da
 3. Finance membuat produk `EL-[program]-[level]` dari daftar final L-3 (#131).
 4. Mode bayangan 1–2 minggu (LMS produksi → FMS staging), bandingkan total harian dengan laporan Midtrans.
 5. Tim LMS: tidak ada perubahan kode wajib; perhatikan selisih §18.7 (`AMOUNT_OVER_LIMIT`, `MANUAL_PAYMENT_NOT_SUPPORTED` → `perlu_ditinjau`).
-6. Konsultasi pajak (#129) sebelum indikator omzet mencapai 80%.
+6. Konsultasi pajak (#129) sebelum indikator omzet mencapai 80%; konfirmasi #138 (tanggal bayar) dan #139 (definisi omzet).
+7. **Runbook penghitung seri `KW-LMS-` (T15-10).** Penghitung ada di `invoice_number_sequences` dengan `scopeKey = 'LMS:<tahun>'` (mis. `LMS:2027`); Administrator **tidak** dapat mengubahnya dari aplikasi (layar Penomoran hanya untuk seri invoice perusahaan). Bila muncul pengecualian `INVOICE_NUMBER_COLLISION` pada penjualan LMS: (a) periksa nomor terakhir `SELECT max(number) FROM invoices WHERE "numberScope" = 'LMS:2027'` dan `SELECT "nextValue" FROM invoice_number_sequences WHERE "scopeKey" = 'LMS:2027'`; (b) pengembang menaikkan `nextValue` ke nomor yang belum dipakai **dalam transaksi**, dengan persetujuan Finance Manager dan dicatat di audit operasional; (c) Finance klik Proses ulang. Nomor yang sudah terbit tidak pernah diubah.

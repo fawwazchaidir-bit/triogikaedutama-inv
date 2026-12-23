@@ -256,10 +256,11 @@ function SalesAndPkp({ pkp, sales, canSwitch }: { pkp: PkpStatusDto; sales: Sale
         <Notice tone="warn">Omzet tahun berjalan {ind.level === "over" ? "sudah melewati" : "sudah mencapai 80% dari"} batas pengusaha kecil Rp4,8 M. Ini informasi saja: sistem tidak mengubah status PKP. Bahas dengan konsultan pajak (Nur Sahbir Khan) dan catat status PKP di sini bila sudah dikukuhkan (#129).</Notice>
       )}
       {pkp.upcomingMismatch && <Notice tone="warn">Mulai {formatDateLong(pkp.upcomingMismatch.effectiveDate)} saklar status PKP akan menjadi {pkp.upcomingMismatch.isPkp ? "PKP" : "bukan PKP"} (perubahan #{pkp.upcomingMismatch.seq}), berbeda dengan profil pajak ({pkp.profileIsPkp ? "PKP" : "bukan PKP"}). Selaraskan profil pajak pada tanggal itu: invoice manual mengikuti profil pajak, sedangkan pesanan web/LMS mengikuti saklar (#137).</Notice>}
+      {(pkp.integrationInvoicesWithoutVatSincePkp ?? 0) > 0 && <Notice tone="warn">Ada {pkp.integrationInvoicesWithoutVatSincePkp} invoice web/LMS tanpa PPN yang terbit bertanggal sejak status PKP berlaku ({cur ? formatDateLong(cur.effectiveDate) : "-"}). Sistem tidak mengubahnya; tinjau bersama akuntan/konsultan pajak (mis. perubahan PKP dicatat mundur).</Notice>}
       {pkp.mismatch && <Notice tone="warn">Saklar status PKP ({cur?.isPkp ? "PKP" : "bukan PKP"}) berbeda dengan profil pajak ({pkp.profileIsPkp ? "PKP" : "bukan PKP"}). Pesanan web/LMS ditahan bila salah satunya PKP; PPN invoice manual mengikuti profil pajak.</Notice>}
       <Card>
         <CardHeader title="Saklar status PKP" description="Diubah manual oleh Administrator dengan tanggal berlaku; tidak pernah otomatis. Selama PKP berlaku, pesanan web dan checkout LMS masuk kotak Pengecualian (#110, #129)."
-          actions={canSwitch ? <PkpSwitchButton currentIsPkp={cur?.isPkp ?? null} /> : undefined} />
+          actions={canSwitch ? <PkpSwitchButton currentIsPkp={cur?.isPkp ?? null} today={pkp.asOf} /> : undefined} />
         {pkp.history.length === 0 ? <p className="px-5 py-4 text-sm text-muted">Belum ada perubahan status PKP yang dicatat.</p> : (
           <TableWrap>
             <Table>

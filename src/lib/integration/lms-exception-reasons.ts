@@ -120,6 +120,18 @@ export const LMS_EXCEPTION_REASONS = {
     "Proses ulang tidak tersedia untuk jenis ini. Periksa transaksi di admin LMS, catat manual bila sah, lalu klik Tandai selesai beserta alasannya; laporkan ke pengembang LMS.",
     false,
   ),
+  PROCESSING_REJECTED: reason(
+    "Ditolak aturan FMS lain",
+    "Penjualan LMS ditolak oleh aturan FMS yang tidak punya alasan khusus (lihat pesan penolakan), sehingga tidak dicatat otomatis.",
+    "Baca pesan penolakan, perbaiki penyebabnya di FMS lalu klik Proses ulang; bila tidak dapat diperbaiki, catat manual lalu klik Tandai selesai beserta alasannya.",
+    true,
+  ),
+  CLIENT_INACTIVE: reason(
+    "Kredensial LMS dicabut saat diproses",
+    "Kredensial integrasi LMS dicabut atau tidak ditemukan saat penjualan ini diproses.",
+    "Pastikan LMS memakai kredensial aktif (rotasi rahasia, bukan kredensial baru). Penjualan ini dicatat manual lalu Tandai selesai.",
+    false,
+  ),
   SETTLED_BY_CREDIT_NOTE: reason(
     "Sisa tagihan sudah habis oleh nota kredit",
     "Invoice penjualan ini sudah punya nota kredit sehingga pembayaran tidak dapat dicatat otomatis.",

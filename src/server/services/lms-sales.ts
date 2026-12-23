@@ -92,7 +92,8 @@ export function toLmsError(e: unknown): unknown {
   if (!r) {
     const t = translateKnownError(e);
     if (t) return toLmsError(t);
-    if (e.code === "VALIDATION") return reject("AMOUNT_MISMATCH", e.message);
+    // [LMS-R7, T15-7] Galat tanpa alasan dari bagian mesin bersama: alasan umum yang jujur (bukan AMOUNT_MISMATCH), tetap 422 dan masuk kotak.
+    if (e.code === "VALIDATION" || e.code === "CONFLICT") return reject("PROCESSING_REJECTED", e.message);
     return e;
   }
   if (r === "LMS_TRANSACTION_CONFLICT" || RETRYABLE.has(r)) return e;
@@ -103,6 +104,9 @@ export function toLmsError(e: unknown): unknown {
 const isLmsNative = (e: AppError) => e.extra?.lms === true;
 
 // ───────────────────────────── Pemeriksaan tanpa DB ─────────────────────────────
+
+/** [LMS-R7, T15-8] "manual" tanpa membedakan huruf, spasi, dan karakter tak terlihat (zero-width, BOM, dsb.), setelah normalisasi NFKC. */
+export const isManualMethod = (m: string | null | undefined): boolean => (m ?? "").normalize("NFKC").replace(/[\s\p{Cf}]/gu, "").toLowerCase() === "manual";
 
 /**
  * Pemeriksaan isi kiriman (murni), urutan: status kartu #113 (bila dikirim) → pelunasan manual (L-5) → nominal (AMOUNT_MISMATCH) → batas Rp5 jt (L-2) →
@@ -116,10 +120,10 @@ export function assertLmsSaleContent(s: LmsSaleInput): { periods: { programStart
       throw reject("FRAUD_NOT_ACCEPTED", e instanceof Error ? e.message : "fraud_status bukan accept", { lms: true });
     }
   }
-  if ((s.payment_method ?? "").toLowerCase() === "manual" || !s.midtrans_transaction_id) {
+  if (isManualMethod(s.payment_method) || !s.midtrans_transaction_id) {
     throw reject(
       "MANUAL_PAYMENT_NOT_SUPPORTED",
-      (s.payment_method ?? "").toLowerCase() === "manual"
+      isManualMethod(s.payment_method)
         ? `Penjualan LMS ${s.order_id} dilunasi manual oleh admin LMS: tidak dicatat otomatis ke akun penampung Midtrans (#136). Finance mencatatnya manual ke akun tempat uang diterima, lalu Tandai selesai.`
         : `Penjualan LMS ${s.order_id} tidak membawa ID transaksi Midtrans, sehingga tidak dapat dicocokkan dengan laporan settlement: tidak dicatat otomatis (#136). Periksa transaksi di dasbor Midtrans; catat manual bila sah, lalu Tandai selesai.`,
       { lms: true },

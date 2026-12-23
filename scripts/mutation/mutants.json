@@ -3367,5 +3367,31 @@
         "file": "tests/integration/lms-pkp-switch.test.ts"
       }
     ]
+  },
+  {
+    "id": "LMS-R7-manual-invisible",
+    "why": "\"manual\" dengan karakter tak terlihat/lebar penuh lolos sebagai metode biasa",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "(m ?? \"\").normalize(\"NFKC\").replace(/[\\s\\p{Cf}]/gu, \"\").toLowerCase() === \"manual\"",
+    "replace": "(m ?? \"\").trim().toLowerCase() === \"manual\"",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R7-lonceng-sumber",
+    "why": "sumber LMS di lonceng kembali ditebak dari awalan externalId",
+    "file": "src/server/services/lms-settlement.ts",
+    "find": "payment: { externalSource: LMS_SOURCE } }, select: { id: true },",
+    "replace": "externalId: { startsWith: \"lms-tx:\" } }, select: { id: true },",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
   }
 ]

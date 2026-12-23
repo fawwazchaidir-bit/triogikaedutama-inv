@@ -58,13 +58,14 @@ describe("LMS-F7 (a): saklar status PKP manual", () => {
   it("alasan < 5 karakter dan tanggal tidak sah ditolak 422 per kolom; status yang sudah berlaku pada tanggal itu ditolak 409 PKP_STATUS_UNCHANGED", async () => {
     expect(await err(recordPkpStatusChange(fx.admin, change({ reason: "abc " })))).toMatchObject({ status: 422, fieldErrors: { reason: expect.any(String) } });
     expect(await err(recordPkpStatusChange(fx.admin, change({ effectiveDate: "2027-02-30" })))).toMatchObject({ status: 422, fieldErrors: { effectiveDate: expect.any(String) } });
-    // Belum ada perubahan = bukan PKP: mencatat "bukan PKP" tidak mengubah apa pun.
+    // [LMS-R7, T15-11a] Catatan pertama "bukan PKP" diterima sebagai garis dasar; "bukan PKP" kedua (tanpa perubahan) ditolak.
+    expect((await recordPkpStatusChange(fx.admin, change({ isPkp: false, effectiveDate: D(30), reason: "Garis dasar: lembaga non-PKP (#110)" }))).history).toHaveLength(1);
     expect(await err(recordPkpStatusChange(fx.admin, change({ isPkp: false })))).toMatchObject({ status: 409, extra: { reason: "PKP_STATUS_UNCHANGED" } });
     await recordPkpStatusChange(fx.admin, change({ effectiveDate: D(10) }));
     expect(await err(recordPkpStatusChange(fx.admin, change({ effectiveDate: D(5) })))).toMatchObject({ status: 409, extra: { reason: "PKP_STATUS_UNCHANGED" } });
     // Sebelum D(10) statusnya masih bukan PKP → mencatat PKP berlaku D(20) sah (perubahan nyata pada tanggal itu).
     await recordPkpStatusChange(fx.admin, change({ effectiveDate: D(20) }));
-    expect(await prisma.pkpStatusChange.count()).toBe(2);
+    expect(await prisma.pkpStatusChange.count()).toBe(3);
   });
 
   it("status pada tanggal: tanggal berlaku ≤ D terbesar, seq terbesar bila sama; upcoming dan mismatch terhadap profil pajak", async () => {
@@ -148,6 +149,22 @@ describe("LMS-R6 (#137 sementara): spanduk ketidaksesuaian memeriksa perubahan s
     await recordPkpStatusChange(fx.admin, change({ isPkp: false, effectiveDate: D(-5), reason: "Rencana dibatalkan" }));
     await recordPkpStatusChange(fx.admin, change({ effectiveDate: D(-20), reason: "Pengukuhan baru" }));
     expect((await getPkpStatus(fx.finance)).upcomingMismatch).toEqual({ effectiveDate: D(-20), isPkp: true, seq: 3 });
+  });
+});
+
+describe("LMS-R7 (T15-11): saklar PKP & laporan — butir kecil", () => {
+  it("perubahan PKP dicatat MUNDUR: jumlah invoice integrasi tanpa PPN yang sudah terbit sejak tanggal berlaku ditampilkan (tidak diubah)", async () => {
+    expect((await post(payload())).status).toBe(201); // invoice web D(2), tanpa PPN
+    await recordPkpStatusChange(fx.admin, change({ effectiveDate: D(3), reason: "Pengukuhan PKP diterima terlambat" }));
+    const s = await getPkpStatus(fx.finance);
+    expect(s.integrationInvoicesWithoutVatSincePkp).toBe(1);
+    expect(await prisma.invoice.count({ where: { externalSource: "web-utama", status: "ISSUED" } })).toBe(1); // tidak diubah
+    await recordPkpStatusChange(fx.admin, change({ isPkp: false, effectiveDate: D(3), reason: "Koreksi" }));
+    expect((await getPkpStatus(fx.finance)).integrationInvoicesWithoutVatSincePkp).toBeNull();
+  });
+
+  it("?year= kosong = tahun berjalan (bukan 422)", async () => {
+    expect((await getSalesReport(fx.finance, { year: "" })).year).toBe(Number(D(0).slice(0, 4)));
   });
 });
 

@@ -50,6 +50,11 @@ export interface PkpStatusDto {
    * saklar (paket terpisah #137), spanduk mengingatkan Administrator sebelum tanggal itu tiba.
    */
   upcomingMismatch: { effectiveDate: string; isPkp: boolean; seq: number } | null;
+  /**
+   * [LMS-R7, T15-11b] Bila saklar PKP berlaku hari ini: jumlah invoice integrasi (web/LMS) TANPA PPN yang sudah terbit bertanggal sejak tanggal berlaku itu (mis. perubahan
+   * PKP dicatat mundur). Finance/akuntan meninjaunya; sistem tidak mengubahnya. null bila saklar tidak PKP hari ini.
+   */
+  integrationInvoicesWithoutVatSincePkp: number | null;
 }
 
 const changeInclude = { createdBy: { select: { name: true } } } satisfies Prisma.PkpStatusChangeInclude;
@@ -95,6 +100,9 @@ export async function getPkpStatus(actor: Actor): Promise<PkpStatusDto> {
     asOf, current, upcoming: history.filter((h) => h.effectiveDate > asOf).sort((a, b) => (a.effectiveDate === b.effectiveDate ? a.seq - b.seq : a.effectiveDate < b.effectiveDate ? -1 : 1)),
     history, profileIsPkp, mismatch: current !== null && current.isPkp !== profileIsPkp,
     upcomingMismatch: upcomingMismatchOf(history, asOf, profileIsPkp),
+    integrationInvoicesWithoutVatSincePkp: current?.isPkp
+      ? await prisma.invoice.count({ where: { externalSource: { not: null }, status: "ISSUED", taxAmount: 0n, invoiceDate: { gte: isoToDate(current.effectiveDate) } } })
+      : null,
   };
 }
 
@@ -127,7 +135,8 @@ export async function recordPkpStatusChange(actor: Actor, raw: unknown): Promise
       await tx.$executeRaw`LOCK TABLE "pkp_status_changes" IN SHARE ROW EXCLUSIVE MODE`;
       const rows = await loadChanges(tx);
       const inForce = pkpChangeAt(rows.map(toChangeDto), input.effectiveDate);
-      if ((inForce?.isPkp ?? false) === input.isPkp) {
+      // [LMS-R7, T15-11a] Catatan pertama "bukan PKP" diterima sebagai GARIS DASAR (riwayat dimulai jelas); sesudah ada riwayat, status yang sama ditolak.
+      if (rows.length > 0 && (inForce?.isPkp ?? false) === input.isPkp) {
         throw Errors.conflict(`Status pada ${input.effectiveDate} sudah ${input.isPkp ? "PKP" : "bukan PKP"}${inForce ? ` (perubahan #${inForce.seq})` : ""}; tidak ada yang perlu dicatat.`, { reason: "PKP_STATUS_UNCHANGED" });
       }
       const seq = (rows[0]?.seq ?? 0) + 1;
@@ -176,7 +185,10 @@ export interface SalesReport {
 }
 
 const zeroBySource = (): Record<SalesSource, number> => ({ manual: 0, web: 0, lms: 0 });
-export const salesQuerySchema = z.object({ year: z.coerce.number().int().min(2000).max(MAX_YEAR).optional() });
+export const salesQuerySchema = z.object({
+  // [LMS-R7, T15-11d] `?year=` kosong = tahun berjalan (bukan 422)
+  year: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.coerce.number().int().min(2000).max(MAX_YEAR).optional()),
+});
 
 /**
  * [LMS-R5, audit PR #15 T15-5, #139] Penjualan per bulan dan asal, dihitung PER TANGGAL KEJADIAN sehingga bulan yang sudah lewat tidak berubah mundur (hanya membaca):
