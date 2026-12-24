@@ -1,12 +1,13 @@
 import "server-only";
 import { z } from "zod";
 import { prisma, transaction, type Tx } from "../db";
-import { Errors } from "../errors";
+import { AppError, Errors } from "../errors";
 import { parseInput } from "../validate";
 import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso } from "../json";
 import { formatRupiah } from "@/lib/finance/money";
+import { clearingEntryViolation, clearingOpeningViolation, clearingPaymentViolation, isClearingPaymentAllowed, type ClearingAccountRef, type ClearingFenceViolation, type ClearingPaymentChannel } from "@/lib/integration/clearing-fence";
 import { uuid } from "@/lib/validation/common";
 
 /**
@@ -33,6 +34,17 @@ import { uuid } from "@/lib/validation/common";
  * `FOR UPDATE` (bertabrakan dengan `FOR KEY SHARE` dari FK pembuatan akun kas lain): akun kas yang SEDANG dibuat dengan akun bagan itu ditunggu lalu terlihat. Jalan keluarnya: Administrator
  * membuat akun bagan aset lancar BARU khusus Midtrans (mis. 1-1210 "Midtrans (dalam penyelesaian)") lebih dulu, lalu akun kas/bank barunya memakai akun bagan itu.
  *
+ * ARAH BALIK (R7-G1; temuan audit tahap 3 T3-1): pagar R7-F4 hanya menjaga arah maju. Tanpanya, sesudah Midtrans ditetapkan pada 1-1210, pengguna dengan izin `finance:manage` masih dapat membuat
+ * "Kas Kecil 2" pada 1-1210 sehingga saldo bercampur lagi. Kini `createCashAccount` MENOLAK (422 VALIDATION, galat kolom `coaAccountId`, `reason` COA_USED_BY_CLEARING_ACCOUNT; `assertCoaFreeOfClearingAccounts`)
+ * akun bagan yang dipakai akun penampung — SEMUA baris penanda, aktif atau nonaktif, kas atau bank. Hanya akun penampung yang dihitung: akun bagan yang dipakai akun kas BIASA tetap boleh dipakai akun kas baru
+ * (perilaku data lama tidak berubah). Satu-satunya penulis `cash_accounts.coaAccountId` adalah `createCashAccount` (ubah akun kas tidak dapat mengganti akun bagan; trigger basis data juga menahannya setelah ada mutasi),
+ * jadi kedua pintu sudah tertutup. Jalan keluarnya sama untuk kedua arah: akun bagan aset lancar BARU khusus.
+ * Penguncian KEDUA ARAH (tepat satu menang, tidak pernah keduanya): penetapan mengunci baris akun kas X `FOR UPDATE`, lalu baris akun bagan C `FOR UPDATE`, lalu memeriksa akun kas lain pada C; pembuatan akun kas Y
+ * mengunci (baris `cash_accounts` default sejenisnya lewat `updateMany isDefault`, yang bisa saja X), lalu baris C `FOR KEY SHARE`, lalu memeriksa penanda pada C, lalu INSERT. Kedua sisi mengunci C SEBELUM
+ * membaca tabel pihak lain dan menahannya sampai commit; `FOR KEY SHARE` bertabrakan dengan `FOR UPDATE`, jadi yang datang belakangan menunggu yang lebih dulu commit lalu melihat hasilnya. Urutan kunci
+ * seragam cash_accounts → coa_accounts, sehingga tidak ada deadlock walau X adalah akun default sejenisnya (pemeriksaan sengaja SESUDAH `updateMany isDefault`). Kunci pembuatan sengaja `FOR KEY SHARE`, bukan `FOR UPDATE`:
+ * `FOR UPDATE` bertabrakan dengan FK jalur jurnal/entri kas/tagihan yang sudah memegang kunci penasihat bersama `coa_cash_mapping` sementara INSERT akun kas meminta kunci eksklusifnya (deadlock; lihat `findClearingAccountsOnCoa`).
+ *
  * Penyerialan terhadap penulisan jejak baru (READ COMMITTED): pemeriksaan jejak berjalan SETELAH `exclusiveLockAccount` (FOR UPDATE) dalam transaksi yang sama.
  * Semua penulis jejak mengunci baris akun: pencatat pembayaran/entri/transfer lewat `shareLockCashAccount` (FOR SHARE), sedangkan baris yang memuat FK ke akun
  * (rekening koran, pencocokan, DP invoice, pemeriksaan pembayaran) otomatis mengambil FOR KEY SHARE pada baris akun — keduanya bertabrakan dengan FOR UPDATE; ubah saldo awal
@@ -42,6 +54,26 @@ import { uuid } from "@/lib/validation/common";
  * Penguncian (READ COMMITTED): tetapkan/cabut mengunci baris akun FOR UPDATE; menyimpan kredensial & memproses pembayaran mengunci akun FOR SHARE sebelum membaca
  * penanda. Jadi pencabutan yang berbarengan dengan penyimpanan kredensial berujung salah satu ditolak (kredensial baru melihat penanda hilang, atau pencabutan
  * melihat kredensial yang baru tersimpan) — tidak pernah kedua-duanya lolos.
+ *
+ * PAGAR PENGGUNAAN AKUN PENAMPUNG (R7-G3; keputusan CEO #145, usulan W-9 OPSI B): uang pelanggan web masuk lewat mesin integrasi dan keluar lewat TRANSFER ke rekening bank; entri kas dan pembayaran MANUAL
+ * lain di akun itu mencampur saldo Midtrans (#108). Pada akun yang bertanda penampung (aktif ATAU nonaktif; setelah dicabut akun kembali bebas):
+ *   (a) entri kas manual HANYA berkategori 4-2100 (uang masuk) atau 6-1800 (uang keluar) — selisih pencairan (#109): `assertClearingEntryAllowed`, dipanggil `createEntryTx` (cash-entries.ts) sehingga
+ *       entri manual, entri dari mutasi bank, pembayaran tagihan pemasok, setoran pajak, prabayar, dan pengganti Koreksi semuanya ikut dipagari;
+ *   (b) pembayaran invoice manual HANYA pada invoice asal website (`invoices.externalSource` terisi) — pelunasan yang belum otomatis (#143): `assertClearingPaymentAllowed`, dipanggil `recordPayment` (payments.ts)
+ *       dan `assertDpDetails` (invoices.ts; DP saat diajukan/diterbitkan — invoice lokal tidak punya externalSource, jadi pada praktiknya ditolak), serta penahan "CLEARING_ACCOUNT_PAYMENT_NOT_WEB" pada pratinjau/simpan
+ *       pengaitan akun pembayaran lama (`buildAllocationPreview`, payment-checks.ts);
+ *   (c) saldo awal dan tanggal saldo awal tidak dapat diubah (nilai yang SAMA bukan perubahan): `assertClearingOpeningUnchanged`, dipanggil `updateCashAccount` (cash-accounts.ts);
+ *   (d) [R7-H1; keputusan CEO #155, melengkapi #145] refund (`refundPayment`, payments.ts) yang dibayar KELUAR dari akun penampung HANYA untuk invoice asal website: `assertClearingPaymentAllowed` jalur "REFUND",
+ *       dipanggil sesudah `requireMoneyAccount` (kunci akun FOR SHARE) seperti `recordPayment`; refund invoice lokal ditolak dengan pesan yang mengarahkan ke akun asal pembayaran. Refund khusus PPh (uang 0)
+ *       tidak mengeluarkan uang dari akun mana pun, jadi tidak dipagari.
+ * TIDAK dipagari (teks keputusan): transfer (keluar, masuk, pembalikan), pembayaran dari mesin integrasi (`insertPaymentRowTx` lewat `recordWebPayment`), pembalikan pembayaran, pembalikan entri kas
+ * (`reverseEntryTx`; baris REVERSAL memperbaiki entri yang SUDAH sah). Pagar sengaja TIDAK dipasang di `requireMoneyAccount` karena fungsi itu dipakai bersama jalur mesin; refund memanggilnya sendiri.
+ * Galat: 422 VALIDATION, galat kolom yang sudah tampil pada formulir, `extra.reason` CLEARING_ACCOUNT_ENTRY_CATEGORY / CLEARING_ACCOUNT_PAYMENT_NOT_WEB / CLEARING_ACCOUNT_OPENING_LOCKED (bukan kode
+ * Pengecualian); keputusan murni + pesan ada di `src/lib/integration/clearing-fence.ts`.
+ * URUTAN KUNCI (READ COMMITTED; satu aturan bagi ketiga pagar): penanda dibaca SESUDAH kunci akun yang dipegang penulis — entri/pembayaran memegang baris `cash_accounts` FOR SHARE (`shareLockCashAccount` /
+ * `requireMoneyAccount`), ubah akun memegangnya FOR UPDATE — lalu kueri penanda dijalankan (kueri baru = snapshot baru). Penetapan memegang baris yang sama FOR UPDATE sampai commit, jadi tepat satu urutan
+ * yang mungkin: penulis lebih dulu → penetapan menunggu, melihat jejaknya (`findAccountTraces`), menolak 409; penetapan lebih dulu → penulis menunggu, melihat penanda yang baru commit, menolak 422.
+ * Pagar hanya MEMBACA tabel penanda: tanpa kunci baru, urutan cash_accounts → coa_accounts tidak berubah, tidak ada tunggu-melingkar baru.
  */
 
 export const clearingDesignateSchema = z.object({ cashAccountId: uuid });
@@ -137,6 +169,7 @@ export interface CoaSharer { id: string; name: string; kind: "KAS" | "BANK"; isA
  * Akun kas/bank LAIN (siapa pun: kas atau bank, aktif atau nonaktif, bertanda penampung atau tidak) yang memakai akun bagan yang sama dengan `a` (R7-F4, T2-4), urut nama.
  * Mengunci baris akun bagan `FOR UPDATE` lebih dulu: pembuatan akun kas lain yang SEDANG berjalan dengan akun bagan itu memegang `FOR KEY SHARE` (FK) pada baris yang sama, jadi pemeriksaan
  * menunggunya selesai lalu melihat barisnya (READ COMMITTED: kueri sesudah kunci memakai snapshot baru). Panggil di dalam transaksi SETELAH `exclusiveLockAccount`.
+ * Sisi lawannya (akun penampung yang SUDAH memakai akun bagan, saat akun kas baru dibuat): `findClearingAccountsOnCoa` (R7-G1).
  */
 export async function findCoaSharers(tx: Tx, a: { id: string; coaAccountId: string }): Promise<CoaSharer[]> {
   await tx.$queryRaw`SELECT id FROM coa_accounts WHERE id = ${a.coaAccountId}::uuid FOR UPDATE`;
@@ -153,6 +186,126 @@ export function sharedCoaMessage(accountName: string, coa: { code: string; name:
     + `padahal akun penampung payment gateway wajib terpisah (keputusan CEO #108). `
     + `Buat akun bagan aset lancar BARU khusus Midtrans (mis. 1-1210 "Midtrans (dalam penyelesaian)", jenis Aset, tanpa centang "Dapat dipilih pada pencatatan kas manual") di Pengaturan → Keuangan → Bagan akun, `
     + `buat akun kas/bank baru yang memakai akun bagan itu (saldo awal 0), lalu tetapkan akun baru itu.`;
+}
+
+export interface CoaClearingAccount { id: string; name: string; isActive: boolean }
+
+/**
+ * ARAH BALIK (R7-G1, T3-1): akun penampung (bertanda di `integration_clearing_accounts` — SEMUA baris: aktif atau nonaktif, kas atau bank) yang memakai akun bagan `coaAccountId`, urut nama.
+ * Akun kas biasa yang kebetulan memakai akun bagan yang sama TIDAK dihitung (perilaku data lama tidak berubah). Dipanggil `createCashAccount` SEBELUM menyisipkan akun kas baru.
+ * Mengunci baris akun bagan `FOR KEY SHARE` lebih dulu (kunci yang SAMA dengan yang diambil FK saat INSERT akun kas, tetapi diambil SEBELUM pemeriksaan dan ditahan sampai commit).
+ * Ia bertabrakan dengan `FOR UPDATE` milik `findCoaSharers` (arah maju), jadi penetapan yang SEDANG berjalan pada akun bagan itu ditunggu lalu terlihat (READ COMMITTED: kueri sesudah
+ * kunci memakai snapshot baru), dan sebaliknya penetapan yang datang kemudian menunggu pembuatan akun kas ini lalu melihat akun kas barunya — tepat satu yang menang.
+ * Mengapa BUKAN `FOR UPDATE`: jalur jurnal manual, entri kas, tagihan pemasok, dan templat akrual mengambil kunci penasihat BERSAMA `coa_cash_mapping` lebih dulu, baru FK mereka mengambil
+ * `FOR KEY SHARE` pada baris akun bagan; INSERT akun kas mengambil kunci penasihat EKSKLUSIF yang sama. `FOR UPDATE` di sini membuat kedua jalur saling menunggu (deadlock 40P01, terbukti
+ * di tes); `FOR KEY SHARE` saling kompatibel dengan FK mereka sehingga tidak ada tunggu-melingkar baru.
+ * Urutan kunci terhadap penetapan: penetapan mengunci baris cash_accounts X lalu coa_accounts C; pembuatan akun kas HARUS memanggil ini SESUDAH `updateMany isDefault` (yang menyentuh baris
+ * akun default sejenisnya, bisa X) — bukan sebelumnya — agar urutannya juga cash_accounts → coa_accounts. Panggil di dalam transaksi yang SAMA dengan INSERT akun kas.
+ */
+export async function findClearingAccountsOnCoa(tx: Tx, coaAccountId: string): Promise<CoaClearingAccount[]> {
+  await tx.$queryRaw`SELECT id FROM coa_accounts WHERE id = ${coaAccountId}::uuid FOR KEY SHARE`;
+  return tx.cashAccount.findMany({
+    where: { coaAccountId, clearingMark: { isNot: null } }, select: { id: true, name: true, isActive: true }, orderBy: { name: "asc" },
+  });
+}
+
+const labelList = (clearing: CoaClearingAccount[]): string => {
+  const labels = clearing.map((c) => `"${c.name}"${c.isActive ? "" : " (nonaktif)"}`);
+  return labels.length > 1 ? `${labels.slice(0, -1).join(", ")} dan ${labels[labels.length - 1]}` : labels[0]!;
+};
+
+/** Pesan baku (Indonesia) untuk akun kas/bank baru pada akun bagan milik akun penampung: menyebut akun bagannya, SEMUA akun penampung yang memakainya, akibatnya, dan cara memperbaikinya. */
+export function clearingCoaMessage(coa: { code: string; name: string }, clearing: CoaClearingAccount[]): string {
+  return `Akun kas/bank baru tidak dapat memakai akun bagan ${coa.code} (${coa.name}): akun bagan itu sudah dipakai akun penampung payment gateway ${labelList(clearing)}. `
+    + `Saldo akun baru akan bercampur dengan saldo akun penampung di buku besar dan neraca, padahal akun penampung payment gateway wajib terpisah (keputusan CEO #108). `
+    + `Buat akun bagan aset lancar BARU (jenis Aset, tanpa centang "Dapat dipilih pada pencatatan kas manual") di Pengaturan → Keuangan → Bagan akun, lalu pilih akun bagan baru itu untuk akun kas/bank ini.`;
+}
+
+/**
+ * Pagar ARAH BALIK untuk `createCashAccount` (R7-G1, T3-1): tolak 422 `COA_USED_BY_CLEARING_ACCOUNT` bila akun bagan yang dipilih sudah dipakai akun penampung.
+ * Galat kolom `coaAccountId` dibuat mandiri (formulir Akun kas & bank hanya menampilkan teks kolom bila ada galat kolom), `message` memuat penjelasan lengkap,
+ * dan `reason`/`coa`/`clearingAccounts` memberi penelepon alasan baku yang stabil. Lihat `findClearingAccountsOnCoa` untuk syarat penguncian.
+ */
+export async function assertCoaFreeOfClearingAccounts(tx: Tx, coa: { id: string; code: string; name: string }): Promise<void> {
+  const clearing = await findClearingAccountsOnCoa(tx, coa.id);
+  if (clearing.length > 0) {
+    throw new AppError(
+      "VALIDATION", clearingCoaMessage(coa, clearing),
+      { coaAccountId: `Dipakai akun penampung payment gateway ${labelList(clearing)}: saldo akan bercampur (keputusan CEO #108). Buat akun bagan aset lancar BARU lalu pilih akun itu.` },
+      { reason: "COA_USED_BY_CLEARING_ACCOUNT", coa: { code: coa.code, name: coa.name }, clearingAccounts: clearing.map((c) => ({ id: c.id, name: c.name, isActive: c.isActive })) },
+    );
+  }
+}
+
+// ───────────────────────────── PAGAR PENGGUNAAN (R7-G3, keputusan CEO #145) ─────────────────────────────
+
+/**
+ * Penanda akun penampung beserta namanya (SEMUA baris: akun aktif ATAU nonaktif; pencabutan menghapus barisnya sehingga akun yang sudah dicabut kembali bebas), atau `null` bila bukan penampung.
+ * Kueri biasa TANPA kunci baris — kunci diambil PEMANGGIL lebih dulu (lihat `assertClearingEntryAllowed`); karena READ COMMITTED, kueri ini HARUS berjalan sesudah kunci itu didapat.
+ */
+async function clearingMark(db: Tx | typeof prisma, cashAccountId: string): Promise<{ id: string; name: string } | null> {
+  const row = await db.integrationClearingAccount.findUnique({ where: { cashAccountId }, select: { cashAccount: { select: { id: true, name: true } } } });
+  return row?.cashAccount ?? null;
+}
+
+const fenceError = (v: ClearingFenceViolation): AppError => new AppError("VALIDATION", v.message, v.fieldErrors, { reason: v.reason, ...v.extra });
+
+/**
+ * Pagar (a): entri kas MANUAL pada akun penampung hanya 4-2100 (masuk) atau 6-1800 (keluar). Dipanggil `createEntryTx` (cash-entries.ts) — satu-satunya pembuat entri kas bertipe ENTRY, jadi
+ * entri manual, entri dari baris mutasi bank, pembayaran tagihan pemasok, setoran pajak, prabayar, dan pengganti Koreksi semuanya lewat sini (keputusan #145 tidak membuat pengecualian lain).
+ * Pembalikan entri (`reverseEntryTx`), transfer, dan pembayaran mesin tidak melewatinya (sengaja: memperbaiki yang sudah sah / tidak dibatasi).
+ * URUTAN KUNCI: panggil SESUDAH `shareLockCashAccount` (FOR SHARE pada baris akun) dalam transaksi yang sama. Penetapan (`designateClearingAccount`) memegang baris itu FOR UPDATE dan menahannya
+ * sampai commit, jadi (1) penulis yang SEDANG berjalan menahan penetapan lalu terlihat sebagai jejak (409 CLEARING_ACCOUNT_HAS_ACTIVITY), dan (2) penulis yang menunggu penetapan melihat penanda baru
+ * (READ COMMITTED: kueri sesudah kunci memakai snapshot baru) lalu menolak. Pagar ini hanya MEMBACA tabel penanda — tidak ada kunci baru, jadi urutan cash_accounts → coa_accounts tidak berubah.
+ */
+export async function assertClearingEntryAllowed(tx: Tx, a: { cashAccountId: string; direction: "IN" | "OUT"; counter: { code: string; name: string } }): Promise<void> {
+  const mark = await clearingMark(tx, a.cashAccountId);
+  if (!mark) return;
+  const v = clearingEntryViolation({ account: mark, direction: a.direction, counter: a.counter });
+  if (v) throw fenceError(v);
+}
+
+/**
+ * Bentuk masukan pagar (b) dan refund (#155): invoice yang dibayar (id + nomor + asalnya). `originCashAccountId` hanya dibaca jalur "REFUND" (akun tempat pembayaran asal diterima; nama akun itu dicari
+ * HANYA bila refund ditolak, untuk pesan jalan keluar).
+ */
+export interface ClearingPaymentInput { cashAccountId: string; invoice: { id: string; number: string | null; externalSource: string | null }; channel: ClearingPaymentChannel; originCashAccountId?: string | null }
+
+/**
+ * Pelanggaran aturan (b) bila akun `cashAccountId` adalah akun penampung dan invoicenya bukan asal website; `null` bila boleh. Dipakai `assertClearingPaymentAllowed` (menolak 422) dan pratinjau
+ * pengaitan akun (`buildAllocationPreview` di payment-checks.ts: penahan "CLEARING_ACCOUNT_PAYMENT_NOT_WEB", yang pada transaksi simpan ikut dibaca ulang SESUDAH kunci akun).
+ */
+export async function clearingPaymentHold(db: Tx | typeof prisma, a: ClearingPaymentInput): Promise<ClearingFenceViolation | null> {
+  const mark = await clearingMark(db, a.cashAccountId);
+  if (!mark) return null;
+  let origin: ClearingAccountRef | null = null;
+  if (a.channel === "REFUND" && a.originCashAccountId && a.originCashAccountId !== a.cashAccountId && !isClearingPaymentAllowed(a.invoice)) {
+    origin = await db.cashAccount.findUnique({ where: { id: a.originCashAccountId }, select: { id: true, name: true } });
+  }
+  return clearingPaymentViolation({ account: mark, invoice: a.invoice, channel: a.channel, origin });
+}
+
+/**
+ * Pagar (b): pembayaran invoice MANUAL (`recordPayment`, DP saat diajukan/diterbitkan `assertDpDetails`) pada akun penampung hanya untuk invoice asal website (`externalSource` terisi).
+ * Sengaja BUKAN di `requireMoneyAccount`: fungsi itu dipakai juga jalur mesin integrasi (`recordWebPayment`), yang tidak dipagari; refund (R7-H1, #155) memanggil pagar ini sendiri (jalur "REFUND").
+ * URUTAN KUNCI sama seperti `assertClearingEntryAllowed`: panggil SESUDAH `requireMoneyAccount` (yang mengunci akun FOR SHARE) dalam transaksi yang sama.
+ */
+export async function assertClearingPaymentAllowed(tx: Tx, a: ClearingPaymentInput): Promise<void> {
+  const v = await clearingPaymentHold(tx, a);
+  if (v) throw fenceError(v);
+}
+
+/**
+ * Pagar (c): saldo awal dan tanggal saldo awal akun penampung tidak dapat diubah. `next` memuat nilai yang DIKIRIM (tidak ada = tidak diubah); nilai yang sama dengan yang tersimpan bukan perubahan.
+ * Dipanggil `updateCashAccount` SESUDAH ia mengunci baris akun FOR UPDATE (bertabrakan dengan FOR UPDATE penetapan, jadi tepat satu menang) — satu-satunya penulis saldo awal selain pembuatan akun.
+ */
+export async function assertClearingOpeningUnchanged(
+  tx: Tx, a: { cashAccountId: string; current: { openingBalance: bigint; openingDate: string }; next: { openingBalance?: bigint; openingDate?: string } },
+): Promise<void> {
+  const mark = await clearingMark(tx, a.cashAccountId);
+  if (!mark) return;
+  const v = clearingOpeningViolation({ account: mark, current: a.current, next: a.next });
+  if (v) throw fenceError(v);
 }
 
 /**

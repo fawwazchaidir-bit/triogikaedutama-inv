@@ -157,7 +157,7 @@ export interface PaymentCheckSummary {
   settlement: { pending: number; mismatch: number; matched: number };
 }
 
-export interface AllocationHold { code: "TEST_DATA_REVIEWED" | "ACCOUNT_INACTIVE" | "BEFORE_OPENING" | "PERIOD_CLOSED" | "RECON_FINAL" | "ALREADY_ALLOCATED" | "NOT_ALLOCATABLE"; message: string }
+export interface AllocationHold { code: "TEST_DATA_REVIEWED" | "ACCOUNT_INACTIVE" | "BEFORE_OPENING" | "PERIOD_CLOSED" | "RECON_FINAL" | "ALREADY_ALLOCATED" | "NOT_ALLOCATABLE" | "CLEARING_ACCOUNT_PAYMENT_NOT_WEB"; message: string }
 export interface AllocationWarning { code: "AT_OPENING" | "POSSIBLE_DUPLICATE" | "METHOD_KIND" | "NO_BANK_EVIDENCE" | "BANK_EVIDENCE" | "REFUND_OTHER_ACCOUNT" | "DRAFT_RECON"; message: string; requires?: "confirmOpeningDate" | "notDuplicateReason" }
 export interface AllocationPreview {
   paymentId: string; accountId: string; accountName: string;

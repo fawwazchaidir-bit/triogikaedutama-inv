@@ -35,9 +35,14 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 // ───────────────────────────── pembuat jejak (lewat layanan sungguhan bila ada) ─────────────────────────────
-/** Pembayaran invoice Rp1.000.000 yang dicatat ke `account`. */
-async function paymentOn(account: string): Promise<{ id: string }> {
-  const inv = await issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: D(10), paymentTermDays: 30 }))).id);
+/**
+ * Pembayaran invoice Rp1.000.000 yang dicatat ke `account`. R7-G3 (keputusan CEO #145 (b)): pada akun yang SUDAH bertanda penampung pembayaran manual hanya sah untuk invoice asal website,
+ * jadi tes yang mencatat pembayaran SESUDAH penetapan memakai `web: true` (draft ditandai asal website lebih dulu — sama dengan hasil mesin integrasi; tidak perlu kredensial mesin di sini).
+ */
+async function paymentOn(account: string, opts: { web?: boolean } = {}): Promise<{ id: string }> {
+  const draft = await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: D(10), paymentTermDays: 30 }));
+  if (opts.web) await prisma.invoice.update({ where: { id: draft.id }, data: { externalSource: "web-utama", externalRef: `uji-${randomUUID()}` } });
+  const inv = await issueInvoice(fx.finance, draft.id);
   return recordPayment(fx.finance, { invoiceId: inv.id, cashAccountId: account, method: "Transfer", amount: 1_000_000, paymentDate: D(5), reference: `TRF-${randomUUID().slice(0, 6)}`, confirmOpeningDate: true, requestKey: randomUUID() });
 }
 /** Entri kas masuk Rp100.000 (bunga) pada `account` — langsung berlaku (APPROVED). */
@@ -151,7 +156,7 @@ describe("akun baru yang kosong boleh ditandai (KAS maupun BANK); audit penandaa
 describe("urutan pemeriksaan: sudah ditandai → 'sudah ditetapkan'; sesudah dipakai & dicabut → ditolak karena sudah dipakai", () => {
   it("akun yang SUDAH ditandai lalu menerima pembayaran: penetapan ulang tetap dijawab 'sudah ditetapkan' (bukan 'sudah dipakai'); setelah dicabut, penetapan ulang ditolak karena kini berjejak", async () => {
     await designate();
-    await paymentOn(acct); // akun penampung memang menerima pembayaran — sah
+    await paymentOn(acct, { web: true }); // akun penampung memang menerima pembayaran — sah bila invoice asal website (#145 (b))
     const again = await err(designate());
     expect(again).toMatchObject({ code: "CONFLICT", status: 409 });
     expect(again!.message).toContain("sudah ditetapkan sebagai akun penampung payment gateway");
@@ -225,9 +230,9 @@ describe("penandaan serentak dengan penulisan jejak: penandaan menunggu, lalu me
     expect(await markers()).toBe(0);
   });
 
-  it("penandaan lebih dulu commit: penulisan jejak sesudahnya sah (akun penampung memang menerima pembayaran) dan penanda tetap", async () => {
+  it("penandaan lebih dulu commit: penulisan jejak sesudahnya sah (akun penampung memang menerima pembayaran asal website, #145 (b)) dan penanda tetap", async () => {
     await designate();
-    await paymentOn(acct);
+    await paymentOn(acct, { web: true });
     expect(await markers()).toBe(1);
     expect((await listClearingAccounts(fx.admin))[0]).toMatchObject({ cashAccountId: acct });
   });

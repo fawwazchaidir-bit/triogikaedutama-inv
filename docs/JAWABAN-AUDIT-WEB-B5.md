@@ -13,7 +13,7 @@
 > kini satu transaksi pendek dengan kunci buku bersama, R7-F6), dan `tests/integration/participant-payments.test.ts` (hanya sela uji pencatatan pengecualian, R7-F6); ketiganya tidak mengubah
 > satu pun jawaban di bawah, dan nomor baris `participant-payments.test.ts` yang dikutip adalah nomor di head ini.
 >
-> **Status:** **jawaban developer; bukan keputusan.** Kebijakan baru hanya berupa usulan (**W-12**, `USULAN-KEPUTUSAN.md`, status **Menunggu CEO**). Tidak ada kode yang diubah untuk jawaban ini.
+> **Status:** **jawaban developer; bukan keputusan.** ~~Kebijakan baru hanya berupa usulan (**W-12**, `USULAN-KEPUTUSAN.md`, status **Menunggu CEO**).~~ **[Pembaruan tahap 4, 23 Des 2026]** Usulan **W-12** sudah dijawab CEO: **keputusan #148, opsi A** (diterima dan didokumentasikan, tanpa kode; dicatat sesi audit di branch audit, commit `fb866e9`, belum di `main`). Dokumen ini tetap jawaban developer atas pertanyaan audit website; prosedur resminya ada di kontrak §11, panduan Bab 20 dan 29, dan `STAGING.md` §7.y. Tidak ada kode yang diubah untuk jawaban ini.
 >
 > **Cara membaca bukti:** `berkas:baris` = baris kode di head ini (dicari ulang berdasarkan isi, bukan disalin dari catatan lama). "Tes: ..." = tes yang **dibaca**; **tidak ada tes yang dijalankan**
 > (lihat bagian 4).
@@ -89,7 +89,7 @@ Konsekuensi: sedikitnya satu pesanan pertama per program tertahan sampai **penin
 
 ### 1.6 Opsi kebijakan (usulan; keputusan di tangan CEO)
 
-Rincian, dampak, dan status ada di **W-12** (`USULAN-KEPUTUSAN.md`, **Menunggu CEO**).
+Rincian, dampak, dan status ada di **W-12** (`USULAN-KEPUTUSAN.md`, ~~**Menunggu CEO**~~ **dijawab CEO: #148, opsi A**).
 
 | Opsi | Isi |
 |---|---|

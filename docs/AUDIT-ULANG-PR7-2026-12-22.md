@@ -176,3 +176,64 @@ Semua langkah lulus di head `7b0ed45`. Pesan `Unique constraint failed` di log =
 | E2E prod-config | 119 lulus |
 
 Catatan: run pertama gagal karena **pengaturan replika auditor** (dua replika paralel: satu test fuzz akrual melewati batas 5 detik; port E2E tidak cocok dengan `APP_URL`). Diulang berurutan: semua lulus. Head PR #10 kini `d2b9e1b`; selisih dari `8765cea` hanya dokumen keputusan (#118–#123). Test `accrual-prepaid.test.ts` (fuzz 600 skenario) berjalan ±3 detik dari batas 5 detik dan bisa gagal di mesin CI yang lambat. Disarankan diberi `timeout` eksplisit (di luar PR #10).
+
+---
+
+# Audit tahap 2 (23 Des 2026): head `89d28fc` → `2dd5d23`
+
+> **Objek:** 27 commit tahap 2 (R7-E1…E8, R7-D, R7-CI dari PR #11), selisih `7b0ed45..89d28fc` (77 file, +6.469 / −340), lalu `2dd5d23` = `89d28fc` + gabungan `main` (PR #10; tanpa kode baru PR #7). PR #11 sudah dibawa ke PR #7 dan ditutup; konflik dengan `main` sudah selesai.
+> **Metode:** tata kelola oleh auditor; dua review kode adversarial paralel; semua temuan penting diverifikasi ulang di kode oleh auditor; CI GitHub.
+
+## T2.1 Kesimpulan
+
+**Belum boleh merge.** Semua paket E1–E8 dikerjakan, CI GitHub hijau, tidak ada *blocker*. Tetapi ada **5 temuan penting** di logika pencocokan settlement, catatan tinjauan, dan akun penampung. Tidak ada yang merusak angka buku selama integrasi belum go-live, tetapi kelimanya membuat **sinyal pengawasan uang masuk bisa salah** (refund terhapus, selisih baru tersembunyi, saldo Midtrans bercampur bank). Perbaikan diperkirakan ±1–2 hari.
+
+## T2.2 Tata kelola: bersih
+
+- `BUSINESS-DECISIONS.md` dan RENCANA §1–§2 tidak disentuh developer (#98a). Status W-3/W-4/W-5 merujuk #119/#120/#121.
+- Buku kas tidak berubah; `deriveLines`/`loadGl` tidak disentuh.
+- Migrasi baru (`…settlement_review`) hanya tabel/enum/trigger baru; **tidak ada** ALTER atau trigger pada tabel lama.
+- Test balapan tutup buku (`271f8f2`) hanya ditambah pengakuan butir `settlement-review`; invarian intinya tidak dilonggarkan.
+- Usulan baru: **W-7** (dua celah sisa pencocokan) dan **W-8** (timeout test + batas job CI 90 menit). Keduanya menunggu CEO.
+
+## T2.3 CI GitHub
+
+| Head | CI (`test`, `test-prod-config`) | Uji mutasi |
+|---|---|---|
+| `cda17f4` | ❌ (test balapan tutup buku) | ❌ (1 mutan tidak sah) |
+| `89d28fc` (PR #11) | ✅ `test` 32 mnt, `test-prod-config` 54 mnt | ✅ |
+| `2dd5d23` (head PR #7) | berjalan saat laporan ini ditulis | berjalan |
+
+## T2.4 Temuan penting (wajib sebelum merge)
+
+**T2-1 · Refund bisa terhapus karena dua laporan memakai kolom tanggal berbeda** (`settlement-csv.ts:43`, `settlement-match.ts:141-146`). Aturan lengket membandingkan tanggal baris sebagai teks, padahal tanggal itu bisa `settlement_time` di satu berkas dan `transaction_time` di berkas lain (zona waktu juga dibuang). Contoh: berkas A (settlement 11 Jan, kolom `settlement_time`) dan berkas B (refund bertanggal transaksi asli 10 Jan, kolom `transaction_time`) → refund dianggap lebih tua, pembayaran **COCOK**, apa pun urutan impornya. **Perbaikan:** simpan peran kolom tanggal per batch (sudah ada di `mapping`); baris hanya boleh menggantikan baris lengket bila peran tanggalnya sama, selain itu tetap SELISIH. Test kombinasi peran tanggal dan zona.
+
+**T2-2 · Saat baris lengket "digantikan", baris bermasalah lain di berkas baru diabaikan** (`settlement-match.ts:142-145`, diverifikasi auditor). Fungsi langsung mengembalikan COCOK dan membuang keputusan atas berkas baru (`base`). Contoh: riwayat refund 15 Jan; berkas baru berisi settlement 20 Jan (sah) **dan** baris `pending` tanpa tanggal atau `NOMINAL_BERBEDA` bertanggal 14 Jan → COCOK, padahal tanpa riwayat refund berkas yang sama menghasilkan SELISIH. **Perbaikan:** bila baris lengket digantikan, kembalikan `base` bila `base` SELISIH. Test.
+
+**T2-3 · Catatan tinjauan lama menyembunyikan selisih baru beralasan sama** (`integration-settlement.ts:232`, `settlement-review.ts:53-57`, diverifikasi auditor). SELISIH→SELISIH dengan kode alasan sama dianggap `UNCHANGED` sehingga `batchId`, rincian, dan nominal laporan tidak diperbarui, dan tinjauan lama tetap berlaku. Contoh: selisih nominal Rp2.500 sudah ditinjau "selisih biaya"; laporan berikutnya menunjukkan selisih **Rp5.000.000** (alasan sama) → lonceng, ringkasan harian, dan butir tutup buku tetap 0; halaman masih menampilkan rincian lama. **Perbaikan:** tulis ulang baris pencocokan (batch baru) bila baris dasar atau nominal berubah, atau masukkan nominal laporan ke kunci tinjauan. Test.
+
+**T2-4 · Akun penampung "baru" masih boleh memakai akun bagan yang sama dengan rekening bank** (`integration-clearing-accounts.ts:101-119`, `cash-accounts.ts:89-102`, diverifikasi auditor). Pemeriksaan jejak hanya melihat baris akun kas itu sendiri; akun kas baru boleh dipetakan ke 1-1200 Bank yang juga dipakai BCA (tidak ada keunikan `coaAccountId`). Akibatnya saldo Midtrans "dalam penyelesaian" **bercampur dengan saldo bank** di buku besar dan neraca, padahal tujuan #108 justru memisahkannya. **Perbaikan:** tolak penetapan bila akun kas lain memakai akun bagan yang sama; panduan Admin: buat akun bagan aset lancar baru (mis. 1-11xx "Midtrans dalam penyelesaian"). Test.
+
+**T2-5 · Refund dengan ID transaksi berbeda dinilai `TRANSAKSI_BERBEDA`, tidak lengket** (`settlement-match.ts:75`; W-7 butir (a), sub-kasus). `judgeRow` memeriksa ID transaksi **sebelum** status, sehingga kabar refund tidak lengket dan dapat terhapus oleh impor ulang laporan lama. **Perbaikan (kecil):** periksa status refund/chargeback sebelum ID transaksi. Test.
+
+## T2.5 Temuan rendah (disarankan)
+
+- **T2-6** Baris bermasalah yang lebih baru dari baris lengket membuat SELISIH permanen walau berkas sah berikutnya datang (gagal-aman; dapat ditutup catatan tinjauan). Selaraskan dengan aturan "berkas lebih baru mengoreksi" untuk alasan non-lengket.
+- **T2-7** Butir WAJIB pengecualian integrasi: pengecualian dapat tercatat **di antara** pemeriksaan dan komit tutup buku (`recordIntegrationException` tidak mengambil `books_lock`). Bulan bisa tertutup dengan pengecualian OPEN; akibatnya hanya perlu buka ulang. Pertimbangkan `books_lock` bersama saat mencatat pengecualian bertanggal di bulan yang sedang ditutup. Tambahkan juga ke panduan: penolakan `BOOKS_CLOSED` membuat pengecualian OPEN yang memblokir tutup buku bulan berikutnya sampai ditandai selesai.
+- **T2-8** Setelah ditetapkan, akun penampung masih menerima entri kas manual, pembayaran invoice manual, dan ubah saldo awal. Sarankan pagar: hanya pembayaran web/LMS masuk dan transfer keluar (pencairan) yang diizinkan.
+- **T2-9** Alasan tinjauan: karakter "kosong" tertentu (U+3164, U+2800) lolos hitungan 5 karakter; CHECK database lebih longgar daripada layanan.
+- **T2-10** Jawaban idempotensi bernilai JSON-null (bukan SQL NULL) akan 409 selamanya (`machine-route.ts:207`); teoretis.
+
+## T2.6 Yang diverifikasi benar
+
+E5 (sel status kosong/NBSP/BOM/ZWSP/"-" bukan bukti) · E1 dasar (hasil tidak bergantung urutan impor; baris lengket tanpa tanggal tak dapat digantikan; riwayat dibaca di dalam transaksi impor di bawah kunci) · E3 (butir WAJIB ditolak sebelum daftar pengakuan dibaca, tak bisa dilewati `acknowledge`; dihitung di dalam transaksi tutup buku di bawah `books_lock`; batas tanggal WIB) · E2 jejak (pembayaran, entri kas termasuk tagihan pemasok & prabayar, transfer dua arah, saldo awal ≠ 0, rekening koran, invoice DP, pemeriksaan pembayaran) · E6 (SQL hanya-baca, `ROLLBACK`) · E7 (kaburkan nama/email/telepon/instansi hanya pada baris RESOLVED/DISMISSED > 90 hari; OPEN tak disentuh; idempoten; batch 500 `SKIP LOCKED`; jawaban idempotensi hanya DONE > 7 hari; satu audit per run; tidak menyentuh buku) · E8 (append-only via trigger; pola `seq`; hanya FM/Admin; pengguna sistem ditolak di layanan dan DB; dibuka kembali otomatis saat alasan berubah; satu definisi hitungan untuk lonceng, ringkasan, kartu, dan butir tutup buku) · `machine-route.ts` (perubahan setelah autentikasi; tidak melemahkan).
+
+## T2.7 Yang perlu CEO putuskan
+
+> **✅ DIJAWAB CEO 23 Des 2026:** W-7 → **#134** (opsi A + R7-F5) · W-8 → **#135** (opsi A). Instruksi tahap 3 dikirim ke developer PR #7.
+
+| No | Usulan | Rekomendasi auditor |
+|---|---|---|
+| W-7(a) | Alasan selisih non-lengket tetap "berkas terakhir menentukan" | **Opsi A** (biarkan) **dengan** perbaikan T2-5 sekarang; tinjau ulang opsi B setelah UAT berkas settlement asli |
+| W-7(b) | `capture` dengan sel fraud kosong dianggap sah | **Opsi A** sampai UAT berkas asli (sisi web sudah menolak `capture` tanpa `accept`, #113) |
+| W-8 | Timeout test fuzz 30 detik; batas job CI 90 menit | **Opsi A** (sudah diterapkan); memecah job CI = paket terpisah bila lama CI mengganggu |

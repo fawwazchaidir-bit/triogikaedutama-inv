@@ -1393,7 +1393,7 @@ describe("audit (D15) dan pengaman ganda lintas modul (D7)", () => {
 
   it("entri kas masuk yang mirip (akun sama, nominal sama, ±7 hari) TIDAK menolak pembayaran terverifikasi: tetap dicatat dengan penanda otomatis + audit", async () => {
     const cash = await createEntry(fx.finance, {
-      requestKey: randomUUID(), entryDate: D(3), cashAccountId: midtransAcct, counterAccountId: fx.coa["4-2200"], direction: "IN", amount: 1_000_000, description: "Setoran lain yang mirip",
+      requestKey: randomUUID(), entryDate: D(3), cashAccountId: midtransAcct, counterAccountId: fx.coa["4-2100"], direction: "IN", amount: 1_000_000, description: "Setoran lain yang mirip",
     }, { requireKey: true });
     const p = payload();
     const r = await post(p);

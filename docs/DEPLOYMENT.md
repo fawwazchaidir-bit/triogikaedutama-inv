@@ -180,7 +180,41 @@ npm run -s db:integration-retention -- --dry-run
 
 ## 6. Upgrade & rollback
 
-1. Backup (`db:backup`). 2. `git pull` → `npm ci` → `npm run build`. 3. `npm run db:migrate` (hanya menjalankan migrasi baru). 4. Restart service. 5. Cek `GET /api/health` dan `db:reconcile`. Rilis buku akrual Desember 2026: ikuti **bagian 7**.
+1. Backup (`db:backup`). 2. Pemeriksaan §6a (tambalan lokal produksi), lalu `git pull` → `npm ci` → `npm run build`. 3. `npm run db:migrate` (hanya menjalankan migrasi baru). 4. Restart service. 5. Cek `GET /api/health` dan `db:reconcile`. Rilis buku akrual Desember 2026: ikuti **bagian 7**.
+
+### 6a. Tambalan lokal di server produksi & pemeriksaan sebelum deploy (U-6)
+
+Per 23 Des 2026 server produksi (`/opt/trilogika-invoice`, Docker Compose) menjalankan `Dockerfile` yang **diubah di tempat** (klien PostgreSQL 16
+dari PGDG, agar `pg_dump` cocok dengan `postgres:16`; `git status` = ` M Dockerfile`, `?? Dockerfile.before-pg16`). Tanpa tambalan itu layanan
+`backup` gagal setiap hari tanpa tanda (kontainer tetap "Up"). Hotfix U-6 memasukkan isi yang sama ke repo.
+
+**Dilarang di server produksi** tanpa menjalankan pemeriksaan di bawah lebih dulu: `git reset --hard`, `git stash`, `git checkout -- .`,
+`git clean`, menghapus lalu meng-clone ulang folder aplikasi. Semua itu menghapus tambalan lokal (dan berkas lain yang belum di-commit) diam-diam.
+
+**Sebelum setiap deploy** (Administrator; hanya-baca sampai butir 3):
+
+```bash
+cd /opt/trilogika-invoice && git fetch origin
+git status --short                                  # catat di catatan rilis; yang diharapkan hanya " M Dockerfile" (+ "?? Dockerfile.before-pg16")
+TARGET=<SHA atau tag yang akan di-deploy>
+git diff --quiet HEAD "$TARGET" -- Dockerfile && echo "Dockerfile TIDAK berubah di target" || echo "Dockerfile BERUBAH di target"
+```
+
+1. **Dockerfile tidak berubah di target** (mis. `7a7d490` dan `main` sebelum hotfix U-6): `git checkout "$TARGET"` mempertahankan tambalan lokal. Lanjut deploy.
+2. **Dockerfile berubah di target** (target sudah memuat hotfix U-6): `git checkout` akan **ditolak** ("Your local changes … would be overwritten")
+   selama tambalan lokal ada — walau isinya sama. Bandingkan dulu:
+   ```bash
+   git show "$TARGET":Dockerfile | diff - Dockerfile && echo "SAMA PERSIS dengan tambalan lokal"
+   ```
+   - **SAMA PERSIS:** tambalan kini berasal dari repo, jadi aman dilepas: `git checkout -- Dockerfile && git checkout "$TARGET"`. Setelah deploy
+     `git status --short` tidak lagi memuat ` M Dockerfile`; `Dockerfile.before-pg16` boleh dipindah ke arsip.
+   - **BERBEDA:** **berhenti**, simpan keluaran `diff`, laporkan ke developer/sesi audit. Jangan memaksa checkout.
+3. **Sesudah deploy:** `docker compose exec backup pg_dump --version` → `16.x`; keesokan harinya `docker compose logs --tail 5 backup` → `[backup] OK`.
+   Tanpa keduanya, gerbang backup belum terpenuhi.
+
+**Checksum arsip:** sejak hotfix U-6 berkas `.sha256` memuat nama berkas saja (jalur relatif), sehingga `cd backups && sha256sum -c <arsip>.sha256`
+dapat dijalankan dari host. Berkas lama memuat `/backups/<arsip>` (jalur di dalam kontainer) — dari host bandingkan nilainya saja
+(`sha256sum <arsip>` vs isi berkas `.sha256`); `npm run db:restore` menerima kedua format.
 
 **Aturan migrasi:** jangan mengedit migrasi yang sudah diterapkan; setiap perubahan skema = migrasi baru (`npm run db:migrate:dev`). Rollback = pulihkan backup sebelum upgrade (migrasi bersifat maju).
 
@@ -305,7 +339,7 @@ database kosong berskema lama → migrasi PR #5 → keempat skrip → migrasi PR
 1. **Periksa environment:** `APP_TIMEZONE` kosong atau `Asia/Jakarta` (7.1).
 2. **Backup sebelum migrasi** (bagian 5) dan pastikan arsipnya terbaca & tersalin keluar server:
    `BACKUP_DIR=/var/backups/trilogika npm run db:backup`. Catat nama arsip di catatan rilis — inilah titik rollback.
-3. `git pull` → `npm ci` → `npm run build` → **`npm run db:migrate`** (deploy gabungan PR #5 + PR #6: ikuti urutan dua tahap di blok 0); simpan log migrasi (termasuk `NOTICE` backfill, 7.3). Docker: `docker compose up -d --build`
+3. **Pemeriksaan tambalan lokal produksi (§6a) dulu**, lalu `git pull` → `npm ci` → `npm run build` → **`npm run db:migrate`** (deploy gabungan PR #5 + PR #6: ikuti urutan dua tahap di blok 0); simpan log migrasi (termasuk `NOTICE` backfill, 7.3). Docker: `docker compose up -d --build`
    (layanan `migrate` menjalankan migrasi). Restart service.
 3a. Skrip pra-deploy invoice 2027 (PA-4) dan salinan pemasok (K-14) **dipindah ke blok 0.2** (R6-A2) — dijalankan sebelum backup & migrasi
     PR #6, bukan sesudahnya.

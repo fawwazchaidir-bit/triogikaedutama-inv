@@ -13,8 +13,10 @@ import { lockBankItems } from "./bank-match-guard";
 import { getBooksLock, shareLockFreeze } from "./books-lock";
 import { shareLockCashAccount } from "./cash-accounts";
 import { loadStmtData } from "./finance-data";
+import { clearingPaymentHold } from "./integration-clearing-accounts";
 import { loadSettlementStates } from "./integration-settlement";
 import { loadReviewHistories } from "./integration-settlement-review";
+import { CLEARING_PAYMENT_NOT_WEB } from "@/lib/integration/clearing-fence";
 import { SETTLEMENT_REASONS } from "@/lib/integration/settlement-match";
 import { accountBalance } from "@/lib/accounting/statements";
 import { formatRupiah } from "@/lib/finance/money";
@@ -37,6 +39,8 @@ import type {
  *  • Satu-satunya perubahan pada baris pembayaran: ISI-SEKALI akun (NULL → akun) pada PAYMENT dan pembaliknya, bersama baris jejak append-only (alasan + cuplikan bukti).
  *    Pembayaran yang sudah berakun TIDAK dipindah-pindah: dikonfirmasi dengan bukti, atau dikoreksi lewat pembalikan + pencatatan ulang seperti biasa.
  *  • Pratinjau dampak → pemeriksaan ULANG saat menyimpan (token pratinjau): rekening tujuan, periode tertutup, rekonsiliasi final, dan bukti dibaca ulang di dalam transaksi.
+ *  • AKUN PENAMPUNG payment gateway (#108; R7-G3, keputusan CEO #145 (b)): pengaitan pembayaran invoice LOKAL ke akun penampung ditahan ("CLEARING_ACCOUNT_PAYMENT_NOT_WEB") — pembayaran manual hanya untuk invoice asal
+ *    website. Penahan dibaca ulang di transaksi simpan SESUDAH `shareLockCashAccount` (penetapan yang sedang berjalan ditunggu lalu terlihat).
  *  • DP bukan "uang masuk baru" dan TIDAK otomatis dibalik/dicatat ulang. DP bertanggal sebelum saldo awal akun "PERLU PEMERIKSAAN": rekening penerima dan apakah nilainya benar-benar
  *    sudah masuk saldo awal harus dibuktikan; "sudah termasuk saldo awal" hanya dinyatakan setelah Finance mengonfirmasinya (jejak CONFIRM_IN_OPENING).
  */
@@ -299,7 +303,7 @@ interface Row { id: string; type: "PAYMENT" | "REVERSAL"; date: string; amount: 
 export async function buildAllocationPreview(db: Client, paymentId: string, accountId: string): Promise<AllocationPreview> {
   const p = await db.payment.findUnique({
     where: { id: paymentId },
-    include: { invoice: { select: { number: true } }, reversal: { select: { id: true, paymentDate: true, amount: true, cashAccountId: true } }, refunds: { select: { entryType: true, amount: true, cashAccountId: true, cashAccount: { select: { name: true } }, reversal: { select: { id: true } } } } },
+    include: { invoice: { select: { number: true, externalSource: true } }, reversal: { select: { id: true, paymentDate: true, amount: true, cashAccountId: true } }, refunds: { select: { entryType: true, amount: true, cashAccountId: true, cashAccount: { select: { name: true } }, reversal: { select: { id: true } } } } },
   });
   if (!p || p.entryType !== "PAYMENT") throw Errors.notFound("Pembayaran");
   const acct = await db.cashAccount.findUnique({ where: { id: accountId } });
@@ -317,6 +321,10 @@ export async function buildAllocationPreview(db: Client, paymentId: string, acco
     else rows.push({ id: p.reversal.id, type: "REVERSAL", date: dateToIso(p.reversal.paymentDate), amount: Number(p.reversal.amount) });
   }
   if (!acct.isActive) holds.push({ code: "ACCOUNT_INACTIVE", message: `Akun ${acct.name} tidak aktif.` });
+  // R7-G3 (keputusan CEO #145 (b)): akun PENAMPUNG payment gateway (#108) hanya menerima pembayaran invoice asal website; pengaitan pembayaran invoice LOKAL ke akun itu = pembayaran manual yang mencampur saldo
+  // Midtrans, jadi DITAHAN (tanpa jalur timpa). Dibaca ulang di transaksi simpan SESUDAH `shareLockCashAccount` (allocatePayment) — penetapan yang sedang berjalan ditunggu lalu terlihat.
+  const clearingHold = await clearingPaymentHold(db, { cashAccountId: acct.id, invoice: { id: p.invoiceId, number: p.invoice.number, externalSource: p.invoice.externalSource }, channel: "ALLOCATION" });
+  if (clearingHold) holds.push({ code: CLEARING_PAYMENT_NOT_WEB, message: clearingHold.message });
   for (const r of rows) if (r.date < opening) holds.push({ code: "BEFORE_OPENING", message: `${r.type === "PAYMENT" ? "Pembayaran" : "Pembalikan"} bertanggal ${formatDateLong(r.date)} mendahului saldo awal akun ${acct.name} (${formatDateLong(opening)}). DITAHAN (tidak ada jalur timpa): buku kas akun ini hanya menghitung mutasi sejak saldo awalnya, sehingga pembayaran ini akan hilang dari saldo dan laporan akun itu — padahal belum terbukti uangnya sudah masuk saldo awal. Tentukan dari rekening koran rekening mana yang benar-benar menerima; perbaikan saldo awal hanya lewat jalur resmi bila terbukti keliru, dan tinjau dampaknya terhadap akun penampung, pendapatan, PPN, dan PPh bersama akuntan.` });
   const minDate = rows.map((r) => r.date).sort()[0]!;
   const lock = await getBooksLock(db);

@@ -11,6 +11,7 @@ import { writeAudit } from "../audit";
 import { lockInvoice } from "./invoice-lock";
 import { findSimilarReceipts, lockReceiptDup, type SimilarReceiptDto } from "./receipt-dup";
 import { requireMoneyAccount } from "./cash-accounts";
+import { assertClearingPaymentAllowed } from "./integration-clearing-accounts";
 import { derivePaymentStatus } from "@/lib/finance/calculate";
 import { vatForPayment } from "@/lib/accounting/tax";
 import { isValidIsoDate } from "@/lib/finance/due-date";
@@ -35,6 +36,9 @@ import type { Paged, PaymentDto } from "@/lib/types";
  *    Kolom cache invoices.paidAmount/balanceAmount/paymentStatus diperbarui di transaksi yang SAMA,
  *    di bawah kunci baris invoice. `npm run db:reconcile` memverifikasi cache == ledger.
  *  • Pembayaran melebihi sisa tagihan DITOLAK (tidak ada mekanisme kelebihan bayar tanpa otorisasi khusus).
+ *  • AKUN PENAMPUNG payment gateway (#108; R7-G3, keputusan CEO #145 (b)): `recordPayment` (pencatatan MANUAL) ke akun penampung hanya untuk invoice asal website (`externalSource` terisi) — `assertClearingPaymentAllowed`,
+ *    sesudah `requireMoneyAccount`. R7-H1 (keputusan CEO #155, melengkapi #145): `refundPayment` yang dibayar KELUAR dari akun penampung juga hanya untuk invoice asal website (jalur "REFUND"; refund khusus PPh tanpa uang tidak dipagari).
+ *    Tidak dipagari: pembayaran mesin integrasi (`insertPaymentRowTx` via `recordWebPayment`) dan pembalikan pembayaran/refund (memperbaiki yang sudah sah).
  */
 
 /** SOP K-11 (8 Des 2026): pelanggan mentransfer melebihi sisa tagihan setelah nota kredit. */
@@ -283,7 +287,11 @@ export async function recordPayment(actor: Actor, raw: unknown, opts: { requireK
       throw Errors.validation("Alasan pencatatan terpisah wajib diisi (minimal 5 karakter).", { duplicateReason: "Wajib diisi, minimal 5 karakter" });
     }
     const overrideReason = anySimilar ? input.duplicateReason!.trim() : null;
+    // R7-G3 (keputusan CEO #145 (b)): pada akun PENAMPUNG payment gateway (#108) pembayaran MANUAL hanya untuk invoice asal website (`externalSource` terisi) — pelunasan yang belum otomatis (#143). Invoice
+    // lokal ditolak 422 (kolom cashAccountId). URUTAN KUNCI: pagar (baris kedua di bawah) SESUDAH `requireMoneyAccount` (mengunci akun FOR SHARE; penetapan memegang baris itu FOR UPDATE) agar penanda dibaca
+    // setelah penetapan yang sedang berjalan selesai (READ COMMITTED) — jangan dipindah ke atas kunci. Pagar ini sengaja di sini, BUKAN di `requireMoneyAccount` (dipakai bersama jalur mesin `recordWebPayment` dan refund yang tidak dipagari).
     const cashAccountId = (await requireMoneyAccount(tx, input.cashAccountId, input.paymentDate, { noun: "penerimaan pembayaran", confirmOpeningDate: input.confirmOpeningDate })).id;
+    await assertClearingPaymentAllowed(tx, { cashAccountId, invoice: { id: inv.id, number: inv.number, externalSource: inv.externalSource }, channel: "PAYMENT" });
     const row = await insertPaymentRowTx(tx, {
       invoiceId: inv.id, settled,
       data: {
@@ -510,6 +518,11 @@ export async function refundPayment(actor: Actor, paymentId: string, raw: unknow
     const cashAccountId = input.amount > 0
       ? (await requireMoneyAccount(tx, input.cashAccountId, input.refundDate, { noun: "refund", dateField: "refundDate", confirmOpeningDate: input.confirmOpeningDate })).id
       : orig.cashAccountId;
+    // Pagar akun penampung (R7-H1; keputusan CEO #155, melengkapi #145): refund yang membayar KELUAR dari akun penampung hanya untuk invoice asal website. Refund khusus PPh (uang 0) tidak mengeluarkan uang dari
+    // akun mana pun, jadi tidak dipagari. Dipanggil SESUDAH `requireMoneyAccount` (kunci akun FOR SHARE) dengan urutan kunci yang sama seperti `recordPayment`; yang diperiksa adalah akun yang MEMBAYAR, bukan akun asal.
+    if (input.amount > 0 && cashAccountId) {
+      await assertClearingPaymentAllowed(tx, { cashAccountId, invoice: { id: inv.id, number: inv.number, externalSource: inv.externalSource }, channel: "REFUND", originCashAccountId: orig.cashAccountId });
+    }
     if (input.proofFileId) {
       const f = await tx.storedFile.findUnique({ where: { id: input.proofFileId }, select: { kind: true } });
       if (f?.kind !== "PAYMENT_PROOF") throw Errors.validation("Bukti refund tidak valid.", { proofFileId: "File tidak valid" });

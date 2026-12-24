@@ -1,4 +1,4 @@
-import { classifyStatus, isFraudAccept, normalizeHeader, type SettlementCsvRow, type SettlementDateRole } from "./settlement-csv";
+import { classifyStatus, clipText, isFraudAccept, normalizeHeader, type SettlementCsvRow, type SettlementDateRole } from "./settlement-csv";
 
 /**
  * ═══════════ PENCOCOKAN SETTLEMENT MIDTRANS — ATURAN KEPUTUSAN (R7-C2; keputusan CEO #113) — fungsi MURNI, tanpa DB ═══════════
@@ -52,16 +52,34 @@ import { classifyStatus, isFraudAccept, normalizeHeader, type SettlementCsvRow, 
  *     atau sel status kosong → nominal. Kabar buruk yang LENGKET (dua pertama) didahulukan atas ID transaksi, sehingga baris refund/chargeback (atau capture challenge/deny) yang membawa ID transaksi LAIN tetap
  *     REFUND_CHARGEBACK / FRAUD_BUKAN_ACCEPT dan lengket — dulu TRANSAKSI_BERBEDA (non-lengket) sehingga impor ulang laporan lama dapat menghapusnya. Baris selain itu dengan ID berbeda tetap TRANSAKSI_BERBEDA.
  *     Baris refund ber-ID lain mengikuti semua aturan lengket di atas (peran tanggal F1, penggantian F2, keadaan sama F3) persis seperti refund ber-ID sama.
+ *     ID TRANSAKSI PADA RINCIAN LENGKET (R7-G2, T3-2): rincian dua alasan lengket memuat ID transaksi baris yang bermasalah bila baris itu membawa ID (`, ID transaksi "…"` di akhir rincian penilaian
+ *     baris; ID yang sama dengan yang dikirim web pun ditulis) — dulu sengaja tidak, sehingga refund transaksi Y dianggap keadaan SAMA dengan refund transaksi X yang sudah ditinjau (lihat KEADAAN SELISIH
+ *     YANG SAMA). Rincian alasan biasa tidak berubah. Teks bebas dari berkas pada rincian lengket (ID dan teks fraud status) ditulis dengan escape tanda pisah panjang (`evidenceText`) agar tidak pernah membentuk penanda
+ *     " — LENGKET: " yang dipakai `evidenceCore` untuk memotong (fraud status berpenanda dulu membuang seluruh ID dari inti). Rincian ini hanya dibaca halaman/pemeriksaan pembayaran (tampilan) dan `isSameSelisihState`; tidak keluar lewat API mesin (kontrak v1.2 tidak berubah).
  *   • Tanpa baris lengket sama sekali, keputusan = `decidePayment` atas baris berkas baru (perilaku lama, tidak berubah).
  *
  * ── KEADAAN SELISIH YANG SAMA (R7-F3, temuan T2-3) — `isSameSelisihState` ──
  * Pembayaran yang sudah SELISIH dan dinilai SELISIH lagi oleh impor berikutnya hanya dianggap TIDAK BERUBAH (baris pencocokan tidak disentuh; catatan tinjauan Finance tetap berlaku, #121) bila yang
  * ditinjau sama: (1) KODE ALASAN sama, (2) NOMINAL LAPORAN (baris dasar) sama, dan (3) ISI baris dasar sama — teks pada rincian alasan setelah letak baris, mis. status "pending" vs "deny", ID transaksi
  * lain, fraud challenge vs deny, selisih Rp2.500 vs Rp5.000.000. Selain itu baris pencocokan DITULIS ULANG (batch baru) dan tinjauan lama gugur (`batchIdAtReview` ≠ `batchId`, dihitung tanpa UPDATE).
+ * ID TRANSAKSI (R7-G2, T3-2): pada alasan LENGKET (refund/chargeback, fraud bukan accept) ID transaksi baris dasar ikut isi baris dasar (rincian memuat `, ID transaksi "…"`, lihat `judgeRow`): refund
+ * transaksi Y dengan status dan nominal yang sama BUKAN keadaan sama dengan refund transaksi X yang sudah ditinjau — baris pencocokan ditulis ulang dan tinjauan atas X gugur. Bukti IDENTIK (ID, status,
+ * nominal sama) tetap SAMA walau letak baris, nama berkas, atau tanggalnya berbeda (termasuk berkas yang sama diimpor ulang sehingga baris dasarnya kini dari riwayat), juga bila teks fraud status memuat penanda
+ * " — LENGKET: " (di-escape pada rincian; ID tetap ikut inti). ID hadir hanya di satu sisi (berkas
+ * dengan dan tanpa kolom ID transaksi) dibandingkan KONSERVATIF: berbeda ⇒ ditulis ulang. Batas yang disengaja (turunan F3; usulan W-13, #154): baris refund/fraud transaksi LAIN yang BUKAN baris dasar
+ * hanya menambah "(+k baris bermasalah lain)" dan tidak membuka tinjauan. Baris dasar = baris lengket terpilih menurut urutan: prioritas alasan (`SETTLEMENT_REASON_ORDER`: refund/chargeback
+ * lebih dulu daripada fraud bukan accept), lalu tanggal paling akhir, lalu yang tercatat lebih dulu. Jadi yang BUKAN baris dasar (audit tahap 4, T4-1; lebih lebar daripada kalimat "lebih lama atau sama"):
+ * (i) refund/fraud lain yang bertanggal lebih lama atau SAMA dengan baris dasar beralasan sama; (ii) baris lengket TANPA tanggal (tidak mengalahkan baris bertanggal yang alasannya sama); (iii) fraud bukan accept
+ * transaksi lain selama masih ada baris refund/chargeback — juga bila bertanggal LEBIH BARU (prioritas alasan dibandingkan lebih dulu daripada tanggal). SEBALIKNYA refund transaksi lain yang bertanggal LEBIH BARU daripada
+ * baris dasar refund menjadi baris dasar baru (ID berbeda ⇒ tinjauan gugur). Kasus TERPISAH (iv), berbeda jenis: berkas TANPA kolom ID transaksi tidak dapat membedakan transaksi — dua refund transaksi berbeda yang sama-sama
+ * tanpa ID memiliki inti bukti identik, jadi tinjauan tidak terbuka walau salah satunya menjadi baris dasar.
+ * Opsi B (himpunan ID transaksi bermasalah ikut tanda "keadaan sama") TIDAK dikerjakan sampai CEO memerintahkannya (#154); bila kelak diperintahkan, rancangannya menutup kasus (ii) dan (iii) bila barisnya ber-ID, bukan kasus (iv) (tanpa ID tidak ada yang dapat dibedakan); cakupan yang dikerjakan ditentukan CEO saat memerintahkannya (24 Des 2026). Dikunci tes di
+ * `tests/unit/settlement-sticky-trx-id.test.ts` ("BATAS YANG DIPERLUAS").
  * BUKAN bagian definisi (bukti yang sama ditulis ulang dengan bentuk lain tidak boleh membuka tinjauan): letak baris di berkas ("Baris N"), nama berkas asal baris dasar ("(berkas F)" — pada alasan
  * lengket baris dasar berpindah dari berkas baru ke riwayat saat laporan lama diimpor ulang), tanggal baris, penjelasan lengket (" — LENGKET: …"), dan jumlah baris bermasalah LAIN
  * ("(+k baris bermasalah lain)"; batas yang disengaja: baris bermasalah tambahan beralasan sama tidak membuka tinjauan, barisnya tetap terlihat di rincian berkas impor). Dasar perbandingan hanya
  * yang disimpan di baris pencocokan (`reasonCode`, `reasonDetail` terpotong `SETTLEMENT_REASON_DETAIL_MAX`, `reportAmount`) — tanpa kolom baru; `evidenceCore` memotong awalan dan akhiran itu dari kedua sisi.
+ * Pemotongan 500 karakter TIDAK PERNAH mengenai inti bukti (termasuk ID): hanya penjelasan lengket yang terpotong, dan nama berkas pada awalan dipersingkat bila rincian tidak muat (angka batas nyata: komentar `evidenceCore`).
  * Nama berkas pada awalan ditulis TANPA tanda kurung (`fileLabel`; tinjauan tahap 3): `)` di dalam nama ("laporan (final): v2.csv") akan menghentikan pemotongan awalan di dalam nama itu dan menggugurkan tinjauan pada bukti yang sama.
  */
 
@@ -100,6 +118,20 @@ export interface RowVerdict { ok: boolean; reason: SettlementReasonCode | null; 
 const rp = (n: number) => `Rp${n.toLocaleString("id-ID")}`;
 
 /**
+ * Teks bebas dari berkas pada rincian LENGKET (R7-G2): ID transaksi DAN teks fraud status (keduanya ditulis lewat fungsi ini). Setiap tanda pisah panjang (—, U+2014) diberi SATU garis miring terbalik di
+ * depannya (\— ). Hanya itu yang dilakukan — teksnya tidak pernah dipotong. Alasannya `evidenceCore`: ia memotong rincian di penanda " — LENGKET: " PERTAMA; teks yang memuat penanda itu akan terpotong
+ * di dalam teks itu — pada ID, dua ID berbeda dengan awalan sama dianggap bukti yang sama; pada teks fraud status (yang ditulis SEBELUM tag ID), seluruh ID ikut terbuang dari inti (temuan peninjau;
+ * parser menerima fraud status berpenanda dan barisnya tetap FRAUD_BUKAN_ACCEPT). Penanda diawali spasi lalu "—"; sesudah escape setiap "—" didahului garis miring terbalik (bukan spasi), jadi penanda
+ * tidak pernah dapat terbentuk di dalam teks dari berkas. Escape ini INJEKTIF: membuang satu garis miring terbalik di depan setiap "—" mengembalikan teks asli, juga untuk teks yang sendiri memuat
+ * garis miring terbalik; teks berbeda ⇒ rincian berbeda. Konsekuensi panjang: ID 100 karakter dapat menjadi 200 dan fraud status 60 (61 tersimpan) karakter menjadi 120 (semuanya "—"); itu dihitung pada
+ * `evidenceCore` dan dipakai `decidePaymentWithHistory`. STATUS refund TIDAK di-escape dan tidak perlu: teks yang lolos sebagai refund (`classifyStatus`) bila dinormalkan harus tepat sama dengan salah
+ * satu kata refund/chargeback, sedangkan penanda menyisakan huruf "lengket" setelah normalisasi — status berpenanda berstatus TIDAK DIKENAL, bukan refund (dijaga tes).
+ */
+const evidenceText = (s: string): string => s.replace(/\u2014/g, "\\\u2014");
+/** Tanda ID pada rincian alasan lengket (R7-G2): `, ID transaksi "…"`, kosong bila baris tanpa ID. Berakhir dengan tanda kutip, bukan ")" — tidak pernah dapat disangka "(+k baris bermasalah lain)". */
+const stickyIdTag = (row: SettlementCsvRow): string => (row.transactionId === null ? "" : `, ID transaksi "${evidenceText(row.transactionId)}"`);
+
+/**
  * Menilai SATU baris laporan terhadap pembayaran yang dikenal. Urutan pemeriksaan = prioritas alasan (R7-F5, temuan T2-5, keputusan #134a):
  *   1. refund/chargeback            → REFUND_CHARGEBACK  (lengket)
  *   2. capture dengan fraud ≠ accept → FRAUD_BUKAN_ACCEPT (lengket)
@@ -107,16 +139,20 @@ const rp = (n: number) => `Rp${n.toLocaleString("id-ID")}`;
  *   4. status belum/bukan settlement, tak dikenal, atau sel status kosong (berkas ber-kolom status)
  *   5. nominal bruto berbeda
  * Kabar buruk yang LENGKET (1 dan 2) didahulukan atas ID transaksi: baris refund yang membawa ID transaksi lain tetap kabar refund (sebelumnya TRANSAKSI_BERBEDA, non-lengket, sehingga dapat
- * terhapus oleh impor ulang laporan lama). Baris selain itu dengan ID berbeda tetap TRANSAKSI_BERBEDA. Rincian alasan 1 dan 2 tidak memuat ID transaksi (sama dengan baris ber-ID sama/tanpa ID).
+ * terhapus oleh impor ulang laporan lama). Baris selain itu dengan ID berbeda tetap TRANSAKSI_BERBEDA.
+ * R7-G2 (T3-2): rincian alasan LENGKET (1 dan 2) MEMUAT ID transaksi baris bila baris itu membawa ID (`row.transactionId !== null`; tanda `, ID transaksi "…"` di akhir rincian, ID ditulis
+ * lewat `evidenceText`) — walau ID-nya sama dengan yang dikirim web. Tanpa ID di baris: tanpa tanda itu. Aturannya dipasang SEKALI di `no`, untuk SEMUA alasan lengket (alasan lengket baru tidak
+ * dapat lupa memuat ID); rincian alasan biasa tidak berubah. Inilah yang membuat refund/fraud transaksi LAIN bukan "keadaan sama" pada `isSameSelisihState` (kepala berkas). Teks fraud status (di
+ * depan tag ID) juga ditulis lewat `evidenceText`: bila tidak, fraud status yang memuat penanda " — LENGKET: " memotong rincian SEBELUM tag ID dan ID hilang dari inti (susulan R7-G2).
  */
 export function judgeRow(expected: ExpectedPayment, row: SettlementCsvRow): RowVerdict {
-  const no = (reason: SettlementReasonCode, detail: string): RowVerdict => ({ ok: false, reason, detail });
+  const no = (reason: SettlementReasonCode, detail: string): RowVerdict => ({ ok: false, reason, detail: isStickyReason(reason) ? `${detail}${stickyIdTag(row)}` : detail });
   const kind = classifyStatus(row.statusText);
   if (kind === "REFUND") return no("REFUND_CHARGEBACK", `Status di laporan "${row.statusText}" (nominal ${rp(row.grossAmount)})`);
   // Kartu: capture hanya sah bila fraud accept (#113). Kolom fraud yang kosong/tidak ada = tidak ada informasi (FMS sudah menolak capture tanpa accept saat menerima kiriman web).
   // R7-F5: diperiksa sebelum ID transaksi, seperti refund — fraud bukan accept juga alasan lengket.
   if (kind === "SETTLED" && row.statusText !== null && /^capture/.test(normalizeHeader(row.statusText)) && row.fraudStatusText !== null && !isFraudAccept(row.fraudStatusText)) {
-    return no("FRAUD_BUKAN_ACCEPT", `Status capture dengan fraud status "${row.fraudStatusText}" di laporan`);
+    return no("FRAUD_BUKAN_ACCEPT", `Status capture dengan fraud status "${evidenceText(row.fraudStatusText)}" di laporan`);
   }
   if (row.transactionId !== null && row.transactionId !== expected.midtransTransactionId) {
     return no("TRANSAKSI_BERBEDA", `ID transaksi di laporan "${row.transactionId}" berbeda dari yang dikirim web "${expected.midtransTransactionId}"`);
@@ -164,6 +200,11 @@ export interface EvidenceRow { row: SettlementCsvRow; fileName: string | null }
  * dianggap berubah dan menggugurkan catatan tinjauan. Hanya teks penanda yang berubah; `basisFile` (jejak audit) tetap nama asli.
  */
 const fileLabel = (name: string): string => name.replace(/\(/g, "[").replace(/\)/g, "]");
+/**
+ * Muat nama berkas (`fileLabel`) ke paling banyak `room` karakter (R7-G2): yang terlalu panjang dipotong tanpa membelah pasangan surrogate dan diakhiri "…". Hanya dipakai untuk penanda letak baris;
+ * tanda kurung sudah tidak ada di dalamnya, jadi "…" tidak mengubah cara `DETAIL_WHERE` mencari kurung penutup pertama. `room` < 1 (tidak mungkin pada masukan yang diizinkan parser) menghasilkan "…".
+ */
+const fitLabel = (label: string, room: number): string => (label.length <= room ? label : `${clipText(label, Math.max(room - 1, 0))}…`);
 
 /**
  * Keputusan dengan RIWAYAT (R7-E1, P7R-1): lihat aturan LENGKET di kepala berkas. `fresh` = baris berkas yang sedang diimpor untuk pembayaran ini (≥ 1; kembar sudah dibuang pemanggil),
@@ -215,7 +256,6 @@ export function decidePaymentWithHistory(expected: ExpectedPayment, fresh: Settl
   const rep = [...sticky].sort((a, b) => rank(a) - rank(b) || (dateOf(b) ?? 0) - (dateOf(a) ?? 0) || a.order - b.order)[0]!;
   const others = evidence.filter((x) => !x.verdict.ok && x !== rep).length;
   const repDate = rep.e.row.settlementDate;
-  const where = `Baris ${rep.e.row.rowNo}${rep.e.fileName !== null ? ` (berkas ${fileLabel(rep.e.fileName)})` : ""}${repDate ? `, tanggal ${repDate}` : ""}`;
   const latestText = latest === null ? "" : sticky.find((x) => dateOf(x) === latest)!.e.row.settlementDate;
   const unlike = role !== null && role !== "UNKNOWN" ? evidence.filter((x) => dateOf(x) !== null && roleOf(x) !== role) : [];
   const why = undated
@@ -226,7 +266,15 @@ export function decidePaymentWithHistory(expected: ExpectedPayment, fresh: Settl
         ? "kolom tanggal berkas baris lengket ini tidak dikenal (bukan tanggal settlement atau tanggal transaksi), jadi tidak ada baris lain yang dapat dibuktikan lebih baru"
         : (newer.length > 0 ? `ada ${newer.length} baris bertanggal setelah ${latestText} tetapi tidak semuanya sah` : `belum ada baris bertanggal setelah ${latestText} yang menyatakan lain`)
           + (unlike.length > 0 ? `; ${unlike.length} baris lain memakai ${[...new Set(unlike.map((x) => DATE_ROLE_NOUN[roleOf(x)]))].join(" dan ")} yang tidak dapat dibandingkan dengan ${DATE_ROLE_NOUN[role]}` : "");
-  const detail = `${where}: ${rep.verdict.detail}${others > 0 ? ` (+${others} baris bermasalah lain)` : ""}${history.length > 0 ? ` — LENGKET: ${why}` : ""}`;
+  // Rincian = letak baris + INTI BUKTI (`rep.verdict.detail`, memuat ID transaksi baris; R7-G2) + jumlah baris lain + penjelasan lengket. Hanya yang terakhir yang boleh terpotong saat disimpan
+  // (`SETTLEMENT_REASON_DETAIL_MAX`); agar inti, jumlah, dan penandanya SELALU masuk batas itu, satu-satunya bagian yang dapat memanjang tanpa batas pasti — NAMA BERKAS pada penanda letak (bukan
+  // bukti; jejak audit `basisFile` tetap nama asli) — dipersingkat hanya bila rincian tidak muat. ID tidak pernah dipotong.
+  const extraText = others > 0 ? ` (+${others} baris bermasalah lain)` : "";
+  const dateText = repDate ? `, tanggal ${repDate}` : "";
+  const fileText = rep.e.fileName === null
+    ? ""
+    : ` (berkas ${fitLabel(fileLabel(rep.e.fileName), SETTLEMENT_REASON_DETAIL_MAX - `Baris ${rep.e.row.rowNo} (berkas )${dateText}: ${rep.verdict.detail}${extraText}${DETAIL_LENGKET}`.length)})`;
+  const detail = `Baris ${rep.e.row.rowNo}${fileText}${dateText}: ${rep.verdict.detail}${extraText}${history.length > 0 ? `${DETAIL_LENGKET}${why}` : ""}`;
   return { status: "SELISIH", reason: rep.verdict.reason, detail, basis: rep.e.row, basisFile: rep.e.fileName, verdicts: base.verdicts };
 }
 
@@ -239,8 +287,16 @@ const DETAIL_EXTRA = / \(\+\d+ baris bermasalah lain\)$/; // jumlah baris bermas
 
 /**
  * Inti BUKTI pada rincian alasan SELISIH: rincian penilaian baris dasar tanpa awalan letak baris/berkas/tanggal, tanpa penjelasan lengket, dan tanpa jumlah baris bermasalah lain (R7-F3).
- * Aman terhadap pemotongan 500 karakter saat disimpan: alasan lengket (satu-satunya yang memuat nama berkas dan penjelasan) = awalan ≤ ≈ 245 (nama berkas ≤ 200) + inti ≤ ≈ 100 (teks status/fraud
- * ≤ 60) + jumlah ≈ 30 + penanda 12 < 500; alasan lain = awalan ≤ 12 + inti ≤ ≈ 260 + jumlah ≈ 30 — inti dan penandanya selalu ada di 500 karakter pertama, yang terpotong hanya penjelasan lengket.
+ * Aman terhadap pemotongan `SETTLEMENT_REASON_DETAIL_MAX` (500 karakter) saat disimpan — dihitung ulang pada R7-G2 sesudah ID transaksi masuk inti alasan lengket dan dihitung ulang lagi pada susulannya
+ * sesudah teks fraud status ikut di-escape, dengan batas masukan NYATA parser (settlement-csv.ts): ID ≤ 100 (`MAX_ID_CHARS`; ≤ 200 sesudah `evidenceText` memberi garis miring terbalik di depan setiap "—"),
+ * teks status/fraud ≤ 60 (≤ 61 sesudah tersimpan dengan tanda petik rumus; fraud status ≤ 120 sesudah `evidenceText`: tanda petik dan karakter rumus 2 + 59 × 2, atau 60 × 2), nominal ≤ 15 digit
+ * ("Rp-999.999.999.999.999" = 22 karakter), nomor baris ≤ 7 digit (berkas ≤ 1.000.000 karakter), nama berkas ≤ 200 (≤ 201 tersimpan). Alasan lengket (satu-satunya yang memuat nama berkas dan
+ * penjelasan): letak "Baris N, tanggal D: " ≤ 35 + inti ≤ 385 (refund 114 + tanda ID 217 = 331; fraud 36 + 120 + 12 = 168 + tanda ID 217 = 385; tanda ID = `, ID transaksi "` 16 + ID 200 + `"` 1)
+ * + jumlah ≤ 30 (" (+4999 baris bermasalah lain)") + penanda 12 = 462 TANPA nama berkas, ditambah " (berkas )" 10 dan nama berkas (≤ 201) = 673 pada masukan terburuk — tidak muat. Karena itu
+ * `decidePaymentWithHistory` mempersingkat NAMA BERKAS pada penanda letak (bukan bukti; "…"; `basisFile` tetap nama asli) sampai letak + inti + jumlah + penanda ≤ 500: pada masukan terburuk
+ * (fraud 60 "—" + ID 100 "—" + 4.999 baris lain) nama menyisakan 500 − 472 = 28 karakter (27 + "…"; tidak pernah < 1). Alasan lain (tanpa nama berkas/penjelasan): letak 15 + inti ≤ 259
+ * (TRANSAKSI_BERBEDA; terbesar) + jumlah ≤ 30 = 304 < 500. Jadi inti (termasuk ID), jumlah, dan penandanya SELALU ada di 500 karakter pertama; yang terpotong hanya penjelasan lengket (teks ASCII:
+ * pemotongan tidak pernah membelah pasangan surrogate). Inti sendiri tidak pernah dipotong. (Diuji: tests/unit/settlement-sticky-trx-id.test.ts — kasus terburuk dan fuzz.)
  */
 export function evidenceCore(detail: string | null): string {
   let s = (detail ?? "").replace(DETAIL_WHERE, "");

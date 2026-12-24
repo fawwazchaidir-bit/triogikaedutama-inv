@@ -20,7 +20,7 @@ figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px
 .toc ul{list-style:none;padding:0;columns:1} .toc li{margin:2px 0} .toc .l1{font-weight:600;margin-top:8px} .toc .l2{padding-left:18px;font-size:12.5px} .toc a{color:var(--ink);text-decoration:none}
 .toc{page-break-after:always} .toc-h{border:0;margin-top:0}
 @media print{main{max-width:none;padding:0} h2,h3{page-break-after:avoid}}
-</style></head><body><main><header class="cover"><h1>Panduan Pengguna</h1><p><b>Trilogika Financial Management System</b></p><div class="role">Administrator</div><p class="aud">Untuk Administrator (pemilik sistem): pengguna dan peran, pengaturan, penomoran, pajak, bagan akun dan saldo awal, integrasi, audit log, dan keamanan.</p><p>33 tangkapan layar bernomor · 11 bab + lampiran</p><p>Versi 2026-12-23</p><p class="fam">Panduan ini satu dari tiga, masing-masing untuk satu peran. Panduan lain: <b>Staf Administrasi Keuangan</b> · <b>Finance Manager</b>. Nomor bab disusun per panduan; bagian yang khusus peran lain tidak dimuat.</p></header><nav class="toc"><h2 class="toc-h">Daftar Isi</h2><ul><li class="l1"><a href="#s-0">Tentang Panduan Ini</a></li><li class="l2"><a href="#s-1">Cara membaca panduan</a></li><li class="l2"><a href="#s-2">Prinsip kerja sistem (wajib dipahami)</a></li><li class="l2"><a href="#s-3">Peta menu</a></li><li class="l1"><a href="#s-4">Bab 1 — Memulai: Masuk, Keamanan, dan Mengenal Tampilan</a></li><li class="l2"><a href="#s-5">1.1 Masuk ke aplikasi</a></li><li class="l2"><a href="#s-6">1.2 Mengganti password pertama kali</a></li><li class="l2"><a href="#s-7">1.3 Mengenal kerangka aplikasi</a></li><li class="l2"><a href="#s-8">1.4 Autentikasi dua langkah (2FA)</a></li><li class="l2"><a href="#s-9">1.5 Notifikasi desktop (pop-up di layar komputer)</a></li><li class="l2"><a href="#s-10">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-11">Bab 2 — Pengguna, Peran, dan Keamanan Akun</a></li><li class="l2"><a href="#s-12">2.1 Tiga peran</a></li><li class="l2"><a href="#s-13">2.2 Daftar pengguna</a></li><li class="l2"><a href="#s-14">2.3 Menambah pengguna</a></li><li class="l2"><a href="#s-15">2.4 Mengubah peran</a></li><li class="l2"><a href="#s-16">2.5 Reset password</a></li><li class="l2"><a href="#s-17">2.6 Reset 2FA</a></li><li class="l2"><a href="#s-18">2.7 Menonaktifkan dan mengaktifkan kembali</a></li><li class="l2"><a href="#s-19">2.8 Aturan keamanan yang berlaku</a></li><li class="l2"><a href="#s-20">2.9 Membuat Administrator lewat baris perintah (pemulihan akses)</a></li><li class="l2"><a href="#s-21">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-22">Bab 3 — Perusahaan, Rekening Bank, dan Penomoran Invoice</a></li><li class="l2"><a href="#s-23">3.1 Perusahaan &amp; dokumen</a></li><li class="l2"><a href="#s-24">3.2 Rekening bank</a></li><li class="l2"><a href="#s-25">3.3 Penomoran invoice</a></li><li class="l2"><a href="#s-26">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-27">Bab 4 — Bagan Akun, Akun Kas/Bank, dan Saldo Awal</a></li><li class="l2"><a href="#s-28">4.1 Konsep singkat</a></li><li class="l2"><a href="#s-29">4.2 Akun kas &amp; bank</a></li><li class="l2"><a href="#s-30">4.3 Bagan akun</a></li><li class="l2"><a href="#s-31">4.4 Saldo awal akun non-kas</a></li><li class="l2"><a href="#s-32">4.5 Memeriksa setelah menyiapkan</a></li><li class="l2"><a href="#s-33">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-34">Bab 5 — Konfigurasi Pajak dan Profil Pajak</a></li><li class="l2"><a href="#s-35">5.1 Konfigurasi pajak untuk baris invoice</a></li><li class="l2"><a href="#s-36">5.2 Profil pajak</a></li><li class="l2"><a href="#s-37">5.3 Saklar status PKP (satu-satunya sumber status PKP)</a></li><li class="l2"><a href="#s-38">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-39">Bab 6 — Integrasi dengan Sistem Lain</a></li><li class="l2"><a href="#s-40">6.1 Mengaktifkan</a></li><li class="l2"><a href="#s-41">6.2 Membuat kredensial</a></li><li class="l2"><a href="#s-42">6.3 Rotasi rahasia</a></li><li class="l2"><a href="#s-43">6.4 Mencabut</a></li><li class="l2"><a href="#s-44">6.5 Memantau</a></li><li class="l2"><a href="#s-45">6.6 Menyiapkan penerimaan pembayaran peserta (go-live)</a></li><li class="l2"><a href="#s-46">6.7 Pengecualian integrasi: bagian Administrator</a></li><li class="l2"><a href="#s-47">6.8 Retensi data pribadi integrasi (jadwal harian; keputusan CEO #120)</a></li><li class="l2"><a href="#s-48">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-49">Bab 7 — Audit Log dan Pemantauan</a></li><li class="l2"><a href="#s-50">7.1 Menyaring</a></li><li class="l2"><a href="#s-51">7.2 Apa yang dicatat</a></li><li class="l2"><a href="#s-52">7.3 Yang perlu ditinjau berkala</a></li><li class="l2"><a href="#s-53">7.4 Peringatan sistem yang harus ditindaklanjuti</a></li><li class="l2"><a href="#s-54">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-55">Bab 8 — Operasional bagi Administrator dan Pemeriksaan Data</a></li><li class="l2"><a href="#s-56">8.1 Yang dapat Anda lakukan di luar administrasi</a></li><li class="l2"><a href="#s-57">8.2 Pemisahan tugas</a></li><li class="l2"><a href="#s-58">8.3 Alat pemeriksaan data di server (hanya-baca)</a></li><li class="l2"><a href="#s-59">8.4 Cadangan dan pemulihan</a></li><li class="l2"><a href="#s-60">8.5 Mengaktifkan notifikasi desktop di server</a></li><li class="l2"><a href="#s-61">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-62">Bab 9 — Buku Akrual &amp; Cara Membaca Dua Laporan</a></li><li class="l2"><a href="#s-63">9.1 Memilih basis: Akrual (resmi) atau Kas (internal)</a></li><li class="l2"><a href="#s-64">9.2 Laporan yang sama di kedua basis</a></li><li class="l2"><a href="#s-65">9.3 Laporan khusus buku akrual</a></li><li class="l2"><a href="#s-66">9.4 Cara membaca Rekonsiliasi Laba Kas ↔ Akrual</a></li><li class="l2"><a href="#s-67">9.5 Status &quot;Seimbang&quot; dan pemeriksaan silang</a></li><li class="l2"><a href="#s-68">9.6 Spanduk &quot;Data perlu ditinjau&quot;</a></li><li class="l2"><a href="#s-69">9.7 Ringkasan buku akrual di Dashboard</a></li><li class="l2"><a href="#s-70">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-71">Bab 10 — Saldo Awal Akrual &amp; Tutup Buku Akrual</a></li><li class="l2"><a href="#s-72">10.1 Urutan besar pekerjaan</a></li><li class="l2"><a href="#s-73">10.2 Membuka halaman Saldo Awal Akrual</a></li><li class="l2"><a href="#s-74">10.3 Bagian-bagian halaman</a></li><li class="l2"><a href="#s-75">10.4 Inventarisasi periode program 2026</a></li><li class="l2"><a href="#s-76">10.5 Impor CSV daftar Gelombang 0</a></li><li class="l2"><a href="#s-77">10.6 Syarat mengunci saldo awal</a></li><li class="l2"><a href="#s-78">10.7 Mengunci saldo awal akrual</a></li><li class="l2"><a href="#s-79">10.8 Membuka kunci saldo awal akrual</a></li><li class="l2"><a href="#s-80">10.9 Tutup buku bulan Januari 2027 dan sesudahnya</a></li><li class="l2"><a href="#s-81">10.10 Bekukan buku akrual (bulan yang kasnya sudah ditutup)</a></li><li class="l2"><a href="#s-82">10.11 Membuka kembali periode</a></li><li class="l2"><a href="#s-83">10.12 Urutan kerja tutup buku bulanan (daftar praktis)</a></li><li class="l2"><a href="#s-84">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-85">Bab 11 — Pengecualian Integrasi: Pembayaran Peserta dari Website</a></li><li class="l2"><a href="#s-86">11.1 Apa itu pengecualian integrasi?</a></li><li class="l2"><a href="#s-87">11.2 Membaca halaman</a></li><li class="l2"><a href="#s-88">11.3 Penyebab dan cara memperbaiki</a></li><li class="l2"><a href="#s-89">11.4 Memperbaiki: Proses ulang</a></li><li class="l2"><a href="#s-90">11.5 Menangani di luar jalur: Tandai selesai</a></li><li class="l2"><a href="#s-91">11.6 Setelah itu: penutupan otomatis dan kiriman ulang website</a></li><li class="l2"><a href="#s-92">11.7 Hasil di menu lain — dan mengapa pendapatan belum muncul</a></li><li class="l2"><a href="#s-93">11.8 Pencocokan settlement Midtrans (harian)</a></li><li class="l2"><a href="#s-94">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-95">Lampiran A — Alur Kerja End-to-End</a></li><li class="l2"><a href="#s-96">Skenario yang menjadi tugas Administrator</a></li><li class="l1"><a href="#s-97">Lampiran B — Rutinitas Kerja</a></li><li class="l1"><a href="#s-98">Lampiran C — Matriks Hak Akses</a></li><li class="l1"><a href="#s-99">Lampiran D — Pesan Galat, Penyebab, dan Solusi</a></li><li class="l2"><a href="#s-100">FAQ</a></li><li class="l1"><a href="#s-101">Lampiran E — Glosarium</a></li></ul></nav><section class="bab"><h1 id="s-0">Tentang Panduan Ini</h1>
+</style></head><body><main><header class="cover"><h1>Panduan Pengguna</h1><p><b>Trilogika Financial Management System</b></p><div class="role">Administrator</div><p class="aud">Untuk Administrator (pemilik sistem): pengguna dan peran, pengaturan, penomoran, pajak, bagan akun dan saldo awal, integrasi, audit log, dan keamanan.</p><p>33 tangkapan layar bernomor · 11 bab + lampiran</p><p>Versi 2026-12-24</p><p class="fam">Panduan ini satu dari tiga, masing-masing untuk satu peran. Panduan lain: <b>Staf Administrasi Keuangan</b> · <b>Finance Manager</b>. Nomor bab disusun per panduan; bagian yang khusus peran lain tidak dimuat.</p></header><nav class="toc"><h2 class="toc-h">Daftar Isi</h2><ul><li class="l1"><a href="#s-0">Tentang Panduan Ini</a></li><li class="l2"><a href="#s-1">Cara membaca panduan</a></li><li class="l2"><a href="#s-2">Prinsip kerja sistem (wajib dipahami)</a></li><li class="l2"><a href="#s-3">Peta menu</a></li><li class="l1"><a href="#s-4">Bab 1 — Memulai: Masuk, Keamanan, dan Mengenal Tampilan</a></li><li class="l2"><a href="#s-5">1.1 Masuk ke aplikasi</a></li><li class="l2"><a href="#s-6">1.2 Mengganti password pertama kali</a></li><li class="l2"><a href="#s-7">1.3 Mengenal kerangka aplikasi</a></li><li class="l2"><a href="#s-8">1.4 Autentikasi dua langkah (2FA)</a></li><li class="l2"><a href="#s-9">1.5 Notifikasi desktop (pop-up di layar komputer)</a></li><li class="l2"><a href="#s-10">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-11">Bab 2 — Pengguna, Peran, dan Keamanan Akun</a></li><li class="l2"><a href="#s-12">2.1 Tiga peran</a></li><li class="l2"><a href="#s-13">2.2 Daftar pengguna</a></li><li class="l2"><a href="#s-14">2.3 Menambah pengguna</a></li><li class="l2"><a href="#s-15">2.4 Mengubah peran</a></li><li class="l2"><a href="#s-16">2.5 Reset password</a></li><li class="l2"><a href="#s-17">2.6 Reset 2FA</a></li><li class="l2"><a href="#s-18">2.7 Menonaktifkan dan mengaktifkan kembali</a></li><li class="l2"><a href="#s-19">2.8 Aturan keamanan yang berlaku</a></li><li class="l2"><a href="#s-20">2.9 Membuat Administrator lewat baris perintah (pemulihan akses)</a></li><li class="l2"><a href="#s-21">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-22">Bab 3 — Perusahaan, Rekening Bank, dan Penomoran Invoice</a></li><li class="l2"><a href="#s-23">3.1 Perusahaan &amp; dokumen</a></li><li class="l2"><a href="#s-24">3.2 Rekening bank</a></li><li class="l2"><a href="#s-25">3.3 Penomoran invoice</a></li><li class="l2"><a href="#s-26">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-27">Bab 4 — Bagan Akun, Akun Kas/Bank, dan Saldo Awal</a></li><li class="l2"><a href="#s-28">4.1 Konsep singkat</a></li><li class="l2"><a href="#s-29">4.2 Akun kas &amp; bank</a></li><li class="l2"><a href="#s-30">4.3 Bagan akun</a></li><li class="l2"><a href="#s-31">4.4 Saldo awal akun non-kas</a></li><li class="l2"><a href="#s-32">4.5 Memeriksa setelah menyiapkan</a></li><li class="l2"><a href="#s-33">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-34">Bab 5 — Konfigurasi Pajak dan Profil Pajak</a></li><li class="l2"><a href="#s-35">5.1 Konfigurasi pajak untuk baris invoice</a></li><li class="l2"><a href="#s-36">5.2 Profil pajak</a></li><li class="l2"><a href="#s-37">5.3 Saklar status PKP (satu-satunya sumber status PKP)</a></li><li class="l2"><a href="#s-38">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-39">Bab 6 — Integrasi dengan Sistem Lain</a></li><li class="l2"><a href="#s-40">6.1 Mengaktifkan</a></li><li class="l2"><a href="#s-41">6.2 Membuat kredensial</a></li><li class="l2"><a href="#s-42">6.3 Rotasi rahasia</a></li><li class="l2"><a href="#s-43">6.4 Mencabut</a></li><li class="l2"><a href="#s-44">6.5 Memantau</a></li><li class="l2"><a href="#s-45">6.6 Menyiapkan penerimaan pembayaran peserta (go-live)</a></li><li class="l2"><a href="#s-46">6.7 Pengecualian integrasi: bagian Administrator</a></li><li class="l2"><a href="#s-47">6.8 Retensi data pribadi integrasi (jadwal harian; keputusan CEO #120)</a></li><li class="l2"><a href="#s-48">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-49">Bab 7 — Audit Log dan Pemantauan</a></li><li class="l2"><a href="#s-50">7.1 Menyaring</a></li><li class="l2"><a href="#s-51">7.2 Apa yang dicatat</a></li><li class="l2"><a href="#s-52">7.3 Yang perlu ditinjau berkala</a></li><li class="l2"><a href="#s-53">7.4 Peringatan sistem yang harus ditindaklanjuti</a></li><li class="l2"><a href="#s-54">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-55">Bab 8 — Operasional bagi Administrator dan Pemeriksaan Data</a></li><li class="l2"><a href="#s-56">8.1 Yang dapat Anda lakukan di luar administrasi</a></li><li class="l2"><a href="#s-57">8.2 Pemisahan tugas</a></li><li class="l2"><a href="#s-58">8.3 Alat pemeriksaan data di server (hanya-baca)</a></li><li class="l2"><a href="#s-59">8.4 Cadangan dan pemulihan</a></li><li class="l2"><a href="#s-60">8.5 Mengaktifkan notifikasi desktop di server</a></li><li class="l2"><a href="#s-61">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-62">Bab 9 — Buku Akrual &amp; Cara Membaca Dua Laporan</a></li><li class="l2"><a href="#s-63">9.1 Memilih basis: Akrual (resmi) atau Kas (internal)</a></li><li class="l2"><a href="#s-64">9.2 Laporan yang sama di kedua basis</a></li><li class="l2"><a href="#s-65">9.3 Laporan khusus buku akrual</a></li><li class="l2"><a href="#s-66">9.4 Cara membaca Rekonsiliasi Laba Kas ↔ Akrual</a></li><li class="l2"><a href="#s-67">9.5 Status &quot;Seimbang&quot; dan pemeriksaan silang</a></li><li class="l2"><a href="#s-68">9.6 Spanduk &quot;Data perlu ditinjau&quot;</a></li><li class="l2"><a href="#s-69">9.7 Ringkasan buku akrual di Dashboard</a></li><li class="l2"><a href="#s-70">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-71">Bab 10 — Saldo Awal Akrual &amp; Tutup Buku Akrual</a></li><li class="l2"><a href="#s-72">10.1 Urutan besar pekerjaan</a></li><li class="l2"><a href="#s-73">10.2 Membuka halaman Saldo Awal Akrual</a></li><li class="l2"><a href="#s-74">10.3 Bagian-bagian halaman</a></li><li class="l2"><a href="#s-75">10.4 Inventarisasi periode program 2026</a></li><li class="l2"><a href="#s-76">10.5 Impor CSV daftar Gelombang 0</a></li><li class="l2"><a href="#s-77">10.6 Syarat mengunci saldo awal</a></li><li class="l2"><a href="#s-78">10.7 Mengunci saldo awal akrual</a></li><li class="l2"><a href="#s-79">10.8 Membuka kunci saldo awal akrual</a></li><li class="l2"><a href="#s-80">10.9 Tutup buku bulan Januari 2027 dan sesudahnya</a></li><li class="l2"><a href="#s-81">10.10 Bekukan buku akrual (bulan yang kasnya sudah ditutup)</a></li><li class="l2"><a href="#s-82">10.11 Membuka kembali periode</a></li><li class="l2"><a href="#s-83">10.12 Urutan kerja tutup buku bulanan (daftar praktis)</a></li><li class="l2"><a href="#s-84">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-85">Bab 11 — Pengecualian Integrasi: Pembayaran Peserta dari Website</a></li><li class="l2"><a href="#s-86">11.1 Apa itu pengecualian integrasi?</a></li><li class="l2"><a href="#s-87">11.2 Membaca halaman</a></li><li class="l2"><a href="#s-88">11.3 Penyebab dan cara memperbaiki</a></li><li class="l2"><a href="#s-89">11.4 Memperbaiki: Proses ulang</a></li><li class="l2"><a href="#s-90">11.5 Menangani di luar jalur: Tandai selesai</a></li><li class="l2"><a href="#s-91">11.6 Setelah itu: penutupan otomatis dan kiriman ulang website</a></li><li class="l2"><a href="#s-92">11.7 Hasil di menu lain — dan mengapa pendapatan belum muncul</a></li><li class="l2"><a href="#s-93">11.8 Pencocokan settlement Midtrans (harian)</a></li><li class="l2"><a href="#s-94">11.9 Akun Midtrans: yang boleh dicatat manual dan yang ditolak (keputusan CEO #145 dan #155)</a></li><li class="l2"><a href="#s-95">Tips &amp; Kesalahan Umum</a></li><li class="l1"><a href="#s-96">Lampiran A — Alur Kerja End-to-End</a></li><li class="l2"><a href="#s-97">Skenario yang menjadi tugas Administrator</a></li><li class="l1"><a href="#s-98">Lampiran B — Rutinitas Kerja</a></li><li class="l1"><a href="#s-99">Lampiran C — Matriks Hak Akses</a></li><li class="l1"><a href="#s-100">Lampiran D — Pesan Galat, Penyebab, dan Solusi</a></li><li class="l2"><a href="#s-101">FAQ</a></li><li class="l1"><a href="#s-102">Lampiran E — Glosarium</a></li></ul></nav><section class="bab"><h1 id="s-0">Tentang Panduan Ini</h1>
 <p>Panduan ini menjelaskan <strong>tugas Administrator</strong> pada Trilogika Financial Management System (FMS), lengkap dengan tangkapan layar bernomor: mengelola pengguna dan peran, pengaturan perusahaan, rekening, penomoran, pajak, bagan akun dan saldo awal, integrasi, serta memantau audit log dan keamanan. Administrator juga memiliki <strong>seluruh izin operasional</strong> Finance Manager; bagian operasional diringkas pada Bab 8 dan dirinci pada Panduan Finance Manager.</p>
 <p>Sistem memiliki tiga peran. Tiap peran punya panduan sendiri:</p>
 <table>
@@ -491,6 +491,8 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Saat mencatat pembayaran, penerimaan, atau refund, pengguna <strong>wajib memilih akun</strong>; akun default menurut metode (Tunai → kas, lainnya → bank) hanya dipakai sebagai <strong>saran</strong>.</li>
 <li>Tanggal transaksi <strong>sebelum</strong> saldo awal akun ditolak, dan yang <strong>tepat pada</strong> tanggal saldo awal meminta konfirmasi bahwa saldo awal belum memuat transaksi hari itu — supaya tidak terhitung dua kali.</li>
 <li><strong>Nonaktifkan</strong> akun yang tidak dipakai lagi (tidak dihapus). Akun nonaktif tidak dapat menerima transaksi baru.</li>
+<li><strong>Akun bagan yang sudah dipakai akun penampung payment gateway (Midtrans) tidak dapat dipilih.</strong> Bila Anda memilih akun bagan seperti itu untuk akun kas/bank baru, <strong>Simpan</strong> ditolak dan pesan merah muncul di bawah <strong>Akun bagan akun</strong>: <em>&quot;Dipakai akun penampung payment gateway &quot;…&quot;: saldo akan bercampur (keputusan CEO #108). Buat akun bagan aset lancar BARU lalu pilih akun itu.&quot;</em> Jalan keluarnya: tambahkan akun bagan aset lancar baru (Bab 4.3), lalu pilih akun itu. Akun bagan yang dipakai akun kas biasa tetap boleh.</li>
+<li><strong>Akun penampung payment gateway (Midtrans): saldo awal dan tanggal saldo awal terkunci (keputusan CEO #145).</strong> Setelah sebuah akun ditetapkan sebagai akun penampung (Bab 6.2), menyimpan perubahan <strong>Saldo awal</strong> atau <strong>Tanggal saldo awal</strong> pada dialog <em>Edit akun kas/bank</em> ditolak; pesan merah muncul di bawah isian yang berubah: <em>&quot;Akun penampung payment gateway: saldo awal tidak dapat diubah (keputusan CEO #145). Kembalikan ke Rp 0; nama, catatan, dan status aktif tetap boleh diubah.&quot;</em> (untuk tanggal: <em>&quot;Akun penampung payment gateway: tanggal saldo awal tidak dapat diubah (keputusan CEO #145). Kembalikan ke 2027-01-01; …&quot;</em>). <strong>Nama</strong>, <strong>Catatan</strong>, akun default, dan status aktif tetap boleh diubah: dialog selalu mengirim saldo awal dan tanggalnya, dan nilai yang <strong>sama</strong> dengan yang tersimpan bukan perubahan. Alasannya: saldo Midtrans harus murni berasal dari pembayaran website sejak akun dibuka. Karena itu pastikan saldo awal (0) dan tanggalnya benar <strong>sebelum</strong> akun ditetapkan sebagai akun penampung. Bila saldo awal memang keliru, Administrator mencabut penanda lebih dulu (Pengaturan → Integrasi → <em>Akun penampung payment gateway</em> → <strong>Cabut penanda</strong>; ditolak selama kredensial aktif memakai akun itu, dan akun yang sudah berjejak tidak dapat ditetapkan ulang) — putuskan bersama Finance Manager dan akuntan. Aturan ini juga berlaku pada akun penampung yang sudah dinonaktifkan; setelah penanda dicabut akun kembali bebas.</li>
 </ul>
 <h2 id="s-30">4.3 Bagan akun</h2>
 <p>Kartu <strong>Bagan akun</strong> berisi daftar akun beserta kodenya. Klik <strong>Tambah akun</strong> pada kartu itu (dialog <em>Tambah akun bagan akun</em>) untuk menambah kategori baru.</p>
@@ -501,7 +503,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li><strong>Kode</strong> berformat <code>d-dddd</code>, mis. <code>6-1250</code>. <strong>Digit pertama</strong> menentukan jenis: 1 aset, 2 liabilitas, 3 ekuitas, 4 penghasilan, 5–7 beban.</li>
 <li><strong>Jenis</strong> dan <strong>Nama</strong> menentukan posisi di laporan laba rugi dan neraca. Pilih kode dalam deret yang sesuai.</li>
 <li>Akun bertanda <strong>sistem</strong> dicadangkan oleh sistem (mis. akun penampung dan akun pajak); jangan dijadikan kategori biasa.</li>
-<li><strong>Akun penampung payment gateway (Midtrans) wajib punya akun bagan sendiri.</strong> Sebelum membuat akun kas/bank &quot;Midtrans (dalam penyelesaian)&quot;, tambahkan akun bagan <strong>aset</strong> baru yang khusus untuk itu (mis. <code>1-1210</code>, nama &quot;Midtrans (dalam penyelesaian)&quot;, <strong>tanpa</strong> centang &quot;Dapat dipilih pada pencatatan kas manual&quot;). Jangan memakai <code>1-1100 Kas</code>, <code>1-1200 Bank</code>, atau akun bagan rekening yang sudah ada: laporan neraca menghitung saldo per akun bagan, sehingga saldo Midtrans akan bercampur dengan saldo bank, dan sistem menolak menetapkan akun penampung yang berbagi akun bagan dengan akun kas/bank lain (Bab 6.2).</li>
+<li><strong>Akun penampung payment gateway (Midtrans) wajib punya akun bagan sendiri.</strong> Sebelum membuat akun kas/bank &quot;Midtrans (dalam penyelesaian)&quot;, tambahkan akun bagan <strong>aset</strong> baru yang khusus untuk itu (mis. <code>1-1210</code>, nama &quot;Midtrans (dalam penyelesaian)&quot;, <strong>tanpa</strong> centang &quot;Dapat dipilih pada pencatatan kas manual&quot;). Jangan memakai <code>1-1100 Kas</code>, <code>1-1200 Bank</code>, atau akun bagan rekening yang sudah ada: laporan neraca menghitung saldo per akun bagan, sehingga saldo Midtrans akan bercampur dengan saldo bank, dan sistem menolak menetapkan akun penampung yang berbagi akun bagan dengan akun kas/bank lain — serta, sesudah akun penampung ditetapkan, menolak akun kas/bank baru yang memilih akun bagan itu (Bab 6.2).</li>
 </ul>
 <h2 id="s-31">4.4 Saldo awal akun non-kas</h2>
 <p>Saldo awal aset tetap, utang, atau modal dicatat sebagai <strong>jurnal manual jenis <em>Saldo awal</em></strong> bertanggal tepat pada tanggal mulai pembukuan, dengan debit = kredit (dikerjakan Finance Manager; lihat panduan Finance Manager, bab Jurnal). Akun kas/bank <strong>tidak</strong> dijurnal manual — saldo awalnya diisi di tab ini.</p>
@@ -517,6 +519,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Siapkan akun dan saldo awal <strong>sebelum</strong> pengguna mulai mencatat transaksi.</li>
 <li>Salah tanggal saldo awal adalah sumber umum selisih dengan bank: cocokkan dengan <strong>rekening koran pada awal hari</strong> tanggal itu.</li>
 <li>Jangan membuat akun kas baru untuk &quot;memperbaiki&quot; selisih; tanyakan penyebabnya lewat rekonsiliasi bank.</li>
+<li>Jangan mencoba &quot;membetulkan&quot; saldo awal akun Midtrans yang sudah ditetapkan sebagai akun penampung lewat dialog Edit: sistem menolaknya (keputusan CEO #145). Cabut penanda lebih dulu bila memang perlu, setelah berunding dengan Finance Manager dan akuntan; akun yang sudah berjejak tidak dapat ditetapkan ulang, jadi akun baru yang bersih adalah jalan yang lebih aman.</li>
 </ul>
 </section>
 <section class="bab"><h1 id="s-34">Bab 5 — Konfigurasi Pajak dan Profil Pajak</h1>
@@ -626,12 +629,70 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </li>
 <li><p>Klik <strong>Tetapkan akun penampung</strong>, pilih akunnya, lalu <strong>Tetapkan</strong>. Tetapkan <strong>hanya</strong> akun yang menampung dana dalam penyelesaian payment gateway — <strong>jangan</strong> rekening bank operasional. Tindakan Anda dicatat di Audit Log (<code>integration.clearing-account.designate</code>).</p>
 <p><strong>Sistem menolak akun yang sudah dipakai (keputusan CEO #108).</strong> Penandaan <strong>ditolak</strong> bila akun itu sudah punya pembayaran invoice, entri kas masuk/keluar, transfer antar akun, saldo awal yang bukan nol, atau rekening koran hasil impor (termasuk yang sudah diarsipkan), atau menjadi akun DP sebuah invoice. Pesannya menyebut jenis dan jumlah yang menghalangi, misalnya: <em>&quot;Akun &quot;BCA&quot; sudah dipakai: ada 3 pembayaran invoice dan saldo awal tidak nol (Rp 10.000.000). Hanya akun BARU khusus payment gateway (saldo awal nol, belum ada transaksi maupun impor rekening koran) yang dapat menjadi akun penampung.&quot;</em> Artinya rekening bank operasional (mis. BCA) <strong>tidak bisa</strong> dijadikan akun penampung. Tidak ada jalan pintas: bukan Anda yang perlu &quot;membersihkan&quot; akunnya — buat akun baru. Saldo awal <strong>0</strong> pada akun yang baru dibuat <strong>bukan</strong> transaksi, jadi akun baru boleh langsung ditandai.</p>
-<p><strong>Sistem juga menolak akun yang berbagi akun bagan dengan akun kas/bank lain.</strong> Buku besar dan neraca menghitung saldo <strong>per akun bagan</strong>. Bila akun Midtrans dipetakan ke akun bagan yang sama dengan rekening bank (mis. <code>1-1200 Bank</code>), saldo uang Midtrans yang belum dicairkan <strong>bercampur</strong> dengan saldo bank di laporan — padahal tujuan akun penampung adalah memisahkannya. Penandaan karena itu <strong>ditolak</strong> bila akun kas/bank <strong>lain</strong> — kas atau bank, <strong>aktif atau sudah dinonaktifkan</strong> — memakai akun bagan yang sama. Pesannya menyebut akun bagannya dan semua akun yang berbagi, misalnya: <em>&quot;Akun &quot;Midtrans (dalam penyelesaian)&quot; memakai akun bagan 1-1200 (Bank) yang juga dipakai akun kas/bank lain: &quot;BCA&quot;. Saldo akun penampung akan bercampur dengan saldo akun itu di buku besar dan neraca …&quot;</em>. Jalan keluarnya: buat <strong>akun bagan aset lancar baru</strong> (Pengaturan → Keuangan → Bagan akun → <strong>Tambah akun</strong>: kode aset yang belum dipakai, mis. <code>1-1210</code>; nama &quot;Midtrans (dalam penyelesaian)&quot;; jenis <strong>Aset</strong>; <strong>hilangkan centang</strong> &quot;Dapat dipilih pada pencatatan kas manual&quot;), buat akun kas/bank baru yang memakainya, lalu tetapkan akun baru itu. <strong>Setelah ditandai, jangan membuat akun kas/bank lain yang memakai akun bagan Midtrans itu</strong>: sistem hanya memeriksa saat penandaan, dan akun bagan yang dipakai bersama akan mencampur saldonya lagi.</p>
+<p><strong>Sistem juga menolak akun yang berbagi akun bagan dengan akun kas/bank lain.</strong> Buku besar dan neraca menghitung saldo <strong>per akun bagan</strong>. Bila akun Midtrans dipetakan ke akun bagan yang sama dengan rekening bank (mis. <code>1-1200 Bank</code>), saldo uang Midtrans yang belum dicairkan <strong>bercampur</strong> dengan saldo bank di laporan — padahal tujuan akun penampung adalah memisahkannya. Penandaan karena itu <strong>ditolak</strong> bila akun kas/bank <strong>lain</strong> — kas atau bank, <strong>aktif atau sudah dinonaktifkan</strong> — memakai akun bagan yang sama. Pesannya menyebut akun bagannya dan semua akun yang berbagi, misalnya: <em>&quot;Akun &quot;Midtrans (dalam penyelesaian)&quot; memakai akun bagan 1-1200 (Bank) yang juga dipakai akun kas/bank lain: &quot;BCA&quot;. Saldo akun penampung akan bercampur dengan saldo akun itu di buku besar dan neraca …&quot;</em>. Jalan keluarnya: buat <strong>akun bagan aset lancar baru</strong> (Pengaturan → Keuangan → Bagan akun → <strong>Tambah akun</strong>: kode aset yang belum dipakai, mis. <code>1-1210</code>; nama &quot;Midtrans (dalam penyelesaian)&quot;; jenis <strong>Aset</strong>; <strong>hilangkan centang</strong> &quot;Dapat dipilih pada pencatatan kas manual&quot;), buat akun kas/bank baru yang memakainya, lalu tetapkan akun baru itu. <strong>Sesudah ditandai, akun bagan Midtrans itu tidak dapat dipakai akun kas/bank lain.</strong> Di Pengaturan → Keuangan → Akun kas &amp; bank, bila Anda memilih akun bagan Midtrans itu untuk akun baru, <strong>Simpan</strong> ditolak dan pesan merah muncul di bawah pilihan <strong>Akun bagan akun</strong>: <em>&quot;Dipakai akun penampung payment gateway &quot;Midtrans (dalam penyelesaian)&quot;: saldo akan bercampur (keputusan CEO #108). Buat akun bagan aset lancar BARU lalu pilih akun itu.&quot;</em> Jalan keluarnya sama dengan di atas: buat akun bagan aset lancar baru lalu pilih akun bagan itu untuk akun kas/bank Anda. Akun penampung yang sudah dinonaktifkan tetap dihitung selama penandanya belum dicabut; akun bagan yang hanya dipakai akun kas biasa tetap boleh dipakai akun baru seperti biasa.</p>
 </li>
 <li><p>Baru setelah itu akun tersebut muncul sebagai pilihan <strong>Akun penerima pembayaran</strong> pada kredensial. Rekening bank atau kas biasa <strong>tidak muncul</strong> dan, bila dipaksakan lewat jalur lain, ditolak dengan pesan &quot;bukan akun penampung payment gateway&quot;.</p>
 </li>
 </ol>
 <p><strong>Mencabut penanda.</strong> <strong>Cabut penanda</strong> (alasan wajib, tercatat di Audit Log) <strong>ditolak selama masih ada kredensial aktif yang memakai akun itu</strong> — ganti dulu akun penerima kredensialnya atau cabut kredensialnya. Mencabut penanda tidak mengubah saldo atau transaksi akun.</p>
+<p><strong>Apa yang masih boleh dicatat pada akun penampung (keputusan CEO #145 dan #155).</strong> Sesudah akun ditetapkan, pencatatan <strong>manual</strong> pada akun itu dan <strong>refund yang dibayar keluar</strong> darinya dibatasi (keputusan #155 melengkapi #145) supaya saldo Midtrans &quot;dalam penyelesaian&quot; tidak bercampur dengan uang lain: uang peserta masuk lewat integrasi dan keluar lewat <strong>Transfer</strong> ke rekening bank. Aturan ini berlaku pada akun penampung <strong>aktif maupun nonaktif</strong>; akun kas/bank biasa dan akun yang penandanya sudah dicabut tidak terpengaruh.</p>
+<table>
+<thead>
+<tr>
+<th>Pekerjaan pada akun penampung</th>
+<th>Hasil</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pembayaran peserta dari website (otomatis, lewat integrasi)</td>
+<td><strong>Boleh</strong> — cara akun ini terisi</td>
+</tr>
+<tr>
+<td>Pelunasan <strong>manual</strong> pada invoice <strong>asal website</strong> (menu Pembayaran; pelunasan yang belum otomatis)</td>
+<td><strong>Boleh</strong></td>
+</tr>
+<tr>
+<td>Pembayaran manual pada invoice yang <strong>dibuat di sistem ini</strong> — termasuk DP saat invoice diajukan atau diterbitkan, dan mengaitkan pembayaran lama ke akun ini</td>
+<td><strong>Ditolak</strong></td>
+</tr>
+<tr>
+<td>Entri kas <strong>uang masuk</strong> berkategori <strong>4-2100</strong> Pendapatan Lain-lain (selisih pencairan <strong>lebih</strong>, keputusan #109)</td>
+<td><strong>Boleh</strong></td>
+</tr>
+<tr>
+<td>Entri kas <strong>uang keluar</strong> berkategori <strong>6-1800</strong> Administrasi &amp; Biaya Bank (selisih pencairan <strong>kurang</strong>, #109)</td>
+<td><strong>Boleh</strong></td>
+</tr>
+<tr>
+<td>Entri kas dengan kategori lain, atau 4-2100 sebagai uang keluar dan 6-1800 sebagai uang masuk — termasuk setoran pajak, pembayaran tagihan pemasok, dan entri dari mutasi bank berkategori lain</td>
+<td><strong>Ditolak</strong></td>
+</tr>
+<tr>
+<td><strong>Transfer</strong> antar akun (keluar maupun masuk) dan pembalikannya, mis. pencairan Midtrans → BCA</td>
+<td><strong>Boleh</strong></td>
+</tr>
+<tr>
+<td><strong>Refund</strong> yang dibayar keluar dari akun ini untuk invoice <strong>asal website</strong> (mis. refund peserta web yang dipotong Midtrans)</td>
+<td><strong>Boleh</strong></td>
+</tr>
+<tr>
+<td><strong>Refund</strong> yang dibayar keluar dari akun ini untuk invoice yang <strong>dibuat di sistem ini</strong> (keputusan #155)</td>
+<td><strong>Ditolak</strong>; refund <strong>PPh saja</strong> (tanpa uang keluar) tidak terkena</td>
+</tr>
+<tr>
+<td>Pembalikan pembayaran, pembalikan refund, dan pembalikan entri kas</td>
+<td><strong>Boleh</strong></td>
+</tr>
+<tr>
+<td>Mengubah <strong>Saldo awal</strong> atau <strong>Tanggal saldo awal</strong> akun (Bab 4.2)</td>
+<td><strong>Ditolak</strong></td>
+</tr>
+<tr>
+<td>Mengubah nama, catatan, akun default, atau status aktif akun</td>
+<td><strong>Boleh</strong></td>
+</tr>
+</tbody></table>
+<p>Penolakan muncul saat <strong>Simpan</strong> sebagai pesan merah di bawah isian yang bersangkutan (kategori, akun, <em>Dibayar dari</em> pada dialog Refund, atau saldo awal); teks lengkapnya ada di Lampiran D. Jalan keluarnya salah satu dari: pilih rekening bank atau kas tempat uang benar-benar masuk; pilih kategori selisih pencairan; catat uang antar-rekening lewat <strong>Transfer</strong>; atau, untuk refund invoice yang dibuat di sistem ini, bayarkan dari akun asal pembayaran atau rekening kas/bank lain yang benar-benar mengeluarkan uang (Finance Manager yang mencatat refund). <strong>Salah catat</strong> pada akun penampung diperbaiki dengan <strong>membalikkan</strong> entrinya lalu mencatat ulang — <strong>Koreksi kategori</strong> pada akun ini ditolak seluruhnya. Pilihan kategori dan akun tetap tampil di formulir (layar tidak menyaringnya); aturannya dijaga saat menyimpan. Pastikan <strong>saldo awal (0) dan tanggalnya benar sebelum</strong> menetapkan akun penampung, karena sesudahnya keduanya terkunci (Bab 4.2).</p>
 <p><strong>Kredensial lama.</strong> Kredensial yang dibuat sebelum aturan ini dan masih beralamat rekening bank biasa <strong>tidak berubah sendiri</strong>, tetapi pembayaran peserta yang masuk lewatnya <strong>ditolak</strong> (<em>Akun penerima / go-live belum diatur</em>, masuk Pengecualian integrasi) dan butir kesiapan <strong>Akun penerima = akun penampung</strong> berwarna kuning. Perbaiki dengan <strong>membuat akun kas/bank baru</strong> &quot;Midtrans (dalam penyelesaian)&quot;, <strong>menetapkannya</strong> sebagai akun penampung, memilihnya di kredensial (<strong>Ubah</strong>), lalu minta Finance menekan <strong>Proses ulang</strong>. Rekening bank lama yang masih dipakai kredensial itu <strong>tidak dapat</strong> ditandai sebagai akun penampung bila sudah berisi transaksi (sistem menolaknya dengan pesan &quot;sudah dipakai&quot;).</p>
 <h3>Pengaturan penerimaan pembayaran (kredensial website)</h3>
 <p>Untuk kredensial ber-scope <code>participant-payments:write</code> (website pendaftaran), isian tambahan menentukan ke mana dan sejak kapan pembayaran peserta dibukukan (serta berapa lama invoice-nya jatuh tempo). <strong>Tanpa akun penerima dan go-live, setiap pembayaran peserta ditolak</strong> (<em>Akun penerima / go-live belum diatur</em>) dan masuk Pengecualian integrasi.</p>
@@ -706,7 +767,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 <tr>
 <td>3</td>
-<td>Tambah <strong>akun kas/bank BARU KHUSUS Midtrans</strong>: nama &quot;Midtrans (dalam penyelesaian)&quot;, jenis <strong>Bank</strong>, <strong>akun bagan baru khusus dari langkah 2 (bukan 1-1200)</strong>, <strong>saldo awal 0</strong> bertanggal <strong>1 Januari 2027 atau sesudahnya</strong> (#104) dan <strong>sebelum</strong> tanggal go-live; <strong>jangan mencatat transaksi apa pun ke akun itu</strong>; <strong>baru kemudian tetapkan sebagai akun penampung payment gateway</strong> (#108) — sistem menolak akun yang sudah punya transaksi, saldo awal ≠ 0, atau impor rekening koran (rekening bank operasional seperti BCA tidak bisa ditandai), dan akun yang akun bagannya dipakai akun kas/bank lain</td>
+<td>Tambah <strong>akun kas/bank BARU KHUSUS Midtrans</strong>: nama &quot;Midtrans (dalam penyelesaian)&quot;, jenis <strong>Bank</strong>, <strong>akun bagan baru khusus dari langkah 2 (bukan 1-1200)</strong>, <strong>saldo awal 0</strong> bertanggal <strong>1 Januari 2027 atau sesudahnya</strong> (#104) dan <strong>sebelum</strong> tanggal go-live; <strong>jangan mencatat transaksi apa pun ke akun itu</strong>; <strong>baru kemudian tetapkan sebagai akun penampung payment gateway</strong> (#108) — sistem menolak akun yang sudah punya transaksi, saldo awal ≠ 0, atau impor rekening koran (rekening bank operasional seperti BCA tidak bisa ditandai), dan akun yang akun bagannya dipakai akun kas/bank lain; sesudah ditandai, akun bagan itu juga tidak dapat dipilih untuk akun kas/bank baru (Simpan ditolak), dan saldo awal serta tanggal saldo awal akun itu <strong>terkunci</strong> (keputusan #145) — pastikan keduanya benar sebelum menandai</td>
 <td>Pengaturan → Keuangan → Akun kas &amp; bank (Bab 4.2); Pengaturan → Integrasi → Akun penampung payment gateway (Bagian 20.2)</td>
 </tr>
 <tr>
@@ -741,7 +802,7 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 </tr>
 <tr>
 <td>10</td>
-<td><strong>Putuskan bersama akuntan kebijakan pengakuan pendapatan per program</strong> yang dijual online: program <strong>berjadwal</strong> → website wajib mengirim jadwalnya; program <strong>tanpa jadwal / belajar mandiri</strong> → putuskan sebelum go-live apakah pendapatannya diakui saat terbit. <strong>Jangan membuat produk <code>WEB-&lt;id program&gt;</code> sendiri</strong> (awalan <code>WEB-</code> dicadangkan, lihat Langkah 0): produk itu lahir otomatis dari pesanan pertama program tersebut. Bila diakui saat terbit, <strong>tandai produk itu &quot;Bukan program — diakui saat invoice terbit&quot; SESUDAH pesanan pertama program tanpa jadwal ditolak ke Pengecualian</strong> <em>Jadwal program tidak ada/tidak lengkap</em>, lalu <strong>Proses ulang</strong> (satu kali per program; pesanan pertama itu menunggu sampai ini dikerjakan). Bila program itu sudah pernah punya pesanan yang lolos pada era kas (tanggal invoice sebelum tanggal mulai buku akrual, mis. saat uji di staging), produknya sudah ada dan dapat ditandai <strong>sebelum</strong> pesanan era akrual pertama. Kebijakan menyiapkan produk sebelum pesanan pertama sedang diusulkan (W-12, menunggu keputusan CEO)</td>
+<td><strong>Putuskan bersama akuntan kebijakan pengakuan pendapatan per program</strong> yang dijual online: program <strong>berjadwal</strong> → website wajib mengirim jadwalnya; program <strong>tanpa jadwal / belajar mandiri</strong> → putuskan sebelum go-live apakah pendapatannya diakui saat terbit. <strong>Jangan membuat produk <code>WEB-&lt;id program&gt;</code> sendiri</strong> (awalan <code>WEB-</code> dicadangkan, lihat Langkah 0): produk itu lahir otomatis dari pesanan pertama program tersebut. Bila diakui saat terbit, <strong>tandai produk itu &quot;Bukan program — diakui saat invoice terbit&quot; SESUDAH pesanan pertama program tanpa jadwal ditolak ke Pengecualian</strong> <em>Jadwal program tidak ada/tidak lengkap</em>, lalu <strong>Proses ulang</strong> (satu kali per program; pesanan pertama itu menunggu sampai ini dikerjakan). Bila program itu sudah pernah punya pesanan yang lolos pada era kas (tanggal invoice sebelum tanggal mulai buku akrual, mis. saat uji di staging), produknya sudah ada dan dapat ditandai <strong>sebelum</strong> pesanan era akrual pertama. Prosedur ini adalah keputusan CEO #148 (alasannya tercatat sebagai <code>PROGRAM_PERIOD_REQUIRED</code>). Yang tertahan adalah pesanan yang sudah dibayar peserta, jadi kebijakan per program harus sudah diputuskan akuntan <strong>sebelum go-live</strong> dan peninjau harian (Anda; cadangan Elva Aditya) menanganinya pada hari itu juga. Fitur &quot;siapkan produk lebih awal&quot; dapat diajukan setelah masa pembekuan (23 Des 2026 – 5 Jan 2027) bila prosedur ini memberatkan</td>
 <td>Menu Produk → <strong>Edit</strong> → Pengakuan pendapatan; Bab 11</td>
 </tr>
 <tr>
@@ -861,7 +922,9 @@ Peran Anda <strong>wajib</strong> mengaktifkannya; Anda diarahkan ke halaman ini
 <li>Jangan membiarkan produk lama berkode <code>WEB-&lt;angka&gt;</code> (buatan manusia) saat go-live: pesanan web pertama untuk program itu menimpa nama dan harganya. Periksa dengan skrip <code>scripts/sql/pra-deploy-produk-web.sql</code> (Langkah 0); hasilnya harus kosong.</li>
 <li>Jangan menonaktifkan <strong>akun penerima pembayaran</strong> atau mengosongkan pengaturannya selagi website masih mengirim: setiap pembayaran baru akan ditolak dan menumpuk di Pengecualian integrasi.</li>
 <li>Jangan mencoba menetapkan rekening bank operasional (mis. BCA) sebagai akun penampung hanya agar bisa dipilih: sistem <strong>menolak</strong> akun yang sudah punya transaksi, saldo awal bukan nol, atau impor rekening koran (keputusan CEO #108), karena uang Midtrans yang belum dicairkan akan tercatat seolah sudah masuk bank dan rekonsiliasi bank BCA bercampur. Buat akun baru khusus Midtrans.</li>
-<li>Jangan memetakan akun Midtrans ke akun bagan <code>1-1200 Bank</code> (atau akun bagan rekening mana pun) agar &quot;lebih cepat&quot;: sistem <strong>menolak</strong> menetapkan akun penampung yang berbagi akun bagan dengan akun kas/bank lain, aktif atau tidak, karena saldo Midtrans dalam penyelesaian akan bercampur dengan saldo bank di buku besar dan neraca (keputusan CEO #108). Buat dulu akun bagan aset lancar baru (mis. <code>1-1210</code>).</li>
+<li>Jangan memetakan akun Midtrans ke akun bagan <code>1-1200 Bank</code> (atau akun bagan rekening mana pun) agar &quot;lebih cepat&quot;: sistem <strong>menolak</strong> menetapkan akun penampung yang berbagi akun bagan dengan akun kas/bank lain, aktif atau tidak, karena saldo Midtrans dalam penyelesaian akan bercampur dengan saldo bank di buku besar dan neraca (keputusan CEO #108). Buat dulu akun bagan aset lancar baru (mis. <code>1-1210</code>). Sebaliknya, sesudah akun Midtrans ditandai, sistem juga <strong>menolak</strong> akun kas/bank baru yang memilih akun bagan Midtrans itu (pesan merah di bawah pilihan <em>Akun bagan akun</em>); jangan mencari cara memutarnya, pakai akun bagan baru lagi.</li>
+<li>Pastikan saldo awal dan tanggal saldo awal akun Midtrans <strong>benar sebelum</strong> Anda menetapkannya sebagai akun penampung: sesudahnya keduanya tidak dapat diubah (keputusan CEO #145). Entri kas pada akun itu hanya untuk selisih pencairan (4-2100 masuk, 6-1800 keluar), pembayaran manual dan refund yang dibayar keluar hanya pada invoice asal website (keputusan CEO #155); uang antar-rekening lewat Transfer.</li>
+<li>Jangan membuat produk <code>WEB-&lt;id&gt;</code> sendiri untuk &quot;menyiapkan&quot; program tanpa jadwal, termasuk lewat SQL oleh tim teknis: awalan <code>WEB-</code> dicadangkan dan produk itu lahir dari pesanan pertama program (keputusan #148; prosedur di langkah 10 Bagian 20.6).</li>
 <li>Pastikan <strong>baris audit <code>integration.retention</code></strong> muncul setiap hari (Bagian 20.8): pekerja pembersih data pribadi yang berhenti membuat data peserta menumpuk di Pengecualian integrasi.</li>
 <li>Jangan mencatat transaksi ke akun Midtrans yang baru dibuat <strong>sebelum</strong> Anda menandainya sebagai akun penampung: begitu ada transaksi, akun itu tidak bisa lagi ditandai (dan, bila sudah dicabut penandanya, tidak bisa ditandai ulang).</li>
 <li>Mengubah <strong>Tanggal go-live</strong> ke tanggal yang lebih akhir membuat pembayaran sebelum tanggal itu ditolak (<em>sebelum go-live</em>) — termasuk pada <strong>Proses ulang</strong> pengecualian yang sudah ada.</li>
@@ -1969,7 +2032,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <tr>
 <td><strong>Jenis pembayaran belum didukung</strong> (<code>KIND_NOT_SUPPORTED</code>)</td>
 <td><strong>Pelunasan</strong> DP belum diotomasi</td>
-<td>Catat pelunasan secara manual pada invoice pesanannya (menu Pembayaran), lalu <strong>Tandai selesai</strong> beserta alasan</td>
+<td>Catat pelunasan secara manual pada invoice pesanannya (menu Pembayaran; akun Midtrans boleh dipilih sebagai <em>Diterima di</em> karena invoice pesanan itu asal website, lihat bagian 11.9), lalu <strong>Tandai selesai</strong> beserta alasan</td>
 <td align="center">tidak</td>
 </tr>
 <tr>
@@ -2030,9 +2093,10 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <li>Bila pendapatan produk itu <strong>memang diakui saat invoice terbit</strong> (mis. belajar mandiri): <strong>Administrator atau Finance Manager</strong> membuka <strong>Produk</strong>, mencari produk <code>WEB-&lt;id program&gt;</code> (produk ini <strong>tetap tersimpan</strong> walau pesanannya ditolak, jadi Anda dapat langsung menandainya; ia baru ada setelah pesanan pertama program itu tiba, dan Anda tidak dapat membuatnya lebih dulu karena awalan <code>WEB-</code> dicadangkan), memilih <strong>Edit</strong>, lalu pada <strong>Pengakuan pendapatan (buku akrual)</strong> pilih <strong>Bukan program — diakui saat invoice terbit</strong> dan simpan. Hanya Administrator dan Finance Manager yang dapat mengubah pilihan ini. <strong>Kode produk <code>WEB-&lt;id&gt;</code> terkunci</strong> (awalan <code>WEB-</code> dicadangkan untuk integrasi): jangan mencoba mengubah kodenya, cukup ubah <strong>Pengakuan pendapatan</strong>.</li>
 <li>Kembali ke <strong>Pengecualian integrasi</strong> dan klik <strong>Proses ulang</strong>. FMS membaca ulang penandaan produk saat Proses ulang, sehingga pesanan kini diterbitkan dan pendapatannya diakui penuh pada tanggal invoice. Pesanan lain dari produk yang sama ikut berhasil begitu dikirim/diproses ulang.</li>
 </ol>
+<p>Karena produk <code>WEB-&lt;id&gt;</code> baru ada sesudah pesanan pertama programnya tiba, <strong>pesanan web pertama untuk tiap program tanpa jadwal berhenti sekali di Pengecualian</strong> bila produknya belum pernah ditandai; langkah 2–3 di atas <strong>cukup dilakukan sekali per program</strong>, dan pesanan berikutnya program itu langsung terbit. Pesanan tanpa jadwal lain yang datang sebelum produk ditandai ikut tertahan sampai langkah itu dikerjakan. Akuntan memutuskan kebijakan pengakuan tiap program <strong>sebelum go-live</strong>, supaya pesanan pertama yang sudah dibayar peserta ini diselesaikan pada hari ia muncul (peninjau harian kotak ini: Alfina Nur Atika; cadangan Elva Aditya). Bila prosedur ini terasa memberatkan, fitur &quot;siapkan produk lebih awal&quot; dapat diajukan kepada CEO setelah masa pembekuan (23 Des 2026 – 5 Jan 2027).</p>
 <p>Anda <strong>tidak</strong> mengisi tanggal program saat Proses ulang (tidak ada layar untuk itu): jalannya hanya dua — website memperbaiki jadwal dan mengirim ulang, atau produk ditandai. Jadwal yang sah <strong>selalu dipakai</strong> walau produknya bertanda &quot;diakui saat terbit&quot;. Perubahan jadwal oleh website <strong>sesudah</strong> invoice terbit tidak otomatis: ubah manual lewat <strong>Ubah jadwal</strong> pada invoicenya (izin Administrator/Finance Manager).</p>
 <blockquote>
-<p><strong>Status keputusan:</strong> perlakuan di atas (pesanan tanpa jadwal ditolak ke Pengecualian dan akuntan memutuskan per produk) adalah <strong>keputusan CEO #115</strong> (butir WI-1 kontrak integrasi v1.1; <del>usulan — menunggu keputusan CEO</del>). FMS tidak menebak tanggal; akuntan memutuskan per produk, dan produk boleh ditandai &quot;diakui saat terbit&quot;.</p>
+<p><strong>Status keputusan:</strong> perlakuan di atas (pesanan tanpa jadwal ditolak ke Pengecualian dan akuntan memutuskan per produk) adalah <strong>keputusan CEO #115</strong> (butir WI-1 kontrak integrasi v1.1; <del>usulan — menunggu keputusan CEO</del>). FMS tidak menebak tanggal; akuntan memutuskan per produk, dan produk boleh ditandai &quot;diakui saat terbit&quot;. Prosedur pesanan web <strong>pertama</strong> tiap program (tertahan sekali, tandai produk, Proses ulang, sekali per program) adalah <strong>keputusan CEO #148</strong>.</p>
 </blockquote>
 <p>Hal yang perlu diketahui:</p>
 <ul>
@@ -2106,7 +2170,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <li><strong>Pembayaran</strong> dan <strong>Kas &amp; Bank:</strong> pembayaran bermetode &quot;Midtrans – …&quot; masuk ke akun penerima sebesar <strong>nominal program saja</strong> — biaya layanan Midtrans tidak dibukukan di FMS.</li>
 <li><strong>Laporan akrual (resmi) dan laporan kas (manajemen) berbeda — itu wajar.</strong> Laporan <strong>resmi</strong> memakai basis <strong>akrual</strong>: saat invoice terbit, nilainya dibukukan sebagai <em>Pendapatan Diterima di Muka</em> (2-1300) dan piutang (1-1300); pembayaran peserta hanya mengurangi piutang dan menambah saldo akun Midtrans; <strong>pendapatan (4-1100) baru diakui hari demi hari saat program berjalan</strong> (atau penuh saat terbit bila produknya &quot;diakui saat terbit&quot;, atau bagian hari program yang sudah lewat saat invoice terbit). Karena itu pada bulan peserta membayar, <strong>uang sudah masuk akun Midtrans tetapi pendapatan laporan resmi bulan itu masih 0</strong> — itu <strong>bukan</strong> pembayaran yang hilang. Laporan manajemen <strong>basis kas</strong> tetap menampilkan pendapatan saat uang diterima. Contoh: pesanan 3.250.000, DP 1.000.000 pada 10 Jan 2027, program 15–19 Feb 2027 → laba kas Januari 1.000.000 tetapi laba akrual Januari 0; 3.250.000 diakui pada 19 Feb. Total keduanya sama, <strong>waktunya berbeda</strong>. Jangan menjumlahkan keduanya, dan jangan menganggap selisihnya sebagai kesalahan.</li>
 <li><strong>Nota kredit dan refund:</strong> bila invoice pesanan sudah punya <strong>nota kredit</strong>, sisa yang masih dapat dibayar adalah sisa tagihan <strong>dikurangi</strong> nota kredit — pembayaran peserta yang melebihinya ditolak (<em>Pembayaran melebihi sisa tagihan</em> atau <em>Sisa tagihan sudah habis oleh nota kredit</em>). Status pesanan di website membaca nilai ini dari FMS (sisa yang dapat dibayar dan penanda &quot;selesai (nota kredit)&quot;); PDF invoice <strong>tidak berubah</strong> dan tetap menampilkan &quot;Sisa Tagihan&quot; menurut pembayaran.</li>
-<li><strong>Pencairan ke bank:</strong> saat Midtrans mencairkan dana, Finance Manager mencatat <strong>Transfer</strong> dari akun Midtrans ke rekening bank. Pelunasan DP, refund, dan pembatalan dari website <strong>belum otomatis</strong>: dicatat manual di FMS.</li>
+<li><strong>Pencairan ke bank:</strong> saat Midtrans mencairkan dana, Finance Manager mencatat <strong>Transfer</strong> dari akun Midtrans ke rekening bank; selisih pencairan dicatat sebagai entri kas berkategori 4-2100 (lebih) atau 6-1800 (kurang). Pelunasan DP, refund, dan pembatalan dari website <strong>belum otomatis</strong>: dicatat manual di FMS. Apa yang masih boleh dicatat manual pada akun Midtrans: bagian 11.9.</li>
 </ul>
 <h2 id="s-93">11.8 Pencocokan settlement Midtrans (harian)</h2>
 <p>FMS <strong>tidak memercayai website begitu saja</strong> (keputusan CEO #113): pembayaran peserta dari website berstatus <strong>Belum dicocokkan</strong> sampai FMS melihatnya di <strong>laporan settlement Midtrans</strong> (CSV dari dashboard Midtrans) dengan <strong>nominal bruto yang sama persis</strong>. Pelaksana harian: <strong>Alfina Nur Atika</strong> (Administrator); cadangan: <strong>Elva Aditya</strong> (Finance Manager) saat Alfina berhalangan (#117). Menunya <strong>Pencocokan settlement</strong> (Administrator dan Finance Manager; Staf tidak melihatnya). Pencocokan hanya <strong>bukti</strong> — tidak membuat jurnal dan tidak mengubah invoice atau pembayaran; selisih pencairan ke BCA tetap Anda bereskan di luar halaman ini (Transfer; selisih menurut keputusan #109).</p>
@@ -2132,7 +2196,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 </tr>
 <tr>
 <td><strong>Selisih</strong></td>
-<td>Muncul di laporan tetapi ada yang berbeda — nominal, refund/chargeback, status bukan settlement, id transaksi berbeda, fraud status bukan accept, atau <strong>status yang kosong/tidak dikenal</strong> (sel status kosong pada berkas yang punya kolom status dianggap bukan bukti). Alasan dan <strong>tindak lanjut</strong> tertera pada barisnya</td>
+<td>Muncul di laporan tetapi ada yang berbeda — nominal, refund/chargeback, status bukan settlement, id transaksi berbeda, fraud status bukan accept, atau <strong>status yang kosong/tidak dikenal</strong> (sel status kosong pada berkas yang punya kolom status dianggap bukan bukti). Alasan dan <strong>tindak lanjut</strong> tertera pada barisnya. Untuk refund/chargeback dan fraud bukan accept, rincian baris juga menyebut <strong>ID transaksi</strong> pada baris laporan yang bermasalah (mis. <code>… ID transaksi &quot;trx-X&quot;</code>), sehingga refund transaksi yang berbeda dapat dibedakan</td>
 <td>Periksa di dashboard Midtrans, selesaikan penyebabnya, lalu impor laporan koreksi (selisih menjadi Cocok bila bukti sah); bila sudah ditelusuri tetapi selisihnya memang tetap ada, beri <strong>catatan tinjauan</strong> (di bawah). <strong>Selisih refund/chargeback dan fraud bersifat lengket:</strong> hanya laporan dengan baris <strong>bertanggal lebih akhir</strong> yang sah yang membalikkannya; <strong>mengimpor ulang laporan lama bukan cara membersihkan lonceng</strong></td>
 </tr>
 <tr>
@@ -2153,7 +2217,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 </li>
 <li><p>bila laporan berikutnya <strong>mengubah alasan selisihnya</strong> (mis. dari <em>Nominal berbeda</em> menjadi <em>Refund / chargeback</em>), atau pembayaran yang sempat Cocok <strong>kembali Selisih</strong>, baris itu <strong>otomatis kembali &quot;Belum ditinjau&quot;</strong> dan menyala lagi di lonceng: tinjau keadaan yang baru. Pembayaran yang menjadi Cocok keluar dari lonceng dengan sendirinya;</p>
 </li>
-<li><p>hal yang sama berlaku bila alasannya <strong>sama</strong> tetapi <strong>nominal di laporan atau isi barisnya berubah</strong> — mis. selisih <em>Nominal berbeda</em> yang tadinya Rp2.500 (sudah Anda tinjau sebagai selisih biaya) di laporan berikutnya menjadi Rp5.000.000, atau status yang tadinya <em>pending</em> menjadi <em>deny</em>. Rincian dan nominal laporan di halaman <strong>diperbarui</strong> ke yang terbaru dan catatan lama <strong>tidak berlaku lagi</strong> (tetap ada di Riwayat tinjauan): tinjau lagi keadaan yang baru. Sebaliknya, mengimpor laporan lain yang <strong>memuat bukti yang sama</strong> (nominal dan status yang sama, walau barisnya bergeser atau tanggalnya berbeda) <strong>tidak</strong> menggugurkan catatan Anda;</p>
+<li><p>hal yang sama berlaku bila alasannya <strong>sama</strong> tetapi <strong>nominal di laporan atau isi barisnya berubah</strong> — mis. selisih <em>Nominal berbeda</em> yang tadinya Rp2.500 (sudah Anda tinjau sebagai selisih biaya) di laporan berikutnya menjadi Rp5.000.000, atau status yang tadinya <em>pending</em> menjadi <em>deny</em>, atau baris refund/chargeback (atau fraud bukan accept) kini berasal dari <strong>transaksi lain</strong> (ID transaksi berbeda) walau status dan nominalnya sama — refund yang baru itu belum Anda tinjau. Rincian dan nominal laporan di halaman <strong>diperbarui</strong> ke yang terbaru dan catatan lama <strong>tidak berlaku lagi</strong> (tetap ada di Riwayat tinjauan): tinjau lagi keadaan yang baru. Sebaliknya, mengimpor laporan lain yang <strong>memuat bukti yang sama</strong> (nominal, status, dan ID transaksi yang sama, walau barisnya bergeser atau tanggalnya berbeda) <strong>tidak</strong> menggugurkan catatan Anda;</p>
 </li>
 <li><p>saring daftar dengan <strong>Tinjauan</strong> (belum / sudah ditinjau). Hanya Administrator dan Finance Manager yang dapat meninjau; pembayaran yang sudah Cocok tidak dapat ditinjau.</p>
 </li>
@@ -2163,19 +2227,86 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <blockquote>
 <p><strong>Format CSV Midtrans belum teruji dengan berkas nyata.</strong> Pembaca berkas memakai daftar nama kolom yang diasumsikan. Sebelum go-live, Alfina Nur Atika menguji dengan <strong>berkas settlement nyata</strong> di staging (syarat go-live, #113). Bila judul kolom tidak dikenali, FMS menolak berkas dengan pesan yang menyebut judul yang terbaca; kirim <strong>hanya baris judul</strong> (tanpa data peserta) ke tim teknis.</p>
 </blockquote>
-<h2 id="s-94">Tips &amp; Kesalahan Umum</h2>
+<h2 id="s-94">11.9 Akun Midtrans: yang boleh dicatat manual dan yang ditolak (keputusan CEO #145 dan #155)</h2>
+<p>Akun <strong>Midtrans (dalam penyelesaian)</strong> adalah <strong>akun penampung payment gateway</strong> (keputusan CEO #108): uang peserta masuk ke sana lewat integrasi dan keluar lewat <strong>Transfer</strong> ke rekening bank. Supaya saldonya tetap murni uang web yang belum cair, pencatatan <strong>manual</strong> pada akun itu dibatasi (keputusan CEO #145), begitu pula <strong>refund yang dibayar keluar</strong> darinya (keputusan CEO #155, melengkapi #145). Aturannya berlaku selama akun itu bertanda penampung — aktif atau nonaktif — dan tidak mengenai rekening bank atau kas biasa.</p>
+<table>
+<thead>
+<tr>
+<th>Yang dicatat pada akun Midtrans</th>
+<th>Hasil</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Pembayaran peserta dari website</strong> (otomatis lewat integrasi)</td>
+<td>Masuk seperti biasa</td>
+</tr>
+<tr>
+<td><strong>Pelunasan manual</strong> pada invoice <strong>asal website</strong> (invoice pesanan itu → <strong>Catat pembayaran</strong>, <em>Diterima di</em> = akun Midtrans)</td>
+<td><strong>Boleh</strong></td>
+</tr>
+<tr>
+<td>Pembayaran manual pada invoice yang <strong>dibuat di sistem ini</strong>, termasuk <strong>DP</strong> saat invoice diajukan atau diterbitkan</td>
+<td><strong>Ditolak</strong> — pilih rekening bank tempat uang benar-benar masuk</td>
+</tr>
+<tr>
+<td><strong>Selisih pencairan lebih</strong>: entri kas <strong>uang masuk</strong>, kategori <strong>4-2100</strong> Pendapatan Lain-lain</td>
+<td><strong>Boleh</strong></td>
+</tr>
+<tr>
+<td><strong>Selisih pencairan kurang</strong>: entri kas <strong>uang keluar</strong>, kategori <strong>6-1800</strong> Administrasi &amp; Biaya Bank</td>
+<td><strong>Boleh</strong></td>
+</tr>
+<tr>
+<td>Entri kas kategori <strong>lain</strong> (mis. biaya sewa, setoran pajak, pembayaran tagihan pemasok), atau 4-2100 sebagai uang keluar / 6-1800 sebagai uang masuk</td>
+<td><strong>Ditolak</strong></td>
+</tr>
+<tr>
+<td><strong>Transfer</strong> akun Midtrans → rekening bank (pencairan) dan pembalikan transfer</td>
+<td><strong>Boleh</strong></td>
+</tr>
+<tr>
+<td><strong>Refund</strong> yang dibayar keluar dari akun ini untuk invoice <strong>asal website</strong> (mis. refund peserta web yang dipotong Midtrans)</td>
+<td><strong>Boleh</strong></td>
+</tr>
+<tr>
+<td><strong>Refund</strong> yang dibayar keluar dari akun ini untuk invoice yang <strong>dibuat di sistem ini</strong></td>
+<td><strong>Ditolak</strong> — bayarkan dari akun asal pembayaran atau rekening lain yang benar-benar mengeluarkan uang (keputusan CEO #155). Refund <strong>PPh saja</strong> (tanpa uang keluar) tidak terkena</td>
+</tr>
+<tr>
+<td>Pembalikan pembayaran, pembalikan refund, dan pembalikan entri kas</td>
+<td><strong>Boleh</strong></td>
+</tr>
+<tr>
+<td>Mengubah <strong>saldo awal</strong> atau <strong>tanggal saldo awal</strong> akun Midtrans</td>
+<td><strong>Ditolak</strong> (hanya Administrator yang dapat membuka dialog akun; nama, catatan, dan status aktif tetap boleh diubah)</td>
+</tr>
+</tbody></table>
+<p><strong>Contoh pencairan</strong> (angka contoh). Saldo akun Midtrans 1.000.000 (DP peserta). Midtrans mencairkan 995.000: (1) catat <strong>pengeluaran</strong> 5.000 dari akun Midtrans berkategori 6-1800 (selisih kurang), lalu (2) <strong>Transfer</strong> 995.000 dari akun Midtrans ke rekening bank. Saldo akun Midtrans kembali <strong>0</strong>. Bila yang cair lebih (mis. 1.003.000): catat <strong>penerimaan</strong> 3.000 berkategori 4-2100, lalu Transfer 1.003.000.</p>
+<p><strong>Pesan yang akan Anda lihat.</strong> Penolakan muncul saat <strong>Simpan</strong> sebagai pesan merah di bawah isian yang bersangkutan (teks lengkap di Lampiran D):</p>
+<ul>
+<li>entri kas, di bawah <em>Kategori</em> dan <em>Dibayar dari</em> / <em>Akun kas/bank</em>: <em>Akun penampung &quot;…&quot;: hanya kategori 4-2100 (uang masuk) atau 6-1800 (uang keluar) untuk selisih pencairan (keputusan CEO #145). Pilih kategori itu, atau pilih akun kas/bank lain.</em></li>
+<li>pembayaran invoice, di bawah <em>Diterima di</em>: <em>&quot;…&quot; adalah akun penampung payment gateway: hanya invoice asal website yang boleh dicatat pembayarannya ke sini (keputusan CEO #145). Pilih rekening bank tempat uang benar-benar masuk.</em></li>
+<li>refund (Finance Manager), di bawah <em>Dibayar dari</em> pada dialog Refund: <em>&quot;…&quot; adalah akun penampung payment gateway: refund invoice yang dibuat di sistem ini tidak boleh dibayar dari sini (keputusan CEO #155, melengkapi #145). Pilih akun asal pembayaran (&quot;…&quot;) atau rekening lain yang benar-benar mengeluarkan uang.</em> Nama akun asal pembayaran disebut bila diketahui dan bukan akun Midtrans itu sendiri; bila tidak, pesan hanya meminta rekening kas/bank yang benar-benar mengeluarkan uang.</li>
+<li>DP saat <strong>Ajukan untuk verifikasi</strong> atau <strong>Setujui &amp; terbitkan invoice</strong>: pesan tampil di dalam dialog (tanpa pesan di bawah isian) dan memuat jalan keluarnya — staf mengganti akun penerima DP lewat <strong>Edit draft</strong>; Finance Manager memakai <strong>Kembalikan ke staff</strong> agar staf menggantinya. Invoice tetap draft dan nomornya belum terpakai.</li>
+</ul>
+<p><strong>Pembayaran lama.</strong> Pembayaran invoice yang dibuat di sistem ini yang sudah telanjur tercatat di akun Midtrans tidak diubah oleh aturan ini; refund atas pembayaran itu dibayar dari rekening bank atau kas lain, tidak dari akun Midtrans.</p>
+<p><strong>Salah catat?</strong> Balikkan entri atau pembayarannya lalu catat ulang pada kategori atau akun yang benar. <strong>Koreksi kategori</strong> (Kas &amp; Bank → rekening koran) pada entri akun Midtrans ditolak seluruhnya, karena kategori penggantinya juga dipagari: pakai pembalikan, bukan Koreksi.</p>
+<p>Layar tidak menyaring pilihan: kategori dan akun lain tetap tampil dan baru ditolak saat <strong>Simpan</strong>. Aturan ini dijaga di server, bukan di layar.</p>
+<h2 id="s-95">Tips &amp; Kesalahan Umum</h2>
 <ul>
 <li>Biasakan membuka lonceng setiap hari; pengecualian yang dibiarkan membuat invoice dan penerimaan peserta tertunda.</li>
 <li>Pastikan <strong>checklist kesiapan</strong> di Pengaturan → Integrasi (Bab 6) selalu hijau: akun penerima aktif, go-live terisi, penomoran terkonfirmasi, buku belum ditutup sejak go-live.</li>
 <li>Jangan memakai <strong>Tinjau</strong> hanya untuk membersihkan lonceng: catatan tinjauan menyatakan pembayaran itu <strong>sudah ditelusuri</strong>, atas nama Anda, dan tidak dapat dihapus. Selisihnya sendiri tetap tercatat; impor ulang laporan lama tidak membersihkannya.</li>
 <li>Jangan memakai <strong>Tandai selesai</strong> hanya untuk membersihkan daftar: tanpa pencatatan manual, pembayaran peserta itu tidak ada di pembukuan.</li>
 <li>Jangan menonaktifkan akun penerima pembayaran selagi website masih mengirim; setiap pembayaran baru akan ditolak (<em>Akun penerima / go-live belum diatur</em>).</li>
-<li><strong>Putuskan kebijakan pengakuan pendapatan per produk SEBELUM go-live</strong> (khususnya program belajar mandiri): tanpa keputusan, pesanannya menumpuk di Pengecualian dengan alasan <em>Jadwal program tidak ada/tidak lengkap</em>. Produk <code>WEB-&lt;id&gt;</code> tidak dapat dibuat lebih dulu (awalan <code>WEB-</code> dicadangkan): ia lahir dari pesanan pertama program itu, lalu Administrator atau Finance Manager menandainya dan menekan <strong>Proses ulang</strong>.</li>
+<li><strong>Putuskan kebijakan pengakuan pendapatan per produk SEBELUM go-live</strong> (khususnya program belajar mandiri): tanpa keputusan, pesanannya menumpuk di Pengecualian dengan alasan <em>Jadwal program tidak ada/tidak lengkap</em>. Produk <code>WEB-&lt;id&gt;</code> tidak dapat dibuat lebih dulu (awalan <code>WEB-</code> dicadangkan): ia lahir dari pesanan pertama program itu, lalu Administrator atau Finance Manager menandainya dan menekan <strong>Proses ulang</strong> — sekali per program (keputusan CEO #148).</li>
+<li>Jangan mencatat entri kas atau pembayaran invoice lokal ke akun Midtrans &quot;supaya cepat&quot;: sistem menolaknya (keputusan CEO #145). Catat selisih pencairan dengan kategori 4-2100/6-1800, dan uang antar-rekening lewat Transfer (bagian 11.9).</li>
+<li>Jangan mencatat <strong>refund invoice yang dibuat di sistem ini</strong> dengan <em>Dibayar dari</em> akun Midtrans: sistem menolaknya (keputusan CEO #155). Bayarkan dari akun asal pembayaran atau rekening yang benar-benar mengeluarkan uang; akun Midtrans hanya untuk refund invoice asal website (bagian 11.9).</li>
 <li>Selesaikan pengecualian <strong>sebelum menutup bulan</strong>: pemeriksaan Tutup Buku memuat butir <strong>wajib</strong> &quot;pengecualian integrasi menunggu penanganan bertanggal ≤ akhir bulan&quot; — selama ada, bulan itu <strong>tidak dapat ditutup</strong> (keputusan #123). Alasannya: menyelesaikannya sesudah bulan ditutup memaksa bulan itu dibuka kembali — dan membuka kembali bulan akrual yang sudah dibekukan itu mahal (foto penutupan dibatalkan dan harus dibekukan ulang berurutan). Pengecualian bertanggal bayar <strong>sesudah</strong> akhir bulan itu tidak menghalangi.</li>
 <li>Pencarian membantu mengaitkan pengecualian dengan pesan peserta: cari dengan email atau delapan karakter pertama ID pesanan.</li>
 </ul>
 </section>
-<section class="bab"><h1 id="s-95">Lampiran A — Alur Kerja End-to-End</h1>
+<section class="bab"><h1 id="s-96">Lampiran A — Alur Kerja End-to-End</h1>
 <p>Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Administrator <strong>menyiapkan dan menjaga</strong> fondasinya. Ringkasnya:</p>
 <table>
 <thead>
@@ -2235,7 +2366,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <td>7</td>
 </tr>
 </tbody></table>
-<h2 id="s-96">Skenario yang menjadi tugas Administrator</h2>
+<h2 id="s-97">Skenario yang menjadi tugas Administrator</h2>
 <table>
 <thead>
 <tr>
@@ -2277,7 +2408,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 </tr>
 </tbody></table>
 <hr>
-<h1 id="s-97">Lampiran B — Rutinitas Kerja</h1>
+<h1 id="s-98">Lampiran B — Rutinitas Kerja</h1>
 <table>
 <thead>
 <tr>
@@ -2303,7 +2434,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 </tr>
 </tbody></table>
 <hr>
-<h1 id="s-98">Lampiran C — Matriks Hak Akses</h1>
+<h1 id="s-99">Lampiran C — Matriks Hak Akses</h1>
 <p>✔ = boleh · ✘ = tidak ada tombol/ditolak sistem.</p>
 <table>
 <thead>
@@ -2595,7 +2726,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <p>Sumber kebenaran: matriks ini mengikuti <code>src/lib/permissions.ts</code>. Bila ada perbedaan antara panduan dan layar, layar (pengaturan terbaru) yang benar; laporkan agar panduan diperbarui.</p>
 </blockquote>
 <hr>
-<h1 id="s-99">Lampiran D — Pesan Galat, Penyebab, dan Solusi</h1>
+<h1 id="s-100">Lampiran D — Pesan Galat, Penyebab, dan Solusi</h1>
 <table>
 <thead>
 <tr>
@@ -2678,6 +2809,31 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <td>“ID permintaan ini sudah dipakai untuk pembayaran lain”</td>
 <td>Isian diubah setelah pengiriman yang terputus (mungkin sudah tersimpan)</td>
 <td>Periksa daftar pembayaran invoice; bila belum ada, tutup dialog dan catat ulang dari awal</td>
+</tr>
+<tr>
+<td>“Akun penampung &quot;…&quot;: hanya kategori 4-2100 (uang masuk) atau 6-1800 (uang keluar) untuk selisih pencairan (keputusan CEO #145). Pilih kategori itu, atau pilih akun kas/bank lain.” (di bawah <em>Kategori</em>; di bawah <em>Dibayar dari</em> / <em>Akun kas/bank</em> tampil pesan pendamping: “&quot;…&quot; adalah akun penampung payment gateway: entri manual hanya untuk selisih pencairan (4-2100 masuk / 6-1800 keluar; keputusan CEO #145). Pilih akun kas/bank lain, atau catat uang antar-rekening lewat Transfer.”)</td>
+<td>Entri kas (pengeluaran, penerimaan, setoran pajak, pembayaran tagihan pemasok, atau entri dari mutasi bank) dicatat pada akun Midtrans (&quot;Midtrans (dalam penyelesaian)&quot;, akun penampung payment gateway) dengan kategori selain 4-2100 (masuk) atau 6-1800 (keluar)</td>
+<td>Pilih kategori selisih pencairan (4-2100 uang masuk; 6-1800 uang keluar), atau pilih rekening bank/kas yang sebenarnya menerima atau membayar. Uang antar-rekening dicatat lewat <strong>Transfer</strong>, bukan entri kas. Salah catat: minta Finance Manager membalikkan entri itu, lalu catat ulang pada kategori yang benar (Koreksi kategori pada akun ini ditolak)</td>
+</tr>
+<tr>
+<td>“Pada akun penampung 6-1800 hanya untuk uang keluar (keputusan CEO #145).” (di bawah <em>Arah</em>; 4-2100 hanya untuk uang masuk)</td>
+<td>Kategori selisih pencairan dipilih dengan arah terbalik pada akun Midtrans</td>
+<td>Samakan arah: 4-2100 = masuk (selisih lebih), 6-1800 = keluar (selisih kurang)</td>
+</tr>
+<tr>
+<td>“&quot;…&quot; adalah akun penampung payment gateway: hanya invoice asal website yang boleh dicatat pembayarannya ke sini (keputusan CEO #145). Pilih rekening bank tempat uang benar-benar masuk.” (di bawah <em>Diterima di</em>)</td>
+<td>Pembayaran manual pada invoice yang dibuat di sistem ini dicatat ke akun Midtrans; akun itu hanya untuk invoice asal website</td>
+<td>Pilih rekening bank atau kas tempat uang benar-benar masuk. Pelunasan manual peserta <strong>website</strong> pada invoice pesanannya tetap boleh ke akun Midtrans</td>
+</tr>
+<tr>
+<td>“&quot;…&quot; adalah akun penampung payment gateway: refund invoice yang dibuat di sistem ini tidak boleh dibayar dari sini (keputusan CEO #155, melengkapi #145). Pilih akun asal pembayaran (&quot;…&quot;) atau rekening lain yang benar-benar mengeluarkan uang.” (di bawah <em>Dibayar dari</em> pada dialog Refund; bila akun asal pembayaran tidak diketahui, kalimat terakhirnya: “Pilih rekening kas/bank yang benar-benar mengeluarkan uang.”)</td>
+<td>Refund invoice yang dibuat di sistem ini dibayar keluar dari akun Midtrans; refund dari akun itu hanya untuk invoice asal website (mis. refund peserta web yang dipotong Midtrans)</td>
+<td>Ganti <em>Dibayar dari</em> dengan akun asal pembayaran atau rekening bank/kas lain yang benar-benar mengeluarkan uang, lalu <strong>Simpan</strong> lagi; tidak ada refund yang tersimpan sebelumnya. Refund invoice <strong>website</strong> dari akun Midtrans tetap boleh; refund <strong>PPh saja</strong>, Batalkan refund, dan pembalikan pembayaran tidak terkena</td>
+</tr>
+<tr>
+<td>“Akun &quot;…&quot; adalah akun penampung payment gateway (keputusan CEO #108): Down Payment (DP) yang dibukukan saat invoice diterbitkan hanya boleh pada invoice asal website … Ganti akun penerima DP pada draft invoice: staf lewat Edit draft; bila invoice sedang diajukan, Finance Manager memakai Kembalikan ke staff agar staf menggantinya.” (di dalam dialog <strong>Ajukan untuk verifikasi</strong> atau <strong>Setujui &amp; terbitkan invoice</strong>, atau toast saat menyimpan dan mengajukan; tanpa pesan di bawah kolom DP)</td>
+<td><em>Diterima di</em> pada DP draft invoice adalah akun Midtrans, padahal invoicenya dibuat di sistem ini</td>
+<td>Staf: <strong>Edit draft</strong>, ganti akun penerima DP ke rekening bank tempat uang benar-benar masuk, lalu ajukan lagi. Finance Manager: <strong>Kembalikan ke staff</strong> agar staf menggantinya. Invoice tetap draft dan nomornya belum terpakai</td>
 </tr>
 <tr>
 <td>Tombol <strong>Aktifkan notifikasi desktop</strong> nonaktif</td>
@@ -2995,6 +3151,11 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <td>Administrator: buat <strong>akun bagan aset lancar baru</strong> (Pengaturan → Keuangan → Bagan akun; mis. <code>1-1210</code>, tanpa centang &quot;Dapat dipilih pada pencatatan kas manual&quot;), buat akun kas/bank baru yang memakainya (saldo awal 0), lalu tetapkan akun baru itu</td>
 </tr>
 <tr>
+<td>“Dipakai akun penampung payment gateway &quot;…&quot;: saldo akan bercampur (keputusan CEO #108). Buat akun bagan aset lancar BARU lalu pilih akun itu.” (di bawah pilihan <strong>Akun bagan akun</strong>, saat <strong>Simpan</strong> akun kas/bank baru, <code>422</code>)</td>
+<td>Akun bagan yang dipilih untuk akun kas/bank baru sudah dipakai akun penampung payment gateway (aktif atau nonaktif); saldonya akan bercampur di buku besar dan neraca (keputusan CEO #108)</td>
+<td>Administrator: tambahkan <strong>akun bagan aset lancar baru</strong> (Pengaturan → Keuangan → Bagan akun; tanpa centang &quot;Dapat dipilih pada pencatatan kas manual&quot;), lalu pilih akun bagan itu untuk akun kas/bank yang baru</td>
+</tr>
+<tr>
 <td>“… (ACCOUNT_OPENING_DATE): Tanggal pembayaran … sama dengan atau sebelum saldo awal akun penerima …”</td>
 <td>Saldo awal akun penerima bertanggal sama atau lebih akhir dari tanggal bayar</td>
 <td>Administrator memeriksa tanggal saldo awal akun; koreksi bila keliru, lalu <strong>Proses ulang</strong></td>
@@ -3060,7 +3221,22 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <td>Buka <strong>Pencocokan settlement</strong>, telusuri lalu beri <strong>catatan tinjauan</strong> (atau impor laporan terbaru); baru akui bila memang wajar</td>
 </tr>
 </tbody></table>
-<h2 id="s-100">FAQ</h2>
+<p>Khusus Administrator (akun penampung payment gateway):</p>
+<table>
+<thead>
+<tr>
+<th>Pesan / gejala</th>
+<th>Penyebab</th>
+<th>Solusi</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>“Akun penampung payment gateway: saldo awal tidak dapat diubah (keputusan CEO #145). Kembalikan ke Rp …; nama, catatan, dan status aktif tetap boleh diubah.” (di bawah <em>Saldo awal</em>; untuk tanggal: “… tanggal saldo awal tidak dapat diubah … Kembalikan ke …”, di bawah <em>Tanggal saldo awal</em>)</td>
+<td>Dialog <em>Edit akun kas/bank</em> menyimpan saldo awal atau tanggal saldo awal yang berbeda dari yang tersimpan pada akun Midtrans yang sudah ditetapkan sebagai akun penampung</td>
+<td>Kembalikan isian ke nilai yang tertera; nama, catatan, default, dan status aktif tetap dapat disimpan. Bila saldo awal memang keliru: <strong>Cabut penanda</strong> lebih dulu (Pengaturan → Integrasi; ditolak selama kredensial aktif memakai akun itu; akun yang sudah berjejak tidak dapat ditetapkan ulang), putuskan bersama Finance Manager dan akuntan (Bab 4.2)</td>
+</tr>
+</tbody></table>
+<h2 id="s-101">FAQ</h2>
 <p><strong>Mengapa pengeluaran saya belum mengurangi saldo?</strong> Masih <em>Menunggu persetujuan</em>. Saldo berubah setelah Finance Manager menyetujui.</p>
 <p><strong>Bolehkah mengedit pembayaran yang salah?</strong> Tidak. Finance Manager membalikkannya, lalu Anda mencatat ulang.</p>
 <p><strong>Kenapa nomor invoice meloncat?</strong> Nomor dialokasikan saat diterbitkan, tidak pernah dipakai ulang; invoice batal tetap memakai nomornya.</p>
@@ -3079,7 +3255,7 @@ Setelah kunci dibuka dan dikunci ulang, jalankan pemeriksaan data di server (<co
 <p><strong>Apakah gambar di panduan sama persis dengan layar saya?</strong> Tata letak sama; data pada gambar adalah data contoh, dan menu/tombol mengikuti peran Anda.</p>
 <p><strong>Mengapa nomor bab di panduan saya berbeda dari panduan peran lain?</strong> Nomor bab disusun per panduan; bagian yang khusus peran lain tidak dimuat.</p>
 <hr>
-<h1 id="s-101">Lampiran E — Glosarium</h1>
+<h1 id="s-102">Lampiran E — Glosarium</h1>
 <table>
 <thead>
 <tr>
