@@ -261,3 +261,19 @@ E5 (sel status kosong/NBSP/BOM/ZWSP/"-" bukan bukti) · E1 dasar (hasil tidak be
 **Disarankan (R7-G2):** rincian/kunci tinjauan untuk alasan lengket memuat ID transaksi (T3-2).
 
 **Usulan yang menunggu CEO:** W-9 (pagar akun penampung), W-10 (baris bermasalah lebih baru menahan SELISIH), W-11 (batas waktu test performa; CEO menjawab "A" di sesi developer, belum bernomor), W-12 (produk `WEB-<id>` pesanan pertama program tanpa jadwal).
+
+---
+
+# Audit tahap 4 (24 Des 2026): R7-G, head `85105c1`
+
+> Commit R7-G1 (`34b85c4`), R7-G2 (`dbe63ce`, `0a4b9af`), gabungan `main` (`d469c79`), R7-G3 (`57d56b7`, `6a44425`, `c529b3f`, `ebfe634`) dan dokumen. Tata kelola bersih.
+
+| Paket | Hasil |
+|---|---|
+| R7-G1 (T3-1) | ✅ `createCashAccount` menolak akun bagan milik akun penampung, dengan kunci baris akun bagan (`FOR KEY SHARE`, bertabrakan dengan `FOR UPDATE` arah maju sehingga tepat satu sisi menang); urutan kunci sama di kedua arah; akun non-penampung tidak berubah; `coaAccountId` tidak dapat diubah sesudah dibuat |
+| R7-G2 (T3-2) | ✅ Rincian alasan lengket memuat ID transaksi; penanda `— LENGKET:` tidak dapat dipalsukan. **Sisa:** (a) **T4-1, dokumentasi:** batas residual W-13 **lebih lebar** dari kalimat #154: baris fraud/refund transaksi lain yang bertanggal **lebih baru**, atau tanpa tanggal, juga tidak menjadi baris dasar karena pengurutan menurut peringkat lebih dulu, sehingga tinjauan tidak dibuka ulang. Berkas tanpa kolom ID juga tidak dapat membedakan transaksi. (b) Rendah: tanda kutip pada ID/teks fraud tidak di-escape, sehingga dua pasangan berbeda dapat menghasilkan rincian sama. Hanya terjadi dengan CSV buatan tangan |
+| R7-G3 (#145) | ✅ Pagar mencakup entri manual, entri dari baris rekening koran, bayar tagihan pemasok, setor pajak, prabayar, Koreksi kategori (dibatalkan bila ditolak), pembayaran invoice manual, DP saat ajukan/terbit, alokasi; saldo awal & tanggalnya terkunci; transfer, pembalikan, dan jalur mesin tidak dibatasi. 54 mutan. **Celah lingkup (T4-2, sedang; diverifikasi auditor):** `refundPayment` (`payments.ts:518`) **tidak dipagari**, sehingga refund invoice **lokal** dapat dicatat keluar **dari akun penampung** dan saldo bercampur. Pengecualian ini disengaja developer (mutan `R7-G3-blocks-refund` memastikan refund tidak diblokir), tetapi #145 tidak menyebut refund sebagai yang dikecualikan |
+
+**Perlu keputusan CEO (T4-2):** apakah refund keluar dari akun penampung (a) dibatasi hanya untuk invoice asal website (sejalan dengan #145 butir b; refund peserta web yang dipotong Midtrans tetap boleh), atau (b) dibiarkan bebas seperti sekarang.
+
+**Perbaikan dokumen (T4-1):** kalimat W-13 di `USULAN-KEPUTUSAN.md`/kepala `settlement-match.ts` disesuaikan dengan perilaku sebenarnya (baris lebih baru atau tanpa tanggal, dan berkas tanpa kolom ID). Opsi B (#154) bila kelak diperintahkan mencakup kasus-kasus itu.
