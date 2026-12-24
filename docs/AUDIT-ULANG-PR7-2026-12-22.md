@@ -291,3 +291,5 @@ E5 (sel status kosong/NBSP/BOM/ZWSP/"-" bukan bukti) · E1 dasar (hasil tidak be
 **Catatan (tidak memblokir):** pagar berlaku di layanan; dialog refund tidak menyaring pilihan akun (penolakan tampil sebagai galat kolom). Escape tanda kutip pada rincian lengket tidak dikerjakan (risiko rendah, CSV buatan tangan).
 
 **Kesimpulan:** tidak ada temuan wajib. **Pekerjaan kode PR #7 selesai**, dengan syarat CI GitHub hijau di `9b111f3`. Sisa sebelum merge: review dan UAT Elva/Alfina di staging (#140) serta jendela merge setelah deploy PR #6 stabil. PR #15 perlu diselaraskan ulang dengan head ini.
+
+**Susulan tahap 5 (24 Des 2026), head `e986738`:** Uji mutasi di `9b111f3` gagal karena satu mutan tidak valid (`R7-G3-fence-all-accounts-payment`): teks find-nya hilang setelah R7-H1 menulis ulang baris itu. Commit `e986738` hanya mengubah `mutants.json`. Mutan sekarang menyuntik "penanda selalu ada" pada `assertClearingPaymentAllowed`, sehingga tetap menguji pagar yang berlaku di semua akun. Teks find ditemukan tepat sekali (diverifikasi auditor). CI dan Uji mutasi GitHub **hijau** di `e986738`; tidak ada konflik dengan `main`. **Pekerjaan kode PR #7 selesai.**
