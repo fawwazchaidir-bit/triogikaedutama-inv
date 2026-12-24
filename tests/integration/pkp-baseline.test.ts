@@ -67,8 +67,12 @@ describe("PKP-1: garis dasar dari profil pajak lama", () => {
 
   it("SQL langsung: dua pemanggilan bersamaan tetap menghasilkan satu baris (kunci tabel di dalam fungsi)", async () => {
     fx = await seedFixtures();
-    const r = await Promise.all([seedPkpBaseline(), seedPkpBaseline(), prisma.$queryRaw`SELECT pkp_seed_baseline()`]);
+    // Ketiga pemanggilan berlomba atas kunci tabel; SIAPA pun yang menang (termasuk SQL mentah, yang hasilnya berbentuk baris, bukan angka), tepat SATU yang menyisipkan.
+    // Hasil SQL mentah dinormalkan ke angka lebih dulu — kalau tidak, panggilan mentah yang menang membuat dua panggilan pertama sama-sama 0 dan tes ini gagal acak.
+    const raw = prisma.$queryRaw<{ pkp_seed_baseline: number }[]>`SELECT pkp_seed_baseline()`.then((x) => Number(x[0]!.pkp_seed_baseline));
+    const r = await Promise.all([seedPkpBaseline(), seedPkpBaseline(), raw]);
     expect(r.filter((x) => x === 1)).toHaveLength(1);
+    expect(r.filter((x) => x === 0)).toHaveLength(2);
     expect(await rows()).toHaveLength(1);
   });
 });
