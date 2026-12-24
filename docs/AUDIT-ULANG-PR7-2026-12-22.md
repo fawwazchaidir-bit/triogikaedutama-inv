@@ -277,3 +277,17 @@ E5 (sel status kosong/NBSP/BOM/ZWSP/"-" bukan bukti) · E1 dasar (hasil tidak be
 **Perlu keputusan CEO (T4-2):** apakah refund keluar dari akun penampung (a) dibatasi hanya untuk invoice asal website (sejalan dengan #145 butir b; refund peserta web yang dipotong Midtrans tetap boleh), atau (b) dibiarkan bebas seperti sekarang.
 
 **Perbaikan dokumen (T4-1):** kalimat W-13 di `USULAN-KEPUTUSAN.md`/kepala `settlement-match.ts` disesuaikan dengan perilaku sebenarnya (baris lebih baru atau tanpa tanggal, dan berkas tanpa kolom ID). Opsi B (#154) bila kelak diperintahkan mencakup kasus-kasus itu.
+
+---
+
+# Audit tahap 5 (24 Des 2026): R7-H, head `9b111f3`
+
+| Paket | Hasil |
+|---|---|
+| R7-H1 (T4-2, #155) | ✅ `refundPayment` (`payments.ts`) memanggil `assertClearingPaymentAllowed` jalur `REFUND` **sesudah** `requireMoneyAccount` (kunci akun FOR SHARE) dan di bawah kunci invoice. Yang diperiksa adalah akun **yang membayar** refund. Refund invoice lokal dari akun penampung ditolak, dan pesannya menyebut akun asal pembayaran bila ada. Refund invoice web tetap boleh. Refund khusus PPh (uang 0) tidak mengeluarkan uang, jadi tidak dipagari. Transfer, pembalikan, dan jalur mesin tidak berubah. Fungsi keputusan dan alasan baku sama dengan #145(b). 10 mutan R7-H, ditambah test unit dan integrasi untuk kedua sisi |
+| R7-H2 (T4-1) | ✅ Kepala `settlement-match.ts`, `USULAN-KEPUTUSAN.md` W-13, dan kontrak §15f memuat batas yang sebenarnya, dikunci test "BATAS YANG DIPERLUAS". **Koreksi atas kalimat auditor tahap 4:** refund transaksi lain yang bertanggal **lebih baru** justru **menjadi** baris dasar baru dan membuka ulang tinjauan. Yang tidak membuka ulang: (i) refund/fraud bertanggal sama atau lebih lama, (ii) baris tanpa tanggal, (iii) fraud bukan accept selama masih ada baris refund (juga bila lebih baru), dan (iv) berkas tanpa kolom ID, yang tidak dapat ditutup opsi B mana pun |
+| W-13 (#154) | ✅ Butir checklist go-live W-13 dicabut. Opsi B tidak wajib sebelum go-live dan baru dikerjakan bila CEO memerintahkan |
+
+**Catatan (tidak memblokir):** pagar berlaku di layanan; dialog refund tidak menyaring pilihan akun (penolakan tampil sebagai galat kolom). Escape tanda kutip pada rincian lengket tidak dikerjakan (risiko rendah, CSV buatan tangan).
+
+**Kesimpulan:** tidak ada temuan wajib. **Pekerjaan kode PR #7 selesai**, dengan syarat CI GitHub hijau di `9b111f3`. Sisa sebelum merge: review dan UAT Elva/Alfina di staging (#140) serta jendela merge setelah deploy PR #6 stabil. PR #15 perlu diselaraskan ulang dengan head ini.
