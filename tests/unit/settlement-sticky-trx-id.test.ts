@@ -172,6 +172,36 @@ describe("keadaan SELISIH yang sama: refund/fraud transaksi LAIN bukan keadaan s
     expect(isSameSelisihState(stored(x), yEarlier)).toBe(true);
   });
 
+  it("BATAS YANG DIPERLUAS (audit tahap 4, T4-1; W-13/#154): yang BUKAN baris dasar tidak hanya baris lebih lama/sama — juga baris lengket tanpa tanggal, fraud bukan accept transaksi lain selama ada refund (juga bila LEBIH BARU), dan berkas tanpa kolom ID; refund transaksi lain yang LEBIH BARU justru menjadi baris dasar baru", () => {
+    const x = firstX(); // dasar: refund X 15 Jan
+    const hist = [OLD(), ev({ ...REFUND, transactionId: "trx-X", settlementDate: "2027-01-15", rowNo: 2 }, "r1.csv")];
+    const run = (over: Partial<SettlementCsvRow>) => decidePaymentWithHistory(EXP, [row({ ...over, rowNo: 3 })], hist);
+    const notBase: [string, Partial<SettlementCsvRow>][] = [
+      ["refund Y bertanggal SAMA dengan refund X", { ...REFUND, transactionId: "trx-Y", settlementDate: "2027-01-15" }],
+      ["refund Y TANPA tanggal", { ...REFUND, transactionId: "trx-Y", settlementDate: null }],
+      ["fraud challenge Z LEBIH BARU (20 Jan): prioritas alasan dibandingkan lebih dulu daripada tanggal", { ...CHALLENGE, transactionId: "trx-Z", settlementDate: "2027-01-20" }],
+      ["fraud challenge Z lebih lama (10 Jan)", { ...CHALLENGE, transactionId: "trx-Z", settlementDate: "2027-01-10" }],
+      ["fraud challenge Z TANPA tanggal", { ...CHALLENGE, transactionId: "trx-Z", settlementDate: null }],
+      ["refund tanpa kolom ID, lebih lama (12 Jan)", { ...REFUND, transactionId: null, settlementDate: "2027-01-12" }],
+    ];
+    for (const [label, over] of notBase) {
+      const d = run(over);
+      expect(d.reason, label).toBe("REFUND_CHARGEBACK");
+      expect(d.basis.transactionId, `${label}: dasar tetap refund X`).toBe("trx-X");
+      expect(d.detail, label).toContain("(+1 baris bermasalah lain)");
+      expect(isSameSelisihState(stored(x), d), `${label}: keadaan sama, tinjauan tidak dibuka`).toBe(true);
+    }
+    // SEBALIKNYA: refund transaksi lain yang LEBIH BARU menjadi baris dasar baru ⇒ bukan keadaan sama (tinjauan gugur)
+    const newer = run({ ...REFUND, transactionId: "trx-Y", settlementDate: "2027-01-20" });
+    expect(newer.basis.transactionId).toBe("trx-Y");
+    expect(newer.detail).toContain('ID transaksi "trx-Y"');
+    expect(isSameSelisihState(stored(x), newer)).toBe(false);
+    // berkas TANPA kolom ID: dua refund (yang di dunia nyata dua transaksi berbeda) tidak dapat dibedakan
+    const noIdA = decidePayment(EXP, [row({ ...REFUND, transactionId: null, settlementDate: "2027-01-15", rowNo: 2 })]);
+    const noIdB = decidePaymentWithHistory(EXP, [row({ ...REFUND, transactionId: null, settlementDate: "2027-01-15", rowNo: 7 })], []);
+    expect(isSameSelisihState(stored(noIdA), noIdB)).toBe(true);
+  });
+
   it("rincian lengket TANPA riwayat (berkas pertama) dan DENGAN riwayat (impor ulang laporan lama) memuat ID yang sama pada inti", () => {
     const solo = decidePayment(EXP, [row({ ...REFUND, transactionId: "trx-X", settlementDate: "2027-01-15", rowNo: 2 })]);
     expect(solo.detail).toBe('Baris 2: Status di laporan "refund" (nominal Rp1.004.440), ID transaksi "trx-X"');

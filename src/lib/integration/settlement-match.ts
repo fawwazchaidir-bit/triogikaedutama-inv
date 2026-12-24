@@ -66,8 +66,15 @@ import { classifyStatus, clipText, isFraudAccept, normalizeHeader, type Settleme
  * transaksi Y dengan status dan nominal yang sama BUKAN keadaan sama dengan refund transaksi X yang sudah ditinjau — baris pencocokan ditulis ulang dan tinjauan atas X gugur. Bukti IDENTIK (ID, status,
  * nominal sama) tetap SAMA walau letak baris, nama berkas, atau tanggalnya berbeda (termasuk berkas yang sama diimpor ulang sehingga baris dasarnya kini dari riwayat), juga bila teks fraud status memuat penanda
  * " — LENGKET: " (di-escape pada rincian; ID tetap ikut inti). ID hadir hanya di satu sisi (berkas
- * dengan dan tanpa kolom ID transaksi) dibandingkan KONSERVATIF: berbeda ⇒ ditulis ulang. Batas yang disengaja (turunan F3): refund/fraud transaksi lain yang BUKAN baris dasar (tanggalnya tidak lebih akhir
- * dari baris lengket terakhir, atau sama) hanya menambah "(+k baris bermasalah lain)" dan tidak membuka tinjauan.
+ * dengan dan tanpa kolom ID transaksi) dibandingkan KONSERVATIF: berbeda ⇒ ditulis ulang. Batas yang disengaja (turunan F3; usulan W-13, #154): baris refund/fraud transaksi LAIN yang BUKAN baris dasar
+ * hanya menambah "(+k baris bermasalah lain)" dan tidak membuka tinjauan. Baris dasar = baris lengket terpilih menurut urutan: prioritas alasan (`SETTLEMENT_REASON_ORDER`: refund/chargeback
+ * lebih dulu daripada fraud bukan accept), lalu tanggal paling akhir, lalu yang tercatat lebih dulu. Jadi yang BUKAN baris dasar (audit tahap 4, T4-1; lebih lebar daripada kalimat "lebih lama atau sama"):
+ * (i) refund/fraud lain yang bertanggal lebih lama atau SAMA dengan baris dasar beralasan sama; (ii) baris lengket TANPA tanggal (tidak mengalahkan baris bertanggal yang alasannya sama); (iii) fraud bukan accept
+ * transaksi lain selama masih ada baris refund/chargeback — juga bila bertanggal LEBIH BARU (prioritas alasan dibandingkan lebih dulu daripada tanggal). SEBALIKNYA refund transaksi lain yang bertanggal LEBIH BARU daripada
+ * baris dasar refund menjadi baris dasar baru (ID berbeda ⇒ tinjauan gugur). Kasus TERPISAH (iv), berbeda jenis: berkas TANPA kolom ID transaksi tidak dapat membedakan transaksi — dua refund transaksi berbeda yang sama-sama
+ * tanpa ID memiliki inti bukti identik, jadi tinjauan tidak terbuka walau salah satunya menjadi baris dasar.
+ * Opsi B (himpunan ID transaksi bermasalah ikut tanda "keadaan sama") TIDAK dikerjakan sampai CEO memerintahkannya (#154); bila kelak diperintahkan ia mencakup kasus (ii) dan (iii) bila barisnya ber-ID; kasus (iv) tidak tertutup (tanpa ID tidak ada yang dapat dibedakan). Dikunci tes di
+ * `tests/unit/settlement-sticky-trx-id.test.ts` ("BATAS YANG DIPERLUAS").
  * BUKAN bagian definisi (bukti yang sama ditulis ulang dengan bentuk lain tidak boleh membuka tinjauan): letak baris di berkas ("Baris N"), nama berkas asal baris dasar ("(berkas F)" — pada alasan
  * lengket baris dasar berpindah dari berkas baru ke riwayat saat laporan lama diimpor ulang), tanggal baris, penjelasan lengket (" — LENGKET: …"), dan jumlah baris bermasalah LAIN
  * ("(+k baris bermasalah lain)"; batas yang disengaja: baris bermasalah tambahan beralasan sama tidak membuka tinjauan, barisnya tetap terlihat di rincian berkas impor). Dasar perbandingan hanya
