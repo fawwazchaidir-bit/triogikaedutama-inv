@@ -23,6 +23,8 @@
 | W-11 | 23 Des 2026 | Batas waktu dinding 2 detik pada tes performa parser CSV settlement flaky di runner GitHub (R7-CI; tes milik PR #7; usulan sesi audit 23 Des 2026) | ~~**Menunggu nomor keputusan** — opsi A dijawab CEO di sesi developer pada 23 Des 2026 dan diterapkan; belum dicatat sebagai keputusan bernomor~~ **Dijawab CEO 23 Des 2026: #147 (opsi A, sudah diterapkan pada commit `2e048fd`)** — nomor resmi dicatat sesi audit di branch audit |
 | W-12 | 23 Des 2026 | Kebijakan produk `WEB-<id>` untuk pesanan pertama tiap program tanpa jadwal pada era akrual: produk tidak dapat ditandai "diakui saat terbit" sebelum pesanan pertamanya (jawaban audit website, paket B5, pertanyaan Q1) | ~~**Menunggu CEO** — tidak ada kode; dokumen yang bertentangan dengan kode sudah dikoreksi sebagai pernyataan perilaku sekarang~~ **Dijawab CEO 23 Des 2026: #148 (opsi A, tanpa kode; didokumentasikan)** — prosedur satu kali per program ada di kontrak §11, panduan Administrator Bab 20 (Bagian 20.6 langkah 10) dan Finance Manager Bab 29, `STAGING.md`, dan catatan rilis bagian 3 dan 7 |
 | W-13 | 23 Des 2026 | Batas residual R7-G2: refund atau fraud transaksi LAIN yang bukan baris dasar hanya menambah "(+k baris bermasalah lain)" dan tidak membuka tinjauan Finance atas SELISIH yang sudah ditinjau | ~~**Menunggu CEO** — tidak ada kode; usulan baru dari tinjauan R7-G2~~ **Dijawab CEO 24 Des 2026** (dicatat sesi audit sebagai **#154** di branch audit; **belum di `main`**): **opsi A berlaku sekarang; opsi B tidak dikerjakan sampai CEO memerintahkannya**; ~~syarat go-live dari jawaban pertama CEO **belum terkonfirmasi** (bagian W-13 di bawah)~~ **[Koreksi 24 Des 2026]** CEO menjawab (bagian 3): opsi B **tidak wajib sebelum go-live**; cakupannya ditentukan saat CEO memerintahkannya (bagian W-13 di bawah); tanpa kode. **[Koreksi tahap 5, 24 Des 2026]** Batas yang sebenarnya **lebih lebar** daripada kalimat batas di kolom topik (catatan developer T4-1 di bagian W-13); teks #154 tidak diubah |
+| P-1 | 23 Des 2026 | #137 PKP-4: layanan profil pajak menolak field `isPkp` — 7 test lama memanggil `updateTaxProfile` dengan `isPkp` | ~~Menunggu CEO~~ **Dijawab CEO 23 Des 2026 → #149 (opsi A)** — dikerjakan paket PKP-4 |
+| P-2 | 23 Des 2026 | #137 PKP-5: pagar PPN invoice manual — fixture test bawaan non-PKP, 75 test lama di 25 berkas (dan e2e) menerbitkan invoice ber-PPN | ~~Menunggu CEO~~ **Dijawab CEO 23 Des 2026 → #150 (opsi C: PKP-5 DITUNDA** sampai pendapat konsultan pajak, bersama PKP-6/P13-1) — kode PKP-5 tidak di-commit, 25 berkas test tidak diubah; rancangan di catatan rilis |
 
 > **Catatan penomoran (R7-A1, revisi 21 Des 2026).** Usulan integrasi web utama dinomori mulai **W-3**: dua usulan awal sebelumnya (integrasi fase 1 beserta sembilan pertanyaan kontrak, dan ketetapan WI-1…WI-11 era buku akrual) sudah **dijawab CEO pada 21 Des 2026** dan dicatat sesi audit sebagai keputusan resmi **#104–#117** di [`BUSINESS-DECISIONS.md`](BUSINESS-DECISIONS.md), sehingga tidak ada lagi di daftar ini (lembar keputusan: [`KEPUTUSAN-CEO-PR7-2026-12-21.md`](KEPUTUSAN-CEO-PR7-2026-12-21.md); pemetaan label kontrak → nomor resmi: [`INTEGRASI-WEB-UTAMA.md`](INTEGRASI-WEB-UTAMA.md) §1.1). Nomor W-3 dan W-4 tidak diganti agar rujukan yang sudah beredar tetap berlaku.
 
@@ -588,3 +590,133 @@ Keduanya juga mengubah kalimat aturan di kepala `settlement-match.ts` ("SEMUA ba
 4. (iv) refund pada berkas tanpa kolom ID transaksi — kasus berbeda jenis: dua refund transaksi berbeda yang sama-sama tanpa ID memiliki inti bukti identik, sehingga tinjauan tidak terbuka walau salah satunya menjadi baris dasar.
 
 **Sebaliknya**, refund transaksi lain yang bertanggal **lebih baru** daripada baris dasar refund **menjadi baris dasar baru**: ID transaksinya berbeda ⇒ baris pencocokan ditulis ulang, tinjauan lama gugur, dan lonceng menyala lagi (inilah yang dikerjakan R7-G2). Jadi jangan menyimpulkan bahwa baris yang lebih baru "tidak pernah" menjadi baris dasar. Frasa "lebih baru atau tanpa tanggal juga tidak menjadi baris dasar karena pengurutan peringkat lebih dulu" (temuan audit tahap 4) hanya benar untuk kasus (ii) dan (iii). **Akibat bagi opsi:** opsi A (berlaku sekarang) membiarkan kasus (i)–(iv) dan mendokumentasikannya di sini; opsi B, bila kelak diperintahkan CEO (menurut #154: tidak dikerjakan sampai diperintahkan; bila diperintahkan, sesudah 5 Jan 2027), mencakup kasus (ii) dan (iii) bila barisnya ber-ID; kasus (iv) (berkas tanpa kolom ID) tidak tertutup opsi B karena tanpa ID tidak ada yang dapat dibedakan (rancangan; cakupan yang dikerjakan ditentukan CEO saat memerintahkannya, jawaban CEO bagian 3), tidak hanya kasus tanggal (i). ~~Syarat go-live opsi B tetap belum terkonfirmasi (butir 3 di atas).~~ **[Koreksi 24 Des 2026]** Opsi B tidak wajib sebelum go-live (jawaban CEO bagian 3; butir 3 di atas). Pelaksanaan oleh pengembang: komentar kepala `settlement-match.ts` disesuaikan dan satu tes unit penahan perilaku ditambah; mutan tidak berubah.
+
+---
+
+## L-1 … L-9 · Penerima penjualan checkout LMS (`POST /api/integration/v1/lms-sales`): selisih kontrak final LMS terhadap keputusan FMS
+
+> Status: ~~Menunggu CEO~~ **Dijawab CEO 23 Des 2026 → #136** (dicatat sesi audit di branch audit `claude/wonderful-archimedes-hj018u`): **L-1 = B** (seri `KW-LMS-YYYY-NNNNNN`), **L-2 = A**, **L-3 = A**, **L-4 = A**, **L-5 = B** (pelunasan manual LMS ditolak `422 MANUAL_PAYMENT_NOT_SUPPORTED` → kotak Pengecualian; Finance mencatat manual ke akun tempat uang diterima, bukan akun penampung), **L-6 = A**; tafsiran L-7, L-8, L-9 diterima. (Diajukan 23 Des 2026, branch `claude/lms-sales-receiver`, ditumpuk di atas PR #7). Nomor `L-…` di sini adalah nomor **usulan FMS**, bukan tugas LMS L-1…L-7 di kontrak v2 §4.
+> **Dasar:** #133 (bentuk kiriman, kode respons, dan `reason` mengikuti kontrak final LMS; bila bertentangan dengan keputusan FMS #104–#135, yang berlaku keputusan FMS dan selisihnya dicatat sebagai usulan). Kontrak final LMS = `docs/KONTRAK-INTEGRASI-LMS-FMS-v1.md` di `main` repo LMS (status FINAL, dikunci 22 Des 2026) beserta kode pengirimnya (`app/Services/Fms/SalePayloadBuilder.php`, `FmsClient.php`, `main` @ `c6300d5`). Kontrak FMS: `KONTRAK-INTEGRASI-LMS-FMS-v2.md` (branch audit).
+> **Aturan kerja:** bagian kode yang bergantung pada L-1…L-6 **tidak dikodekan** sampai dijawab. L-7…L-9 tidak bertentangan dengan keputusan bernomor; dicatat agar sesi audit melihat tafsirannya dan dapat dikoreksi.
+
+### Ringkasan
+
+| No | Selisih | Kontrak final LMS | Keputusan FMS | Usulan developer |
+|---|---|---|---|---|
+| **L-1** | Awalan seri nomor | `KW-LMS-YYYY-NNNNNN` (awalan `KW-` agar tidak tertukar dengan kode sertifikat LMS `LMS-YYYY-NNNNN`) | #128: seri terpisah, "mis. `LMS-2027-000123`"; v2 F-1 dan perintah CEO: seri `LMS-` | **A:** `LMS-YYYY-NNNNNN` sesuai #128. Pengirim LMS tidak terdampak (nomor hanya disimpan; pola nomor di `FmsClient::receipt` menerima keduanya) |
+| **L-2** | Pesanan di atas Rp5.000.000 | FMS **tidak** menolak; LMS menahan pesanan itu sebagai `perlu_ditinjau` (`OVER_LIMIT`), Finance mengurus e-meterai lalu "Lepas ke antrean" | v2 §3/F-5 dan perintah CEO: `422 AMOUNT_OVER_LIMIT` | **A:** tolak `422 AMOUNT_OVER_LIMIT` (masuk kotak Pengecualian). Pesanan itu dicatat manual oleh Finance (dengan e-meterai) lalu Tandai selesai |
+| **L-3** | Status transaksi & fraud (#113) | Payload **tidak** membawa `transaction_status` maupun `fraud_status`; LMS hanya membuat baris outbox saat status menjadi lunas (`capture` dianggap lunas bila `fraud_status = accept`, tetapi `fraud_status` yang tidak ada dianggap `accept`) | #113: `capture` hanya diterima bila `fraud_status = accept`; "tanpa kabar" ≠ `accept` (kontrak web v1.2 §5.1) | **A:** terima kiriman LMS tanpa kedua bidang; bila LMS kelak mengirim `transaction_status`/`fraud_status` (opsional, aditif), aturan #113 diterapkan persis seperti web. Pengaman pengganti: pembayaran LMS **belum dicocokkan** sampai muncul di laporan settlement Midtrans harian (#113, #121), dan pencocokan memeriksa fraud status per baris laporan |
+| **L-4** | Kunci pelanggan | Pelanggan = perusahaan bila `company` diisi (dicocokkan NPWP), selain itu pembeli (email) | #111: satu pelanggan per peserta, kunci email; #128: invoice resmi perusahaan dibuat manual merujuk nomor LMS | **A:** pelanggan = **pembeli** (kunci email, #111); nama perusahaan & NPWP dicatat di catatan internal invoice (informasi untuk Admin yang membuat invoice perusahaan manual) |
+| **L-5** | Pelunasan manual oleh admin LMS (`payment_method = manual`, `midtrans_transaction_id = null`) | Dikirim sesudah Finance "Lepas" (Finance memastikan uangnya ada di Midtrans) | #108: pembayaran wajib masuk akun penampung Midtrans; #113: dicocokkan dengan settlement | **A:** diterima ke akun penampung, ditandai "pelunasan manual LMS" di catatan pembayaran; pencocokan settlement memakai `order_id` (tanpa ID transaksi). Bila uang ternyata masuk ke rekening bank, Finance mencatat Transfer dari akun penampung (#108) |
+| **L-6** | Penolakan 422 disimpan di FMS? | FMS **tidak** menyimpan permintaan yang ditolak 422; daftar penolakan hanya di outbox LMS | #107(3), #123: penolakan bisnis masuk kotak **Pengecualian integrasi**, wajib bersih sebelum tutup buku | **A:** penolakan bisnis LMS masuk kotak Pengecualian (sumber "LMS") dengan Proses ulang dan Tandai selesai seperti web. Pengirim LMS tidak terdampak |
+
+### Rincian dan opsi
+
+**L-1 — Awalan seri nomor.**
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | `LMS-YYYY-NNNNNN` (#128), penghitung terpisah per tahun | Sesuai keputusan FMS. Nomor invoice `LMS-2027-000123` (6 digit) dan kode sertifikat LMS `LMS-2027-00123` (5 digit) berbeda panjang tetapi mirip: Finance/CS perlu tahu bedanya |
+| B | `KW-LMS-YYYY-NNNNNN` (kontrak LMS) | Perlu revisi #128; tidak ada risiko tertukar dengan sertifikat |
+
+Awalan ditetapkan sebelum nomor pertama terbit; sesudah itu tidak dapat diganti tanpa seri baru.
+
+**L-2 — Batas Rp5.000.000.**
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | `422 AMOUNT_OVER_LIMIT` bila `gross_amount` > 5.000.000 | Kwitansi otomatis FMS (tanpa e-meterai) tidak pernah terbit di atas batas bea meterai. Pesanan yang dilepas Finance di LMS tertolak lagi dan menjadi Pengecualian; Finance mencatatnya manual. Sesuai v2 dan perintah CEO |
+| B | Terima, tandai "perlu e-meterai" (kontrak LMS C1) | Buku lengkap otomatis, tetapi kwitansi FMS di atas Rp5 jt terbit tanpa e-meterai; perlu daftar "perlu e-meterai" di FMS |
+
+**L-3 — Fraud status.**
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | Terima tanpa bidang status (penjualan LMS = lunas menurut LMS); bidang `transaction_status`/`fraud_status` opsional diperiksa bila ada | Pengirim LMS tidak diubah (#133). Risiko `capture` tanpa `fraud_status` di LMS (dianggap `accept`) ditangkap pencocokan settlement harian: pembayaran tetap "belum dicocokkan"/SELISIH dan masuk lonceng sampai ditinjau |
+| B | Wajibkan LMS mengirim `transaction_status` + `fraud_status`; tanpa itu `422 FRAUD_NOT_ACCEPTED` | Sesuai huruf #113, tetapi pengirim LMS harus diubah (bertentangan dengan tujuan #133) dan semua kiriman LMS sekarang tertolak |
+
+**L-4 — Kunci pelanggan.**
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | Pembeli per email (#111); data perusahaan di catatan internal invoice | Konsisten dengan web; piutang/riwayat per pembeli; invoice perusahaan tetap manual (#128) |
+| B | Perusahaan per NPWP bila diisi (kontrak LMS F-3) | Perlu aturan cocok NPWP dengan pelanggan manual dan perusahaan tanpa NPWP; bertentangan dengan #111 |
+
+**L-5 — Pelunasan manual LMS.**
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | Terima ke akun penampung; dicocokkan per `order_id` | Uang selalu lewat akun penampung (#108); bila tidak ada di laporan Midtrans, tetap "belum dicocokkan" dan ditinjau (#121) |
+| B | Tolak `payment_method = manual` (alasan baru) | Pelunasan manual selalu dicatat manual oleh Finance; LMS menerima alasan yang tidak dikenalnya (tetap `perlu_ditinjau`) |
+
+**L-6 — Penolakan disimpan di kotak Pengecualian.** Opsi **A (usulan):** ikut #107/#123 (kotak Pengecualian, wajib bersih sebelum tutup buku). Opsi B: tidak disimpan (kontrak LMS) — bertentangan dengan #123, tutup buku tidak melihat penjualan LMS yang tertolak.
+
+### Tafsiran yang tidak bertentangan dengan keputusan bernomor (dicatat untuk audit; dikodekan kecuali dikoreksi)
+
+- **L-7 — Kunci idempotensi dan keunikan (#133).** `Idempotency-Key` = `lms-tx:<lms_transaction_id>` atau `lms-tx:<id>:r<n>` (kirim ulang manual); awalan yang tidak cocok dengan `lms_transaction_id` di badan → `400`. Satu invoice per `lms_transaction_id` (kunci alami di FMS) **dan** per `order_id` Midtrans (pengaman kedua, karena pencocokan settlement memakai `order_id`). Kiriman ulang isi sama → `200` dengan `receipt_number` yang sama; isi berbeda → `409 LMS_TRANSACTION_CONFLICT` (`error.code` dan `error.reason` sama-sama `LMS_TRANSACTION_CONFLICT`, karena `FmsClient::interpret` membaca `error.code`). Draf v2 §2 (`midtrans:<order_id>`) digantikan bentuk LMS sesuai #133.
+- **L-8 — Kode `reason` dan status HTTP mengikuti LMS (#133).** `PERIOD_CLOSED` (bukan `BOOKS_CLOSED`), `AMOUNT_MISMATCH` (bukan `ITEM_SUM_MISMATCH` draf v2), `PRODUCT_CODE_UNKNOWN`, `ACCESS_PERIOD_INVALID`, `BEFORE_START_DATE`; ditambah alasan FMS yang sudah ada (mis. `TAX_PROFILE_MISMATCH`, `ACCOUNT_NOT_CONFIGURED`, `NUMBERING_NOT_CONFIRMED`). **Semua penolakan bisnis dijawab `422`** (bukan 409): pengirim LMS mengulang otomatis setiap 409 selain `LMS_TRANSACTION_CONFLICT`, sedangkan FMS memutar ulang jawaban 4xx selama 7 hari — 409 bisnis akan berputar tanpa hasil. `BEFORE_START_DATE` = `paid_at` sebelum tanggal go-live kredensial LMS; untuk backfill bulan yang belum ditutup (#125) Administrator mengisi tanggal go-live kredensial LMS = 1 Jan 2027.
+- **L-9 — Kode `EL-` "dicadangkan seperti `WEB-`" (#133) dan "dibuat Finance" (#131).** Tafsiran: produk berawalan `EL-` hanya dapat **dibuat dan diubah** oleh Finance Manager/Administrator (peran lain ditolak), integrasi **tidak pernah** membuat/mengubah produk (kode tak dikenal → `PRODUCT_CODE_UNKNOWN`), dan kode produk `EL-` yang sudah dipakai invoice tidak dapat diganti.
+
+**Rekomendasi developer:** L-1…L-6 opsi A semuanya.
+
+**Jawaban CEO:** 23 Des 2026, disampaikan lewat sesi audit → **#136**: L-1 = B, L-2 = A, L-3 = A, L-4 = A, L-5 = B, L-6 = A; L-7…L-9 diterima. Teks usulan di atas tidak diubah.
+
+---
+
+## L-10 · Test performa lama `tests/unit/settlement-csv-review.test.ts` (batas 2.000 ms) gagal di runner GitHub pada branch `claude/lms-sales-receiver`
+
+> Status: **Menunggu CEO**. Diajukan 23 Des 2026 dari sesi developer `lms-sales` (atas instruksi sesi audit: catat sebagai usulan, jangan longgarkan diam-diam). Test milik PR #7 (R7-review); **tidak diubah** di branch ini.
+
+**Fakta.** Test "pola patologis lain sepanjang batas … juga < 2 detik" (`expect(Date.now() - t).toBeLessThan(2000)`) gagal di CI GitHub: run `51207563877` (head `c9c11ee`) 2.229 ms dan run `51207218421` (head `b5c15d1`) 2.171 ms; sesi audit mencatat 2.084 ms di run lain. Dijalankan ulang, run `51207563877` lulus. Run `51205708622` (head `011cf67`, sebelum test LMS adversarial/fuzz ditambahkan) lulus. `src/lib/integration/settlement-csv.ts` tidak diubah branch ini; dugaan: beban CPU bersamaan bertambah karena test LMS baru (fuzz, `db:reconcile` sebagai proses terpisah) berjalan paralel dengan project `unit`.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | Batas waktu test itu dinaikkan ke 5.000 ms (tetap jauh di bawah perilaku kuadratik yang hendak ditangkap — puluhan detik), dikerjakan di PR #7 sebagai pengecualian §2.4 seperti W-8 | CI stabil; daya tangkap regresi kuadratik tetap |
+| B | Ukur waktu relatif (rasio terhadap berkas acuan berukuran kecil di mesin yang sama) | Tahan beban CPU; perubahan test lebih besar |
+| C | Tanpa perubahan; jalankan ulang job bila gagal | CI kadang merah tanpa sebab di kode |
+
+**Butir kedua (ditemukan di head `d140b23`, run `51225267481`): `tests/integration/integration-retention.test.ts` › "kunci sama + isi BERBEDA sesudah dibersihkan" gagal sekali** (`expected [422, 'VALIDATION'] to deeply equal [422, 'IDEMPOTENCY_KEY_REUSED']`); lulus 3× berturut-turut di lokal dan di run lain. Mekanisme yang cocok: test menggeser `createdAt` baris idempotensi ke 8 hari lalu, sedangkan `machine-route.ts` menjalankan `maybePrune()` secara ACAK (± 0,5% permintaan) yang MENGHAPUS baris `DONE` > 7 hari — bila kebetulan jalan, kunci itu hilang, kiriman berisi beda diproses sebagai kunci baru dan ditolak aturan bisnis (`VALIDATION`). Bukan dari kode LMS. Usul: test itu menstub `Math.random` (atau `maybePrune`) selama kasus kunci kedaluwarsa, oleh tim PR #7.
+
+**Rekomendasi developer:** A untuk butir pertama dan stub acak untuk butir kedua, oleh tim PR #7 (pemilik test).
+
+**Jawaban CEO:** belum ada.
+
+## P-1 · #137 PKP-4: profil pajak tidak lagi mengubah status PKP — 7 test lama memanggil `updateTaxProfile` dengan `isPkp`
+
+> Status: ~~**Menunggu CEO**~~ **Dijawab CEO 23 Des 2026 → #149 (opsi A)**; dicatat sesi audit (`BUSINESS-DECISIONS.md` branch audit, `fb866e9`). Diajukan 23 Des 2026 dari sesi developer `pkp-single-source` (instruksi #137 §3 PKP-4: "Test lama tentang profil pajak yang berubah karena ini wajib dicatat sebagai usulan … sebelum diubah"; #119). Kode PKP-4 sudah ditulis lokal dan **belum di-commit**; test lama **belum diubah**.
+
+**Fakta.** Dengan PKP-4 (layanan menolak `isPkp` pada pembaruan profil, 422 `PKP_VIA_SWITCH_ONLY`), 7 test lama gagal karena mengirim `isPkp` sebagai bagian isian profil (bukan karena perilaku yang diuji):
+- `tax-round2-reports.test.ts` (4): helper `profile()` mengirim `isPkp: true`; test hak akses/tarif/rezim GENERAL/FINAL/NONE.
+- `tax-round3-adversarial.test.ts` (1), `period-round2-adversarial.test.ts` (1): mengatur rezim/tarif PPh badan dengan `isPkp` ikut terkirim.
+- `participant-payments-pkp.test.ts` (1, milik PR #7): "isPkp dikoreksi lewat layanan profil pajak lalu Proses ulang" — skenario itu sendiri tidak ada lagi sesudah #137 (koreksi lewat saklar).
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | Hapus `isPkp` dari isian `updateTaxProfile` di 6 test (rezim/tarif tidak berubah); bila test butuh status PKP, dicatat lewat saklar (`recordPkpStatusChange`). Test hak akses ditambah satu assertion: `isPkp` pada isian → 422 `PKP_VIA_SWITCH_ONLY`. Test PR #7 diganti skenario setara: status PKP dikoreksi lewat **saklar** (Administrator) lalu Proses ulang → invoice terbit, baris RESOLVED | Tidak ada assertion yang dilonggarkan; satu assertion baru |
+| B | Layanan mengabaikan `isPkp` diam-diam (tanpa 422) | Test lama lulus tanpa diubah; tetapi klien lama mengira status PKP tersimpan — bertentangan dengan PKP-4 ("menolak") |
+
+**Rekomendasi developer:** A.
+
+**Jawaban CEO:** #149, opsi A. **Pelaksanaan (PKP-4):** 7 test di atas diubah sesuai opsi A (assertion penolakan ditambah; tidak ada assertion yang dilonggarkan). Akibat langsung yang ikut diubah dan tidak terhitung di 7 test itu: (a) `tests/e2e/finance.spec.ts` — langkah mencentang PKP diganti pemeriksaan bahwa centang tidak ada dan dialog merujuk ke saklar; (b) teks petunjuk `TAX_PROFILE_MISMATCH` di `exception-reasons.ts` (PR #7) dan pesan penolakan di `participant-payments.ts` kini merujuk ke saklar (test lama yang mencocokkan potongan teks tetap lulus tanpa diubah).
+
+## P-2 · #137 PKP-5: pagar PPN keluaran invoice manual — fixture test bawaan berstatus non-PKP
+
+> Status: ~~**Menunggu CEO**~~ **Dijawab CEO 23 Des 2026 → #150 (opsi C: PKP-5 ditunda sampai pendapat konsultan pajak, bersama PKP-6/P13-1)**; dicatat sesi audit (`fb866e9`). Diajukan 23 Des 2026 dari sesi developer `pkp-single-source` (#119; instruksi #137 §3 PKP-5 dan §4 "test emas kas lulus tanpa memperbarui baseline"). Kode PKP-5 sudah ditulis lokal dan **belum di-commit**; test lama **belum diubah**.
+
+**Fakta.** Fixture test (`tests/helpers/db.ts` `seedFixtures`, juga `prisma/seed-dev.ts` untuk e2e) membuat profil **non-PKP** dan konfigurasi pajak PPN 11%, lalu banyak test lama menerbitkan invoice manual **ber-PPN** (perhitungan PPN, nota kredit, refund, rekap PPN, laporan akrual, golden/fuzz). Pagar PKP-5 (baris berpajak ditolak saat diajukan/diterbitkan bila `pkpStatusAt(tanggal invoice) = false`) membuat **75 test lama di 25 berkas** gagal (dijalankan lokal 23 Des, 2.756 test): `creditnote-round1` (12), `creditnote-round2` (7), `report-accrual-round1` (7), `tax-round1-recording` (7), `tax-round3-adversarial` (6), `creditnote-messages` (3), `invoice-flow` (3), `participant-payments-invariants` (3), `payment-refund-reversal` (3), `payment-refund` (3), `r6-a5-vat-residual` (3), `invoice-inclusive-tax` (2), `master-data` (2), `p06-inclusive-tax-criteria` (2), `tax-round2-reports` (2), `cash-golden` (1), `ledger-round3-fuzz` (1), `ledger-round4-mistakes` (1), `lms-pkp-switch` (1, milik PR #15), `pdf` (1), `period-round2-adversarial` (1), `r6-a1-i8-real-book` (1), `r6-b1-prestart` (1), `report-accrual-round2-nobasis` (1), `report-round2-adversarial-fuzz` (1). Spesifikasi e2e yang menerbitkan invoice ber-PPN (±15 berkas) akan gagal dengan cara sama. Termasuk **test emas kas** (`cash-golden`, cakupan `invoice:ppn` = 0): perilaku kas tidak berubah, tetapi skenario PPN-nya tidak lagi terbentuk.
+
+**Akar masalah:** fixture menyatakan lembaga non-PKP sambil menerbitkan invoice ber-PPN — keadaan yang justru hendak dicegah #137. Yang perlu diputuskan: di mana status PKP fixture dinyatakan.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | `seedFixtures` mendapat opsi `pkp?: boolean` (bawaan `false`, seperti sekarang); bila `true`, fixture mencatat garis dasar saklar **PKP** (seq 1, sejak 2000-01-01, pelaku Admin fixture). 25 berkas di atas memanggil `seedFixtures({ …, pkp: true })` — satu baris per berkas/`beforeEach`, tanpa mengubah assertion. `seed-dev.ts` (e2e) mencatat garis dasar PKP. Test web/LMS tetap non-PKP (pengaman #110 tetap diuji). **Test emas kas tidak berubah baseline-nya** (angka sama; hanya status PKP fixture yang dinyatakan) | Jejak paling kecil di test integrasi PR #7/LMS; 25 berkas lama + seed e2e berubah satu baris |
+| B | Fixture bawaan PKP; test web/LMS yang menguji jalur non-PKP memilih `pkp: false` | Lebih sedikit berkas akuntansi berubah, tetapi semua test integrasi web/LMS (PR #7, PR #15; puluhan berkas) harus diubah, dan bawaan fixture tidak lagi mencerminkan lembaga (non-PKP, #110) |
+| C | PKP-5 hanya peringatan (tidak memblokir) | Tidak ada test lama berubah; bertentangan dengan #137 PKP-5 ("tolak 422") |
+
+**Apakah PKP-5 menolak alur nyata Finance saat ini?** Tidak dapat dipastikan dari repositori (produksi tidak disentuh). Yang diketahui: (1) `prisma/seed.ts` produksi **tidak** membuat konfigurasi pajak apa pun — PPN 11% hanya ada di `seed-dev.ts` dan fixture test; (2) BUSINESS-DECISIONS #2: bawaan "semua baris bebas pajak", konfigurasi pajak ditambah Finance/Admin bila perlu; (3) #110: lembaga **non-PKP**, profil produksi wajib `isPkp = false`; (4) #84 meminta pemeriksaan PPN inklusif produksi sebelum deploy — tanda bahwa konfigurasi/invoice ber-PPN **mungkin** ada di produksi. Maka: **bila Finance sekarang menerbitkan invoice manual ber-PPN** (mis. atas permintaan klien B2B) sementara lembaga non-PKP, alur itu **akan ditolak** PKP-5 — itulah maksud #137/#110 (non-PKP tidak boleh memungut PPN), tetapi Finance perlu diberi tahu sebelum deploy dan memilih: hapus baris PPN, atau Administrator mencatat status PKP lewat saklar bila memang sudah dikukuhkan. Kueri hanya-baca untuk dijalankan Administrator sebelum deploy (bukan oleh developer): `SELECT status, count(*), min("invoiceDate"), max("invoiceDate") FROM invoices WHERE "taxAmount" > 0 OR EXISTS (SELECT 1 FROM invoice_items it JOIN tax_configurations t ON t.id = it."taxConfigId" WHERE it."invoiceId" = invoices.id AND t."rateBps" > 0) GROUP BY status;` — baris `ISSUED` = riwayat (tidak disentuh); baris `DRAFT`/`SUBMITTED` = akan tertahan sesudah PKP-5.
+
+**Catatan produksi (tanpa menyentuh produksi):** sebelum deploy, Finance/Administrator perlu memeriksa apakah ada **draft/invoice diajukan ber-PPN** saat lembaga non-PKP — sesudah PKP-5 draft itu tidak dapat diterbitkan sampai pajaknya dihapus (atau status PKP dicatat lewat saklar). Invoice yang sudah terbit tidak disentuh. Kueri hanya-baca dapat disiapkan di catatan rilis.
+
+**Rekomendasi developer:** A.
+
+**Jawaban CEO:** #150, opsi C — PKP-5 ditunda; kode tidak di-commit, 25 berkas test tidak diubah. Rancangan disimpan di `docs/CATATAN-RILIS-PKP-SUMBER-TUNGGAL.md` §4. Kueri di atas disimpan sebagai skrip hanya-baca `scripts/sql/pra-deploy-pkp5-ppn-non-pkp.sql`.

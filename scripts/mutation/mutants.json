@@ -2971,6 +2971,586 @@
     ]
   },
   {
+    "id": "LMS-F5-limit",
+    "why": "batas Rp5.000.000 menjadi ≥ (tepat Rp5 jt ikut ditolak)",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "if (s.gross_amount > LMS_ORDER_LIMIT) {",
+    "replace": "if (s.gross_amount >= LMS_ORDER_LIMIT) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-fuzz.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F4-end-minus-1",
+    "why": "periode program berakhir pada tanggal access_end (bukan access_end − 1)",
+    "file": "src/lib/integration/lms-sales.ts",
+    "find": "const programEnd = addDays(wibDate(e), -1);",
+    "replace": "const programEnd = wibDate(e);",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/lms-sales.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F4-366",
+    "why": "batas 366 hari dilonggarkan satu hari",
+    "file": "src/lib/integration/lms-sales.ts",
+    "find": "if (days > PROGRAM_MAX_DAYS) return",
+    "replace": "if (days > PROGRAM_MAX_DAYS + 1) return",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/lms-sales.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F5-sum",
+    "why": "Σ nilai bersih ≠ gross_amount tidak lagi ditolak",
+    "file": "src/lib/integration/lms-sales.ts",
+    "find": "if (sum !== sale.gross_amount) return",
+    "replace": "if (false) return",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/lms-sales.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F5-manual",
+    "why": "pelunasan manual LMS tidak lagi ditolak (#136 L-5)",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "if (isManualMethod(s.payment_method) || !s.midtrans_transaction_id) {",
+    "replace": "if (false) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F3-archived",
+    "why": "produk EL- yang diarsipkan dianggap dikenal",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "codes.filter((c) => !byCode.get(c)?.isActive)",
+    "replace": "codes.filter((c) => !byCode.get(c))",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F1-409-code",
+    "why": "409 LMS_TRANSACTION_CONFLICT tanpa error.code khusus (LMS akan mengulang tanpa henti)",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "{ reason: \"LMS_TRANSACTION_CONFLICT\", code: \"LMS_TRANSACTION_CONFLICT\" }",
+    "replace": "{ reason: \"LMS_TRANSACTION_CONFLICT\" }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F1-period-closed",
+    "why": "BOOKS_CLOSED tidak dinamai PERIOD_CLOSED (reason kontrak LMS)",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "BOOKS_CLOSED: \"PERIOD_CLOSED\",",
+    "replace": "BOOKS_CLOSED: \"BOOKS_CLOSED\",",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F1-key",
+    "why": "Idempotency-Key tidak lagi dicocokkan dengan lms_transaction_id",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "if (!key || key.transactionId !== String(s.lms_transaction_id)) {",
+    "replace": "if (!key) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F1-fingerprint",
+    "why": "nama pembeli ikut sidik isi (kirim ulang dengan nama diperbarui menjadi 409)",
+    "file": "src/lib/integration/lms-sales.ts",
+    "find": "Date.parse(sale.paid_at), sale.buyer.email,",
+    "replace": "Date.parse(sale.paid_at), sale.buyer.email, sale.buyer.name,",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/lms-sales.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F3-staff",
+    "why": "Staf dapat membuat/mengubah produk EL-",
+    "file": "src/server/services/products.ts",
+    "find": "&& !actorCan(actor, \"integration:exceptions\")) {",
+    "replace": "&& false) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-el-product.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F7-switch",
+    "why": "saklar PKP tidak lagi menahan pesanan integrasi (#129c)",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "  if (v !== null) return { pkp: v, source: \"switch\" };",
+    "replace": "  if (v !== null) return { pkp: false, source: \"switch\" };",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-pkp-switch.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F7-tie",
+    "why": "perubahan PKP bertanggal sama: seq terkecil yang menang",
+    "file": "src/lib/finance/pkp.ts",
+    "find": "(c.effectiveDate === best.effectiveDate && c.seq > best.seq)",
+    "replace": "(c.effectiveDate === best.effectiveDate && c.seq < best.seq)",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/pkp.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F7-warn80",
+    "why": "peringatan omzet baru menyala di atas 80% (bukan tepat 80%)",
+    "file": "src/lib/finance/pkp.ts",
+    "find": ": a >= PKP_WARN_AT ? \"warning\"",
+    "replace": ": a > PKP_WARN_AT ? \"warning\"",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/pkp.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F2-retention",
+    "why": "badan LMS tidak lagi dikaburkan setelah 90 hari (#120)",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "WHEN e.\"requestBody\" ->> 'source' = 'lms_checkout' OR e.\"requestBody\" ->> '_lms' = 'true' THEN",
+    "replace": "WHEN e.\"requestBody\" ->> 'source' = 'tidak-ada' THEN",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-adversarial.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F6-source",
+    "why": "lonceng tidak menyebut sumber LMS",
+    "file": "src/server/services/lms-settlement.ts",
+    "find": "(lms > 0 ? ` (",
+    "replace": "(false ? ` (",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F7-sql-seq",
+    "why": "trigger saklar PKP tidak lagi memeriksa urutan seq",
+    "kind": "sql",
+    "sql": {
+      "function": "trg_pkp_status_changes_check()"
+    },
+    "find": "IF NEW.\"seq\" <> next_seq THEN",
+    "replace": "IF false THEN",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-pkp-switch.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-F7-sql-admin",
+    "why": "trigger saklar PKP menerima pelaku non-Administrator",
+    "kind": "sql",
+    "sql": {
+      "function": "trg_pkp_status_changes_check()"
+    },
+    "find": "IF u.\"isSystem\" IS TRUE OR u.\"role\" IS DISTINCT FROM 'ADMIN' THEN",
+    "replace": "IF false THEN",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-pkp-switch.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R2-schema",
+    "why": "penolakan bentuk data LMS tidak lagi dicatat ke kotak Pengecualian",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "if (e instanceof ZodError || e instanceof AppError) {",
+    "replace": "if (false) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-raw-rejections.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R2-rawtext-retention",
+    "why": "potongan teks mentah tidak dikaburkan retensi #120",
+    "file": "src/server/services/integration-retention.ts",
+    "find": "WHEN e.\"requestBody\" ? '_rawText' THEN",
+    "replace": "WHEN false THEN",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-raw-rejections.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R3-fp-method",
+    "why": "metode bayar tidak ikut sidik isi (kirim ulang manual atas penjualan tercatat = 200 diam-diam)",
+    "file": "src/lib/integration/lms-sales.ts",
+    "find": "(sale.payment_method ?? \"\").toLowerCase(), sale.midtrans_transaction_id ?? null,",
+    "replace": "sale.midtrans_transaction_id ?? null,",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/lms-sales.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R3-fp-midtrans",
+    "why": "ID transaksi Midtrans tidak ikut sidik isi",
+    "file": "src/lib/integration/lms-sales.ts",
+    "find": "(sale.payment_method ?? \"\").toLowerCase(), sale.midtrans_transaction_id ?? null,",
+    "replace": "(sale.payment_method ?? \"\").toLowerCase(),",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/lms-sales.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R3-order",
+    "why": "aturan isi kembali dinilai SEBELUM pemeriksaan sudah tercatat",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "  try {\n    return await db.$transaction((tx) => processInTx(tx, s, ctx), TX_OPTIONS);",
+    "replace": "  assertLmsSaleContent(s);\n  try {\n    return await db.$transaction((tx) => processInTx(tx, s, ctx), TX_OPTIONS);",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R4-lock",
+    "why": "saklar PKP dibaca tanpa kunci (pesanan lolos di sela pencatatan PKP)",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "  if (!(\"$transaction\" in db)) await db.$executeRaw`LOCK TABLE \"pkp_status_changes\" IN SHARE MODE`;\n",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-pkp-switch.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R5-cancel-date",
+    "why": "pembatalan invoice dikurangkan pada tanggal invoice (bulan lampau berubah mundur)",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "SELECT GREATEST((\"cancelledAt\" AT TIME ZONE 'UTC' AT TIME ZONE ${tz})::date, \"invoiceDate\") AS d",
+    "replace": "SELECT \"invoiceDate\" AS d",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-pkp-switch.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R5-issued-only",
+    "why": "invoice yang kemudian batal tidak lagi dihitung pada tanggal invoicenya",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "FROM invoices WHERE \"status\" IN ('ISSUED', 'CANCELLED') AND \"number\" IS NOT NULL AND \"invoiceDate\" BETWEEN",
+    "replace": "FROM invoices WHERE \"status\" = 'ISSUED' AND \"number\" IS NOT NULL AND \"invoiceDate\" BETWEEN",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-pkp-switch.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R5-cn-cancel",
+    "why": "pembatalan nota kredit tidak menambah kembali penjualan",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "if (r) r.creditNotes -= Number(c.amount);",
+    "replace": "if (r) r.creditNotes -= 0;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-pkp-switch.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R7-manual-invisible",
+    "why": "\"manual\" dengan karakter tak terlihat/lebar penuh lolos sebagai metode biasa",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "(m ?? \"\").normalize(\"NFKC\").replace(/[\\s\\p{Cf}]/gu, \"\").toLowerCase() === \"manual\"",
+    "replace": "(m ?? \"\").trim().toLowerCase() === \"manual\"",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R7-lonceng-sumber",
+    "why": "sumber LMS di lonceng kembali ditebak dari awalan externalId",
+    "file": "src/server/services/lms-settlement.ts",
+    "find": "payment: { externalSource: LMS_SOURCE } }, select: { id: true },",
+    "replace": "externalId: { startsWith: \"lms-tx:\" } }, select: { id: true },",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R8-no-413-hook",
+    "why": "413 kembali dicatat ke kotak Pengecualian (kait di depan autentikasi lengkap)",
+    "file": "src/server/integration/machine-route.ts",
+    "find": "  if (Buffer.byteLength(rawBody) > MAX_BODY_BYTES) throw new MachineError(413, \"PAYLOAD_TOO_LARGE\", \"Isi permintaan terlalu besar.\");\n",
+    "replace": "  if (Buffer.byteLength(rawBody) > MAX_BODY_BYTES) { const c0 = await prisma.apiClient.findUnique({ where: { keyId } }); if (c0) await opts.onRejected?.({ principal: { clientId: c0.id, keyId, name: \"x\", scopes: [], ip: null, userAgent: null, requestId }, code: \"IDEMPOTENCY_KEY_REUSED\", message: \"x\", rawBody: \"{}\", idempotencyKey: h.get(HEADER.idempotency) ?? \"\" }); throw new MachineError(413, \"PAYLOAD_TOO_LARGE\", \"Isi permintaan terlalu besar.\"); }\n",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-raw-rejections.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R8-conflict-reopens",
+    "why": "409 atas penjualan berkwitansi kembali membuka ulang baris Pengecualian (T15-13)",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "if (e instanceof AppError && e.extra?.reason === \"LMS_TRANSACTION_CONFLICT\") {",
+    "replace": "if (e instanceof AppError && e.extra?.reason === \"LMS_TRANSACTION_CONFLICT_X\") {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R8-raw-not-closed",
+    "why": "penolakan mentah tidak ditutup saat penjualan tercatat (T15-14)",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "  await closeRawRejectionsTx(tx, { clientId: client.id, lmsTransactionId: s.lms_transaction_id, invoiceId: draft.id, resolvedById: ctx.resolvedById });\n",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-raw-rejections.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R8-raw-on-recorded-boxed",
+    "why": "penolakan mentah atas ID berkwitansi kembali masuk kotak (T15-14)",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "    if (txId) {\n      const inv =",
+    "replace": "    if (txId && false) {\n      const inv =",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-raw-rejections.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "LMS-R8-raw-close-other-tx",
+    "why": "penutupan otomatis ikut menutup baris transaksi lain (T15-14)",
+    "file": "src/server/services/lms-sales.ts",
+    "find": "{ externalId: { startsWith: `lms-tx:${id}#` } }",
+    "replace": "{ externalId: { startsWith: `lms-tx:` } }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/lms-sales-raw-rejections.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "PKP-2-no-lock",
+    "why": "pkpStatusAt membaca tanpa kunci: perubahan saklar dapat menyelip di sela baca dan commit (T15-4)",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "  if (!(\"$transaction\" in db)) await db.$executeRaw`LOCK TABLE \"pkp_status_changes\" IN SHARE MODE`;\n",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "PKP-2-profile-or",
+    "why": "profil pajak lama di-OR-kan lagi dengan saklar (dua sumber, #137)",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "  if (v !== null) return { pkp: v, source: \"switch\" };",
+    "replace": "  if (v !== null) return { pkp: v || !!(await db.companySettings.findUnique({ where: { id: 1 } }))?.isPkp, source: \"switch\" };",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "PKP-2-before-baseline-profile",
+    "why": "tanggal sebelum garis dasar membaca profil lama padahal riwayat berisi",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "  if ((await db.pkpStatusChange.count()) > 0) return { pkp: false, source: \"before-baseline\" };\n",
+    "replace": "",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "PKP-2-seq-order",
+    "why": "seq terbesar tidak lagi menang pada tanggal berlaku yang sama",
+    "file": "src/server/services/pkp-status.ts",
+    "find": "orderBy: [{ effectiveDate: \"desc\" }, { seq: \"desc\" }], select: { isPkp: true }",
+    "replace": "orderBy: [{ effectiveDate: \"desc\" }, { seq: \"asc\" }], select: { isPkp: true }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "PKP-3-profile-old",
+    "why": "profil pajak kembali membaca company_settings.isPkp (dua sumber, #137)",
+    "file": "src/server/services/finance-tax.ts",
+    "find": "  return { isPkp: await pkpStatusAt(db, todayIso(env().APP_TIMEZONE)), regime:",
+    "replace": "  return { isPkp: !!(await db.companySettings.findUnique({ where: { id: 1 } }))?.isPkp, regime:",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "PKP-3-vat-today",
+    "why": "rekap PPN memakai status PKP hari ini untuk semua bulan, bukan akhir bulan",
+    "file": "src/server/services/finance-tax.ts",
+    "find": "await pkpStatusAt(prisma, m === to.slice(0, 7) ? to : lastDay(m))",
+    "replace": "await pkpStatusAt(prisma, to)",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "PKP-4-accepts-isPkp",
+    "why": "profil pajak kembali menerima isPkp (status PKP berubah di luar saklar, #149)",
+    "file": "src/server/services/finance-tax.ts",
+    "find": "  if (raw && typeof raw === \"object\" && \"isPkp\" in raw) {",
+    "replace": "  if (false) {",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
+  },
+  {
+    "id": "PKP-4-writes-column",
+    "why": "pembaruan profil kembali menulis company_settings.isPkp",
+    "file": "src/server/services/finance-tax.ts",
+    "find": "data: { corporateTaxRegime: input.regime, corporateTaxRateBps: input.rateBps }",
+    "replace": "data: { isPkp: true, corporateTaxRegime: input.regime, corporateTaxRateBps: input.rateBps }",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/pkp-single-source.test.ts"
+      }
+    ]
+  },
+  {
     "id": "R7-F1-role-ignored",
     "why": "R7-F1 (T2-1): peran kolom tanggal diabaikan — baris berperan tanggal LAIN (settlement vs transaksi) ikut dihitung lebih baru dan menggantikan refund/fraud (refund bertanggal transaksi hilang oleh settlement 11 Jan)",
     "file": "src/lib/integration/settlement-match.ts",

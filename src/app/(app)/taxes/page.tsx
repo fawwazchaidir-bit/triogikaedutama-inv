@@ -11,6 +11,9 @@ import { Badge } from "@/components/ui/badge";
 import { FilterBar, FilterField, filterInput } from "@/components/filter-bar";
 import { Table, TableWrap, Td, Th } from "@/components/ui/table";
 import { ExportLinks } from "@/components/export-links";
+import { getPkpStatus, getSalesReport, type PkpStatusDto, type SalesReport } from "@/server/services/pkp-status";
+import { PkpSwitchButton } from "@/components/pkp-forms";
+import { SALES_SOURCE_LABEL } from "@/lib/finance/pkp";
 import { PostTaxJournalButton, TaxPaymentButton, TaxProfileButton, TaxYearInputButton, WithholdingRefButton } from "@/components/tax-forms";
 import { can } from "@/lib/permissions";
 import { buildQuery } from "@/lib/invoice-can";
@@ -22,8 +25,8 @@ import { cn } from "@/lib/cn";
 export const metadata: Metadata = { title: "Pajak" };
 export const dynamic = "force-dynamic";
 
-const TABS = ["ringkasan", "ppn", "pph23", "pph-badan", "setoran"] as const;
-const LABEL: Record<(typeof TABS)[number], string> = { ringkasan: "Ringkasan", ppn: "PPN", pph23: "PPh dipotong pelanggan", "pph-badan": "Estimasi PPh badan", setoran: "Setoran pajak" };
+const TABS = ["ringkasan", "ppn", "pph23", "pph-badan", "setoran", "penjualan"] as const;
+const LABEL: Record<(typeof TABS)[number], string> = { ringkasan: "Ringkasan", ppn: "PPN", pph23: "PPh dipotong pelanggan", "pph-badan": "Estimasi PPh badan", setoran: "Setoran pajak", penjualan: "Penjualan & PKP" };
 const schema = z.object({ tab: z.enum(TABS).default("ringkasan"), from: isoDate.optional(), to: isoDate.optional(), year: z.coerce.number().int().optional(), month: z.coerce.number().int().min(1).max(12).optional() });
 const R = (n: number) => formatRupiah(n, "PLAIN");
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -52,12 +55,14 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
   const [overview, accrualVat] = await Promise.all([getTaxOverview(user), getAccrualVatBalanceToday(user)]);
   const prof = overview.profile;
   let error: string | null = null;
+  let pkp: PkpStatusDto | null = null, sales: SalesReport | null = null;
   let vat = null, reg = null, corp = null, payments = null, vatAccrual: AccrualVatSummary | null = null, vatAccrualError: string | null = null;
   try {
     if (f.tab === "ppn") { vat = await getVatSummary(user, { from, to }); if (accrualVat.startDate) { try { vatAccrual = await getAccrualVatSummary(user, { from: vat.from, to: vat.to }); } catch (e) { if (e instanceof AppError) vatAccrualError = e.message; else throw e; } } }
     else if (f.tab === "pph23") reg = await getWithholdingRegister(user, { from, to });
     else if (f.tab === "pph-badan") corp = await getCorporateTax(user, { year, month: f.month ?? (prof.regime === "FINAL" ? Number(today.slice(5, 7)) : undefined) });
     else if (f.tab === "setoran") payments = await listTaxPayments(user);
+    else if (f.tab === "penjualan") [pkp, sales] = await Promise.all([getPkpStatus(user), getSalesReport(user, { year })]);
   } catch (e) { if (e instanceof AppError) error = e.message; else throw e; }
 
   const tab = (id: (typeof TABS)[number]) => (
@@ -88,7 +93,7 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
           <Card>
             <CardHeader title="Profil pajak" description="Diisi Administrator. Sistem tidak mengasumsikan tarif atau aturan pajak." />
             <dl className="grid gap-3 px-5 py-4 text-sm sm:grid-cols-3">
-              <div><dt className="text-muted">Status PKP</dt><dd className="font-medium">{prof.isPkp ? "PKP" : "Bukan PKP / belum diisi"}</dd></div>
+              <div><dt className="text-muted">Status PKP (saklar)</dt><dd className="font-medium">{prof.isPkp ? "PKP" : "Bukan PKP"}</dd></div>
               <div><dt className="text-muted">Rezim PPh badan</dt><dd className="font-medium">{prof.regime === "NONE" ? "Tidak dihitung" : prof.regime === "GENERAL" ? "Tarif umum (tahunan)" : "PPh final (bulanan)"}</dd></div>
               <div><dt className="text-muted">Tarif</dt><dd className="font-medium">{prof.rateBps === null ? "—" : `${(prof.rateBps / 100).toFixed(2)}%`}</dd></div>
             </dl>
@@ -107,7 +112,7 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
 
       {vat && (
         <Card>
-          <CardHeader title="Rekap PPN keluaran" description={`${formatDateLong(vat.from)} – ${formatDateLong(vat.to)}${vat.isPkp ? "" : " · profil belum menandai PKP"}`} actions={<ExportLinks base="/api/finance/taxes/vat" params={{ from, to }} size="sm" />} />
+          <CardHeader title="Rekap PPN keluaran" description={`${formatDateLong(vat.from)} – ${formatDateLong(vat.to)}${vat.isPkp ? "" : " · saklar: bukan PKP pada tanggal akhir"}`} actions={<ExportLinks base="/api/finance/taxes/vat" params={{ from, to }} size="sm" />} />
           <TableWrap>
             <Table>
               <thead><tr><Th>Masa</Th><Th align="right">Invoice ber-PPN</Th><Th align="right">DPP (invoice)</Th><Th align="right">PPN (invoice)</Th><Th align="right">PPN diterima kas</Th><Th align="right">Disetor</Th><Th align="right">Penyesuaian</Th><Th align="right">Utang PPN akhir</Th></tr></thead>
@@ -228,6 +233,65 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
           )}
         </Card>
       )}
+      {pkp && sales && <SalesAndPkp pkp={pkp} sales={sales} canSwitch={can(user.role, "tax:manage")} />}
+    </div>
+  );
+}
+
+const pct = (bps: number) => `${(bps / 100).toFixed(2).replace(".", ",")}%`;
+
+/** LMS-F7 (#129): saklar status PKP manual, indikator omzet vs Rp4,8 M (informasi saja), dan laporan Penjualan bulanan di samping Pendapatan Diakui. */
+function SalesAndPkp({ pkp, sales, canSwitch }: { pkp: PkpStatusDto; sales: SalesReport; canSwitch: boolean }) {
+  const ind = sales.indicator;
+  const cur = pkp.current;
+  return (
+    <div className="space-y-4" data-testid="sales-pkp">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label={`Omzet ${sales.year} s.d. ${formatDateShort(sales.asOf)} (estimasi manajemen)`} value={R(ind.amount)} hint={`${pct(ind.bps)} dari batas ${R(ind.threshold)}`} tone={ind.level === "normal" ? undefined : "warn"} />
+        <Stat label="Batas peringatan 80%" value={R(ind.warnAt)} hint={ind.level === "normal" ? `Sisa ke batas PKP ${R(ind.remaining)}` : "Peringatan aktif — mulai konsultasi pajak (#129)"} tone={ind.level === "normal" ? undefined : "warn"} />
+        <Stat label="Status PKP (saklar)" value={pkp.inForce ? "PKP" : "Bukan PKP"} hint={cur ? `Berlaku sejak ${formatDateLong(cur.effectiveDate)}` : "Garis dasar belum dicatat — mengikuti profil pajak lama"} tone={pkp.inForce ? "warn" : undefined} />
+      </div>
+      {ind.level !== "normal" && (
+        <Notice tone="warn">Omzet tahun berjalan {ind.level === "over" ? "sudah melewati" : "sudah mencapai 80% dari"} batas pengusaha kecil Rp4,8 M. Ini informasi saja: sistem tidak mengubah status PKP. Bahas dengan konsultan pajak (Nur Sahbir Khan) dan catat status PKP di sini bila sudah dikukuhkan (#129).</Notice>
+      )}
+      {(pkp.integrationInvoicesWithoutVatSincePkp ?? 0) > 0 && <Notice tone="warn">Ada {pkp.integrationInvoicesWithoutVatSincePkp} invoice web/LMS tanpa PPN yang terbit bertanggal sejak status PKP berlaku ({cur ? formatDateLong(cur.effectiveDate) : "-"}). Sistem tidak mengubahnya; tinjau bersama akuntan/konsultan pajak (mis. perubahan PKP dicatat mundur).</Notice>}
+      <Card>
+        <CardHeader title="Saklar status PKP" description="Diubah manual oleh Administrator dengan tanggal berlaku; tidak pernah otomatis. Selama PKP berlaku, pesanan web dan checkout LMS masuk kotak Pengecualian (#110, #129)."
+          actions={canSwitch ? <PkpSwitchButton currentIsPkp={cur?.isPkp ?? null} today={pkp.asOf} /> : undefined} />
+        {pkp.history.length === 0 ? <p className="px-5 py-4 text-sm text-muted">Belum ada perubahan status PKP yang dicatat.</p> : (
+          <TableWrap>
+            <Table>
+              <thead><tr><Th>#</Th><Th>Status</Th><Th>Berlaku sejak</Th><Th>Alasan</Th><Th>Dicatat oleh</Th></tr></thead>
+              <tbody>
+                {pkp.history.map((h) => (
+                  <tr key={h.seq}><Td>{h.seq}</Td><Td>{h.isPkp ? <Badge tone="blue">PKP</Badge> : <Badge>Bukan PKP</Badge>}{h.effectiveDate > pkp.asOf && <Badge className="ml-1">Akan berlaku</Badge>}</Td><Td>{formatDateLong(h.effectiveDate)}</Td><Td>{h.reason}</Td><Td>{h.createdByName}</Td></tr>
+                ))}
+              </tbody>
+            </Table>
+          </TableWrap>
+        )}
+      </Card>
+      <FilterBar action="/taxes" resetHref="/taxes?tab=penjualan">
+        <input type="hidden" name="tab" value="penjualan" />
+        <FilterField label="Tahun"><input type="number" name="year" defaultValue={sales.year} min={2000} max={2200} className={filterInput} /></FilterField>
+      </FilterBar>
+      <Card>
+        <CardHeader title={`Penjualan bulanan ${sales.year} — estimasi manajemen`} description="Estimasi manajemen (#139), definisi sementara sampai dikonfirmasi konsultan pajak: invoice yang pernah terbit, di luar PPN, menurut tanggal invoice (web/LMS: tanggal dibayar); pembatalan dikurangkan pada tanggal batalnya dan nota kredit pada tanggalnya, sehingga bulan lampau tidak berubah. Pendapatan diakui = buku akrual (4-1xxx neto)." />
+        <TableWrap>
+          <Table>
+            <thead><tr><Th>Bulan</Th><Th align="right">{SALES_SOURCE_LABEL.manual}</Th><Th align="right">{SALES_SOURCE_LABEL.web}</Th><Th align="right">{SALES_SOURCE_LABEL.lms}</Th><Th align="right">Pembatalan</Th><Th align="right">Nota kredit</Th><Th align="right">Penjualan neto</Th><Th align="right">Pendapatan diakui</Th></tr></thead>
+            <tbody>
+              {sales.rows.map((r) => (
+                <tr key={r.month}><Td>{MONTHS[Number(r.month.slice(5)) - 1]} {r.month.slice(0, 4)}</Td><Td align="right">{R(r.bySource.manual)}</Td><Td align="right">{R(r.bySource.web)}</Td><Td align="right">{R(r.bySource.lms)}</Td><Td align="right">{R(-r.cancellations)}</Td><Td align="right">{R(-r.creditNotes)}</Td><Td align="right" className="font-medium">{R(r.net)}</Td><Td align="right">{r.recognized === null ? "—" : R(r.recognized)}</Td></tr>
+              ))}
+              <tr className="border-t-2 border-ink/30 font-semibold"><Td>Total</Td><Td align="right">{R(sales.total.bySource.manual)}</Td><Td align="right">{R(sales.total.bySource.web)}</Td><Td align="right">{R(sales.total.bySource.lms)}</Td><Td align="right">{R(-sales.total.cancellations)}</Td><Td align="right">{R(-sales.total.creditNotes)}</Td><Td align="right">{R(sales.total.net)}</Td><Td align="right">{sales.total.recognized === null ? "—" : R(sales.total.recognized)}</Td></tr>
+            </tbody>
+          </Table>
+        </TableWrap>
+        {sales.recognizedError && <p className="border-t border-line px-5 py-3 text-xs text-muted">Pendapatan diakui tidak dapat ditampilkan: {sales.recognizedError}</p>}
+        {!sales.accrualStartDate && <p className="border-t border-line px-5 py-3 text-xs text-muted">Buku akrual belum aktif: kolom Pendapatan diakui kosong.</p>}
+      </Card>
+      <Notice tone="info">Estimasi manajemen, bukan SPT. Perlakuan PPN setelah PKP (dibebaskan atau tidak, faktur kode 08) menunggu saran konsultan pajak (#129(c)).</Notice>
     </div>
   );
 }

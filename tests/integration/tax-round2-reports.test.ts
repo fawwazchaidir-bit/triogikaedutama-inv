@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { recordPkpStatusChange } from "@/server/services/pkp-status";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
@@ -33,12 +34,15 @@ const d = (m: number, day: number) => `${YEAR}-${String(m).padStart(2, "0")}-${S
 const inv = async (date: string, opts: { qty?: number; taxed?: boolean } = {}) =>
   issueInvoice(fx.finance, (await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: date, paymentTermDays: 30, lines: [{ ...demiChefInput(fx).lines[0]!, quantity: opts.qty ?? 7, taxConfigId: opts.taxed ? fx.ppnId : null }] }))).id);
 const net = async () => Object.fromEntries((await getTrialBalance(fx.finance, { to: today })).rows.map((r) => [r.code, r.net]));
-const profile = (o: Record<string, unknown>) => updateTaxProfile(fx.admin, { isPkp: true, regime: "NONE", rateBps: null, ...o });
+const profile = (o: Record<string, unknown>) => updateTaxProfile(fx.admin, { regime: "NONE", rateBps: null, ...o }); // [PKP-4, #149] tanpa isPkp: status PKP lewat saklar
 
 describe("profil pajak", () => {
   it("hanya Admin yang mengubah; tarif wajib untuk rezim aktif; batas 0–100%; tercatat di audit", async () => {
     expect(await getTaxProfile(fx.finance)).toEqual({ isPkp: false, regime: "NONE", rateBps: null });
-    expect((await err(updateTaxProfile(fx.finance, { isPkp: true, regime: "NONE", rateBps: null })))?.code).toBe("FORBIDDEN");
+    expect((await err(updateTaxProfile(fx.finance, { regime: "NONE", rateBps: null })))?.code).toBe("FORBIDDEN");
+    // [PKP-4, #149] status PKP tidak lagi diterima di profil pajak: 422 PKP_VIA_SWITCH_ONLY, tanpa audit dan tanpa mengubah company_settings
+    expect(await err(updateTaxProfile(fx.admin, { isPkp: true, regime: "NONE", rateBps: null }))).toMatchObject({ code: "VALIDATION", extra: { reason: "PKP_VIA_SWITCH_ONLY" }, fieldErrors: { isPkp: expect.any(String) } });
+    expect((await prisma.companySettings.findUniqueOrThrow({ where: { id: 1 } })).isPkp).toBe(false);
     expect((await err(profile({ regime: "GENERAL" })))?.code).toBe("VALIDATION");
     expect((await err(profile({ regime: "FINAL", rateBps: 10_001 })))?.code).toBe("VALIDATION");
     expect((await err(profile({ regime: "GENERAL", rateBps: -1 })))?.code).toBe("VALIDATION");
@@ -46,11 +50,12 @@ describe("profil pajak", () => {
     expect((await err(profile({ regime: "BEBAS", rateBps: 1 })))?.code).toBe("VALIDATION");
     await sql(`UPDATE company_settings SET "corporateTaxRegime" = 'NONE'`);
     await expect(sql(`UPDATE company_settings SET "corporateTaxRegime" = 'GENERAL', "corporateTaxRateBps" = NULL`)).rejects.toThrow(/company_settings_tax_profile/);
+    await recordPkpStatusChange(fx.admin, { isPkp: true, effectiveDate: "2000-01-01", reason: "Status PKP uji lewat saklar (#149)" });
     expect(await profile({ regime: "GENERAL", rateBps: 2200 })).toEqual({ isPkp: true, regime: "GENERAL", rateBps: 2200 });
     expect((await prisma.auditLog.findMany({ where: { action: "tax.profile" } })).length).toBe(1);
     expect(await getTaxProfile(fx.staff)).toEqual({ isPkp: true, regime: "GENERAL", rateBps: 2200 }); // staf: hanya-baca
-    expect((await err(updateTaxProfile(fx.staff, { isPkp: false, regime: "NONE", rateBps: null })))?.code).toBe("FORBIDDEN");
-    expect((await err(updateTaxProfile(fx.finance, { isPkp: false, regime: "NONE", rateBps: null })))?.code).toBe("FORBIDDEN"); // hanya Administrator
+    expect((await err(updateTaxProfile(fx.staff, { regime: "NONE", rateBps: null })))?.code).toBe("FORBIDDEN");
+    expect((await err(updateTaxProfile(fx.finance, { regime: "NONE", rateBps: null })))?.code).toBe("FORBIDDEN"); // hanya Administrator
   });
 });
 

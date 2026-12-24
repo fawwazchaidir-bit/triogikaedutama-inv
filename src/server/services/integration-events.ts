@@ -44,6 +44,11 @@ export interface RecordExceptionInput {
   error: AppError;
   /** Antrekan notifikasi push ke Finance/Administrator (bawaan ya). "Proses ulang" yang gagal lagi tidak perlu mengirim ulang. */
   notify?: boolean;
+  /**
+   * [LMS-F2] Sumber lain (checkout LMS): katalog alasan sendiri dan kunci invoice sendiri. Tanpa ini = perilaku web utama persis seperti sebelumnya.
+   * `reasonOf` = alasan yang dicatat (null = tidak dicatat); `label` = judul notifikasi; `invoiceKey` = kunci alami invoice untuk tautan.
+   */
+  source?: { reasonOf: (e: AppError) => string | null; label: (reason: string) => string; invoiceKey: { externalSource: string; externalRef: string } };
 }
 
 /** Batas transaksi penulisan: di atas batas penutupan buku (90 dtk, `periods.ts`) — menunggu penutupan yang sah tidak boleh membuat pengecualian hilang. */
@@ -56,12 +61,12 @@ const WRITE_TX_OPTIONS = { maxWait: 10_000, timeout: 120_000 } as const;
  *  • baris sudah ada → attempts + 1, alasan/pesan/badan/waktu terbaru; baris yang sudah ditutup (RESOLVED/DISMISSED) dibuka kembali karena
  *    ada penolakan baru atas ID yang sama (riwayat keputusan sebelumnya tetap ada di audit log).
  */
-export async function recordIntegrationException(db: PrismaClient, i: RecordExceptionInput): Promise<{ id: string; attempts: number; reason: ExceptionReason } | null> {
-  const reason = exceptionReasonOf(i.error);
+export async function recordIntegrationException(db: PrismaClient, i: RecordExceptionInput): Promise<{ id: string; attempts: number; reason: string } | null> {
+  const reason = i.source ? i.source.reasonOf(i.error) : exceptionReasonOf(i.error);
   if (!reason) return null;
   try {
     // Invoice pesanan ini (bila sudah ada, mis. OVERPAYMENT pada event kedua) untuk tautan di UI.
-    const invoice = await db.invoice.findUnique({ where: { externalSource_externalRef: { externalSource: "web-utama", externalRef: i.orderId } }, select: { id: true } });
+    const invoice = await db.invoice.findUnique({ where: { externalSource_externalRef: i.source?.invoiceKey ?? { externalSource: "web-utama", externalRef: i.orderId } }, select: { id: true } });
     const common = { orderId: i.orderId, reason, message: i.error.message, requestBody: toJson(i.requestBody), lastRequestId: i.requestId, ...(invoice ? { invoiceId: invoice.id } : {}) };
     // Tiap percobaan = transaksi sendiri (galat unik P2002 membatalkan transaksinya; pengulangan memulai yang baru). Kunci buku bersama diambil PERTAMA, sebelum baris disentuh.
     const write = () => db.$transaction(async (tx) => {
@@ -86,7 +91,7 @@ export async function recordIntegrationException(db: PrismaClient, i: RecordExce
     if (i.notify !== false) {
       await queueNotification(db, {
         category: "integration.exception", title: "Pengecualian integrasi baru",
-        body: `${EXCEPTION_REASONS[reason].label} — pesanan ${i.orderId.slice(0, 8)}`, // tanpa nama peserta/nominal
+        body: `${i.source ? i.source.label(reason) : EXCEPTION_REASONS[reason as ExceptionReason].label} — pesanan ${i.orderId.slice(0, 8)}`, // tanpa nama peserta/nominal
         url: "/integration-exceptions?status=OPEN", tag: "integration-exceptions",
         dedupeKey: `integration.exception:${event.id}:${event.attempts}`,
       }).catch((e: unknown) => console.error("[integration] notifikasi pengecualian gagal:", e));

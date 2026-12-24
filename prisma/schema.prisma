@@ -231,6 +231,7 @@ model User {
   clearingAccountsDesignated       IntegrationClearingAccount[]      @relation("ClearingAccountDesignatedBy")
   settlementBatchesImported        IntegrationSettlementBatch[]      @relation("SettlementBatchImportedBy")
   settlementReviewsMade            IntegrationSettlementReview[]     @relation("SettlementReviewedBy")
+  pkpStatusChanges                 PkpStatusChange[]                 @relation("PkpStatusChangedBy")
 
   @@map("users")
 }
@@ -1703,6 +1704,23 @@ model IntegrationSettlementReview {
 
   @@unique([paymentId, seq])
   @@map("integration_settlement_reviews")
+}
+
+/// LMS-F7 (#129(a)): saklar status PKP manual dengan tanggal berlaku. Append-only (trigger); hanya Administrator (trigger + layanan); tidak pernah diubah otomatis.
+/// Status PKP pada tanggal D = baris dengan `effectiveDate` <= D terbesar (seq terbesar bila tanggal sama).
+model PkpStatusChange {
+  seq           Int      @id
+  isPkp         Boolean
+  effectiveDate DateTime @db.Date
+  /// Alasan/dasar perubahan (>= 5 karakter, dijaga CHECK).
+  reason        String
+  createdById   String   @db.Uuid
+  createdAt     DateTime @default(now())
+
+  createdBy User @relation("PkpStatusChangedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([effectiveDate, seq])
+  @@map("pkp_status_changes")
 }
 
 // ───────────────────────────── Autentikasi dua langkah ─────────────────────────────

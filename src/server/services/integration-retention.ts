@@ -117,6 +117,18 @@ async function obscureEventsBatch(db: PrismaClient, cutoffIso: string, nowIso: s
                    (e."requestBody" #> '{registration,participant}')
                    || jsonb_build_object('name', ${RETENTION_PLACEHOLDER}::text, 'email', ${RETENTION_PLACEHOLDER}::text,
                                          'phone', ${RETENTION_PLACEHOLDER}::text, 'institution', ${RETENTION_PLACEHOLDER}::text))
+               -- [LMS-F2, #120] Badan penjualan LMS: pembeli (nama, email) dan perusahaan (nama, NPWP) dikaburkan; nominal, order_id, item, masa akses tetap.
+               WHEN e."requestBody" ->> 'source' = 'lms_checkout' OR e."requestBody" ->> '_lms' = 'true' THEN
+                 -- [LMS-R2] badan mentah: potongan teks _rawText ikut dikaburkan (operand kanan menang pada ||)
+                 jsonb_set(
+                   CASE WHEN jsonb_typeof(e."requestBody" -> 'buyer') = 'object' THEN
+                     jsonb_set(e."requestBody", '{buyer}', (e."requestBody" -> 'buyer') || jsonb_build_object('name', ${RETENTION_PLACEHOLDER}::text, 'email', ${RETENTION_PLACEHOLDER}::text))
+                   ELSE e."requestBody" END,
+                   '{company}',
+                   CASE WHEN jsonb_typeof(e."requestBody" -> 'company') = 'object' THEN
+                     (e."requestBody" -> 'company') || jsonb_build_object('name', ${RETENTION_PLACEHOLDER}::text, 'npwp', ${RETENTION_PLACEHOLDER}::text)
+                   ELSE coalesce(e."requestBody" -> 'company', 'null'::jsonb) END)
+                 || (CASE WHEN e."requestBody" ? '_rawText' THEN jsonb_build_object('_rawText', ${RETENTION_PLACEHOLDER}::text) ELSE '{}'::jsonb END)
                WHEN jsonb_typeof(e."requestBody") = 'object' THEN e."requestBody"
                ELSE '{}'::jsonb
              END,
