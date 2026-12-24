@@ -7,7 +7,7 @@ import { assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso } from "../json";
 import { formatRupiah } from "@/lib/finance/money";
-import { clearingEntryViolation, clearingOpeningViolation, clearingPaymentViolation, type ClearingFenceViolation, type ClearingPaymentChannel } from "@/lib/integration/clearing-fence";
+import { clearingEntryViolation, clearingOpeningViolation, clearingPaymentViolation, isClearingPaymentAllowed, type ClearingAccountRef, type ClearingFenceViolation, type ClearingPaymentChannel } from "@/lib/integration/clearing-fence";
 import { uuid } from "@/lib/validation/common";
 
 /**
@@ -62,9 +62,12 @@ import { uuid } from "@/lib/validation/common";
  *   (b) pembayaran invoice manual HANYA pada invoice asal website (`invoices.externalSource` terisi) — pelunasan yang belum otomatis (#143): `assertClearingPaymentAllowed`, dipanggil `recordPayment` (payments.ts)
  *       dan `assertDpDetails` (invoices.ts; DP saat diajukan/diterbitkan — invoice lokal tidak punya externalSource, jadi pada praktiknya ditolak), serta penahan "CLEARING_ACCOUNT_PAYMENT_NOT_WEB" pada pratinjau/simpan
  *       pengaitan akun pembayaran lama (`buildAllocationPreview`, payment-checks.ts);
- *   (c) saldo awal dan tanggal saldo awal tidak dapat diubah (nilai yang SAMA bukan perubahan): `assertClearingOpeningUnchanged`, dipanggil `updateCashAccount` (cash-accounts.ts).
- * TIDAK dipagari (teks keputusan): transfer (keluar, masuk, pembalikan), pembayaran dari mesin integrasi (`insertPaymentRowTx` lewat `recordWebPayment`), refund, pembalikan pembayaran, pembalikan entri kas
- * (`reverseEntryTx`; baris REVERSAL memperbaiki entri yang SUDAH sah). Pagar sengaja TIDAK dipasang di `requireMoneyAccount` karena fungsi itu dipakai bersama jalur mesin dan refund.
+ *   (c) saldo awal dan tanggal saldo awal tidak dapat diubah (nilai yang SAMA bukan perubahan): `assertClearingOpeningUnchanged`, dipanggil `updateCashAccount` (cash-accounts.ts);
+ *   (d) [R7-H1; keputusan CEO #155, melengkapi #145] refund (`refundPayment`, payments.ts) yang dibayar KELUAR dari akun penampung HANYA untuk invoice asal website: `assertClearingPaymentAllowed` jalur "REFUND",
+ *       dipanggil sesudah `requireMoneyAccount` (kunci akun FOR SHARE) seperti `recordPayment`; refund invoice lokal ditolak dengan pesan yang mengarahkan ke akun asal pembayaran. Refund khusus PPh (uang 0)
+ *       tidak mengeluarkan uang dari akun mana pun, jadi tidak dipagari.
+ * TIDAK dipagari (teks keputusan): transfer (keluar, masuk, pembalikan), pembayaran dari mesin integrasi (`insertPaymentRowTx` lewat `recordWebPayment`), pembalikan pembayaran, pembalikan entri kas
+ * (`reverseEntryTx`; baris REVERSAL memperbaiki entri yang SUDAH sah). Pagar sengaja TIDAK dipasang di `requireMoneyAccount` karena fungsi itu dipakai bersama jalur mesin; refund memanggilnya sendiri.
  * Galat: 422 VALIDATION, galat kolom yang sudah tampil pada formulir, `extra.reason` CLEARING_ACCOUNT_ENTRY_CATEGORY / CLEARING_ACCOUNT_PAYMENT_NOT_WEB / CLEARING_ACCOUNT_OPENING_LOCKED (bukan kode
  * Pengecualian); keputusan murni + pesan ada di `src/lib/integration/clearing-fence.ts`.
  * URUTAN KUNCI (READ COMMITTED; satu aturan bagi ketiga pagar): penanda dibaca SESUDAH kunci akun yang dipegang penulis — entri/pembayaran memegang baris `cash_accounts` FOR SHARE (`shareLockCashAccount` /
@@ -262,8 +265,11 @@ export async function assertClearingEntryAllowed(tx: Tx, a: { cashAccountId: str
   if (v) throw fenceError(v);
 }
 
-/** Bentuk masukan pagar (b): invoice yang dibayar (id + nomor + asalnya). */
-export interface ClearingPaymentInput { cashAccountId: string; invoice: { id: string; number: string | null; externalSource: string | null }; channel: ClearingPaymentChannel }
+/**
+ * Bentuk masukan pagar (b) dan refund (#155): invoice yang dibayar (id + nomor + asalnya). `originCashAccountId` hanya dibaca jalur "REFUND" (akun tempat pembayaran asal diterima; nama akun itu dicari
+ * HANYA bila refund ditolak, untuk pesan jalan keluar).
+ */
+export interface ClearingPaymentInput { cashAccountId: string; invoice: { id: string; number: string | null; externalSource: string | null }; channel: ClearingPaymentChannel; originCashAccountId?: string | null }
 
 /**
  * Pelanggaran aturan (b) bila akun `cashAccountId` adalah akun penampung dan invoicenya bukan asal website; `null` bila boleh. Dipakai `assertClearingPaymentAllowed` (menolak 422) dan pratinjau
@@ -271,13 +277,18 @@ export interface ClearingPaymentInput { cashAccountId: string; invoice: { id: st
  */
 export async function clearingPaymentHold(db: Tx | typeof prisma, a: ClearingPaymentInput): Promise<ClearingFenceViolation | null> {
   const mark = await clearingMark(db, a.cashAccountId);
-  return mark ? clearingPaymentViolation({ account: mark, invoice: a.invoice, channel: a.channel }) : null;
+  if (!mark) return null;
+  let origin: ClearingAccountRef | null = null;
+  if (a.channel === "REFUND" && a.originCashAccountId && a.originCashAccountId !== a.cashAccountId && !isClearingPaymentAllowed(a.invoice)) {
+    origin = await db.cashAccount.findUnique({ where: { id: a.originCashAccountId }, select: { id: true, name: true } });
+  }
+  return clearingPaymentViolation({ account: mark, invoice: a.invoice, channel: a.channel, origin });
 }
 
 /**
  * Pagar (b): pembayaran invoice MANUAL (`recordPayment`, DP saat diajukan/diterbitkan `assertDpDetails`) pada akun penampung hanya untuk invoice asal website (`externalSource` terisi).
- * Sengaja BUKAN di `requireMoneyAccount`: fungsi itu dipakai juga jalur mesin integrasi (`recordWebPayment`) dan refund, yang tidak dipagari. URUTAN KUNCI sama seperti `assertClearingEntryAllowed`:
- * panggil SESUDAH `requireMoneyAccount` (yang mengunci akun FOR SHARE) dalam transaksi yang sama.
+ * Sengaja BUKAN di `requireMoneyAccount`: fungsi itu dipakai juga jalur mesin integrasi (`recordWebPayment`), yang tidak dipagari; refund (R7-H1, #155) memanggil pagar ini sendiri (jalur "REFUND").
+ * URUTAN KUNCI sama seperti `assertClearingEntryAllowed`: panggil SESUDAH `requireMoneyAccount` (yang mengunci akun FOR SHARE) dalam transaksi yang sama.
  */
 export async function assertClearingPaymentAllowed(tx: Tx, a: ClearingPaymentInput): Promise<void> {
   const v = await clearingPaymentHold(tx, a);

@@ -12,7 +12,8 @@ import { formatRupiah } from "@/lib/finance/money";
  * `tests/integration/integration-clearing-fence.test.ts`; di sini seluruh tabel keputusan, bentuk galat, dan pesan dikunci agar mutan pada fungsi murni mati lewat assertion.
  *   (a) entri kas manual: HANYA uang MASUK 4-2100 atau uang KELUAR 6-1800 (selisih pencairan, #109);
  *   (b) pembayaran invoice manual: HANYA invoice asal website (`externalSource` terisi, #143);
- *   (c) saldo awal dan tanggal saldo awal tidak dapat diubah (nilai SAMA bukan perubahan).
+ *   (c) saldo awal dan tanggal saldo awal tidak dapat diubah (nilai SAMA bukan perubahan);
+ *   (R7-H1, keputusan CEO #155, melengkapi #145) refund yang dibayar KELUAR dari akun penampung: HANYA invoice asal website — jalur "REFUND" pada fungsi keputusan yang sama dengan (b).
  */
 const R = (n: number) => formatRupiah(n, "PLAIN"); // pemisah rupiah mengikuti pemformat resmi (bukan teks tulis tangan)
 const ACCT = { id: "11111111-1111-4111-8111-111111111111", name: "Midtrans (dalam penyelesaian)" };
@@ -88,7 +89,7 @@ describe("(b) pembayaran invoice manual", () => {
     clearingPaymentViolation({ account: ACCT, invoice: { id: "inv-1", number: over.number === undefined ? "00455" : over.number, externalSource: over.externalSource === undefined ? null : over.externalSource }, channel });
 
   it("invoice asal website → null untuk semua jalur", () => {
-    for (const channel of ["PAYMENT", "DOWN_PAYMENT", "ALLOCATION"] as const) expect(v(channel, { externalSource: "web-utama" }), channel).toBeNull();
+    for (const channel of ["PAYMENT", "DOWN_PAYMENT", "ALLOCATION", "REFUND"] as const) expect(v(channel, { externalSource: "web-utama" }), channel).toBeNull();
   });
 
   it.each([["PAYMENT", "cashAccountId"], ["ALLOCATION", "accountId"]] as const)("invoice lokal, jalur %s: alasan baku + galat pada kolom %s SAJA", (channel, field) => {
@@ -129,6 +130,62 @@ describe("(b) pembayaran invoice manual", () => {
     expect(x.message).toContain("invoice ini dibuat di sistem ini");
     expect(x.message).not.toContain("invoice null");
     expect((x.extra as { invoice: { number: null } }).invoice.number).toBeNull();
+  });
+});
+
+describe("refund dibayar keluar dari akun penampung (R7-H1; keputusan CEO #155, melengkapi #145)", () => {
+  const BANK = { id: "22222222-2222-4222-8222-222222222222", name: "BCA Operasional" };
+  const inv = (over: { number?: string | null; externalSource?: string | null } = {}) =>
+    ({ id: "inv-9", number: over.number === undefined ? "00901" : over.number, externalSource: over.externalSource === undefined ? null : over.externalSource });
+  const r = (over: { number?: string | null; externalSource?: string | null } = {}, origin?: { id: string; name: string } | null) =>
+    clearingPaymentViolation({ account: ACCT, invoice: inv(over), channel: "REFUND", origin });
+
+  it("invoice asal website → null (refund peserta web yang dipotong Midtrans tetap boleh), juga dengan akun asal diberikan", () => {
+    expect(r({ externalSource: "web-utama" })).toBeNull();
+    expect(r({ externalSource: "web-utama" }, BANK)).toBeNull();
+    expect(r({ externalSource: "x" })).toBeNull();
+  });
+
+  it.each([[null], [undefined], [""]] as const)("invoice lokal (externalSource=%j) → ditolak dengan alasan baku yang SAMA dengan pagar (b)", (externalSource) => {
+    const x = r({ externalSource: externalSource as string | null | undefined })!;
+    expect(x).not.toBeNull();
+    expect(x.reason).toBe(CLEARING_PAYMENT_NOT_WEB);
+    expect(x.reason).toBe("CLEARING_ACCOUNT_PAYMENT_NOT_WEB");
+  });
+
+  it("galat KOLOM hanya `cashAccountId` (kolom \"Dibayar dari\" pada dialog refund), mandiri: menyebut akun penampung, #155, #145, dan jalan keluar", () => {
+    const x = r({}, BANK)!;
+    expect(Object.keys(x.fieldErrors)).toEqual(["cashAccountId"]);
+    for (const part of [`"${ACCT.name}"`, "akun penampung payment gateway", "#155", "#145", `"${BANK.name}"`, "benar-benar mengeluarkan uang"]) expect(x.fieldErrors.cashAccountId, part).toContain(part);
+    expect(x.fieldErrors.cashAccountId!.length).toBeGreaterThan(80);
+  });
+
+  it("pesan MANDIRI: akun penampung, aturan refund, asal invoice, #108/#155/#145, dan petunjuk mengarah ke akun asal pembayaran", () => {
+    const m = r({}, BANK)!.message;
+    for (const part of [`Akun "${ACCT.name}"`, "akun penampung payment gateway", "#108", "keputusan CEO #155", "keputusan CEO #145", "refund yang dibayar KELUAR", "invoice asal website", "Midtrans", "invoice 00901 dibuat di sistem ini",
+      `akun asal pembayaran ("${BANK.name}")`, "bukan dari akun penampung"]) expect(m, part).toContain(part);
+  });
+
+  it("tanpa akun asal (null/undefined), atau akun asal = akun penampung itu sendiri: petunjuk umum tanpa nama akun asal (tidak mengarahkan ke akun penampung)", () => {
+    for (const origin of [null, undefined, ACCT]) {
+      const x = r({}, origin)!;
+      expect(x.message, String(origin?.name)).not.toContain("akun asal pembayaran (");
+      expect(x.message).toContain("akun tempat pembayaran asal diterima");
+      expect(x.fieldErrors.cashAccountId).not.toContain("akun asal pembayaran (");
+      expect((x.extra as { origin: unknown }).origin).toBeNull();
+    }
+  });
+
+  it("extra lengkap dan stabil: akun penampung, jalur REFUND, invoice (id, nomor, asal), dan akun asal bila ada", () => {
+    expect(r({}, BANK)!.extra).toEqual({ account: ACCT, channel: "REFUND", invoice: { id: "inv-9", number: "00901", externalSource: null }, origin: BANK });
+    expect(r({ number: null })!.extra).toEqual({ account: ACCT, channel: "REFUND", invoice: { id: "inv-9", number: null, externalSource: null }, origin: null });
+    expect(r({ number: null })!.message).toContain("invoice ini dibuat di sistem ini");
+  });
+
+  it("pesan refund TIDAK memakai redaksi pembayaran masuk (jalur lain tak berubah): tidak ada 'rekening bank tempat uang benar-benar masuk'", () => {
+    expect(r({}, BANK)!.message).not.toContain("pembayaran manual hanya");
+    expect(r({}, BANK)!.fieldErrors.cashAccountId).not.toContain("tempat uang benar-benar masuk");
+    expect(clearingPaymentViolation({ account: ACCT, invoice: inv(), channel: "PAYMENT" })!.fieldErrors.cashAccountId).toContain("tempat uang benar-benar masuk");
   });
 });
 

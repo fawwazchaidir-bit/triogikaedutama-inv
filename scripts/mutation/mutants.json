@@ -4817,15 +4817,15 @@
   },
   {
     "id": "R7-G3-blocks-refund",
-    "why": "R7-G3 (#145): pagar bocor ke refund: refund yang dibayar dari akun penampung diperlakukan sebagai pembayaran manual invoice lokal dan ditolak",
+    "why": "R7-G3/R7-H1 (#145, #155): pagar refund bocor ke refund WEB: invoice asal website diperlakukan seperti invoice lokal sehingga refund peserta web dari akun penampung ikut ditolak",
     "file": "src/server/services/payments.ts",
-    "find": "const settledOrig = BigInt(orig.amount) + BigInt(orig.withholdingAmount);",
-    "replace": "if (cashAccountId) await assertClearingPaymentAllowed(tx, { cashAccountId, invoice: { id: inv.id, number: inv.number, externalSource: null }, channel: \"PAYMENT\" });\n    const settledOrig = BigInt(orig.amount) + BigInt(orig.withholdingAmount);",
+    "find": "invoice: { id: inv.id, number: inv.number, externalSource: inv.externalSource }, channel: \"REFUND\"",
+    "replace": "invoice: { id: inv.id, number: inv.number, externalSource: null }, channel: \"REFUND\"",
     "targets": [
       {
         "project": "integration",
         "file": "tests/integration/integration-clearing-fence.test.ts",
-        "t": "tidak dipagari"
+        "t": "refund invoice WEB dibayar DARI akun penampung lolos"
       }
     ]
   },
@@ -5412,6 +5412,176 @@
         "project": "integration",
         "file": "tests/integration/integration-clearing-fence.test.ts",
         "t": "pembayaran invoice manual pada akun penampung"
+      }
+    ]
+  },
+  {
+    "id": "R7-H1-no-check-refund",
+    "why": "R7-H1 (#155): pagar refund dilepas dari `refundPayment` (panggilan dihapus) — refund invoice lokal dapat dibayar keluar dari akun penampung",
+    "file": "src/server/services/payments.ts",
+    "find": "await assertClearingPaymentAllowed(tx, { cashAccountId, invoice: { id: inv.id, number: inv.number, externalSource: inv.externalSource }, channel: \"REFUND\", originCashAccountId: orig.cashAccountId });",
+    "replace": "void 0;",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "refund invoice LOKAL dibayar DARI akun penampung ditolak"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "refund invoice lokal dibayar dari akun"
+      }
+    ]
+  },
+  {
+    "id": "R7-H1-refund-fence-zero-amount",
+    "why": "R7-H1 (#155): pagar refund juga menolak refund khusus PPh (uang 0) — padahal tidak ada uang yang keluar dari akun mana pun",
+    "file": "src/server/services/payments.ts",
+    "find": "if (input.amount > 0 && cashAccountId) {\n      await assertClearingPaymentAllowed",
+    "replace": "if (cashAccountId) {\n      await assertClearingPaymentAllowed",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "refund khusus PPh"
+      }
+    ]
+  },
+  {
+    "id": "R7-H1-refund-checks-origin-account",
+    "why": "R7-H1 (#155): pagar memeriksa akun ASAL pembayaran, bukan akun yang MEMBAYAR refund — refund dari akun penampung atas pembayaran bank lolos, refund dari bank atas pembayaran lama di penampung ditolak",
+    "file": "src/server/services/payments.ts",
+    "find": "assertClearingPaymentAllowed(tx, { cashAccountId, invoice: { id: inv.id, number: inv.number, externalSource: inv.externalSource }, channel: \"REFUND\"",
+    "replace": "assertClearingPaymentAllowed(tx, { cashAccountId: orig.cashAccountId ?? cashAccountId, invoice: { id: inv.id, number: inv.number, externalSource: inv.externalSource }, channel: \"REFUND\"",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "refund invoice LOKAL dibayar DARI akun penampung ditolak"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "yang diperiksa adalah akun yang MEMBAYAR"
+      }
+    ]
+  },
+  {
+    "id": "R7-H1-refund-channel-payment",
+    "why": "R7-H1 (#155): refund memakai jalur 'PAYMENT' — pesan dan extra memakai redaksi pembayaran masuk, bukan refund keluar",
+    "file": "src/server/services/payments.ts",
+    "find": "externalSource: inv.externalSource }, channel: \"REFUND\"",
+    "replace": "externalSource: inv.externalSource }, channel: \"PAYMENT\"",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "refund invoice LOKAL dibayar DARI akun penampung ditolak"
+      }
+    ]
+  },
+  {
+    "id": "R7-H1-refund-allowed-for-local",
+    "why": "R7-H1 (#155): fungsi keputusan meloloskan jalur REFUND untuk invoice lokal (refund dari akun penampung tidak pernah ditolak)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "if (a.channel === \"REFUND\") return clearingRefundViolation({ account: a.account, invoice: a.invoice, inv, origin: a.origin ?? null });",
+    "replace": "if (a.channel === \"REFUND\") return null;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "refund invoice LOKAL dibayar DARI akun penampung ditolak"
+      }
+    ]
+  },
+  {
+    "id": "R7-H1-refund-field-wrong",
+    "why": "R7-H1 (#155): galat kolom refund jatuh pada kolom yang tidak tampil di dialog refund (bukan 'Dibayar dari' = cashAccountId)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "cashAccountId: `\"${name}\" adalah akun penampung payment gateway: refund invoice",
+    "replace": "accountId: `\"${name}\" adalah akun penampung payment gateway: refund invoice",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "refund invoice LOKAL dibayar DARI akun penampung ditolak"
+      }
+    ]
+  },
+  {
+    "id": "R7-H1-refund-origin-same-account",
+    "why": "R7-H1 (#155): akun asal pembayaran yang SAMA dengan akun penampung disebut sebagai jalan keluar (petunjuk mengarah kembali ke akun penampung)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "const origin = a.origin && a.origin.id !== a.account.id ? a.origin : null;",
+    "replace": "const origin = a.origin ? a.origin : null;",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "yang diperiksa adalah akun yang MEMBAYAR"
+      }
+    ]
+  },
+  {
+    "id": "R7-H1-refund-reason-code",
+    "why": "R7-H1 (#155): refund ditolak dengan alasan baku pagar entri (bukan CLEARING_ACCOUNT_PAYMENT_NOT_WEB)",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "reason: CLEARING_PAYMENT_NOT_WEB, message, fieldErrors,\n    extra: { account: { id: a.account.id, name }, channel: \"REFUND\"",
+    "replace": "reason: CLEARING_ENTRY_CATEGORY, message, fieldErrors,\n    extra: { account: { id: a.account.id, name }, channel: \"REFUND\"",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "refund invoice LOKAL dibayar DARI akun penampung ditolak"
+      }
+    ]
+  },
+  {
+    "id": "R7-H1-refund-msg-no-155",
+    "why": "R7-H1 (#155): pesan refund tidak menyebut keputusan #155 (hanya #145) — pembaca tidak tahu dasar aturan refund",
+    "file": "src/lib/integration/clearing-fence.ts",
+    "find": "(keputusan CEO #155, yang melengkapi keputusan CEO #145)",
+    "replace": "(keputusan CEO #145)",
+    "targets": [
+      {
+        "project": "unit",
+        "file": "tests/unit/clearing-fence.test.ts"
+      },
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "refund invoice LOKAL dibayar DARI akun penampung ditolak"
+      }
+    ]
+  },
+  {
+    "id": "R7-H1-hold-no-origin-lookup",
+    "why": "R7-H1 (#155): nama akun asal pembayaran tidak pernah dicari — pesan penolakan refund tidak mengarahkan ke akun asal",
+    "file": "src/server/services/integration-clearing-accounts.ts",
+    "find": "if (a.channel === \"REFUND\" && a.originCashAccountId",
+    "replace": "if (a.channel !== \"REFUND\" && a.originCashAccountId",
+    "targets": [
+      {
+        "project": "integration",
+        "file": "tests/integration/integration-clearing-fence.test.ts",
+        "t": "refund invoice LOKAL dibayar DARI akun penampung ditolak"
       }
     ]
   }

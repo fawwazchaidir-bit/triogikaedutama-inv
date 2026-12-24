@@ -26,7 +26,9 @@ import { ROLE_PERMISSIONS, type Permission } from "@/lib/permissions";
  *   (a) entri kas manual HANYA berkategori 4-2100 (uang MASUK) atau 6-1800 (uang KELUAR) — selisih pencairan (#109);
  *   (b) pembayaran invoice manual HANYA pada invoice asal website (`invoices.externalSource` terisi) — pelunasan yang belum otomatis (#143); DP saat terbit mengikuti aturan yang sama;
  *   (c) saldo awal dan tanggal saldo awal tidak dapat diubah (nilai yang SAMA tidak dihitung perubahan; nama/catatan/default/aktif tetap bebas).
- * Transfer (keluar, masuk, pembalikan), pembayaran dari mesin integrasi, refund, dan pembalikan pembayaran/entri TIDAK dipagari.
+ * Transfer (keluar, masuk, pembalikan), pembayaran dari mesin integrasi, dan pembalikan pembayaran/entri TIDAK dipagari.
+ * R7-H1 (keputusan CEO #155, melengkapi #145): refund (`refundPayment`) yang dibayar KELUAR dari akun penampung HANYA untuk invoice asal website; refund invoice lokal ditolak (alasan baku yang sama,
+ * jalur "REFUND", galat kolom `cashAccountId`, pesan mengarah ke akun asal pembayaran). Refund khusus PPh (uang 0) tidak mengeluarkan uang dan tidak dipagari. Yang diperiksa adalah akun yang MEMBAYAR, bukan akun asal.
  *
  * Galat: 422 VALIDATION dengan galat KOLOM dan `extra.reason` stabil (CLEARING_ACCOUNT_ENTRY_CATEGORY / CLEARING_ACCOUNT_PAYMENT_NOT_WEB / CLEARING_ACCOUNT_OPENING_LOCKED); pesan
  * dan teks kolom MANDIRI (formulir menyembunyikan Notice atas bila ada galat kolom). Tanpa baris baru, tanpa audit, tanpa efek samping. Penanda dibaca SESUDAH kunci bersama akun
@@ -498,7 +500,7 @@ describe("(c) saldo awal dan tanggal saldo awal akun penampung tidak dapat diuba
 });
 
 // ═══════════════════════════ YANG TIDAK DIPAGARI ═══════════════════════════
-describe("tidak dipagari (keputusan #145): transfer, pembayaran mesin, refund, pembalikan pembayaran", () => {
+describe("tidak dipagari (keputusan #145): transfer, pembayaran mesin, pembalikan pembayaran; refund WEB dari akun penampung (#155)", () => {
   it("transfer MASUK (bank → penampung) dan KELUAR (penampung → bank) lolos, begitu pula pembalikan keduanya", async () => {
     const tin = await mustSucceed(createTransfer(fx.finance, { transferDate: D(5), fromAccountId: fx.bankAcctId, toAccountId: clearing, amount: 500_000 }), "transfer masuk ke akun penampung");
     const tout = await mustSucceed(createTransfer(fx.finance, { transferDate: D(4), fromAccountId: clearing, toAccountId: fx.bankAcctId, amount: 200_000 }), "transfer keluar dari akun penampung (pencairan ke bank)");
@@ -516,10 +518,12 @@ describe("tidak dipagari (keputusan #145): transfer, pembayaran mesin, refund, p
     for (const id of [a.paymentId, b.paymentId]) expect(await prisma.payment.findUniqueOrThrow({ where: { id } })).toMatchObject({ cashAccountId: clearing, externalSource: "web-utama" });
   });
 
-  it("refund dibayar DARI akun penampung lolos (refund memperbaiki pembayaran yang sudah sah)", async () => {
+  it("refund invoice WEB dibayar DARI akun penampung lolos (refund peserta web yang dipotong Midtrans; keputusan #155 hanya menolak invoice lokal), juga refund kedua", async () => {
     const { paymentId } = await webOrder();
     const r = await mustSucceed(refundPayment(fx.finance, paymentId, { amount: 100_000, refundDate: D(1), method: "Transfer", cashAccountId: clearing, confirmOpeningDate: true, reason: "Uji refund akun penampung R7-G3" }), "refund dari akun penampung");
     expect(r).toMatchObject({ entryType: "REFUND", cashAccountId: clearing });
+    const r2 = await mustSucceed(refundPayment(fx.finance, paymentId, { amount: 50_000, refundDate: D(1), method: "Transfer", cashAccountId: clearing, confirmOpeningDate: true, reason: "Uji refund kedua akun penampung R7-H1", reference: "RF-2" }), "refund kedua dari akun penampung");
+    expect(r2).toMatchObject({ entryType: "REFUND", cashAccountId: clearing });
   });
 
   it("pembalikan pembayaran (reversal) pada akun penampung lolos, juga untuk pembayaran manual invoice web", async () => {
@@ -532,6 +536,112 @@ describe("tidak dipagari (keputusan #145): transfer, pembayaran mesin, refund, p
   });
 });
 
+// ═══════════════════════════ REFUND KELUAR DARI AKUN PENAMPUNG (R7-H1; keputusan CEO #155) ═══════════════════════════
+/** Refund `amount` dibayar dari `account` (bawaan: akun penampung) atas pembayaran `paymentId`. */
+const refundOn = (paymentId: string, account: string | null, over: Record<string, unknown> = {}, actor: Actor = fx.finance) =>
+  refundPayment(actor, paymentId, { amount: 100_000, refundDate: D(1), method: "Transfer", cashAccountId: account, confirmOpeningDate: true, reason: "Uji refund akun penampung R7-H1", ...over });
+/** Pindahkan akun sebuah pembayaran ke `account` lewat SQL (meniru data LAMA sebelum pagar #145: pembayaran invoice lokal yang sudah tercatat di akun itu). */
+async function movePaymentTo(paymentId: string, account: string): Promise<void> {
+  await prisma.$executeRawUnsafe(`ALTER TABLE payments DISABLE TRIGGER USER`);
+  try { await prisma.$executeRawUnsafe(`UPDATE payments SET "cashAccountId" = '${account}' WHERE id = '${paymentId}'`); }
+  finally { await prisma.$executeRawUnsafe(`ALTER TABLE payments ENABLE TRIGGER USER`); }
+}
+const BANK_NAME = "Bank Mandiri";
+const refundRows = () => prisma.payment.count({ where: { entryType: "REFUND" } });
+
+describe("refund keluar dari akun penampung HANYA untuk invoice asal website (R7-H1; keputusan #155, melengkapi #145)", () => {
+  it("refund invoice LOKAL dibayar DARI akun penampung ditolak: alasan baku, galat kolom 'Dibayar dari', pesan mandiri mengarah ke akun asal pembayaran, tanpa efek samping", async () => {
+    const inv = await localInvoice();
+    const pay = await payOn(inv, fx.bankAcctId);
+    const e = await expectFence(() => refundOn(pay.id, clearing), R_PAY, ["cashAccountId"]);
+    expect(e.extra).toMatchObject({ channel: "REFUND", invoice: { id: inv, externalSource: null }, origin: { id: fx.bankAcctId, name: BANK_NAME } });
+    expect(e.message).toContain("keputusan CEO #155");
+    expect(e.message).toContain("refund yang dibayar KELUAR");
+    expect(e.message).toContain(`akun asal pembayaran ("${BANK_NAME}")`);
+    expect(e.fieldErrors!.cashAccountId).toContain("#155");
+    expect(e.fieldErrors!.cashAccountId).toContain(`akun asal pembayaran ("${BANK_NAME}")`);
+    expect(await refundRows()).toBe(0);
+    expect(await prisma.creditNote.count()).toBe(0);
+    expect(await prisma.payment.count({ where: { cashAccountId: clearing } })).toBe(0);
+  });
+
+  it("refund invoice lokal yang SAMA lolos bila dibayar dari akun asal (non-penampung) — pagar hanya menolak akun penampung; refund kedua dari akun lain juga lolos", async () => {
+    const inv = await localInvoice();
+    const pay = await payOn(inv, fx.bankAcctId);
+    await expectFence(() => refundOn(pay.id, clearing), R_PAY, ["cashAccountId"]);
+    const r = await mustSucceed(refundOn(pay.id, fx.bankAcctId), "refund dari akun asal");
+    expect(r).toMatchObject({ entryType: "REFUND", cashAccountId: fx.bankAcctId });
+    const kas = await mustSucceed(refundOn(pay.id, fx.cashAcctId, { amount: 50_000, reference: "RF-KAS" }), "refund dari akun kas lain");
+    expect(kas).toMatchObject({ entryType: "REFUND", cashAccountId: fx.cashAcctId });
+    expect(await refundRows()).toBe(2);
+  });
+
+  it("refund invoice lokal dengan `cancelInvoice` dari akun penampung ditolak seluruhnya: invoice tetap terbit, tidak ada refund/nota kredit", async () => {
+    const inv = await localInvoice();
+    const pay = await payOn(inv, fx.bankAcctId, 1_000_000);
+    await expectFence(() => refundOn(pay.id, clearing, { amount: 1_000_000, cancelInvoice: { reason: "Program dibatalkan (uji R7-H1)", createReplacement: false } }, fx.admin), R_PAY, ["cashAccountId"]);
+    expect((await prisma.invoice.findUniqueOrThrow({ where: { id: inv } })).status).toBe("ISSUED");
+    expect(await refundRows()).toBe(0);
+    expect(await prisma.creditNote.count()).toBe(0);
+  });
+
+  it("yang diperiksa adalah akun yang MEMBAYAR, bukan akun asal: pembayaran lokal LAMA yang tercatat di akun penampung dapat di-refund dari akun bank (lolos), tetapi tidak dari akun penampung (ditolak; tanpa nama akun asal yang sama)", async () => {
+    const inv = await localInvoice();
+    const pay = await payOn(inv, fx.bankAcctId);
+    await movePaymentTo(pay.id, clearing);
+    const e = await expectFence(() => refundOn(pay.id, clearing), R_PAY, ["cashAccountId"]);
+    expect((e.extra as { origin: unknown }).origin, "akun asal = akun penampung itu sendiri: tidak disebut sebagai jalan keluar").toBeNull();
+    expect(e.message).not.toContain("akun asal pembayaran (");
+    expect(e.message).toContain("akun tempat pembayaran asal diterima");
+    const ok = await mustSucceed(refundOn(pay.id, fx.bankAcctId), "refund pembayaran lama dari akun bank");
+    expect(ok).toMatchObject({ entryType: "REFUND", cashAccountId: fx.bankAcctId });
+  });
+
+  it("refund khusus PPh (uang 0, tanpa akun pembayar) atas pembayaran lokal LAMA di akun penampung TIDAK dipagari — tidak ada uang keluar dari akun itu", async () => {
+    const inv = await localInvoice();
+    const pay = await payOn(inv, fx.bankAcctId, 900_000, { withholdingAmount: 100_000 });
+    await movePaymentTo(pay.id, clearing);
+    const r = await mustSucceed(refundOn(pay.id, null, { amount: 0, withholdingAmount: 100_000, method: "Pembatalan bukti potong" }), "refund khusus PPh");
+    expect(r).toMatchObject({ entryType: "REFUND", amount: 0, cashAccountId: clearing });
+  });
+
+  it("pagar refund hanya berlaku pada akun yang BERTANDA: akun yang penandanya dicabut kembali bebas (refund invoice lokal lolos)", async () => {
+    const inv = await localInvoice();
+    const pay = await payOn(inv, fx.bankAcctId);
+    const acct = await fresh("Bekas penampung");
+    await designate(acct);
+    expect(await err(refundOn(pay.id, acct)), "selama bertanda: ditolak").toMatchObject({ code: "VALIDATION", status: 422, extra: { reason: R_PAY } });
+    await mustSucceed(revokeClearingAccount(fx.admin, acct, { reason: "Uji pencabutan penanda R7-H1" }), "cabut penanda");
+    const r = await mustSucceed(refundOn(pay.id, acct), "refund dari akun yang penandanya sudah dicabut");
+    expect(r).toMatchObject({ entryType: "REFUND", cashAccountId: acct });
+  });
+
+  it("pembalikan refund dan pembalikan pembayaran pada akun penampung tetap lolos (memperbaiki yang sudah sah)", async () => {
+    const { paymentId } = await webOrder();
+    const rf = await mustSucceed(refundOn(paymentId, clearing), "refund web dari akun penampung");
+    const rev = await mustSucceed(reversePayment(fx.finance, rf.id, { reason: "Uji pembalikan refund R7-H1" }), "pembalikan refund");
+    expect(rev).toMatchObject({ entryType: "REFUND_REVERSAL", cashAccountId: clearing });
+  });
+
+  it("peran (ROLE_PERMISSIONS): pemegang izin refund → 422 pada invoice lokal; yang tidak berhak → 403 (izin lebih dulu, bukan 422); pada invoice web pemegang izin lolos", async () => {
+    const local = await localInvoice();
+    const pay = await payOn(local, fx.bankAcctId);
+    for (const actor of rolesOf()) {
+      const before = await effects();
+      const e = await err(refundOn(pay.id, clearing, {}, actor));
+      if (has(actor, "payment:reverse")) expect(e, actor.role).toMatchObject({ code: "VALIDATION", status: 422, extra: { reason: R_PAY } });
+      else expect(e, actor.role).toMatchObject({ code: "FORBIDDEN", status: 403 });
+      expect(await effects()).toBe(before);
+    }
+    const { paymentId } = await webOrder();
+    for (const [i, actor] of rolesOf().entries()) {
+      const e = await err(refundOn(paymentId, clearing, { amount: 10_000 + i * 1_000, reference: `RF-${i}` }, actor));
+      if (has(actor, "payment:reverse")) expect(e, `${actor.role} pada invoice web`).toBeNull();
+      else expect(e, actor.role).toMatchObject({ code: "FORBIDDEN", status: 403 });
+    }
+  });
+});
+
 // ═══════════════════════════ BALAPAN DETERMINISTIK ═══════════════════════════
 describe("balapan deterministik × designateClearingAccount: penanda dibaca SESUDAH kunci bersama akun — tepat satu menang, tanpa 40001/40P01", () => {
   /** Penulis yang diuji: `prepare` menyiapkan data SEBELUM kunci audit ditahan (membuat invoice menulis audit, jadi tidak boleh dilakukan sesudahnya); `write` = aksi yang berlomba. */
@@ -540,8 +650,10 @@ describe("balapan deterministik × designateClearingAccount: penanda dibaca SESU
     { name: "entri kategori biasa 6-1200", prepare: async () => null, write: (x) => entry(fx.finance, { counterAccountId: c("6-1200"), direction: "OUT" }, x), asWriter: "CASH_ENTRY" },
     { name: "pembayaran invoice lokal", prepare: () => localInvoice(), write: (x, inv) => payOn(inv!, x), asWriter: "PAYMENT" },
     { name: "ubah saldo awal", prepare: async () => null, write: (x) => updateCashAccount(fx.admin, x, { openingBalance: 5_000_000 }), asWriter: "OPENING_BALANCE" },
+    // R7-H1 (#155): refund invoice lokal yang dibayar keluar dari akun X — kunci akun FOR SHARE lalu penanda dibaca, urutan yang sama dengan pembayaran manual.
+    { name: "refund invoice lokal dibayar dari akun", prepare: async () => (await payOn(await localInvoice(), fx.bankAcctId)).id, write: (x, paymentId) => refundOn(paymentId!, x), asWriter: "PAYMENT" },
   ];
-  const REASON_OF: Record<string, string> = { "entri kategori biasa 6-1200": R_ENTRY, "pembayaran invoice lokal": R_PAY, "ubah saldo awal": R_OPEN };
+  const REASON_OF: Record<string, string> = { "entri kategori biasa 6-1200": R_ENTRY, "pembayaran invoice lokal": R_PAY, "ubah saldo awal": R_OPEN, "refund invoice lokal dibayar dari akun": R_PAY };
   const stalledDesignate = async (x: string) => {
     const auditLock = await holdAudit();
     const d = track(outcome(designate(x)));

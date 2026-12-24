@@ -12,6 +12,10 @@ import { formatRupiah } from "@/lib/finance/money";
  * Mengapa: uang pelanggan web masuk ke akun penampung lewat mesin integrasi dan keluar lewat TRANSFER ke rekening bank; entri kas manual dan pembayaran manual lain di akun itu
  * mencampur saldo Midtrans "dalam penyelesaian" dengan uang lain, padahal #108 justru memisahkannya.
  *
+ * Lanjutan (R7-H1; keputusan CEO #155, melengkapi #145 — dicatat sesi audit di branch audit, BELUM di `main`): refund (`refundPayment`) yang dibayar KELUAR dari akun penampung hanya boleh untuk
+ * invoice asal website (`invoices.externalSource` terisi), mis. refund peserta web yang dipotong Midtrans; refund invoice LOKAL dari akun penampung ditolak dengan pesan yang mengarahkan ke akun asal
+ * pembayaran. Memakai fungsi keputusan yang SAMA dengan butir (b) (`clearingPaymentViolation`, jalur "REFUND") dan alasan baku yang sama; transfer, pembalikan, dan pembayaran mesin tetap tidak dibatasi.
+ *
  * Bentuk galat (mengikuti pola R7-G1 `COA_USED_BY_CLEARING_ACCOUNT`): 422 VALIDATION dengan galat KOLOM + `extra.reason` stabil (BUKAN salah satu kode alasan kotak Pengecualian integrasi).
  * Pesan dan teks kolom MANDIRI — formulir Entri kas, Akun kas & bank, dan Setoran pajak menyembunyikan Notice atas bila ada galat kolom, jadi teks kolomnya sendiri menyebut akun
  * penampung, aturannya, dan jalan keluarnya. Kolom yang dipakai adalah kolom yang SUDAH tampil pada formulir: entri → `counterAccountId` (Kategori) dan `cashAccountId` (Akun kas/bank/"Dibayar dari";
@@ -31,8 +35,8 @@ export const CLEARING_PAYMENT_NOT_WEB = "CLEARING_ACCOUNT_PAYMENT_NOT_WEB";
 export const CLEARING_OPENING_LOCKED = "CLEARING_ACCOUNT_OPENING_LOCKED";
 export type ClearingFenceReason = typeof CLEARING_ENTRY_CATEGORY | typeof CLEARING_PAYMENT_NOT_WEB | typeof CLEARING_OPENING_LOCKED;
 
-/** Jalur pencatat pembayaran manual: pembayaran biasa, DP saat diajukan/diterbitkan, atau pengaitan akun pembayaran lama (alokasi). */
-export type ClearingPaymentChannel = "PAYMENT" | "DOWN_PAYMENT" | "ALLOCATION";
+/** Jalur pencatat pembayaran manual: pembayaran biasa, DP saat diajukan/diterbitkan, pengaitan akun pembayaran lama (alokasi), atau refund yang dibayar keluar dari akun (R7-H1, #155). */
+export type ClearingPaymentChannel = "PAYMENT" | "DOWN_PAYMENT" | "ALLOCATION" | "REFUND";
 
 export interface ClearingAccountRef { id: string; name: string }
 export interface ClearingFenceViolation {
@@ -77,20 +81,23 @@ export function clearingEntryViolation(a: { account: ClearingAccountRef; directi
 
 // ───────────────────────────── (b) pembayaran invoice manual ─────────────────────────────
 
-/** Aturan (b): hanya invoice asal website (`invoices.externalSource` terisi). Invoice yang dibuat di sistem ini (externalSource kosong) → tidak sah. */
+/** Aturan (b) dan refund (#155): hanya invoice asal website (`invoices.externalSource` terisi). Invoice yang dibuat di sistem ini (externalSource kosong) → tidak sah. */
 export function isClearingPaymentAllowed(a: { externalSource: string | null | undefined }): boolean {
   return typeof a.externalSource === "string" && a.externalSource.length > 0;
 }
 
 /** Kolom galat per jalur. DOWN_PAYMENT = "" sengaja: TANPA galat kolom (lihat komentar kepala berkas), pesan DP tampil lewat `message`. */
-const FIELD_OF: Record<ClearingPaymentChannel, string> = { PAYMENT: "cashAccountId", DOWN_PAYMENT: "", ALLOCATION: "accountId" };
+const FIELD_OF: Record<ClearingPaymentChannel, string> = { PAYMENT: "cashAccountId", DOWN_PAYMENT: "", ALLOCATION: "accountId", REFUND: "cashAccountId" };
 
 export function clearingPaymentViolation(a: {
   account: ClearingAccountRef; invoice: { id: string; number: string | null; externalSource: string | null }; channel: ClearingPaymentChannel;
+  /** Hanya jalur REFUND: akun tempat pembayaran asal diterima (bila diketahui dan BUKAN akun penampung itu sendiri) — disebut dalam pesan sebagai jalan keluar. */
+  origin?: ClearingAccountRef | null;
 }): ClearingFenceViolation | null {
   if (isClearingPaymentAllowed({ externalSource: a.invoice.externalSource })) return null;
   const name = a.account.name;
   const inv = a.invoice.number ? `invoice ${a.invoice.number}` : "invoice ini";
+  if (a.channel === "REFUND") return clearingRefundViolation({ account: a.account, invoice: a.invoice, inv, origin: a.origin ?? null });
   const what = a.channel === "DOWN_PAYMENT" ? "Down Payment (DP) yang dibukukan saat invoice diterbitkan" : a.channel === "ALLOCATION" ? "pengaitan pembayaran lama ke akun" : "pembayaran manual";
   const message = `Akun "${name}" adalah akun penampung payment gateway (keputusan CEO #108): ${what} hanya boleh pada invoice asal website — pelunasan yang belum otomatis (keputusan #143) — `
     + `sedangkan ${inv} dibuat di sistem ini. Pencatatan seperti ini mencampur saldo Midtrans dengan uang lain, jadi ditolak (keputusan CEO #145). `
@@ -104,6 +111,30 @@ export function clearingPaymentViolation(a: {
   return {
     reason: CLEARING_PAYMENT_NOT_WEB, message, fieldErrors,
     extra: { account: { id: a.account.id, name }, channel: a.channel, invoice: { id: a.invoice.id, number: a.invoice.number, externalSource: a.invoice.externalSource } },
+  };
+}
+
+/**
+ * Refund (R7-H1; keputusan CEO #155): pesan dan galat kolom untuk refund invoice LOKAL yang dibayar keluar dari akun penampung. Dipanggil `clearingPaymentViolation` (jalur "REFUND"). Teksnya MANDIRI
+ * (kolom "Dibayar dari" pada dialog refund menampilkan galat kolom `cashAccountId`), menyebut #155 dan #145, dan mengarahkan ke akun asal pembayaran bila diketahui.
+ */
+function clearingRefundViolation(a: {
+  account: ClearingAccountRef; invoice: { id: string; number: string | null; externalSource: string | null }; inv: string; origin: ClearingAccountRef | null;
+}): ClearingFenceViolation {
+  const name = a.account.name;
+  const origin = a.origin && a.origin.id !== a.account.id ? a.origin : null;
+  const jalanKeluar = origin
+    ? `Bayarkan refund dari akun asal pembayaran ("${origin.name}") atau rekening kas/bank lain yang benar-benar mengeluarkan uang, bukan dari akun penampung.`
+    : `Bayarkan refund dari rekening kas/bank yang benar-benar mengeluarkan uang (mis. akun tempat pembayaran asal diterima), bukan dari akun penampung.`;
+  const message = `Akun "${name}" adalah akun penampung payment gateway (keputusan CEO #108): refund yang dibayar KELUAR dari akun ini hanya boleh untuk invoice asal website — refund peserta web yang dipotong Midtrans — `
+    + `sedangkan ${a.inv} dibuat di sistem ini. Refund seperti ini mencampur saldo Midtrans dengan uang lain, jadi ditolak (keputusan CEO #155, yang melengkapi keputusan CEO #145). ${jalanKeluar}`;
+  const fieldErrors: Record<string, string> = {
+    cashAccountId: `"${name}" adalah akun penampung payment gateway: refund invoice yang dibuat di sistem ini tidak boleh dibayar dari sini (keputusan CEO #155, melengkapi #145). `
+      + (origin ? `Pilih akun asal pembayaran ("${origin.name}") atau rekening lain yang benar-benar mengeluarkan uang.` : `Pilih rekening kas/bank yang benar-benar mengeluarkan uang.`),
+  };
+  return {
+    reason: CLEARING_PAYMENT_NOT_WEB, message, fieldErrors,
+    extra: { account: { id: a.account.id, name }, channel: "REFUND", invoice: { id: a.invoice.id, number: a.invoice.number, externalSource: a.invoice.externalSource }, origin: origin ? { id: origin.id, name: origin.name } : null },
   };
 }
 
