@@ -5267,8 +5267,8 @@
     "id": "R7-G3-fence-all-accounts-payment",
     "why": "R7-G3 (#145): pagar (b) menolak pembayaran manual invoice lokal pada SEMUA akun (akun biasa diperlakukan seperti penampung)",
     "file": "src/server/services/integration-clearing-accounts.ts",
-    "find": "return mark ? clearingPaymentViolation({ account: mark, invoice: a.invoice, channel: a.channel }) : null;",
-    "replace": "return clearingPaymentViolation({ account: mark ?? { id: a.cashAccountId, name: \"x\" }, invoice: a.invoice, channel: a.channel });",
+    "find": "const mark = await clearingMark(db, a.cashAccountId);\n  if (!mark) return null;",
+    "replace": "const mark = (await clearingMark(db, a.cashAccountId)) ?? { id: a.cashAccountId, name: \"x\" };",
     "targets": [
       {
         "project": "integration",
