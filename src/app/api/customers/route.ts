@@ -6,6 +6,7 @@ import { createCustomer, listCustomers } from "@/server/services/customers";
 const query = z.object({
   q: z.string().max(100).optional(),
   status: z.enum(["active", "archived", "all"]).optional(),
+  source: z.enum(["manual", "web", "all"]).optional(),
   page: z.coerce.number().int().min(1).optional(),
   pageSize: z.coerce.number().int().min(1).max(100).optional(),
 });

@@ -6,6 +6,9 @@ import { ROLE_PERMISSIONS, type Permission, type Role } from "./permissions";
  *    tagihan pemasok menunggu — WP-11).
  *  • Staf Administrasi Keuangan → hasil keputusan atas pekerjaannya (invoice dikembalikan/terbit, pengajuan disetujui/ditolak).
  *  • Administrator → peringatan keamanan (akun terkunci).
+ *  • Finance Manager dan Administrator → pengecualian integrasi (pembayaran peserta dari web utama yang ditolak aturan pembukuan).
+ *  • Administrator (pelaksana) dan Finance Manager (cadangan) → ringkasan harian pencocokan settlement Midtrans: pembayaran web belum dicocokkan > 2 hari dan selisih settlement
+ *    (keputusan #113, #117; ditentukan IZIN `integration:settlement`, bukan nama orang).
  *  • Semua peran yang boleh melihat invoice & pembayaran → ringkasan jatuh tempo harian.
  * Isi push sengaja ringkas (tanpa data keuangan rinci); rincian dibuka lewat tautan setelah masuk.
  */
@@ -18,6 +21,8 @@ export const NOTIFICATION_CATEGORIES = [
   { id: "invoice.issued", label: "Invoice Anda diterbitkan", description: "Invoice yang Anda ajukan sudah disetujui dan bernomor.", permission: "invoice:submit" },
   { id: "entry.decided", label: "Pengajuan Anda diputuskan", description: "Pengeluaran / penerimaan yang Anda ajukan disetujui atau ditolak.", permission: "expense:record" },
   { id: "security.lockout", label: "Akun terkunci (keamanan)", description: "Seorang pengguna terkunci sementara karena percobaan masuk yang gagal berulang.", permission: "user:manage" },
+  { id: "integration.exception", label: "Pengecualian integrasi baru", description: "Pembayaran peserta dari web utama ditolak oleh aturan pembukuan (mis. buku ditutup, penomoran belum dikonfirmasi) dan perlu ditangani.", permission: "integration:exceptions" },
+  { id: "integration.settlement", label: "Pencocokan settlement Midtrans (ringkasan harian)", description: "Satu notifikasi pada hari kerja bila ada pembayaran web yang belum dicocokkan dengan laporan settlement Midtrans lebih dari 2 hari, atau ada selisih settlement yang belum ditinjau.", permission: "integration:settlement" },
   { id: "overdue.digest", label: "Ringkasan invoice jatuh tempo (harian)", description: "Satu notifikasi pada hari kerja bila ada invoice jatuh tempo yang belum lunas.", permission: "payment:view" },
 ] as const satisfies readonly { id: string; label: string; description: string; permission: Permission }[];
 

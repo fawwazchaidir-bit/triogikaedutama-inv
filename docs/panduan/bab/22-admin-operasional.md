@@ -63,5 +63,6 @@ Catatan penting:
 ## Tips & Kesalahan Umum
 
 - Jadwalkan `db:reconcile` harian dan tindak lanjuti setiap hasil tidak nol.
+- Bila integrasi website dipakai, jadwalkan juga `db:integration-retention` harian (Bab {{ref:20.8}}). Berbeda dengan ketiga alat di Bagian 22.3, alat ini **mengubah** data — mengaburkan data pribadi peserta pada pengecualian yang sudah lama ditutup (keputusan #120) — dan wajib berjalan sebelum go-live integrasi.
 - Jangan memperbaiki angka lewat SQL langsung; semua koreksi lewat aplikasi agar tercatat di audit log.
 - Uji pemulihan cadangan secara berkala; cadangan yang tidak pernah diuji belum tentu dapat dipulihkan.

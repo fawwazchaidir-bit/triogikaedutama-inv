@@ -45,7 +45,7 @@ Semua halaman memiliki kerangka yang sama. **Menu yang tampil mengikuti peran An
 Berisi antrean pekerjaan sesuai peran, misalnya *invoice dikembalikan* untuk diperbaiki dan *invoice jatuh tempo*.
 <!--/role-->
 <!--role:FINANCE,ADMIN-->
-Berisi antrean pekerjaan sesuai peran, misalnya *invoice menunggu verifikasi*, pengeluaran *menunggu persetujuan*, *pembalikan perlu klasifikasi*, serta *invoice jatuh tempo*.
+Berisi antrean pekerjaan sesuai peran, misalnya *invoice menunggu verifikasi*, pengeluaran *menunggu persetujuan*, *pembalikan perlu klasifikasi*, *pengecualian integrasi menunggu penanganan* (pembayaran peserta dari website yang ditolak aturan pembukuan — Bab {{ref:29}}), serta *invoice jatuh tempo*.
 <!--/role--> Klik butirnya untuk langsung membuka daftar yang sudah terfilter. **Titik merah** artinya ada yang perlu ditindak.
 
 {{fig:shell-bell}}
@@ -151,12 +151,12 @@ Yang perlu diketahui:
 {{fig:notif-staf}}
 <!--/role-->
 <!--role:FINANCE-->
-**Yang akan Anda terima:** *Invoice menunggu verifikasi* (ada pengajuan staf yang perlu diperiksa dan diterbitkan), *Pengeluaran/penerimaan menunggu persetujuan*, serta ringkasan *invoice jatuh tempo* harian pada hari kerja. Anda tidak menerima notifikasi atas pengajuan yang Anda buat sendiri. Jenis lain yang tampil di halaman (mis. *Pengajuan Anda diputuskan*) hanya berbunyi bila relevan dengan pekerjaan Anda; matikan bila tidak diperlukan.
+**Yang akan Anda terima:** *Invoice menunggu verifikasi* (ada pengajuan staf yang perlu diperiksa dan diterbitkan), *Pengeluaran/penerimaan menunggu persetujuan*, *Pengecualian integrasi baru* (pembayaran peserta dari website yang ditolak aturan pembukuan dan perlu Anda tangani — Bab {{ref:29}}), serta ringkasan *invoice jatuh tempo* harian pada hari kerja. Anda tidak menerima notifikasi atas pengajuan yang Anda buat sendiri. Jenis lain yang tampil di halaman (mis. *Pengajuan Anda diputuskan*) hanya berbunyi bila relevan dengan pekerjaan Anda; matikan bila tidak diperlukan.
 
 {{fig:notif-fm}}
 <!--/role-->
 <!--role:ADMIN-->
-**Yang akan Anda terima:** semua jenis di atas bagi Finance Manager (antrean persetujuan dan ringkasan jatuh tempo), ditambah **Akun terkunci sementara** — peringatan keamanan saat seorang pengguna terkunci karena salah masuk berulang (periksa Audit Log bila Anda tidak mengenal sumbernya). Anda juga dapat memilih notifikasi hasil keputusan atas pekerjaan Anda sendiri.
+**Yang akan Anda terima:** semua jenis di atas bagi Finance Manager (antrean persetujuan, *Pengecualian integrasi baru*, dan ringkasan jatuh tempo), ditambah **Akun terkunci sementara** — peringatan keamanan saat seorang pengguna terkunci karena salah masuk berulang (periksa Audit Log bila Anda tidak mengenal sumbernya). Anda juga dapat memilih notifikasi hasil keputusan atas pekerjaan Anda sendiri.
 
 {{fig:notif-admin}}
 <!--/role-->

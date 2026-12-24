@@ -1,0 +1,6 @@
+﻿Laporan Settlement (DATA SINTETIS untuk pengujian FMS - bukan data nyata)
+Periode;01/02/2027 - 28/02/2027
+ID Order;ID Transaksi;Metode Pembayaran;Tanggal Settlement;Jumlah;Status
+SIM-0001;sim-trx-0001;bank_transfer;02/02/2027;1.004.440,00;settlement
+SIM-0002;sim-trx-0002;qris;15/02/2027;3.250.000,00;settlement
+SIM-0003;sim-trx-0003;credit_card;15/02/2027;"1.004.440,00";capture

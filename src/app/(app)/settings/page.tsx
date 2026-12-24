@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePagePermission } from "@/server/auth/current";
-import { getSettings, listBankAccounts } from "@/server/services/settings";
+import { getSettings, listBankAccounts, loadSettingsRow } from "@/server/services/settings";
 import { getNumberingStatus } from "@/server/services/numbering";
 import { listTaxConfigs } from "@/server/services/tax";
 import { listUsers } from "@/server/services/users";
@@ -12,10 +12,11 @@ import { BanksManager } from "@/components/settings/banks-manager";
 import { NumberingPanel } from "@/components/settings/numbering-panel";
 import { TaxManager } from "@/components/settings/tax-manager";
 import { IntegrationManager } from "@/components/settings/integration-manager";
-import { getIntegrationStatus, listApiClients } from "@/server/services/integration-clients";
+import { getIntegrationReadiness, getIntegrationStatus, listApiClients } from "@/server/services/integration-clients";
+import { listClearingAccounts } from "@/server/services/integration-clearing-accounts";
 import { UsersManager } from "@/components/settings/users-manager";
 import { FinanceManager } from "@/components/settings/finance-manager";
-import { listCashAccounts } from "@/server/services/cash-accounts";
+import { listCashAccountOptions, listCashAccounts } from "@/server/services/cash-accounts";
 import { listCoaAccounts } from "@/server/services/finance-coa";
 import { can } from "@/lib/permissions";
 import { todayIso } from "@/lib/format";
@@ -23,6 +24,14 @@ import { cn } from "@/lib/cn";
 
 export const metadata: Metadata = { title: "Pengaturan" };
 export const dynamic = "force-dynamic";
+
+/** Tab Integrasi: daftar kredensial + opsi akun penerima + akun penampung payment gateway (#108) + checklist kesiapan (dihitung di server). */
+async function IntegrationTab({ user }: { user: Awaited<ReturnType<typeof requirePagePermission>> }) {
+  const items = await listApiClients(user);
+  const [accounts, readiness, clearingAccounts, company] = await Promise.all([listCashAccountOptions(user), getIntegrationReadiness(user, items), listClearingAccounts(user), loadSettingsRow()]);
+  return <IntegrationManager status={getIntegrationStatus(user)} items={items} accounts={accounts} readiness={readiness} clearingAccounts={clearingAccounts}
+    companyTerm={{ days: company.defaultPaymentTermDays, basis: company.defaultDueDateBasis }} />;
+}
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const user = await requirePagePermission("settings:view");
@@ -53,7 +62,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       {tab === "numbering" && <NumberingPanel status={await getNumberingStatus(user)} canManage={can(user.role, "numbering:manage")} today={todayIso(env().APP_TIMEZONE)} />}
       {tab === "finance" && <FinanceManager accounts={await listCashAccounts(user)} coa={await listCoaAccounts(user)} canManage={can(user.role, "finance:manage")} />}
       {tab === "tax" && <TaxManager items={await listTaxConfigs(user)} canManage={can(user.role, "tax:manage")} />}
-      {tab === "integration" && <IntegrationManager status={getIntegrationStatus(user)} items={await listApiClients(user)} />}
+      {tab === "integration" && <IntegrationTab user={user} />}
       {tab === "users" && <UsersManager items={await listUsers(user)} selfId={user.userId} />}
     </div>
   );

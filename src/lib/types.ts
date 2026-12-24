@@ -72,6 +72,8 @@ export interface CustomerDto {
   internalNote: string | null;
   isActive: boolean;
   createdAt: string;
+  /** `web` = peserta dari web utama (dibuat otomatis oleh integrasi); `manual` = dibuat staf. */
+  source: "manual" | "web";
 }
 
 export interface CustomerSummaryDto extends CustomerDto {
@@ -100,6 +102,8 @@ export interface ProductDto {
   /** Buku akrual (WP-03): AT_ISSUE = boleh ditagih tanpa periode program, diakui penuh saat invoice terbit. */
   revenueRecognition: RevenueRecognitionValue;
   isActive: boolean;
+  /** Produk asal web utama (kode `WEB-<angka>`, dibuat otomatis oleh integrasi): kode tidak dapat diubah; atribut lain tetap (R7-C7(b)). */
+  systemManaged: boolean;
 }
 
 export type RevenueRecognitionValue = "PROGRAM" | "AT_ISSUE";

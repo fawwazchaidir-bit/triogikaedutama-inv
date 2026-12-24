@@ -41,7 +41,7 @@ export async function searchAll(actor: Actor, raw: unknown): Promise<SearchResul
   const pick = <T,>(r: { items: T[]; total: number }): Section<T> => ({ items: r.items, total: r.total });
   const [invoices, customers, payments, entries] = await Promise.all([
     canInvoices ? listInvoices(actor, { q, pageSize: SEARCH_LIMIT }).then(pick) : null,
-    canCustomers ? listCustomers(actor, { q, status: "all", pageSize: SEARCH_LIMIT }).then(pick) : null,
+    canCustomers ? listCustomers(actor, { q, status: "all", source: "all", pageSize: SEARCH_LIMIT }).then(pick) : null,
     canPayments ? listPayments(actor, { q, pageSize: SEARCH_LIMIT }).then(pick) : null,
     canEntries ? listEntries(actor, { q, pageSize: SEARCH_LIMIT }).then(pick) : null,
   ]);

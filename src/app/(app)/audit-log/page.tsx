@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 export const metadata: Metadata = { title: "Audit Log" };
 export const dynamic = "force-dynamic";
 
-const ENTITIES = ["Invoice", "Customer", "Product", "TaxConfiguration", "BankAccount", "CompanySettings", "InvoiceNumberSequence", "User", "StoredFile", "Export"];
+const ENTITIES = ["Invoice", "Customer", "Product", "TaxConfiguration", "BankAccount", "CompanySettings", "InvoiceNumberSequence", "User", "StoredFile", "IntegrationEvent", "Export"];
 
 export default async function AuditLogPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requirePagePermission("audit:view");

@@ -23,6 +23,7 @@ const rp = (v: bigint | number) => { const n = Number(v); return `${n < 0 ? "-" 
 const arg = (name: string) => { const i = process.argv.indexOf(`--${name}`); return i >= 0 ? process.argv[i + 1] : undefined; };
 const FLAG_LABEL: Record<string, string> = {
   NO_ACCOUNT: "TANPA-AKUN", ACCOUNT_UNPROVEN: "AKUN-MUNGKIN-SALAH", BEFORE_OPENING: "SEBELUM-SALDO-AWAL(perlu-periksa)", AT_OPENING: "TEPAT-SALDO-AWAL", HAS_REVERSAL: "ADA-PEMBALIKAN", HAS_REFUND: "ADA-REFUND", POSSIBLE_DUPLICATE: "MUNGKIN-GANDA",
+  SETTLEMENT_PENDING: "WEB-MENUNGGU-SETTLEMENT", SETTLEMENT_MISMATCH: "WEB-SELISIH-SETTLEMENT",
 };
 
 /** `--amount N`: cari nominal N (atau PPh dipotong N) di semua sumber uang — pembayaran, refund, entri kas, transfer, mutasi bank, baris jurnal. HANYA-BACA. */
@@ -80,6 +81,9 @@ async function main() {
   // Penandaan "data uji — sudah diperiksa": aturan yang sama dengan halaman (mesin pemeriksaan yang sama). Fakta tidak disembunyikan: yang ditandai tetap terlihat di bawah.
   console.log(`Data uji (penandaan Finance): sudah ditinjau & syarat masih terpenuhi ${sum.testData.reviewed}; TIDAK BERLAKU LAGI (syarat berubah) ${sum.testData.stale}; dibuka kembali ${sum.testData.reopened}; memenuhi syarat tetapi BELUM ditandai ${sum.testData.eligibleUnreviewed}.`);
   if (sum.testData.stale > 0) console.log("  ⚠ Ada penandaan data uji yang syaratnya sudah berubah: transaksinya dihitung BELUM selesai diperiksa dan tampil kembali di daftar perlu tindakan.");
+  // Pembayaran asal web (R7-C2, #113): terbukti HANYA bila dicocokkan dengan laporan settlement Midtrans; sisanya belum terbukti (peringatan) atau SELISIH (temuan).
+  const web = items.filter((i) => i.settlement);
+  if (web.length > 0) console.log(`Pembayaran web (settlement Midtrans): ${web.length} → TERBUKTI (cocok laporan) ${sum.settlement.matched}; BELUM terbukti (menunggu settlement) ${sum.settlement.pending}; SELISIH (perlu ditinjau) ${sum.settlement.mismatch}.`);
   console.log(`Rekening terisi: ${accounted.length} pembayaran → TERBUKTI ${proofN("BANK_MATCHED")} cocok mutasi bank + ${proofN("CONFIRMED")} dikonfirmasi Finance; BELUM TERBUKTI ${proofN("NONE")} (${accounted.filter((i) => i.flags.includes("ACCOUNT_UNPROVEN")).length} di antaranya ada petunjuk keliru).`);
   if (proofN("NONE") > 0) console.log("  ⚠ Audit ini TIDAK membuktikan bahwa rekening yang belum terbukti sudah benar — cocokkan dengan mutasi bank (rekonsiliasi) atau konfirmasi dengan bukti.");
   console.log("");
@@ -87,7 +91,7 @@ async function main() {
   for (const it of items) {
     if (!all && it.flags.length === 0 && it.accountProof !== "NONE") continue;
     const tag = (it.flags.length ? it.flags.map((f) => FLAG_LABEL[f]).join(" ") : "—") + (it.testData.state === "REVIEWED" ? " [DATA-UJI:SUDAH-DITINJAU]" : it.testData.state === "STALE" ? " [DATA-UJI:TIDAK-BERLAKU-LAGI]" : it.testData.state === "REOPENED" ? " [DATA-UJI:DIBUKA-KEMBALI]" : "");
-    console.log(`${it.date}  ${(it.invoiceNumber ?? "—").padEnd(8)} ${it.customerName.slice(0, 26).padEnd(26)} ${rp(it.amount).padStart(15)}${it.isDownPayment ? " DP" : "   "}  akun=${(it.accountName ?? "—").padEnd(14)} bukti=${it.accountProof.padEnd(12)} ${it.open.length ? "⚠ PERLU-TINDAKAN " : "✓ "}${tag}`);
+    console.log(`${it.date}  ${(it.invoiceNumber ?? "—").padEnd(8)} ${it.customerName.slice(0, 26).padEnd(26)} ${rp(it.amount).padStart(15)}${it.isDownPayment ? " DP" : "   "}  akun=${(it.accountName ?? "—").padEnd(14)} bukti=${it.accountProof.padEnd(12)} ${it.open.length || it.settlement?.status === "SELISIH" ? "⚠ PERLU-TINDAKAN " : "✓ "}${tag}`);
     for (const n of it.notes) console.log(`      · ${n}`);
     // Kondisi pembalik dibaca LANGSUNG dari baris pembaliknya (bukan disimpulkan dari tampilan pembayaran asli) — dasar penandaan data uji.
     if (it.testData.reversal && !it.accountId) {

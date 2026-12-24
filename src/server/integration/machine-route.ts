@@ -204,12 +204,22 @@ async function process<P>(
     const prev = await prisma.apiIdempotency.findUnique({ where: { clientId_key: { clientId: client.id, key: idemKey } } });
     if (!prev) throw new MachineError(409, "IDEMPOTENCY_IN_PROGRESS", "Permintaan dengan kunci yang sama sedang diproses. Coba lagi sebentar.", undefined, { "Retry-After": "2" });
     if (prev.requestHash !== requestHash) throw new MachineError(422, "IDEMPOTENCY_KEY_REUSED", "Idempotency-Key ini sudah dipakai untuk permintaan yang isinya berbeda.");
-    if (prev.state === "DONE") return jsonResponse(prev.responseStatus ?? 200, prev.responseBody, requestId, { "Idempotent-Replay": "true" });
-    // Sedang berjalan: bila sudah lama macet (proses mati di tengah jalan), ambil alih secara atomik; selain itu minta coba lagi.
-    const taken = await prisma.apiIdempotency.updateMany({
-      where: { id: prev.id, state: "IN_PROGRESS", createdAt: { lt: new Date(Date.now() - STALE_IN_PROGRESS_MS) } },
-      data: { createdAt: new Date() },
-    });
+    if (prev.state === "DONE" && prev.responseBody !== null) return jsonResponse(prev.responseStatus ?? 200, prev.responseBody, requestId, { "Idempotent-Replay": "true" });
+    // [R7-E7, #120] DONE tetapi jawabannya NULL = jawaban tersimpan sudah dibersihkan pekerja retensi (> 7 hari; jawaban asli selalu objek, tidak pernah NULL). Kunci
+    // diperlakukan KEDALUWARSA, persis seperti baris yang dihapus `pruneIntegrationLogs`: diambil alih atomik (isi permintaan sudah dicek sama lewat `requestHash` di atas) lalu
+    // dijalankan lagi — kunci alami `externalId` menjaga agar tidak ada pembayaran ganda (jawabannya `200`, `created.*` semua false). Tidak pernah memutar `null`/`200` kosong.
+    // [R7-F8, T2-10] "Tidak ada jawaban" = SQL NULL ATAU nilai JSON `null`: Prisma membaca keduanya sebagai `null`, jadi `prev.responseBody !== null` di atas sudah menyamakan keduanya, tetapi
+    // pengambilalihan hanya mencocokkan SQL NULL (`DbNull`) — baris JSON-null tidak pernah diambil alih dan dijawab 409 selamanya. `AnyNull` mencocokkan keduanya (jawaban asli selalu objek).
+    // Selain itu (sedang berjalan): bila sudah lama macet (proses mati di tengah jalan), ambil alih secara atomik; selain itu minta coba lagi.
+    const taken = prev.state === "DONE"
+      ? await prisma.apiIdempotency.updateMany({
+        where: { id: prev.id, state: "DONE", responseBody: { equals: Prisma.AnyNull } },
+        data: { state: "IN_PROGRESS", responseStatus: null, completedAt: null, createdAt: new Date() },
+      })
+      : await prisma.apiIdempotency.updateMany({
+        where: { id: prev.id, state: "IN_PROGRESS", createdAt: { lt: new Date(Date.now() - STALE_IN_PROGRESS_MS) } },
+        data: { createdAt: new Date() },
+      });
     if (taken.count !== 1) throw new MachineError(409, "IDEMPOTENCY_IN_PROGRESS", "Permintaan dengan kunci yang sama sedang diproses. Coba lagi sebentar.", undefined, { "Retry-After": "2" });
     rowId = prev.id;
   }

@@ -1,5 +1,6 @@
 /** DTO modul keuangan (basis kas). Nominal = bilangan bulat Rupiah. */
 import type { CashFlowSectionValue, CoaTypeValue } from "./accounting/coa-seed";
+import type { SettlementReviewDto } from "./integration/settlement-review";
 
 export interface CoaAccountDto {
   id: string; code: string; name: string; type: CoaTypeValue; section: CashFlowSectionValue;
@@ -70,7 +71,11 @@ export interface ReversalReviewDto {
 }
 
 // ───────────────────────────── Pemeriksaan pembayaran lama (Tahap 2) ─────────────────────────────
-export type PaymentCheckFlag = "NO_ACCOUNT" | "ACCOUNT_UNPROVEN" | "BEFORE_OPENING" | "AT_OPENING" | "HAS_REVERSAL" | "HAS_REFUND" | "POSSIBLE_DUPLICATE";
+export type PaymentCheckFlag = "NO_ACCOUNT" | "ACCOUNT_UNPROVEN" | "BEFORE_OPENING" | "AT_OPENING" | "HAS_REVERSAL" | "HAS_REFUND" | "POSSIBLE_DUPLICATE"
+  /** [R7-C2, #113] Pembayaran web yang belum muncul di laporan settlement Midtrans: BELUM TERBUKTI (peringatan; tidak menahan tutup buku). */
+  | "SETTLEMENT_PENDING"
+  /** [R7-C2, #113] Laporan settlement memuat pembayaran web ini tetapi berbeda (nominal/status/transaksi): temuan yang harus ditinjau (masuk `needsAttention`). */
+  | "SETTLEMENT_MISMATCH";
 /** Lima kelompok pemeriksaan: 1 tanpa akun · 2 rekening mungkin salah · 3 sebelum/tepat saldo awal · 4 ada pembalikan/refund · 5 mungkin sudah dicatat sebagai penerimaan lain. */
 export type PaymentCheckCategory = "NO_ACCOUNT" | "ACCOUNT" | "OPENING" | "REVERSAL_REFUND" | "DUPLICATE";
 export type PaymentCheckKindValue = "ALLOCATE" | "CONFIRM_ACCOUNT" | "CONFIRM_IN_OPENING" | "CONFIRM_OPENING_EXCLUDES" | "CONFIRM_NOT_DUPLICATE";
@@ -81,7 +86,11 @@ export interface PaymentCheckItemDto {
   accountId: string | null; accountName: string | null; accountKind: "KAS" | "BANK" | null; accountOpeningDate: string | null; accountActive: boolean | null;
   flags: PaymentCheckFlag[];
   /** Bukti rekening: tercocok mutasi bank, dikonfirmasi Finance, belum terbukti (NONE), atau belum berakun (N/A). */
-  accountProof: "BANK_MATCHED" | "CONFIRMED" | "NONE" | "N/A";
+  /**
+   * Pembayaran asal integrasi (web utama) terbukti HANYA bila dicocokkan dengan laporan settlement Midtrans (R7-C2, #113): EXTERNAL = COCOK;
+   * EXTERNAL_PENDING = belum dicocokkan (menunggu settlement; belum terbukti); EXTERNAL_MISMATCH = SELISIH (harus ditinjau).
+   */
+  accountProof: "BANK_MATCHED" | "CONFIRMED" | "EXTERNAL" | "EXTERNAL_PENDING" | "EXTERNAL_MISMATCH" | "NONE" | "N/A";
   /** Kelompok yang masih perlu tindakan (bendera tanpa konfirmasi/alokasi yang memenuhi). Kosong = tidak ada yang perlu dikerjakan. */
   open: PaymentCheckCategory[];
   /** Penjelasan per bendera (bahasa awam, memuat bukti). */
@@ -105,8 +114,18 @@ export interface PaymentCheckItemDto {
   checks: { kind: PaymentCheckKindValue; accountName: string | null; reason: string; byName: string; at: string }[];
   /** Penandaan "data uji — sudah diperiksa" (kasus seperti invoice 00434): keadaan, syarat kelayakan SAAT INI, dan seluruh riwayat keputusan. */
   testData: TestDataReviewDto;
-  /** Perlu perhatian Finance: masih ada kelompok terbuka, ATAU penandaan data uji tidak berlaku lagi (syarat berubah). */
+  /** Status pencocokan settlement Midtrans untuk pembayaran asal web (R7-C2, #113); null untuk pembayaran biasa. */
+  settlement: PaymentCheckSettlementDto | null;
+  /** Perlu perhatian Finance: masih ada kelompok terbuka, ATAU penandaan data uji tidak berlaku lagi (syarat berubah), ATAU pembayaran web SELISIH dengan laporan settlement. */
   needsAttention: boolean;
+}
+
+export interface PaymentCheckSettlementDto {
+  status: "BELUM_DICOCOKKAN" | "COCOK" | "SELISIH";
+  reasonCode: string | null; reasonLabel: string | null; reasonDetail: string | null;
+  matchedAt: string | null; settlementDate: string | null;
+  /** Catatan tinjauan (R7-E8, #121): `review` = catatan terbaru yang masih menutup keadaan sekarang; `reviews` = semua catatan (terbaru di atas). Hanya tampilan: tidak mengubah angka pemeriksaan. */
+  review: SettlementReviewDto | null; reviews: SettlementReviewDto[];
 }
 
 export type TestDataStateValue = "NONE" | "REVIEWED" | "STALE" | "REOPENED";
@@ -134,9 +153,11 @@ export interface PaymentCheckSummary {
   open: number;
   /** Penandaan data uji: berlaku dan syaratnya masih terpenuhi / tidak berlaku lagi (syarat berubah) / pernah dibuka kembali / memenuhi syarat tetapi belum ditandai. */
   testData: { reviewed: number; stale: number; reopened: number; eligibleUnreviewed: number };
+  /** Pembayaran asal web menurut pencocokan settlement Midtrans (R7-C2): `pending` = peringatan (belum terbukti), `mismatch` = temuan (dihitung juga di `open`), `matched` = terbukti. */
+  settlement: { pending: number; mismatch: number; matched: number };
 }
 
-export interface AllocationHold { code: "TEST_DATA_REVIEWED" | "ACCOUNT_INACTIVE" | "BEFORE_OPENING" | "PERIOD_CLOSED" | "RECON_FINAL" | "ALREADY_ALLOCATED" | "NOT_ALLOCATABLE"; message: string }
+export interface AllocationHold { code: "TEST_DATA_REVIEWED" | "ACCOUNT_INACTIVE" | "BEFORE_OPENING" | "PERIOD_CLOSED" | "RECON_FINAL" | "ALREADY_ALLOCATED" | "NOT_ALLOCATABLE" | "CLEARING_ACCOUNT_PAYMENT_NOT_WEB"; message: string }
 export interface AllocationWarning { code: "AT_OPENING" | "POSSIBLE_DUPLICATE" | "METHOD_KIND" | "NO_BANK_EVIDENCE" | "BANK_EVIDENCE" | "REFUND_OTHER_ACCOUNT" | "DRAFT_RECON"; message: string; requires?: "confirmOpeningDate" | "notDuplicateReason" }
 export interface AllocationPreview {
   paymentId: string; accountId: string; accountName: string;
@@ -168,4 +189,74 @@ export interface InvoiceDpCheckDto {
   }[];
   declaredAtDraft: { date: string | null; accountName: string | null } | null;
   notes: string[];
+}
+
+// ───────────────────────────── Pengecualian integrasi (kotak masuk Finance) ─────────────────────────────
+
+export type IntegrationExceptionStatus = "OPEN" | "RESOLVED" | "DISMISSED";
+
+/**
+ * Satu pembayaran peserta dari web utama yang ditolak aturan pembukuan. Data pribadi sengaja minimal: nama & email peserta (agar Finance tahu siapa),
+ * program, nominal, dan waktu — tanpa telepon, instansi, atau kode promo; badan permintaan lengkap tetap tersimpan di server untuk "Proses ulang".
+ */
+export interface IntegrationExceptionDto {
+  id: string;
+  status: IntegrationExceptionStatus;
+  /** Kode mesin alasan penolakan terakhir (mis. BOOKS_CLOSED). */
+  reason: string;
+  reasonLabel: string;
+  /** Penyebab dan cara memperbaiki (Indonesia), dari katalog alasan. */
+  cause: string;
+  fix: string;
+  /** true bila "Proses ulang" dapat berhasil setelah penyebabnya diperbaiki di FMS (bukan perbaikan di web utama). */
+  fixableInFms: boolean;
+  /** Pesan penolakan terakhir dari FMS. */
+  message: string;
+  orderId: string;
+  externalId: string;
+  clientId: string;
+  clientName: string;
+  /** Kredensial sudah dicabut → tidak dapat diproses ulang (hanya ditandai selesai). */
+  clientRevoked: boolean;
+  /** Kredensial tidak lagi berscope `participant-payments:write` (R7-C7(a)) → tidak dapat diproses ulang, hanya ditandai selesai. */
+  clientScopeMissing: boolean;
+  participantName: string | null;
+  participantEmail: string | null;
+  programTitle: string | null;
+  /** Jenis (dp/penuh/pelunasan) dan nominal PROGRAM yang dilaporkan (tanpa biaya layanan). */
+  kind: string | null;
+  amount: number | null;
+  totalBill: number | null;
+  /** Waktu pembayaran menurut web (ISO-8601 dengan offset, apa adanya). */
+  paidAt: string | null;
+  attempts: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  resolvedAt: string | null;
+  resolvedByName: string | null;
+  /** PROCESSED = berhasil diproses (kiriman ulang web / Proses ulang); DISMISSED = ditandai selesai oleh Finance. */
+  resolution: "PROCESSED" | "DISMISSED" | null;
+  resolutionNote: string | null;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  /** Hanya OPEN, kredensialnya masih aktif, dan masih berscope tulis. */
+  canReprocess: boolean;
+}
+
+export interface IntegrationExceptionPage {
+  items: IntegrationExceptionDto[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+  /** Jumlah per status (tanpa memandang filter alasan/pencarian) — untuk tab. */
+  counts: Record<IntegrationExceptionStatus, number>;
+}
+
+export interface IntegrationReprocessResultDto {
+  exception: IntegrationExceptionDto;
+  invoiceId: string;
+  invoiceNumber: string | null;
+  /** true bila pembayaran ini ternyata SUDAH tercatat sebelumnya (kiriman ulang web / Proses ulang lain) — tidak dicatat dua kali. */
+  alreadyRecorded: boolean;
 }

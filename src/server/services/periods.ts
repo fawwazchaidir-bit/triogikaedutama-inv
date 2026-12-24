@@ -20,6 +20,7 @@ import { hashTb } from "./period-hash";
 import { ACCRUAL_CHECK_PREFIX, accrualPeriodStatus, computeAccrualChecks, insertAccrualSnapshot, verifyAccrualSnapshots, type AccrualPeriodSnapshot } from "./accrual-periods";
 import { getAccrualLockedThrough } from "./accrual-period-lock";
 import { getAccrualStartDate } from "./accrual-settings";
+import { STALE_UNMATCHED_DAYS, countSettlementAttention } from "./integration-settlement";
 import { todayIso } from "@/lib/format";
 import { requiredText } from "@/lib/validation/common";
 
@@ -29,9 +30,11 @@ type Client = PrismaClient | Prisma.TransactionClient;
  * ═══════════ TUTUP BUKU BULANAN ═══════════
  * Menutup bulan M (berurutan; M−1 harus sudah ditutup) setelah daftar periksa lolos:
  *  • WAJIB (menghalangi): bulan sudah berakhir, bulan sebelumnya ditutup, neraca saldo & neraca seimbang, saldo buku besar kas = modul kas,
- *    tidak ada pengeluaran menunggu persetujuan.
+ *    tidak ada pengeluaran menunggu persetujuan, tidak ada pengecualian integrasi OPEN bertanggal bayar ≤ akhir bulan (R7-E3, keputusan CEO #123: kotak Pengecualian wajib bersih;
+ *    diselesaikan lewat Proses ulang atau Tandai selesai beralasan).
  *  • PERINGATAN (harus diakui + catatan): penerimaan belum dialokasikan, saldo kas negatif, rekonsiliasi bank belum final, bukti potong belum lengkap,
- *    invoice draft/diajukan bertanggal bulan itu, PPh badan belum dibukukan (Desember/rezim final).
+ *    invoice draft/diajukan bertanggal bulan itu, PPh badan belum dibukukan (Desember/rezim final), pembayaran web SELISIH atau belum dicocokkan > 2 hari
+ *    yang belum diberi catatan tinjauan (R7-E3, #123 + #121).
  * Penutupan menyimpan "foto" neraca saldo + hash; pemeriksaan ulang mendeteksi perubahan diam-diam. Tanggal kunci buku dipelihara trigger dari periode CLOSED.
  */
 interface Snapshot {
@@ -117,6 +120,26 @@ async function computeChecks(db: Client, year: number, month: number): Promise<{
 
   const drafts = await db.invoice.count({ where: { status: { in: ["DRAFT", "SUBMITTED"] }, invoiceDate: { lte: isoToDate(end) } } });
   add("draft-invoices", "Tidak ada invoice draft/diajukan bertanggal ≤ akhir bulan", "SOFT", drafts === 0, drafts === 0 ? "Bersih" : `${drafts} invoice belum terbit — invoice ber-PPN tidak dapat diterbitkan bertanggal di bulan tertutup (ubah tanggalnya)`);
+
+  // WI-9 (integrasi web utama; #116, diperjelas #123 — R7-E3): pengecualian OPEN yang diselesaikan SESUDAH bulannya ditutup memaksa bulan itu dibuka kembali; membuka kembali bulan
+  // akrual yang sudah beku itu mahal (foto akrual dibatalkan, dibekukan ulang berurutan). Karena itu butir ini WAJIB (HARD, bukan peringatan): kotak Pengecualian harus bersih lebih dulu.
+  // Tanggal = tanggal bayar (WIB) dari payload tersimpan, cadangan: tanggal pertama terlihat. Tanpa pengecualian OPEN (integrasi tidak dipakai) = lolos.
+  const tz = env().APP_TIMEZONE;
+  const openExceptions = (await db.integrationEvent.findMany({ where: { status: "OPEN" }, select: { requestBody: true, firstSeenAt: true } })).filter((e) => {
+    const paidAt = (e.requestBody as { payment?: { paidAt?: unknown } } | null)?.payment?.paidAt;
+    const t = typeof paidAt === "string" ? Date.parse(paidAt) : Number.NaN;
+    return todayIso(tz, Number.isNaN(t) ? e.firstSeenAt : new Date(t)) <= end;
+  }).length;
+  add("integration-exceptions", "Tidak ada pengecualian integrasi menunggu penanganan bertanggal ≤ akhir bulan", "HARD", openExceptions === 0,
+    openExceptions === 0 ? "Bersih" : `${openExceptions} pengecualian integrasi OPEN bertanggal bayar ≤ ${end} menghalangi penutupan (kotak Pengecualian wajib bersih): buka Pengecualian integrasi lalu Proses ulang, atau Tandai selesai dengan alasan (≥ 5 karakter) SEBELUM menutup — bila diselesaikan sesudahnya, bulan ini harus dibuka kembali dan bulan akrual yang sudah beku dibekukan ulang`);
+
+  // R7-E3 (#123 + #121): pembayaran web yang masih perlu perhatian pencocokan settlement dan BELUM diberi catatan tinjauan — SATU definisi dengan lonceng dan ringkasan harian
+  // (`countSettlementAttention`: SELISIH berapa pun umurnya, atau belum dicocokkan lebih dari STALE_UNMATCHED_DAYS hari; yang ditinjau tidak dihitung). Dibatasi tanggal bayar ≤ akhir bulan.
+  // Peringatan (SOFT, diakui dengan catatan), bukan penghalang. Tanpa pembayaran web (integrasi tidak dipakai) = lolos.
+  const settlement = await countSettlementAttention(db, new Date(), { paidThrough: end });
+  const settlementOpen = settlement.mismatch + settlement.staleUnmatched;
+  add("settlement-review", `Tidak ada pembayaran web SELISIH atau belum dicocokkan > ${STALE_UNMATCHED_DAYS} hari yang belum ditinjau (tanggal bayar ≤ akhir bulan)`, "SOFT", settlementOpen === 0,
+    settlementOpen === 0 ? "Bersih" : `${settlementOpen} pembayaran web bertanggal bayar ≤ ${end} belum ditinjau (${settlement.mismatch} selisih, ${settlement.staleUnmatched} belum dicocokkan > ${STALE_UNMATCHED_DAYS} hari): buka Pencocokan settlement (/integration-settlement), impor laporan settlement terbaru atau beri catatan tinjauan (Tinjau) bila selisihnya sudah ditangani`);
 
   const profile = await db.companySettings.findUnique({ where: { id: 1 }, select: { corporateTaxRegime: true } });
   if (profile && profile.corporateTaxRegime !== "NONE" && (month === 12 || profile.corporateTaxRegime === "FINAL")) {

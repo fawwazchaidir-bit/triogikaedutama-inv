@@ -119,7 +119,7 @@ ke `./backups` — **salin keluar server** (lihat STAGING.md §7). Database seng
 6b. **Pengaturan → Keuangan**: tinjau **bagan akun usulan** bersama akuntan; tambahkan **akun kas & bank beserta saldo awal dan tanggalnya** (sebelum pembayaran invoice pertama dicatat agar masuk saldo). Pembayaran sebelum akun ada ditandai "belum dialokasikan" (dibukukan ke akun penampung 1-1450). Setelah itu, di **Jurnal**, input **jurnal saldo awal** untuk aset tetap/utang/modal (bertanggal tepat pada tanggal mulai pembukuan = saldo awal akun kas tertua) dan — setelah laporan bulanan final — gunakan **Tutup buku**. Pastikan bagan akun sudah diterapkan (`npm run db:seed` idempoten) sebelum membuka Laporan Keuangan.
 7. **Pengaturan → Pengguna**: buat akun **Finance Manager** (penyetuju) & **Staf Administrasi Keuangan** (penginput) — password sementara, wajib diganti. Periksa **Pengaturan → Perusahaan & dokumen → Jabatan penandatangan = "Finance Manager"** dan unggah tanda tangan & cap (hanya tercetak pada invoice yang sudah disetujui).
 8. Uji alur penuh: login Staff → buat & **ajukan** invoice uji → login Finance Manager → **setujui & terbitkan** → unduh PDF (landscape) → bandingkan dengan dokumen Word → batalkan (alasan: uji) bila tidak dipakai. Pastikan PDF sebelum disetujui berwatermark DRAFT.
-9. Jadwalkan backup & rekonsiliasi (bagian 5) dan **lakukan satu kali latihan pemulihan**.
+9. Jadwalkan backup & rekonsiliasi (bagian 5) dan **lakukan satu kali latihan pemulihan**. Bila integrasi web utama akan dipakai, jadwalkan juga **retensi data pribadi integrasi (bagian 5b; wajib sebelum go-live integrasi)**.
 
 ## 5. Backup & pemulihan
 
@@ -151,6 +151,32 @@ DATABASE_URL=postgresql://USER:PASS@HOST:5432/trilogika_restore_check npm run db
   `CONFIRM_RESTORE=yes`, memeriksa checksum, dan memulihkan dalam satu transaksi. Trigger & constraint integritas ikut terpulihkan.
 - **Latihan yang sudah dijalankan** di lingkungan pengembangan: backup → restore ke database baru → jumlah baris identik (invoice, item, pembayaran, audit, pengguna, pelanggan),
   rekonsiliasi bersih, 4 trigger inti utuh; manipulasi data yang disengaja terdeteksi `db:reconcile` (exit 1).
+
+### 5b. Retensi data pribadi integrasi (harian; WAJIB berjalan sebelum go-live integrasi web utama — keputusan CEO #120, paket R7-E7)
+
+Hanya bila integrasi web utama dipakai (`INTEGRATION_MASTER_KEY` terpasang). Pekerja `db:integration-retention` dijalankan **sekali sehari oleh cron** (tidak bergantung lalu lintas) dan hanya menyentuh dua tabel integrasi — tidak pernah buku, jurnal, pembayaran, invoice, atau pelanggan, dan tanpa perubahan skema:
+
+1. `integration_events.requestBody` — **nama, email, telepon, instansi** peserta diganti `[dikaburkan]` pada baris pengecualian yang **sudah ditutup** (Diproses/Ditandai selesai) **lebih dari 90 hari**; ID pesanan, tanggal bayar, nominal, dan program tetap. Baris **Menunggu penanganan** tidak pernah disentuh, seberapa pun tuanya.
+2. `api_idempotency.responseBody` — jawaban tersimpan yang memuat nama dan email pelanggan **dikosongkan setelah 7 hari**. Barisnya tetap ada (kunci yang sama dengan isi berbeda tetap ditolak).
+
+Idempoten (menjalankannya dua kali = 0 baris pada kali kedua), dikerjakan per batch (500 baris) agar tidak mengunci lama, dan setiap run mencatat **satu baris Audit Log** `integration.retention.run` (pelaku `cli:integration-retention`; jumlah baris dan batas waktu). Jam 02:30 dipilih agar tidak bertabrakan dengan backup 01:30 dan rekonsiliasi 02:00.
+
+```bash
+# Sekali coba sebelum dijadwalkan: HANYA melaporkan berapa baris yang akan berubah (tanpa menulis apa pun, tanpa baris audit)
+npm run -s db:integration-retention -- --dry-run
+
+# Jadwal (crontab -e): retensi integrasi harian 02:30 (sesudah backup 01:30 dan rekonsiliasi 02:00)
+30 2 * * *  cd /opt/trilogika-invoice && set -a && . /etc/trilogika/invoice.env && set +a && npm run -s db:integration-retention >> /var/log/trilogika-integration-retention.log 2>&1
+# Server dengan docker compose: dari host, lewat image alat
+30 2 * * *  cd /opt/trilogika-invoice && docker compose run --rm migrate npm run -s db:integration-retention >> /var/log/trilogika-integration-retention.log 2>&1
+```
+
+- **Memeriksa log:** `tail -n 5 /var/log/trilogika-integration-retention.log` — tiap run satu baris, mis. `[2027-02-02T19:30:01.234Z] retensi integrasi: dikaburkan 0 pengecualian (ditutup sebelum …, > 90 hari), dikosongkan 12 jawaban idempotensi (dibuat sebelum …, > 7 hari); batch 1; audit #482.` Keluaran hanya angka dan batas waktu, tidak pernah data peserta. Kode keluar ≠ 0 = gagal (galat dicetak; batch yang sudah selesai tetap berlaku dan run berikutnya melanjutkan) — **pasang notifikasi pada kegagalan**, sama seperti `db:reconcile`.
+- **Pemeriksaan kesehatan (murah):** `npm run -s db:integration-retention -- --status` mencetak kapan run terakhir (dari Audit Log) dan keluar **0 = OK**; **3 = belum pernah berjalan, run terakhir gagal, atau lebih tua dari 36 jam** (cron harian terlewat). Cocok dipasang sebagai pemeriksaan monitoring. Administrator tanpa akses server dapat melihatnya di **Audit Log** (isi **Aksi (awalan)** dengan `integration.retention`): harus ada satu baris per hari.
+- **Kunci idempotensi yang jawabannya sudah dikosongkan** diperlakukan **kedaluwarsa** oleh API: web yang mengirim ulang pembayaran dengan kunci dan isi yang sama sesudah 7 hari dijawab `200` (pembayaran sudah tercatat; tidak ada yang ganda — kunci alami `externalId` tetap menjaga), bukan `500` dan bukan jawaban kosong. Isi berbeda dengan kunci yang sama tetap `422 IDEMPOTENCY_KEY_REUSED`. Tidak ada kode atau bidang baru di kabel.
+- **Baris yang sudah dikaburkan tidak dapat diproses ulang** (hanya baris Menunggu penanganan yang dapat diproses ulang; layar Pengecualian menampilkan `[dikaburkan]` sebagai nama/email). Pengaburan **tidak dapat dibatalkan** dari aplikasi. Penolakan baru atas pembayaran yang sama membuka kembali barisnya dengan isi baru yang utuh; jam 90 hari mulai dari penutupan berikutnya.
+- **Di luar cakupan #120:** `audit_logs`, catatan penyelesaian yang diketik Finance, tabel pelanggan/invoice (data buku), dan **backup** (arsip lama masih memuat data peserta sampai umurnya melewati `BACKUP_KEEP_DAYS`, bagian 5).
+- **WAJIB sebelum go-live:** pekerja ini adalah syarat go-live integrasi (kontrak [INTEGRASI-WEB-UTAMA.md](INTEGRASI-WEB-UTAMA.md) §11 dan §8.13; [STAGING.md](STAGING.md) §7.y). Jangan mengisi **Tanggal go-live** kredensial sebelum `--status` menunjukkan OK di server produksi.
 
 ## 6. Upgrade & rollback
 

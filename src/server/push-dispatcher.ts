@@ -1,9 +1,9 @@
 import "server-only";
-import { drainOutbox, enqueueOverdueDigest, pruneOutbox, pushConfig } from "./services/push";
+import { drainOutbox, enqueueOverdueDigest, enqueueSettlementDigest, pruneOutbox, pushConfig } from "./services/push";
 
 /**
  * Pengirim latar belakang notifikasi desktop: satu putaran per 10 detik per proses (aman dijalankan di banyak proses — klaim memakai FOR UPDATE SKIP LOCKED).
- * Juga memicu ringkasan jatuh tempo harian (idempoten lewat kunci unik per hari) dan membuang riwayat lama. Dimulai dari instrumentation.ts saat server menyala;
+ * Juga memicu ringkasan jatuh tempo harian dan ringkasan pencocokan settlement Midtrans harian (R7-C2; keduanya idempoten lewat kunci unik per hari) dan membuang riwayat lama. Dimulai dari instrumentation.ts saat server menyala;
  * tanpa kunci VAPID tidak ada yang berjalan.
  */
 const G = globalThis as unknown as { __pushDispatcher?: ReturnType<typeof setInterval> };
@@ -22,7 +22,13 @@ export function startPushDispatcher(): void {
     running = true;
     try {
       const now = Date.now();
-      if (now - lastDigest > 5 * 60_000) { lastDigest = now; await enqueueOverdueDigest(); }
+      if (now - lastDigest > 5 * 60_000) {
+        lastDigest = now;
+        // Dua ringkasan berdiri sendiri: kegagalan salah satunya tidak menahan yang lain (dicoba lagi pada putaran lima menit berikutnya).
+        for (const [nama, kerja] of [["jatuh tempo", enqueueOverdueDigest], ["settlement Midtrans", enqueueSettlementDigest]] as const) {
+          try { await kerja(); } catch (e) { console.error(`[push] ringkasan ${nama} gagal:`, e instanceof Error ? e.message : e); }
+        }
+      }
       await drainOutbox();
       if (now - lastPrune > 3_600_000) { lastPrune = now; await pruneOutbox(); }
     } catch (e) {
