@@ -11,11 +11,11 @@ Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada s
 | A1 | Terbukti | 27 Des 2026 | `docker compose ls`: hanya `fms-staging` dan staging Te-One (`deploy`); CEO mengonfirmasi FMS produksi berjalan di VPS lain | — |
 | A2 | Penyimpangan disetujui CEO | 27 Des 2026 | Password pintu aktif dari jaringan kantor dan data seluler. Pembatasan IP sengaja tidak dipasang (keputusan CEO) | Dicatat resmi sebagai revisi syarat A2 dan #140c di BUSINESS-DECISIONS oleh CEO/sesi audit (#98a) |
 | A3 | Terbukti | 27 Des 2026 | `git log -1` di `/opt/fms-staging` = `07084f5` (= `main`) | — |
-| A5 | Sebagian | 27 Des 2026 | `STAGING=ya`; `APP_URL` https staging | Rahasia baru dan tersimpan di pengelola rahasia |
+| A5 | Terbukti | 27 Des 2026 | `STAGING=ya`; `APP_URL` https staging. Rahasia dibuat baru dan disimpan di pengelola rahasia (konfirmasi pelaksana) | — |
 | A6 | Terbukti | 27 Des 2026 | `APP_TIMEZONE` di kontainer aplikasi = `Asia/Jakarta` | — |
 | A7 | Terbukti | 27 Des 2026 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `INTEGRATION_MASTER_KEY` kosong di kontainer aplikasi | — |
 | A8 | Terbukti | 27 Des 2026 | Port yang terbuka ke luar hanya 22, 80, 443; aplikasi di `127.0.0.1:3000`; 5432 tidak dipublikasikan | Catatan: `ufw` tidak aktif, perlindungan bergantung pada port yang memang tidak dibuka |
-| A9 | Sebagian | 27 Des 2026 | Pada data tersamar: SMOKE TEST LULUS (18 lulus, 0 gagal) dan Rekonsiliasi bersih | Konfirmasi pelaksana bahwa uji pada database kosong (runbook langkah 6) dilakukan |
+| A9 | Terbukti | 25 Des 2026 | Smoke pada database kosong lulus sebelum data produksi dimasukkan (konfirmasi pelaksana; berkas keluaran tidak disimpan). Diulang 27 Des pada data tersamar: smoke LULUS, reconcile bersih | — |
 | B1 | Terbukti | 25 Des 2026 | `trilogika_20261225_004628.dump` (07.46 WIB), checksum cocok, dipulihkan pada hari yang sama | — |
 | B3 | Terbukti | 25 Des 2026 | `pemulihan-migrasi-20261225_082707.log`; 55 migrasi terpasang (= repo); tidak ada NOTICE | — |
 | B4 | Terbukti | 25 Des 2026 | `laporan-penyamaran-20261225_083505`: semua berkas selisih kosong (angka, reconcile, hash foto, idempoten); sisa email, staf, tanda tangan, catatan = 0; 47 pelanggan tersamar. Hasil akhir di layar LULUS menurut pelaksana (CEO); skrip tidak menyimpan baris itu | — |
@@ -28,9 +28,10 @@ Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada s
 | C5 | Terbukti | 25 Des 2026, 27 Des 2026 | Sesudah rollback (25 Des 08.14): pemulihan 08.27, penyamaran LULUS 08.35, 4a, reconcile bersih 10.45 WIB; smoke URL lulus 27 Des | — |
 | C6 | Terbukti | 27 Des 2026 | `/srv/bukti-uat/latihan-pra-deploy.txt`: K-14, C-14, C-18 kosong; invoice 2027 kosong; tidak ada invoice/draft berpajak inklusif; 2 konfigurasi pajak INCLUSIVE masih ada | Hanya latihan; hasil mengikat tetap dari produksi. Elva meninjau 2 konfigurasi pajak itu |
 | C7 | Terbukti | 27 Des 2026 | `[backup] OK` harian; reconcile harian terpasang di cron root pukul 03.00 WIB | Cek hasil pertama 28 Des di `/srv/backup-staging/reconcile.log` |
-| D1 | Sebagian | 27 Des 2026 | 3 akun salinan produksi, `bisa_login` = 0 | Uji satu email produksi di halaman login |
+| D1 | Terbukti | 27 Des 2026 | 3 akun salinan produksi, `bisa_login` = 0; percobaan login dengan email produksi tidak berhasil (konfirmasi pelaksana) | — |
 | D2 | Terbukti | 27 Des 2026 | 4 akun `@staging.invalid`: 2 Administrator, 1 Finance Manager, 1 Staf | — |
 | D3 | Sebagian | 27 Des 2026 | Finance Manager: 2FA aktif. Administrator (CEO): 2FA aktif menurut CEO | Akun Administrator Alfina |
+| D4 | Terbukti | 27 Des 2026 | Dibagikan lewat pengelola rahasia (konfirmasi pelaksana) | — |
 
 ## Catatan lingkungan
 
