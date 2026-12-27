@@ -17,7 +17,7 @@ Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada s
 | A8 | Sebagian | 27 Des 2026 | Aplikasi hanya di `127.0.0.1:3000`; 5432 tidak dipublikasikan ke host | Firewall host tidak aktif (`ufw`: inactive) |
 | B1 | Sebagian | 25 Des 2026 | `trilogika_20261225_004628.dump` + `.sha256`, dipulihkan pada hari yang sama | Nilai checksum dan nama arsip pada pemulihan terakhir |
 | B3 | Sebagian | 25 Des 2026 | `pemulihan-migrasi-20261225_082707.log`: All migrations have been successfully applied; tidak ada NOTICE | Jumlah migrasi terpasang (55) |
-| B4 | Sebagian | 25 Des 2026 | `laporan-penyamaran-20261225_083505`: semua berkas selisih kosong (angka, reconcile, hash foto, idempoten); sisa email, staf, tanda tangan, catatan = 0; 47 pelanggan tersamar | Konfirmasi pelaksana bahwa hasil akhir di layar LULUS (jumlah nilai asli tersisa tidak disimpan skrip) |
+| B4 | Terbukti | 25 Des 2026 | `laporan-penyamaran-20261225_083505`: semua berkas selisih kosong (angka, reconcile, hash foto, idempoten); sisa email, staf, tanda tangan, catatan = 0; 47 pelanggan tersamar. Hasil akhir di layar LULUS menurut pelaksana (CEO); skrip tidak menyimpan baris itu | — |
 | B5 | Terbukti | 27 Des 2026 | Penyamaran terakhir 08.35 WIB; akun tim dibuat 09.53 WIB dan login pertama 09.56 WIB (25 Des); 0 akun produksi dapat login | — |
 | B7 | Terbukti | 27 Des 2026 | `isPkp = f` | — |
 | C1 | Terbukti | 27 Des 2026 | `accrualStartDate = 2026-10-01` (hanya di staging) | — |
@@ -34,3 +34,4 @@ Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada s
 - 27 Des 2026: disk 58 GB, sisa 22 GB (di bawah minimum runbook 80 GB). Diperiksa lagi sebelum latihan rollback, yang membangun image baru.
 - 27 Des 2026: reconcile pertama (25 Des, 10.44 WIB) menemukan 7 refund tanpa nota kredit; bersih pada 10.45 WIB. Refund itu bertanggal sebelum 1 Jan 2027 dan baru wajib bernota kredit karena tanggal mulai dimundurkan di staging.
 - Jam di server staging = WIB; jam di database = UTC.
+- Staging 25 Des 2026 (pemulihan, penyamaran, gerbang 4, latihan rollback) dikerjakan CEO sendiri. Alfina dan Elva perlu memeriksa buktinya sebelum memaraf.
