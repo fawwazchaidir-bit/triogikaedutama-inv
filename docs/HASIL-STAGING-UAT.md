@@ -8,7 +8,7 @@ Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada s
 
 | Baris | Status | Tanggal | Bukti | Yang masih kurang |
 |---|---|---|---|---|
-| A1 | Sebagian | 27 Des 2026 | `docker compose ls`: hanya `fms-staging` dan staging Te-One (`deploy`); tidak ada proyek produksi FMS | Konfirmasi server produksi berada di mesin lain |
+| A1 | Terbukti | 27 Des 2026 | `docker compose ls`: hanya `fms-staging` dan staging Te-One (`deploy`); CEO mengonfirmasi FMS produksi berjalan di VPS lain | — |
 | A3 | Terbukti | 27 Des 2026 | `git log -1` di `/opt/fms-staging` = `07084f5` (= `main`) | — |
 | A5 | Sebagian | 27 Des 2026 | `STAGING=ya`; `APP_URL` https staging | Rahasia baru dan tersimpan di pengelola rahasia |
 | A8 | Sebagian | 27 Des 2026 | Aplikasi hanya di `127.0.0.1:3000`; 5432 tidak dipublikasikan ke host | `sudo ufw status` |
