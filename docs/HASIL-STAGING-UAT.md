@@ -4,12 +4,12 @@ Catatan kerja untuk [STAGING-SIAP-UAT.md](STAGING-SIAP-UAT.md). Perintah dijalan
 **Bukan pengganti paraf** (#98): tanggal, bukti, dan paraf resmi tetap diisi Alfina Nur Atika dan Elva Aditya.
 Repositori ini publik: jangan menulis IP, password, isi `.env`, atau data pelanggan di sini.
 
-Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada syarat yang belum dibuktikan · baris yang tidak disebut = belum diperiksa.
+Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada syarat yang belum dibuktikan · **Penyimpangan disetujui CEO** = syarat asli tidak dipenuhi, diterima dengan sadar · baris yang tidak disebut = belum diperiksa.
 
 | Baris | Status | Tanggal | Bukti | Yang masih kurang |
 |---|---|---|---|---|
 | A1 | Terbukti | 27 Des 2026 | `docker compose ls`: hanya `fms-staging` dan staging Te-One (`deploy`); CEO mengonfirmasi FMS produksi berjalan di VPS lain | — |
-| A2 | **Belum sesuai** | 27 Des 2026 | Jaringan kantor dan data seluler sama-sama diminta password pintu. Blok staging di Caddy hanya memakai password, tanpa pembatasan IP | Pasang pembatasan IP, atau keputusan CEO bahwa password pintu cukup |
+| A2 | Penyimpangan disetujui CEO | 27 Des 2026 | Password pintu aktif dari jaringan kantor dan data seluler. Pembatasan IP sengaja tidak dipasang (keputusan CEO) | Dicatat resmi sebagai revisi syarat A2 dan #140c di BUSINESS-DECISIONS oleh CEO/sesi audit (#98a) |
 | A3 | Terbukti | 27 Des 2026 | `git log -1` di `/opt/fms-staging` = `07084f5` (= `main`) | — |
 | A5 | Sebagian | 27 Des 2026 | `STAGING=ya`; `APP_URL` https staging | Rahasia baru dan tersimpan di pengelola rahasia |
 | A6 | Terbukti | 27 Des 2026 | `APP_TIMEZONE` di kontainer aplikasi = `Asia/Jakarta` | — |
