@@ -23,9 +23,10 @@ Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada s
 | B7 | Terbukti | 27 Des 2026 | `isPkp = f` | — |
 | C1 | Terbukti | 27 Des 2026 | `accrualStartDate = 2026-10-01` (hanya di staging) | — |
 | C2 | Terbukti | 25 Des 2026, ulang 27 Des 2026 | `reconcile-gerbang4-lulus-2026-12-25_1045.txt`; diulang 27 Des: 0 diagnostik galat, 0 galat invarian, Rekonsiliasi bersih; 7 nota kredit dari refund sudah ada. 3 peringatan pada berkas 25 Des tidak dirinci di sini | Salin ke gerbang 4 |
-| C3 | Sebagian | 27 Des 2026 | Smoke lokal di server: SMOKE TEST LULUS, 18 lulus, 0 gagal, 0 peringatan | Smoke pada URL staging (HTTPS, melewati password pintu) |
+| C3 | Terbukti | 27 Des 2026 | Smoke pada `https://fms-staging.trilogikaedutama.id`: SMOKE TEST LULUS, 20 lulus, 0 gagal, 0 peringatan (`/srv/bukti-uat/smoke-staging-2026-12-27_….txt`). Password pintu dikirim lewat pembantu `pintu.mjs`; `smoke.mjs` tidak diubah | — |
 | C4 | Terbukti | 25 Des 2026 | `latihan-rollback-20261225_081410.log`: LATIHAN ROLLBACK LULUS dalam 8 menit 22 detik, kode `192348a` | Salin ke gerbang 5 |
-| C5 | Sebagian | 25 Des 2026 | Sesudah rollback (08.14): pemulihan 08.27, penyamaran LULUS 08.35, 4a, reconcile bersih 10.45 WIB | Menunggu C3 |
+| C5 | Terbukti | 25 Des 2026, 27 Des 2026 | Sesudah rollback (25 Des 08.14): pemulihan 08.27, penyamaran LULUS 08.35, 4a, reconcile bersih 10.45 WIB; smoke URL lulus 27 Des | — |
+| C6 | Terbukti | 27 Des 2026 | `/srv/bukti-uat/latihan-pra-deploy.txt`: K-14, C-14, C-18 kosong; invoice 2027 kosong; tidak ada invoice/draft berpajak inklusif; 2 konfigurasi pajak INCLUSIVE masih ada | Hanya latihan; hasil mengikat tetap dari produksi. Elva meninjau 2 konfigurasi pajak itu |
 | C7 | Terbukti | 27 Des 2026 | `[backup] OK` harian; reconcile harian terpasang di cron root pukul 03.00 WIB | Cek hasil pertama 28 Des di `/srv/backup-staging/reconcile.log` |
 | D1 | Sebagian | 27 Des 2026 | 3 akun salinan produksi, `bisa_login` = 0 | Uji satu email produksi di halaman login |
 | D2 | Terbukti | 27 Des 2026 | 4 akun `@staging.invalid`: 2 Administrator, 1 Finance Manager, 1 Staf | — |
@@ -38,4 +39,4 @@ Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada s
 - 27 Des 2026: reconcile pertama (25 Des, 10.44 WIB) menemukan 7 refund tanpa nota kredit; bersih pada 10.45 WIB. Refund itu bertanggal sebelum 1 Jan 2027 dan baru wajib bernota kredit karena tanggal mulai dimundurkan di staging.
 - Jam di server staging = WIB; jam di database = UTC.
 - Staging 25 Des 2026 (pemulihan, penyamaran, gerbang 4, latihan rollback) dikerjakan CEO sendiri. Alfina dan Elva perlu memeriksa buktinya sebelum memaraf.
-- 27 Des 2026: blok Caddy untuk staging FMS berada di `deploy/Caddyfile` milik Te-One. Deploy ulang Te-One dapat menghapusnya dan membuat URL staging FMS mati; periksa blok itu setelah setiap deploy Te-One.
+- 27 Des 2026: blok Caddy untuk staging FMS berada di `deploy/Caddyfile` milik Te-One. Deploy ulang Te-One dapat menghapusnya dan membuat URL staging FMS mati; periksa blok itu setelah setiap deploy Te-One. Deploy Te-One juga dipegang CEO.
