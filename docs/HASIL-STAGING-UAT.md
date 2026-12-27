@@ -14,19 +14,22 @@ Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada s
 | A5 | Sebagian | 27 Des 2026 | `STAGING=ya`; `APP_URL` https staging | Rahasia baru dan tersimpan di pengelola rahasia |
 | A6 | Terbukti | 27 Des 2026 | `APP_TIMEZONE` di kontainer aplikasi = `Asia/Jakarta` | — |
 | A7 | Terbukti | 27 Des 2026 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `INTEGRATION_MASTER_KEY` kosong di kontainer aplikasi | — |
-| A8 | Sebagian | 27 Des 2026 | Aplikasi hanya di `127.0.0.1:3000`; 5432 tidak dipublikasikan ke host | Firewall host tidak aktif (`ufw`: inactive) |
-| B1 | Sebagian | 25 Des 2026 | `trilogika_20261225_004628.dump` + `.sha256`, dipulihkan pada hari yang sama | Nilai checksum dan nama arsip pada pemulihan terakhir |
-| B3 | Sebagian | 25 Des 2026 | `pemulihan-migrasi-20261225_082707.log`: All migrations have been successfully applied; tidak ada NOTICE | Jumlah migrasi terpasang (55) |
+| A8 | Terbukti | 27 Des 2026 | Port yang terbuka ke luar hanya 22, 80, 443; aplikasi di `127.0.0.1:3000`; 5432 tidak dipublikasikan | Catatan: `ufw` tidak aktif, perlindungan bergantung pada port yang memang tidak dibuka |
+| A9 | Sebagian | 27 Des 2026 | Pada data tersamar: SMOKE TEST LULUS (18 lulus, 0 gagal) dan Rekonsiliasi bersih | Konfirmasi pelaksana bahwa uji pada database kosong (runbook langkah 6) dilakukan |
+| B1 | Terbukti | 25 Des 2026 | `trilogika_20261225_004628.dump` (07.46 WIB), checksum cocok, dipulihkan pada hari yang sama | — |
+| B3 | Terbukti | 25 Des 2026 | `pemulihan-migrasi-20261225_082707.log`; 55 migrasi terpasang (= repo); tidak ada NOTICE | — |
 | B4 | Terbukti | 25 Des 2026 | `laporan-penyamaran-20261225_083505`: semua berkas selisih kosong (angka, reconcile, hash foto, idempoten); sisa email, staf, tanda tangan, catatan = 0; 47 pelanggan tersamar. Hasil akhir di layar LULUS menurut pelaksana (CEO); skrip tidak menyimpan baris itu | — |
 | B5 | Terbukti | 27 Des 2026 | Penyamaran terakhir 08.35 WIB; akun tim dibuat 09.53 WIB dan login pertama 09.56 WIB (25 Des); 0 akun produksi dapat login | — |
 | B7 | Terbukti | 27 Des 2026 | `isPkp = f` | — |
 | C1 | Terbukti | 27 Des 2026 | `accrualStartDate = 2026-10-01` (hanya di staging) | — |
-| C2 | Terbukti | 25 Des 2026 | `reconcile-gerbang4-lulus-2026-12-25_1045.txt`: 0 diagnostik galat, 0 galat invarian, Rekonsiliasi bersih; 3 peringatan (rincian di berkas, tidak ditulis di sini) | Konfirmasi backfill nota kredit dijalankan (lihat catatan); salin ke gerbang 4 |
+| C2 | Terbukti | 25 Des 2026, ulang 27 Des 2026 | `reconcile-gerbang4-lulus-2026-12-25_1045.txt`; diulang 27 Des: 0 diagnostik galat, 0 galat invarian, Rekonsiliasi bersih; 7 nota kredit dari refund sudah ada. 3 peringatan pada berkas 25 Des tidak dirinci di sini | Salin ke gerbang 4 |
+| C3 | Sebagian | 27 Des 2026 | Smoke lokal di server: SMOKE TEST LULUS, 18 lulus, 0 gagal, 0 peringatan | Smoke pada URL staging (HTTPS, melewati password pintu) |
 | C4 | Terbukti | 25 Des 2026 | `latihan-rollback-20261225_081410.log`: LATIHAN ROLLBACK LULUS dalam 8 menit 22 detik, kode `192348a` | Salin ke gerbang 5 |
-| C7 | Sebagian | 27 Des 2026 | Layanan `backup`: `[backup] OK`, `trilogika_20261227_025449.dump`, 51 tabel | Reconcile harian belum terjadwal (cron kosong) |
+| C5 | Sebagian | 25 Des 2026 | Sesudah rollback (08.14): pemulihan 08.27, penyamaran LULUS 08.35, 4a, reconcile bersih 10.45 WIB | Menunggu C3 |
+| C7 | Terbukti | 27 Des 2026 | `[backup] OK` harian; reconcile harian terpasang di cron root pukul 03.00 WIB | Cek hasil pertama 28 Des di `/srv/backup-staging/reconcile.log` |
 | D1 | Sebagian | 27 Des 2026 | 3 akun salinan produksi, `bisa_login` = 0 | Uji satu email produksi di halaman login |
 | D2 | Terbukti | 27 Des 2026 | 4 akun `@staging.invalid`: 2 Administrator, 1 Finance Manager, 1 Staf | — |
-| D3 | Sebagian | 27 Des 2026 | Finance Manager: sudah login, 2FA aktif | Kedua akun Administrator belum pernah login dan belum 2FA |
+| D3 | Sebagian | 27 Des 2026 | Finance Manager: 2FA aktif. Administrator (CEO): 2FA aktif menurut CEO | Akun Administrator Alfina |
 
 ## Catatan lingkungan
 
@@ -35,3 +38,4 @@ Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada s
 - 27 Des 2026: reconcile pertama (25 Des, 10.44 WIB) menemukan 7 refund tanpa nota kredit; bersih pada 10.45 WIB. Refund itu bertanggal sebelum 1 Jan 2027 dan baru wajib bernota kredit karena tanggal mulai dimundurkan di staging.
 - Jam di server staging = WIB; jam di database = UTC.
 - Staging 25 Des 2026 (pemulihan, penyamaran, gerbang 4, latihan rollback) dikerjakan CEO sendiri. Alfina dan Elva perlu memeriksa buktinya sebelum memaraf.
+- 27 Des 2026: blok Caddy untuk staging FMS berada di `deploy/Caddyfile` milik Te-One. Deploy ulang Te-One dapat menghapusnya dan membuat URL staging FMS mati; periksa blok itu setelah setiap deploy Te-One.
