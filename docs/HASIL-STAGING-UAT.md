@@ -18,21 +18,29 @@ Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada s
 | A8 | Terbukti | 27 Des 2026 | Port yang terbuka ke luar hanya 22, 80, 443; aplikasi di `127.0.0.1:3000`; 5432 tidak dipublikasikan | Catatan: `ufw` tidak aktif, perlindungan bergantung pada port yang memang tidak dibuka |
 | A9 | Terbukti | 25 Des 2026 | Smoke pada database kosong lulus sebelum data produksi dimasukkan (konfirmasi pelaksana; berkas keluaran tidak disimpan). Diulang 27 Des pada data tersamar: smoke LULUS, reconcile bersih | — |
 | B1 | Terbukti | 25 Des 2026 | `trilogika_20261225_004628.dump` (07.46 WIB), checksum cocok, dipulihkan pada hari yang sama | — |
+| B2 | Terbukti | 28 Des 2026 | Backup otomatis produksi harian 25–28 Des, `[backup] OK`, sha256 tersimpan (keluaran dari server produksi) | — |
 | B3 | Terbukti | 25 Des 2026 | `pemulihan-migrasi-20261225_082707.log`; 55 migrasi terpasang (= repo); tidak ada NOTICE | — |
-| B4 | Terbukti | 25 Des 2026 | `laporan-penyamaran-20261225_083505`: semua berkas selisih kosong (angka, reconcile, hash foto, idempoten); sisa email, staf, tanda tangan, catatan = 0; 47 pelanggan tersamar. Hasil akhir di layar LULUS menurut pelaksana (CEO); skrip tidak menyimpan baris itu. Alat `90d40f5` diterima audit §8 | Tidak memblokir: cek nama penandatangan lama di audit log (§8) |
+| B4 | Terbukti | 25 Des 2026 | `laporan-penyamaran-20261225_083505`: semua berkas selisih kosong (angka, reconcile, hash foto, idempoten); sisa email, staf, tanda tangan, catatan = 0; 47 pelanggan tersamar. Hasil akhir di layar LULUS menurut pelaksana (CEO); skrip tidak menyimpan baris itu. Alat `90d40f5` diterima audit §8 | — (28 Des: nama penandatangan lama belum tersamar di audit log = 0) |
 | B5 | Terbukti | 27 Des 2026 | Penyamaran terakhir 08.35 WIB; akun tim dibuat 09.53 WIB dan login pertama 09.56 WIB (25 Des); 0 akun produksi dapat login | — |
+| B6 | Terbukti | 28 Des 2026 | Cocok (laporan disampaikan CEO; pemeriksa: Finance Manager) | — |
 | B7 | Terbukti | 27 Des 2026 | `isPkp = f` | — |
+| B8 | Terbukti | 28 Des 2026 | Saldo staging cocok dengan produksi (laporan disampaikan CEO; pemeriksa: Finance Manager). Nominal tidak ditulis di sini | Tindak lanjut di luar B8: satu rekening bersaldo buku minus, dugaan ada transaksi masuk belum diinput |
 | C1 | Terbukti | 27 Des 2026 | `accrualStartDate = 2026-10-01` (hanya di staging) | — |
 | C2 | Terbukti | 25 Des 2026, ulang 27 Des 2026 | `reconcile-gerbang4-lulus-2026-12-25_1045.txt`; diulang 27 Des: 0 diagnostik galat, 0 galat invarian, Rekonsiliasi bersih; 7 nota kredit dari refund sudah ada. 3 peringatan pada berkas 25 Des tidak dirinci di sini | Salin ke gerbang 4 |
 | C3 | Terbukti | 27 Des 2026 | Smoke pada `https://fms-staging.trilogikaedutama.id`: SMOKE TEST LULUS, 20 lulus, 0 gagal, 0 peringatan (`/srv/bukti-uat/smoke-staging-2026-12-27_….txt`). Password pintu dikirim lewat pembantu `pintu.mjs`; `smoke.mjs` tidak diubah | — |
 | C4 | Terbukti | 25 Des 2026 | `latihan-rollback-20261225_081410.log`: LATIHAN ROLLBACK LULUS dalam 8 menit 22 detik, kode `192348a` | Salin ke gerbang 5 |
 | C5 | Terbukti | 25 Des 2026, 27 Des 2026 | Sesudah rollback (25 Des 08.14): pemulihan 08.27, penyamaran LULUS 08.35, 4a, reconcile bersih 10.45 WIB; smoke URL lulus 27 Des | — |
 | C6 | Terbukti | 27 Des 2026 | `/srv/bukti-uat/latihan-pra-deploy.txt`: K-14, C-14, C-18 kosong; invoice 2027 kosong; tidak ada invoice/draft berpajak inklusif; 2 konfigurasi pajak INCLUSIVE masih ada | Hanya latihan; hasil mengikat tetap dari produksi. Elva meninjau 2 konfigurasi pajak itu |
-| C7 | Terbukti | 27 Des 2026 | `[backup] OK` harian; reconcile harian terpasang di cron root pukul 03.00 WIB | Cek hasil pertama 28 Des di `/srv/backup-staging/reconcile.log` |
+| C7 | Terbukti | 27 Des 2026 | `[backup] OK` harian; reconcile harian terpasang di cron root pukul 03.00 WIB | — (jadwal pertama 28 Des: Rekonsiliasi bersih) |
 | D1 | Terbukti | 27 Des 2026 | 3 akun salinan produksi, `bisa_login` = 0; percobaan login dengan email produksi tidak berhasil (konfirmasi pelaksana) | — |
 | D2 | Terbukti | 27 Des 2026 | 4 akun `@staging.invalid`: 2 Administrator, 1 Finance Manager, 1 Staf | — |
-| D3 | Sebagian | 27 Des 2026 | Finance Manager: 2FA aktif. Administrator (CEO): 2FA aktif menurut CEO | Akun Administrator Alfina |
+| D3 | Terbukti | 28 Des 2026 | Finance Manager: 2FA aktif. Kedua Administrator: 2FA aktif (laporan CEO) | — |
 | D4 | Terbukti | 27 Des 2026 | Dibagikan lewat pengelola rahasia (konfirmasi pelaksana) | — |
+| E1 | Terbukti | 28 Des 2026 | Disetujui (disampaikan CEO) | — |
+| E2 | Terbukti | 28 Des 2026 | Disetujui (disampaikan CEO) | — |
+| E3 | Terbukti | 28 Des 2026 | Disetujui (disampaikan CEO) | — |
+| E4 | Terbukti | 28 Des 2026 | Disetujui (disampaikan CEO) | — |
+| E5 | Terbukti | 28 Des 2026 | Disetujui (disampaikan CEO) | — |
 
 ## Catatan lingkungan
 
