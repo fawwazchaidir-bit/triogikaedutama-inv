@@ -38,19 +38,19 @@
 
 | ID | Peran | Ringkasan | Hasil | Tanggal | Penguji |
 |---|---|---|---|---|---|
-| C13 | Staf | Rekening penerima kosong, harus dipilih | | | |
-| C1 | Staf | Bayar sebagian; sisa tagihan turun | | | |
-| C2 | Staf | Pelunasan; status Lunas | | | |
-| C3 | Staf | Bayar melebihi sisa: ditolak | | | |
-| C7 | Staf | Pembayaran serupa: muncul peringatan | | | |
-| C14 | Staf | Tanggal sebelum saldo awal akun: ditolak | | | |
-| C4 | Finance | Balikkan pembayaran; saldo kembali | | | |
-| C44 | Staf + Finance | DP tanpa bukti: tidak bisa diajukan/terbit | | | |
-| C17 | Staf | DP tanpa tanggal/rekening: tidak bisa diajukan | | | |
-| C16 | Finance | Terbitkan invoice ber-DP; pembayaran DP terbentuk | | | |
-| B8 | Finance | Invoice lunas: PDF menjadi KWITANSI | | | |
-| B6 | Finance | Batalkan invoice terbit; nomor tetap tercatat | | | |
-| C5 | Finance | Jatuh tempo sama di dashboard, lonceng, daftar | | | |
+| C13 | Staf | Rekening penerima kosong, harus dipilih | ✔ | 28 Des 2026 | CEO |
+| C1 | Staf | Bayar sebagian; sisa tagihan turun | ✔ | 28 Des 2026 | CEO |
+| C2 | Staf | Pelunasan; status Lunas | ✔ | 28 Des 2026 | CEO |
+| C3 | Staf | Bayar melebihi sisa: ditolak | ✔ | 28 Des 2026 | CEO |
+| C7 | Staf | Pembayaran serupa: muncul peringatan | ✔ | 28 Des 2026 | CEO |
+| C14 | Staf | Tanggal sebelum saldo awal akun: ditolak | ✔ | 28 Des 2026 | CEO |
+| C4 | Finance | Balikkan pembayaran; saldo kembali | ✔ | 28 Des 2026 | CEO |
+| C44 | Staf + Finance | DP tanpa bukti: tidak bisa diajukan/terbit | ✔ | 28 Des 2026 | CEO |
+| C17 | Staf | DP tanpa tanggal/rekening: tidak bisa diajukan | ✔ | 28 Des 2026 | CEO |
+| C16 | Finance | Terbitkan invoice ber-DP; pembayaran DP terbentuk | ✔ | 28 Des 2026 | CEO |
+| B8 | Finance | Invoice lunas: PDF menjadi KWITANSI | ✔ | 28 Des 2026 | CEO |
+| B6 | Finance | Batalkan invoice terbit; nomor tetap tercatat | ✔ | 28 Des 2026 | CEO |
+| C5 | Finance | Jatuh tempo sama di dashboard, lonceng, daftar | ✔ | 28 Des 2026 | CEO |
 
 ## Sesi 3 · Kamis 31 Des (pagi) · Pengeluaran, tagihan pemasok, prabayar
 
