@@ -56,14 +56,14 @@
 
 | ID | Peran | Ringkasan | Hasil | Tanggal | Penguji |
 |---|---|---|---|---|---|
-| D1 | Staf | Pengeluaran ≤ Rp1 juta: menunggu persetujuan | | | |
-| D2 | Staf | Pengeluaran > Rp1 juta tanpa bukti: ditolak | | | |
-| D3 | Finance | Setujui satu, tolak satu | | | |
-| D14 | Staf | Simpan dua kali cepat: satu pengajuan | | | |
-| D6 | Finance | Balikkan entri kas yang berlaku | | | |
-| D4 | Staf | Transfer antar akun; total tetap | | | |
-| TP6 | Staf, lalu Finance | Tagihan pemasok: menunggu, lalu disetujui | | | |
-| PB2 | Staf + Finance | Biaya untuk manfaat > 1 bulan dicicil per bulan | | | |
+| D1 | Staf | Pengeluaran ≤ Rp1 juta: menunggu persetujuan | ✔ | 28 Des 2026 | CEO |
+| D2 | Staf | Pengeluaran > Rp1 juta tanpa bukti: ditolak | ✔ | 28 Des 2026 | CEO |
+| D3 | Finance | Setujui satu, tolak satu | ✔ | 28 Des 2026 | CEO |
+| D14 | Staf | Simpan dua kali cepat: satu pengajuan | ✔ | 28 Des 2026 | CEO |
+| D6 | Finance | Balikkan entri kas yang berlaku | ✔ | 28 Des 2026 | CEO |
+| D4 | Staf | Transfer antar akun; total tetap | ✔ | 28 Des 2026 | CEO |
+| TP6 | Staf, lalu Finance | Tagihan pemasok: menunggu, lalu disetujui | ✔ | 28 Des 2026 | CEO |
+| PB2 | Staf + Finance | Biaya untuk manfaat > 1 bulan dicicil per bulan | ✔ | 28 Des 2026 | CEO |
 
 ## Sesi 4 · Kamis 31 Des (siang) · Refund, nota kredit, jadwal program
 
