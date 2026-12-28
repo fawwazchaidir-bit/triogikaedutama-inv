@@ -17,6 +17,7 @@
 | U-9 | 28 Des 2026 | Cakupan UAT sebelum 6 Jan dan syarat paralel dua minggu (UAT.md §J) | **Menunggu CEO** |
 | U-10 | 28 Des 2026 | Tenggat dan isi pengesahan akuntan & konsultan pajak pada deploy gabungan | **Menunggu CEO** |
 | U-11 | 28 Des 2026 | Pemeriksa independen untuk pencocokan akrual Januari | **Menunggu CEO** |
+| U-12 | 28 Des 2026 | Alat deploy gabungan versi Docker (`scripts/deploy/deploy-gabungan.sh`) | **Menunggu tinjauan sesi audit & CEO** |
 
 ---
 
@@ -229,7 +230,7 @@ migrasi, penyamaran, rekonsiliasi, smoke, dan rollback ke `192348a` ([HASIL-STAG
 | B | PR #5 dulu, PR #6 menyusul ≤ 20 Jan | Perlu staging dan UAT terpisah untuk `7a7d490`; dua kali pemeliharaan |
 
 **Yang belum tertutup bila A:** urutan dua tahap di DEPLOYMENT §7.4 blok 0 (migrasi PR #5 → skrip pra-deploy → migrasi PR #6) ditulis dengan perintah `npm`,
-sedangkan produksi berjalan dengan Docker; di staging ke-55 migrasi diterapkan sekaligus. Urutan versi Docker perlu ditulis dan digladi sebelum 6 Jan.
+sedangkan produksi berjalan dengan Docker; di staging ke-55 migrasi diterapkan sekaligus. Urutan versi Docker perlu ditulis dan digladi sebelum 6 Jan. *(Ditulis dan diuji di container 28 Des: U-12.)*
 
 **Jawaban CEO:** opsi A, 28 Des 2026 (disampaikan di sesi developer). Menunggu dicatat sesi audit.
 
@@ -276,5 +277,22 @@ menulis pelaku *Akuntan* = akuntan eksternal (K-10) yang menghitung sendiri dari
 |---|---|---|
 | **A (usulan)** | #96 tetap; akuntan luar memeriksa lembar kerja W1–W8 dan pencocokan M.1–M.3 bulan Januari saja | Kredibilitas laporan lebih kuat; biaya satu kali. Tidak menahan deploy 6 Jan |
 | B | Alfina mengesahkan sendiri | Tanpa biaya; pemisahan tugas lemah |
+
+**Jawaban CEO:** _(menunggu)_
+
+---
+
+## U-12 · Alat deploy gabungan versi Docker
+
+**Latar.** Menutup catatan U-8. [DEPLOY-GABUNGAN-6-JAN-2027.md](DEPLOY-GABUNGAN-6-JAN-2027.md) dan `scripts/deploy/deploy-gabungan.sh` menjalankan urutan dua tahap §7.4 blok 0
+di Docker Compose. Alat ini diambil dari branch kerja dengan `git archive` (seperti alat staging), sehingga `main` tetap beku.
+
+**Beda dari §7.4:** migrasi PR #5 dijalankan dari image rilis dengan folder migrasi `7a7d490` (kode PR #5 tidak dibangun); rekonsiliasi dijalankan **sebelum** aplikasi
+menyala; bila ada penghenti, jalurnya rollback penuh, bukan menyalakan PR #5 saja; rollback memakai image lama yang disimpan, tanpa build ulang.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | Sesi audit meninjau skrip dan menerima SHA-nya sebelum 6 Jan | Satu perintah per langkah, berhenti sendiri bila gagal |
+| B | Jalankan perintah §7.4 manual | Tidak ada versi Docker yang tertulis; risiko salah urut |
 
 **Jawaban CEO:** _(menunggu)_
