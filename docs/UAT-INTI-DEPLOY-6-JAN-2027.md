@@ -69,17 +69,17 @@
 
 | ID | Peran | Ringkasan | Hasil | Tanggal | Penguji |
 |---|---|---|---|---|---|
-| R11 | Staf | Tombol Refund tidak ada | | | |
-| R16 | Finance | Rekening pembayar refund wajib dipilih | | | |
-| R4 | Finance | Refund sebagian, lalu sisanya; lebih dari sisa ditolak | | | |
-| NK4 | Finance | Refund otomatis membuat nota kredit Terbit | | | |
-| NK6 | Finance | Bayar melebihi sisa setelah nota kredit: ditolak | | | |
-| R3 | Finance | Refund penuh + batalkan invoice sekaligus | | | |
-| R7 | Finance | Pembayaran yang sudah di-refund tidak bisa dibalik | | | |
-| R13 | Finance | Batalkan refund salah catat, lalu catat ulang | | | |
-| PD8 | Finance | Ubah jadwal program yang tertunda | | | |
-| PR5 | Staf | Nota kredit & tagihan staf menunggu persetujuan | | | |
-| PR6 | Staf | Tombol Ubah jadwal tidak ada | | | |
+| R11 | Staf | Tombol Refund tidak ada | ✔ | 28 Des 2026 | CEO |
+| R16 | Finance | Rekening pembayar refund wajib dipilih | ✔ | 28 Des 2026 | CEO |
+| R4 | Finance | Refund sebagian, lalu sisanya; lebih dari sisa ditolak | ✔ | 28 Des 2026 | CEO |
+| NK4 | Finance | Refund otomatis membuat nota kredit Terbit | ✔ | 28 Des 2026 | CEO |
+| NK6 | Finance | Bayar melebihi sisa setelah nota kredit: ditolak | ✔ | 28 Des 2026 | CEO |
+| R3 | Finance | Refund penuh + batalkan invoice sekaligus | ✔ | 28 Des 2026 | CEO |
+| R7 | Finance | Pembayaran yang sudah di-refund tidak bisa dibalik | ✔ | 28 Des 2026 | CEO |
+| R13 | Finance | Batalkan refund salah catat, lalu catat ulang | ✔ | 28 Des 2026 | CEO |
+| PD8 | Finance | Ubah jadwal program yang tertunda | ✔ | 28 Des 2026 | CEO |
+| PR5 | Staf | Nota kredit & tagihan staf menunggu persetujuan | ✔ | 28 Des 2026 | CEO |
+| PR6 | Staf | Tombol Ubah jadwal tidak ada | ✔ | 28 Des 2026 | CEO |
 
 ## Sesi 5 · Senin 4 Jan · Buku akrual & laporan
 
