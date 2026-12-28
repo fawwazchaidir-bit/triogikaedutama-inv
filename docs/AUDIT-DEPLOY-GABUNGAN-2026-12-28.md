@@ -31,3 +31,8 @@
 ## 4. Di luar cakupan alat (sudah tercatat di panduan)
 
 Belum diuji dengan data produksi dan tanggal sistem 6 Jan 2027. Syarat GO masih berlaku: paraf UAT Elva dan Alfina, pengesahan #83 (U-10 menunggu CEO), backup luar server, dan pemberitahuan ke pengguna. U-9, U-10, dan U-11 masih menunggu jawaban CEO.
+
+## 5. Keputusan CEO (28 Des 2026)
+
+- **#158:** alat dipakai di `671550a` apa adanya; S-1 dan S-2 tidak diterapkan. Pelaksana wajib membaca baris `Tanggal mulai buku akrual | PKP` di langkah 5 dan **tidak** lanjut ke langkah 6 bila nilainya bukan `2027-01-01 | f`. Bila rollback pernah dijalankan dua kali, periksa dulu bahwa `/srv/fms-deploy` tidak lagi memuat berkas `lulus.*` sebelum mengulang dari langkah 1.
+- **#159:** deploy dimajukan ke **5 Jan 2027**. Langkah `1-periksa` (hanya baca) boleh dijalankan sejak 4 Jan.
