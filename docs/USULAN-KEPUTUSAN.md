@@ -14,9 +14,9 @@
 | U-6 | 23 Des 2026 | Klien PostgreSQL 15 di image Docker vs server PostgreSQL 16: layanan `backup` gagal dan `npm run db:restore` (Docker) tidak dapat membaca arsip PostgreSQL 16 | **Menunggu CEO** — ~~cek status backup produksi~~ **dicek 23 Des: backup produksi sehat karena `Dockerfile` di server ditambal lokal (tidak ada di repo); lihat pembaruan di U-6** → **ditangani PR #18, merge `cc7cecb` (keputusan #142, 23 Des 2026); salinan luar server: PR #19 (#141)** |
 | U-7 | 23 Des 2026 | Penyamaran data pribadi staging: sisa risiko nama di teks bebas yang tidak terhubung ke data pelanggan/pemasok | **Menunggu CEO** |
 | U-8 | 28 Des 2026 | Deploy produksi 6 Jan 2027: gabungan PR #5 + PR #6 | **Dipilih CEO 28 Des 2026: opsi A (gabungan)** — belum dicatat di BUSINESS-DECISIONS (wewenang CEO/sesi audit, #98a) |
-| U-9 | 28 Des 2026 | Cakupan UAT sebelum 6 Jan dan syarat paralel dua minggu (UAT.md §J) | **Menunggu CEO** |
-| U-10 | 28 Des 2026 | Tenggat dan isi pengesahan akuntan & konsultan pajak pada deploy gabungan | **Menunggu CEO** |
-| U-11 | 28 Des 2026 | Pemeriksa independen untuk pencocokan akrual Januari | **Menunggu CEO** |
+| U-9 | 28 Des 2026 | Cakupan UAT sebelum 6 Jan dan syarat paralel dua minggu (UAT.md §J) | **Disetujui CEO 28 Des 2026: opsi A** — menunggu dicatat di BUSINESS-DECISIONS (CEO/sesi audit, #98a) |
+| U-10 | 28 Des 2026 | Tenggat dan isi pengesahan akuntan & konsultan pajak pada deploy gabungan | **Disetujui CEO 28 Des 2026: opsi A** — menunggu dicatat di BUSINESS-DECISIONS (CEO/sesi audit, #98a) |
+| U-11 | 28 Des 2026 | Pemeriksa independen untuk pencocokan akrual Januari | **Disetujui CEO 28 Des 2026: opsi A** — menunggu dicatat di BUSINESS-DECISIONS (CEO/sesi audit, #98a) |
 | U-12 | 28 Des 2026 | Alat deploy gabungan versi Docker (`scripts/deploy/deploy-gabungan.sh`) | **Menunggu tinjauan sesi audit & CEO** |
 
 ---
@@ -246,7 +246,7 @@ selisih. Hari kerja yang tersisa sebelum 6 Jan ada lima. Sebagian besar UAT-AKRU
 | **A (usulan)** | Sebelum 6 Jan cukup [UAT inti](UAT-INTI-DEPLOY-6-JAN-2027.md) (64 skenario) lulus tanpa temuan P0 terbuka. Sisanya dijalankan di staging sesudahnya, selesai sebelum tutup buku Januari. Syarat dua minggu §J tidak berlaku untuk rilis ini, diganti `db:reconcile` harian di produksi dan pemeriksaan saldo mingguan | Jadwal tetap; sisa risiko pada skenario P0 yang ditunda diterima secara tertulis |
 | B | Semua P0 dan §J wajib sebelum deploy | Deploy mundur paling cepat pertengahan Januari |
 
-**Jawaban CEO:** _(menunggu)_
+**Jawaban CEO:** "Setuju opsi A semua" — disampaikan di sesi developer, 28 Des 2026 → **opsi A**. Menunggu dicatat sesi audit.
 
 ---
 
@@ -264,7 +264,7 @@ PKP-5/PKP-6 (#150).
 **Tambahan baris lembar pengesahan (konsultan pajak):** (1) "Trilogika Edutama berstatus non-PKP per 1 Jan 2027" (#110); (2) "Perlakuan invoice manual ber-PPN dan
 PPN masukan selama non-PKP" (#150).
 
-**Jawaban CEO:** _(menunggu)_
+**Jawaban CEO:** "Setuju opsi A semua" — disampaikan di sesi developer, 28 Des 2026 → **opsi A**. Menunggu dicatat sesi audit.
 
 ---
 
@@ -278,7 +278,7 @@ menulis pelaku *Akuntan* = akuntan eksternal (K-10) yang menghitung sendiri dari
 | **A (usulan)** | #96 tetap; akuntan luar memeriksa lembar kerja W1–W8 dan pencocokan M.1–M.3 bulan Januari saja | Kredibilitas laporan lebih kuat; biaya satu kali. Tidak menahan deploy 6 Jan |
 | B | Alfina mengesahkan sendiri | Tanpa biaya; pemisahan tugas lemah |
 
-**Jawaban CEO:** _(menunggu)_
+**Jawaban CEO:** "Setuju opsi A semua" — disampaikan di sesi developer, 28 Des 2026 → **opsi A**. Menunggu dicatat sesi audit.
 
 ---
 
