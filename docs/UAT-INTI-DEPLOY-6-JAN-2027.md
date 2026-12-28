@@ -85,23 +85,23 @@
 
 | ID | Peran | Ringkasan | Hasil | Tanggal | Penguji |
 |---|---|---|---|---|---|
-| JP2 | Finance | Beban Desember dibayar Januari; pembalik 1 Jan 2027 | | | |
-| JP4 | Finance | Simpan jurnal dua kali cepat: satu jurnal | | | |
-| JP5 | Finance | Akun kas, piutang, 2-1300, 4-1900 ditolak | | | |
-| PD11 | Staf | Pajak "harga sudah termasuk PPN" ditolak saat diajukan | | | |
-| LP3 | Finance | Neraca Saldo Akrual: Seimbang ✓ | | | |
-| LP4 | Finance | Pemeriksaan silang buku akrual: semua selisih 0 | | | |
-| LP6 | Finance | Rekonsiliasi Laba: selisih tidak terjelaskan 0 | | | |
-| LP9 | Finance | Laporan basis Kas tetap ada, angkanya tidak bergeser | | | |
-| LP8 | Finance | Ekspor CSV, Excel, PDF sama dengan layar | | | |
-| F1 | Finance | Laba rugi, neraca, arus kas seimbang | | | |
-| F2b | Finance | Kas di Rekap Pembayaran = Dashboard = Arus Kas | | | |
-| DB1 | Finance | Dashboard: Pendapatan Diakui = Laba Rugi Akrual | | | |
-| DB2 | Finance | Dashboard: Diterima di Muka = Neraca Akrual | | | |
-| PR1 | Staf | Laporan akrual dapat dilihat, angka sama | | | |
-| PR2 | Staf | Saldo Awal Akrual hanya-baca | | | |
-| PR3 | Staf | Tutup Buku hanya-baca | | | |
-| PR4 | Staf | Jurnal akrual dapat dibaca; /accruals tidak ditemukan | | | |
+| JP2 | Finance | Beban Desember dibayar Januari; pembalik 1 Jan 2027 | ✔ | 28 Des 2026 | CEO |
+| JP4 | Finance | Simpan jurnal dua kali cepat: satu jurnal | ✔ | 28 Des 2026 | CEO |
+| JP5 | Finance | Akun kas, piutang, 2-1300, 4-1900 ditolak | ✔ | 28 Des 2026 | CEO |
+| PD11 | Staf | Pajak "harga sudah termasuk PPN" ditolak saat diajukan | ✔ | 28 Des 2026 | CEO |
+| LP3 | Finance | Neraca Saldo Akrual: Seimbang ✓ | ✔ | 28 Des 2026 | CEO |
+| LP4 | Finance | Pemeriksaan silang buku akrual: semua selisih 0 | ✔ | 28 Des 2026 | CEO |
+| LP6 | Finance | Rekonsiliasi Laba: selisih tidak terjelaskan 0 | ✔ | 28 Des 2026 | CEO |
+| LP9 | Finance | Laporan basis Kas tetap ada, angkanya tidak bergeser | ✔ | 28 Des 2026 | CEO |
+| LP8 | Finance | Ekspor CSV, Excel, PDF sama dengan layar | ✔ | 28 Des 2026 | CEO |
+| F1 | Finance | Laba rugi, neraca, arus kas seimbang | ✔ | 28 Des 2026 | CEO |
+| F2b | Finance | Kas di Rekap Pembayaran = Dashboard = Arus Kas | ✔ | 28 Des 2026 | CEO |
+| DB1 | Finance | Dashboard: Pendapatan Diakui = Laba Rugi Akrual | ✔ | 28 Des 2026 | CEO |
+| DB2 | Finance | Dashboard: Diterima di Muka = Neraca Akrual | ✔ | 28 Des 2026 | CEO |
+| PR1 | Staf | Laporan akrual dapat dilihat, angka sama | ✔ | 28 Des 2026 | CEO |
+| PR2 | Staf | Saldo Awal Akrual hanya-baca | ✔ | 28 Des 2026 | CEO |
+| PR3 | Staf | Tutup Buku hanya-baca | ✔ | 28 Des 2026 | CEO |
+| PR4 | Staf | Jurnal akrual dapat dibaca; /accruals tidak ditemukan | ✔ | 28 Des 2026 | CEO |
 
 ## Sesi 6 · Selasa 5 Jan · Operasional & keputusan
 
