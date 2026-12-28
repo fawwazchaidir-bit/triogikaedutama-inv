@@ -1,0 +1,127 @@
+# UAT Inti sebelum Deploy 6 Januari 2027
+
+**Status:** usulan developer (U-9 di [USULAN-KEPUTUSAN.md](USULAN-KEPUTUSAN.md)), menunggu dicatat CEO/sesi audit (#98a).
+**Isi:** 64 skenario pilihan dari [UAT.md](UAT.md) (41) dan [UAT-AKRUAL-JANUARI-2027.md](UAT-AKRUAL-JANUARI-2027.md) (23). Langkah dan hasil yang diharapkan
+**mengikuti lembar asal**; kolom di sini hanya ringkasan.
+**Kode yang diuji:** `07084f5` (PR #5 + PR #6 + PR #10) di staging.
+
+## Dasar pemilihan
+
+- Buku akrual, nota kredit, tagihan pemasok, dan prabayar adalah fitur **baru** pada rilis ini, jadi yang bisa diuji sebelum ada data Januari didahulukan.
+- `UAT.md` tidak berubah antara kode produksi sekarang (`192348a`) dan `07084f5`: isinya fitur yang sudah ada di produksi. Yang dipilih adalah alur
+  uang harian dan hak akses, untuk memastikan rilis ini tidak merusaknya.
+- Skenario lain tetap berlaku dan **ditunda**, bukan dihapus. Pencocokan angka Januari (bagian B, M, N lembar akrual) menunggu data Januari 2027.
+
+## Aturan
+
+1. Transaksi uji **hanya di staging** (#140d). Tulis `UAT` di keterangan. PDF dari staging tidak dikirim ke siapa pun.
+2. Buku akrual di staging mulai **1 Oktober 2026**. Bila lembar asal menyebut Januari 2027, pakai **Desember 2026**.
+3. **Jangan** menutup buku atau mengunci saldo awal akrual di staging; itu mengubah hasil skenario lain.
+4. Setiap skenario dijalankan peran yang tertulis, dengan akun masing-masing. Isi ✔ atau ✘ + nomor temuan, tanggal, dan nama penguji.
+5. Temuan dicatat di UAT.md §K. **P0 yang terbuka menghentikan jadwal deploy** sampai CEO memutuskan. Repo ini publik: jangan menulis nama pelanggan, saldo, atau nomor invoice.
+
+## Sesi 1 · Selasa 29 Des · Akses & invoice
+
+| ID | Peran | Ringkasan | Hasil | Tanggal | Penguji |
+|---|---|---|---|---|---|
+| A3 | Admin | Logout lalu login: password + kode 2FA; kode salah ditolak | | | |
+| A6 | Finance | Coba mematikan 2FA: ditolak | | | |
+| A7 | Staf | Pengaturan Pengguna, Integrasi, Audit Log tidak terlihat | | | |
+| A8 | Staf | Tidak ada tombol terbitkan, balikkan, atau tutup buku | | | |
+| B1 | Staf | Buat draft lengkap lalu Ajukan; belum bernomor | | | |
+| B2 | Finance | Kembalikan ke staf dengan catatan | | | |
+| B3 | Finance | Setujui & terbitkan; nomor berurutan | | | |
+| B4 | Finance | PDF sesuai contoh; disetujui pemilik | | | |
+| B7 | Staf | Duplikasi invoice: draft baru tanpa nomor/pembayaran | | | |
+
+## Sesi 2 · Rabu 30 Des · Pembayaran
+
+| ID | Peran | Ringkasan | Hasil | Tanggal | Penguji |
+|---|---|---|---|---|---|
+| C13 | Staf | Rekening penerima kosong, harus dipilih | | | |
+| C1 | Staf | Bayar sebagian; sisa tagihan turun | | | |
+| C2 | Staf | Pelunasan; status Lunas | | | |
+| C3 | Staf | Bayar melebihi sisa: ditolak | | | |
+| C7 | Staf | Pembayaran serupa: muncul peringatan | | | |
+| C14 | Staf | Tanggal sebelum saldo awal akun: ditolak | | | |
+| C4 | Finance | Balikkan pembayaran; saldo kembali | | | |
+| C44 | Staf + Finance | DP tanpa bukti: tidak bisa diajukan/terbit | | | |
+| C17 | Staf | DP tanpa tanggal/rekening: tidak bisa diajukan | | | |
+| C16 | Finance | Terbitkan invoice ber-DP; pembayaran DP terbentuk | | | |
+| B8 | Finance | Invoice lunas: PDF menjadi KWITANSI | | | |
+| B6 | Finance | Batalkan invoice terbit; nomor tetap tercatat | | | |
+| C5 | Finance | Jatuh tempo sama di dashboard, lonceng, daftar | | | |
+
+## Sesi 3 · Kamis 31 Des (pagi) · Pengeluaran, tagihan pemasok, prabayar
+
+| ID | Peran | Ringkasan | Hasil | Tanggal | Penguji |
+|---|---|---|---|---|---|
+| D1 | Staf | Pengeluaran ≤ Rp1 juta: menunggu persetujuan | | | |
+| D2 | Staf | Pengeluaran > Rp1 juta tanpa bukti: ditolak | | | |
+| D3 | Finance | Setujui satu, tolak satu | | | |
+| D14 | Staf | Simpan dua kali cepat: satu pengajuan | | | |
+| D6 | Finance | Balikkan entri kas yang berlaku | | | |
+| D4 | Staf | Transfer antar akun; total tetap | | | |
+| TP6 | Staf, lalu Finance | Tagihan pemasok: menunggu, lalu disetujui | | | |
+| PB2 | Staf + Finance | Biaya untuk manfaat > 1 bulan dicicil per bulan | | | |
+
+## Sesi 4 · Kamis 31 Des (siang) · Refund, nota kredit, jadwal program
+
+| ID | Peran | Ringkasan | Hasil | Tanggal | Penguji |
+|---|---|---|---|---|---|
+| R11 | Staf | Tombol Refund tidak ada | | | |
+| R16 | Finance | Rekening pembayar refund wajib dipilih | | | |
+| R4 | Finance | Refund sebagian, lalu sisanya; lebih dari sisa ditolak | | | |
+| NK4 | Finance | Refund otomatis membuat nota kredit Terbit | | | |
+| NK6 | Finance | Bayar melebihi sisa setelah nota kredit: ditolak | | | |
+| R3 | Finance | Refund penuh + batalkan invoice sekaligus | | | |
+| R7 | Finance | Pembayaran yang sudah di-refund tidak bisa dibalik | | | |
+| R13 | Finance | Batalkan refund salah catat, lalu catat ulang | | | |
+| PD8 | Finance | Ubah jadwal program yang tertunda | | | |
+| PR5 | Staf | Nota kredit & tagihan staf menunggu persetujuan | | | |
+| PR6 | Staf | Tombol Ubah jadwal tidak ada | | | |
+
+## Sesi 5 · Senin 4 Jan · Buku akrual & laporan
+
+| ID | Peran | Ringkasan | Hasil | Tanggal | Penguji |
+|---|---|---|---|---|---|
+| JP2 | Finance | Beban Desember dibayar Januari; pembalik 1 Jan 2027 | | | |
+| JP4 | Finance | Simpan jurnal dua kali cepat: satu jurnal | | | |
+| JP5 | Finance | Akun kas, piutang, 2-1300, 4-1900 ditolak | | | |
+| PD11 | Staf | Pajak "harga sudah termasuk PPN" ditolak saat diajukan | | | |
+| LP3 | Finance | Neraca Saldo Akrual: Seimbang ✓ | | | |
+| LP4 | Finance | Pemeriksaan silang buku akrual: semua selisih 0 | | | |
+| LP6 | Finance | Rekonsiliasi Laba: selisih tidak terjelaskan 0 | | | |
+| LP9 | Finance | Laporan basis Kas tetap ada, angkanya tidak bergeser | | | |
+| LP8 | Finance | Ekspor CSV, Excel, PDF sama dengan layar | | | |
+| F1 | Finance | Laba rugi, neraca, arus kas seimbang | | | |
+| F2b | Finance | Kas di Rekap Pembayaran = Dashboard = Arus Kas | | | |
+| DB1 | Finance | Dashboard: Pendapatan Diakui = Laba Rugi Akrual | | | |
+| DB2 | Finance | Dashboard: Diterima di Muka = Neraca Akrual | | | |
+| PR1 | Staf | Laporan akrual dapat dilihat, angka sama | | | |
+| PR2 | Staf | Saldo Awal Akrual hanya-baca | | | |
+| PR3 | Staf | Tutup Buku hanya-baca | | | |
+| PR4 | Staf | Jurnal akrual dapat dibaca; /accruals tidak ditemukan | | | |
+
+## Sesi 6 · Selasa 5 Jan · Operasional & keputusan
+
+| ID | Peran | Ringkasan | Hasil | Tanggal | Penguji |
+|---|---|---|---|---|---|
+| I1 | Admin | Smoke test URL staging lulus | | | |
+| I5 | Admin | Rekonsiliasi harian bersih selama UAT | | | |
+| RC1 | Admin | Rekonsiliasi sesudah transaksi UAT bersih | | | |
+| I2 | Admin | Backup PRODUKSI harian ada dan tersalin ke luar server | | | |
+| I3 | Admin | Latihan pemulihan (bukti 25 Des: B3 dan C2) | | | |
+| H7 | Admin | http:// dialihkan ke https:// | | | |
+
+Sisa waktu Sesi 6 dipakai untuk menguji ulang temuan yang sudah diperbaiki.
+
+## Penutup (gerbang 6 dan 9)
+
+Diisi sendiri oleh yang bersangkutan.
+
+| Peran | Nama | Yang disahkan | Tanggal | Paraf |
+|---|---|---|---|---|
+| Finance Manager | Elva Aditya | Alur & angka | | |
+| Administrator | Alfina Nur Atika | Migrasi, backup, rekonsiliasi, rollback | | |
+| CEO | | GO / NO-GO | | |

@@ -13,6 +13,10 @@
 | U-5 | 21 Des 2026 | P6-8: kolom nota kredit laporan Piutang/Jatuh Tempo pada paket PR #5 (`7a7d490`) — kolom CSV bergeser dua kali bila PR #5 di-deploy terpisah | ~~Menunggu CEO~~ **Disetujui CEO 22 Des 2026: opsi A** — dicatat sesi audit sebagai **#118** |
 | U-6 | 23 Des 2026 | Klien PostgreSQL 15 di image Docker vs server PostgreSQL 16: layanan `backup` gagal dan `npm run db:restore` (Docker) tidak dapat membaca arsip PostgreSQL 16 | **Menunggu CEO** — ~~cek status backup produksi~~ **dicek 23 Des: backup produksi sehat karena `Dockerfile` di server ditambal lokal (tidak ada di repo); lihat pembaruan di U-6** → **ditangani PR #18, merge `cc7cecb` (keputusan #142, 23 Des 2026); salinan luar server: PR #19 (#141)** |
 | U-7 | 23 Des 2026 | Penyamaran data pribadi staging: sisa risiko nama di teks bebas yang tidak terhubung ke data pelanggan/pemasok | **Menunggu CEO** |
+| U-8 | 28 Des 2026 | Deploy produksi 6 Jan 2027: gabungan PR #5 + PR #6 | **Dipilih CEO 28 Des 2026: opsi A (gabungan)** — belum dicatat di BUSINESS-DECISIONS (wewenang CEO/sesi audit, #98a) |
+| U-9 | 28 Des 2026 | Cakupan UAT sebelum 6 Jan dan syarat paralel dua minggu (UAT.md §J) | **Menunggu CEO** |
+| U-10 | 28 Des 2026 | Tenggat dan isi pengesahan akuntan & konsultan pajak pada deploy gabungan | **Menunggu CEO** |
+| U-11 | 28 Des 2026 | Pemeriksa independen untuk pencocokan akrual Januari | **Menunggu CEO** |
 
 ---
 
@@ -212,3 +216,65 @@ staging. Menyamarkan seluruh teks bebas akan menghapus deskripsi program/keteran
 
 **Jawaban CEO:** _(menunggu)_
 
+---
+
+## U-8 · Deploy produksi 6 Jan 2027: gabungan PR #5 + PR #6
+
+**Latar.** #97/#102 menetapkan PR #5 pada 6 Jan dan PR #6 dalam 6–20 Jan. Keduanya sudah di `main`, dan staging menguji keduanya sekaligus (`07084f5`):
+migrasi, penyamaran, rekonsiliasi, smoke, dan rollback ke `192348a` ([HASIL-STAGING-UAT.md](HASIL-STAGING-UAT.md)). Kode PR #5 saja (`7a7d490`) tidak diuji di staging.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | Satu deploy 6 Jan berisi PR #5 + PR #6 (kode `07084f5` atau commit rilis yang diaudit) | Yang dipasang = yang diuji; satu jendela pemeliharaan. Gerbang tabel PR #6 juga harus terisi sebelum 6 Jan |
+| B | PR #5 dulu, PR #6 menyusul ≤ 20 Jan | Perlu staging dan UAT terpisah untuk `7a7d490`; dua kali pemeliharaan |
+
+**Yang belum tertutup bila A:** urutan dua tahap di DEPLOYMENT §7.4 blok 0 (migrasi PR #5 → skrip pra-deploy → migrasi PR #6) ditulis dengan perintah `npm`,
+sedangkan produksi berjalan dengan Docker; di staging ke-55 migrasi diterapkan sekaligus. Urutan versi Docker perlu ditulis dan digladi sebelum 6 Jan.
+
+**Jawaban CEO:** opsi A, 28 Des 2026 (disampaikan di sesi developer). Menunggu dicatat sesi audit.
+
+---
+
+## U-9 · Cakupan UAT sebelum 6 Jan dan syarat paralel dua minggu
+
+**Latar.** UAT.md (165 skenario) dan UAT-AKRUAL (84) mewajibkan semua P0 lulus sebelum go-live, dan UAT.md §J mensyaratkan dua minggu paralel tanpa
+selisih. Hari kerja yang tersisa sebelum 6 Jan ada lima. Sebagian besar UAT-AKRUAL membutuhkan data Januari 2027. Isi UAT.md tidak berubah sejak kode produksi `192348a`.
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | Sebelum 6 Jan cukup [UAT inti](UAT-INTI-DEPLOY-6-JAN-2027.md) (64 skenario) lulus tanpa temuan P0 terbuka. Sisanya dijalankan di staging sesudahnya, selesai sebelum tutup buku Januari. Syarat dua minggu §J tidak berlaku untuk rilis ini, diganti `db:reconcile` harian di produksi dan pemeriksaan saldo mingguan | Jadwal tetap; sisa risiko pada skenario P0 yang ditunda diterima secara tertulis |
+| B | Semua P0 dan §J wajib sebelum deploy | Deploy mundur paling cepat pertengahan Januari |
+
+**Jawaban CEO:** _(menunggu)_
+
+---
+
+## U-10 · Tenggat dan isi pengesahan pada deploy gabungan
+
+**Latar.** #97 mensyaratkan pengesahan akuntan P0-1 (#83) **sebelum** deploy PR #5, sedangkan #96 memberi tenggat 15 Jan untuk semua pengesahan.
+Pada deploy gabungan, gerbang 7 tabel PR #6 (#89, #91) ikut jatuh pada 6 Jan. Lembar pengesahan juga belum memuat dua hal: konfirmasi tertulis non-PKP (#110) dan pendapat atas
+PKP-5/PKP-6 (#150).
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | #83 disahkan ≤ 5 Jan. #85, #89, #91, konfirmasi non-PKP, dan pendapat #150 ≤ 15 Jan | Sesuai #96 dan #97; buku Januari baru dibekukan paling cepat 1 Feb, jadi koreksi masih mungkin |
+| B | Semua pengesahan ≤ 5 Jan | Lebih ketat; bergantung pada ketersediaan konsultan pajak |
+
+**Tambahan baris lembar pengesahan (konsultan pajak):** (1) "Trilogika Edutama berstatus non-PKP per 1 Jan 2027" (#110); (2) "Perlakuan invoice manual ber-PPN dan
+PPN masukan selama non-PKP" (#150).
+
+**Jawaban CEO:** _(menunggu)_
+
+---
+
+## U-11 · Pemeriksa independen untuk pencocokan akrual Januari
+
+**Latar.** #96 menunjuk Alfina Nur Atika sebagai akuntan pengesah, dan Alfina juga Administrator yang menjalankan deploy, backup, dan rekonsiliasi. UAT-AKRUAL
+menulis pelaku *Akuntan* = akuntan eksternal (K-10) yang menghitung sendiri dari dokumen sumber. Laporan akrual dipakai untuk bank, mitra, dan tender (K-2).
+
+| Opsi | Isi | Dampak |
+|---|---|---|
+| **A (usulan)** | #96 tetap; akuntan luar memeriksa lembar kerja W1–W8 dan pencocokan M.1–M.3 bulan Januari saja | Kredibilitas laporan lebih kuat; biaya satu kali. Tidak menahan deploy 6 Jan |
+| B | Alfina mengesahkan sendiri | Tanpa biaya; pemisahan tugas lemah |
+
+**Jawaban CEO:** _(menunggu)_
