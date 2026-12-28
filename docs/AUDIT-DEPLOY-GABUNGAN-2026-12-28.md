@@ -1,0 +1,33 @@
+# Audit alat deploy gabungan 6 Jan 2027 (usulan U-12), 28 Desember 2026
+
+> **Objek:** commit `671550a` (branch `claude/focused-dirac-v7r264`): `scripts/deploy/deploy-gabungan.sh` dan `docs/DEPLOY-GABUNGAN-6-JAN-2027.md`.
+> **Dasar:** #97, #102, U-8 (dicatat sebagai keputusan bernomor pada hari yang sama), DEPLOYMENT §6a, §7.4 blok 0, §7.6. Audit saja; tidak ada yang dijalankan di produksi.
+
+## 1. Kesimpulan
+
+**Dapat diterima. SHA alat `671550a`**, tanpa temuan wajib. Ada dua saran (§3) yang sebaiknya diterapkan sebelum 6 Jan. Bila diterapkan, selisihnya saya audit ulang dan SHA baru menggantikan `671550a`.
+
+## 2. Yang diverifikasi auditor
+
+| Butir | Hasil |
+|---|---|
+| Jumlah migrasi 35 / 51 / 55 | ✅ Cocok dengan `192348a` / `7a7d490` / `07084f5` (dihitung dari git) |
+| Migrasi PR #5 tidak berubah antara `7a7d490` dan rilis | ✅ Selisih `7a7d490..07084f5` di `prisma/migrations` hanya 4 migrasi **baru**. Checksum 51 migrasi yang diterapkan di tahap 1 sama dengan yang dibaca rilis di tahap 2 |
+| Folder migrasi PR #5 di-mount ke image rilis | ✅ Layanan `migrate` memakai target `tools` yang berjalan sebagai root, jadi folder catatan ber-umask 077 tetap terbaca. `prisma migrate deploy` hanya menerapkan isi folder |
+| Rilis `07084f5` = `main` | ✅ Head `main` saat audit |
+| Urutan dan pagar langkah | ✅ Tiap langkah mensyaratkan langkah sebelumnya lulus dan menolak diulang. Kode harus `07084f5` sejak langkah 3, aplikasi harus mati di langkah 4–5, dan skrip menolak server staging |
+| Titik rollback | ✅ Backup dibuat setelah aplikasi berhenti, checksum dicek, lalu arsip **dipulihkan ke database sementara** sebagai bukti dapat dipakai. Ada konfirmasi salinan ke luar server |
+| Penghenti tahap 1 | ✅ K-14, C-14, dan C-18 diperiksa dari baris kueri pertama tiap skrip (penghenti keras sesuai §7.4 blok 0.2). Daftar invoice 2027 hanya ditampilkan untuk Finance Manager |
+| Cek PPN inklusif | ✅ Berhenti bila ada invoice terbit berpajak inklusif (cabang B) |
+| Rekonsiliasi | ✅ Dijalankan sebelum deploy sebagai pembanding, dan sesudah tahap 2 **sebelum** aplikasi menyala |
+| Rollback | ✅ Database hasil deploy diganti nama, tidak dihapus. Arsip dipulihkan dengan `--single-transaction`, image lama yang disimpan dipasang lagi tanpa build ulang, tambalan klien PG16 tetap terpasang, lalu rekonsiliasi dijalankan |
+| Kerahasiaan | ✅ Log hanya di server (`/srv/fms-deploy`, umask 077). Panduan melarang menempel log di chat atau repo |
+
+## 3. Saran (tidak memblokir)
+
+- **S-1, disarankan kuat:** langkah 5 hanya **menampilkan** `accrualStartDate` dan `isPkp`. Ubah menjadi pemeriksaan yang berhenti bila `accrualStartDate` ≠ `2027-01-01` atau `isPkp` = true (#110). Migrasi memang mengisi 2027-01-01, tetapi staging sempat memakai tanggal mulai yang dimundurkan untuk UAT, jadi pemeriksaan mesin lebih aman daripada mengandalkan mata manusia pada hari deploy.
+- **S-2:** di akhir `rollback`, `mv … "$CATATAN/sebelum-rollback-"*/` akan gagal diam-diam bila sudah ada dua folder `sebelum-rollback-…` (rollback kedua). Akibatnya berkas `lulus.*` tertinggal dan deploy ulang tertolak. Simpan nama folder di variabel dan pindahkan ke folder itu saja.
+
+## 4. Di luar cakupan alat (sudah tercatat di panduan)
+
+Belum diuji dengan data produksi dan tanggal sistem 6 Jan 2027. Syarat GO masih berlaku: paraf UAT Elva dan Alfina, pengesahan #83 (U-10 menunggu CEO), backup luar server, dan pemberitahuan ke pengguna. U-9, U-10, dan U-11 masih menunggu jawaban CEO.
