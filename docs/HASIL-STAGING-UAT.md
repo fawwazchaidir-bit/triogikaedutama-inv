@@ -4,14 +4,14 @@ Catatan kerja untuk [STAGING-SIAP-UAT.md](STAGING-SIAP-UAT.md). Perintah dijalan
 **Bukan pengganti paraf** (#98): tanggal, bukti, dan paraf resmi tetap diisi Alfina Nur Atika dan Elva Aditya.
 Repositori ini publik: jangan menulis IP, password, isi `.env`, atau data pelanggan di sini.
 
-Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada syarat yang belum dibuktikan · **Penyimpangan disetujui CEO** = syarat asli tidak dipenuhi, diterima dengan sadar · baris yang tidak disebut = belum diperiksa.
+Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada syarat yang belum dibuktikan · baris yang tidak disebut = belum diperiksa.
 
 | Baris | Status | Tanggal | Bukti | Yang masih kurang |
 |---|---|---|---|---|
 | A1 | Terbukti | 27 Des 2026 | `docker compose ls`: hanya `fms-staging` dan staging Te-One (`deploy`); CEO mengonfirmasi FMS produksi berjalan di VPS lain | — |
-| A2 | Penyimpangan disetujui CEO | 27 Des 2026 | Password pintu aktif dari jaringan kantor dan data seluler. Pembatasan IP sengaja tidak dipasang (keputusan CEO) | Dicatat resmi sebagai revisi syarat A2 dan #140c di BUSINESS-DECISIONS oleh CEO/sesi audit (#98a) |
+| A2 | Terbukti (kriteria #156) | 27 Des 2026 | `basic_auth` pada seluruh situs staging; password pintu diminta dari jaringan kantor dan data seluler; sesudahnya login aplikasi, 2FA aktif untuk Finance Manager dan Administrator (CEO). Tanpa pembatasan IP: keputusan CEO #156 (`812cb31`) | Password pintu diganti bila anggota tim keluar; staging dimatikan atau password diganti setelah UAT |
 | A3 | Terbukti | 27 Des 2026 | `git log -1` di `/opt/fms-staging` = `07084f5` (= `main`) | — |
-| A4 | Sebagian | 27 Des 2026 | Alat = `07084f5` + satu perubahan pada `verifikasi-penyamaran.sh`, identik dengan commit `90d40f5` (branch `claude/inspiring-wozniak-7fubl7`, CI hijau). Skrip yang menyamarkan data tidak berubah | Commit `90d40f5` belum diaudit dan belum di `main`: minta persetujuan sesi audit |
+| A4 | Terbukti | 27 Des 2026 | Alat = `90d40f5`, diterima sesi audit untuk A4 dan B4 (`AUDIT-PR17-18-19-2026-12-23.md` §8, `812cb31`) | — |
 | A5 | Terbukti | 27 Des 2026 | `STAGING=ya`; `APP_URL` https staging. Rahasia dibuat baru dan disimpan di pengelola rahasia (konfirmasi pelaksana) | — |
 | A6 | Terbukti | 27 Des 2026 | `APP_TIMEZONE` di kontainer aplikasi = `Asia/Jakarta` | — |
 | A7 | Terbukti | 27 Des 2026 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `INTEGRATION_MASTER_KEY` kosong di kontainer aplikasi | — |
@@ -19,7 +19,7 @@ Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada s
 | A9 | Terbukti | 25 Des 2026 | Smoke pada database kosong lulus sebelum data produksi dimasukkan (konfirmasi pelaksana; berkas keluaran tidak disimpan). Diulang 27 Des pada data tersamar: smoke LULUS, reconcile bersih | — |
 | B1 | Terbukti | 25 Des 2026 | `trilogika_20261225_004628.dump` (07.46 WIB), checksum cocok, dipulihkan pada hari yang sama | — |
 | B3 | Terbukti | 25 Des 2026 | `pemulihan-migrasi-20261225_082707.log`; 55 migrasi terpasang (= repo); tidak ada NOTICE | — |
-| B4 | Terbukti | 25 Des 2026 | `laporan-penyamaran-20261225_083505`: semua berkas selisih kosong (angka, reconcile, hash foto, idempoten); sisa email, staf, tanda tangan, catatan = 0; 47 pelanggan tersamar. Hasil akhir di layar LULUS menurut pelaksana (CEO); skrip tidak menyimpan baris itu | Verifikasi memakai alat `90d40f5`; sah penuh setelah A4 disetujui |
+| B4 | Terbukti | 25 Des 2026 | `laporan-penyamaran-20261225_083505`: semua berkas selisih kosong (angka, reconcile, hash foto, idempoten); sisa email, staf, tanda tangan, catatan = 0; 47 pelanggan tersamar. Hasil akhir di layar LULUS menurut pelaksana (CEO); skrip tidak menyimpan baris itu. Alat `90d40f5` diterima audit §8 | Tidak memblokir: cek nama penandatangan lama di audit log (§8) |
 | B5 | Terbukti | 27 Des 2026 | Penyamaran terakhir 08.35 WIB; akun tim dibuat 09.53 WIB dan login pertama 09.56 WIB (25 Des); 0 akun produksi dapat login | — |
 | B7 | Terbukti | 27 Des 2026 | `isPkp = f` | — |
 | C1 | Terbukti | 27 Des 2026 | `accrualStartDate = 2026-10-01` (hanya di staging) | — |
@@ -43,3 +43,4 @@ Status: **Terbukti** = keluaran perintah memenuhi syarat · **Sebagian** = ada s
 - Staging 25 Des 2026 (pemulihan, penyamaran, gerbang 4, latihan rollback) dikerjakan CEO sendiri. Alfina dan Elva perlu memeriksa buktinya sebelum memaraf.
 - 27 Des 2026: blok Caddy untuk staging FMS berada di `deploy/Caddyfile` milik Te-One. Deploy ulang Te-One dapat menghapusnya dan membuat URL staging FMS mati; periksa blok itu setelah setiap deploy Te-One. Deploy Te-One juga dipegang CEO.
 - 27 Des 2026: perubahan `90d40f5` hanya mengecualikan alamat, telepon, dan email LEMBAGA di audit log `CompanySettings` dari daftar "nilai pribadi asli". Data itu memang tercetak di invoice dan sengaja tidak disamarkan. Dengan alat `07084f5`, verifikasi pada data produksi asli berakhir GAGAL karena alamat lembaga; pakai `90d40f5` bila penyamaran diulang.
+- Keputusan #156 dan audit §8 berada di branch `claude/wonderful-archimedes-hj018u` (belum di `main`, masa pembekuan).
