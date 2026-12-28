@@ -24,15 +24,15 @@
 
 | ID | Peran | Ringkasan | Hasil | Tanggal | Penguji |
 |---|---|---|---|---|---|
-| A3 | Admin | Logout lalu login: password + kode 2FA; kode salah ditolak | | | |
-| A6 | Finance | Coba mematikan 2FA: ditolak | | | |
-| A7 | Staf | Pengaturan Pengguna, Integrasi, Audit Log tidak terlihat | | | |
-| A8 | Staf | Tidak ada tombol terbitkan, balikkan, atau tutup buku | | | |
-| B1 | Staf | Buat draft lengkap lalu Ajukan; belum bernomor | | | |
-| B2 | Finance | Kembalikan ke staf dengan catatan | | | |
-| B3 | Finance | Setujui & terbitkan; nomor berurutan | | | |
-| B4 | Finance | PDF sesuai contoh; disetujui pemilik | | | |
-| B7 | Staf | Duplikasi invoice: draft baru tanpa nomor/pembayaran | | | |
+| A3 | Admin | Logout lalu login: password + kode 2FA; kode salah ditolak | ✔ | 28 Des 2026 | CEO |
+| A6 | Finance | Coba mematikan 2FA: ditolak | ✔ | 28 Des 2026 | CEO |
+| A7 | Staf | Pengaturan Pengguna, Integrasi, Audit Log tidak terlihat | ✔ | 28 Des 2026 | CEO |
+| A8 | Staf | Tidak ada tombol terbitkan, balikkan, atau tutup buku | ✔ | 28 Des 2026 | CEO |
+| B1 | Staf | Buat draft lengkap lalu Ajukan; belum bernomor | ✔ | 28 Des 2026 | CEO |
+| B2 | Finance | Kembalikan ke staf dengan catatan | ✔ | 28 Des 2026 | CEO |
+| B3 | Finance | Setujui & terbitkan; nomor berurutan | ✔ | 28 Des 2026 | CEO |
+| B4 | Finance | PDF sesuai contoh; disetujui pemilik | ✔ | 28 Des 2026 | CEO |
+| B7 | Staf | Duplikasi invoice: draft baru tanpa nomor/pembayaran | ✔ | 28 Des 2026 | CEO |
 
 ## Sesi 2 · Rabu 30 Des · Pembayaran
 
@@ -113,6 +113,9 @@
 | I2 | Admin | Backup PRODUKSI harian ada dan tersalin ke luar server | | | |
 | I3 | Admin | Latihan pemulihan (bukti 25 Des: B3 dan C2) | | | |
 | H7 | Admin | http:// dialihkan ke https:// | | | |
+
+**Catatan penguji.** Sesi yang dijalankan CEO memakai akun Administrator (juga untuk peran Finance) dan akun Staf. Hasil dilaporkan CEO; Finance Manager dan
+Administrator memeriksa serta mengulang sebagian skenario sebelum mengisi Penutup.
 
 Sisa waktu Sesi 6 dipakai untuk menguji ulang temuan yang sudah diperbaiki.
 
