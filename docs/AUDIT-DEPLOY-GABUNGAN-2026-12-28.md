@@ -47,3 +47,21 @@ Belum diuji dengan data produksi dan tanggal sistem 6 Jan 2027. Syarat GO masih 
 
 - Pelaksana di server, penyalin arsip ke luar server, dan pemegang kunci backup: **CEO**.
 - Paraf UAT inti Elva Aditya dan Alfina Nur Atika: **sudah ada di lembar fisik**, dikonfirmasi manual oleh CEO; unggahan menyusul.
+
+## 8. Hasil deploy produksi 31 Des 2026 (dilaporkan CEO, pelaksana CEO)
+
+| Langkah | Hasil |
+|---|---|
+| 1-periksa | LULUS. Rekonsiliasi kode lama bersih (51 invoice, 80 baris pembayaran). Saldo pembanding: BCA 5.067.386; BNI 6.320.263; Mandiri IDR 13.789.017 |
+| 2-bangun | LULUS. Image rilis dengan klien `pg_dump` 16.16 |
+| 3-backup | LULUS. Arsip `trilogika_20261231_140549.dump` terbukti dapat dipulihkan; disalin ke luar server (konfirmasi CEO) |
+| 4-tahap1 | LULUS. Migrasi PR #5; K-14, C-14, C-18 kosong |
+| 5-tahap2 | LULUS. 55/55 migrasi; `2027-01-01 \| f`; rekonsiliasi bersih; saldo kas/bank **identik** dengan langkah 1. Dua peringatan data lama (tidak menahan): 2 pembayaran belum dialokasikan ke akun kas/bank (penampung 1-1450 = 0), dan 8 pembayaran berakun bertanggal sebelum saldo awal akunnya. Ditindaklanjuti Finance lewat halaman Pemeriksaan pembayaran sebelum tutup buku Januari |
+| 6-nyalakan | LULUS. Smoke test 20 lulus, 0 gagal, 0 peringatan, 2 info |
+
+**Rilis buku akrual (PR #5 + PR #6, kode `07084f5`) aktif di produksi sejak malam 31 Des 2026** (#164). Buku akrual mulai berjalan 1 Jan 2027. Tindak lanjut:
+- Pagi 1 Jan: log backup memuat `[backup] OK`, dan pengiriman Drive sukses (`cek-status.sh`).
+- Rekonsiliasi harian bersih (#160), termasuk butir 12 (buku akrual berjalan), yang mulai dihitung 1 Jan.
+- Hari kerja pertama: daftar invoice 2027 dari langkah 4, dua peringatan di atas, dan pengumuman ke tim.
+- Unggah lembar paraf UAT inti.
+- Arsip titik rollback dan database `trilogika_gagal_*` (bila ada) jangan dihapus sampai tutup buku Januari.
