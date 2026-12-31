@@ -13,11 +13,11 @@
 | U-5 | 21 Des 2026 | P6-8: kolom nota kredit laporan Piutang/Jatuh Tempo pada paket PR #5 (`7a7d490`) — kolom CSV bergeser dua kali bila PR #5 di-deploy terpisah | ~~Menunggu CEO~~ **Disetujui CEO 22 Des 2026: opsi A** — dicatat sesi audit sebagai **#118** |
 | U-6 | 23 Des 2026 | Klien PostgreSQL 15 di image Docker vs server PostgreSQL 16: layanan `backup` gagal dan `npm run db:restore` (Docker) tidak dapat membaca arsip PostgreSQL 16 | **Menunggu CEO** — ~~cek status backup produksi~~ **dicek 23 Des: backup produksi sehat karena `Dockerfile` di server ditambal lokal (tidak ada di repo); lihat pembaruan di U-6** → **ditangani PR #18, merge `cc7cecb` (keputusan #142, 23 Des 2026); salinan luar server: PR #19 (#141)** |
 | U-7 | 23 Des 2026 | Penyamaran data pribadi staging: sisa risiko nama di teks bebas yang tidak terhubung ke data pelanggan/pemasok | **Menunggu CEO** |
-| U-8 | 28 Des 2026 | Deploy produksi 6 Jan 2027: gabungan PR #5 + PR #6 | **Dipilih CEO 28 Des 2026: opsi A (gabungan)** — belum dicatat di BUSINESS-DECISIONS (wewenang CEO/sesi audit, #98a) |
-| U-9 | 28 Des 2026 | Cakupan UAT sebelum 6 Jan dan syarat paralel dua minggu (UAT.md §J) | **Disetujui CEO 28 Des 2026: opsi A** — menunggu dicatat di BUSINESS-DECISIONS (CEO/sesi audit, #98a) |
-| U-10 | 28 Des 2026 | Tenggat dan isi pengesahan akuntan & konsultan pajak pada deploy gabungan | **Disetujui CEO 28 Des 2026: opsi A** — menunggu dicatat di BUSINESS-DECISIONS (CEO/sesi audit, #98a) |
-| U-11 | 28 Des 2026 | Pemeriksa independen untuk pencocokan akrual Januari | **Disetujui CEO 28 Des 2026: opsi A** — menunggu dicatat di BUSINESS-DECISIONS (CEO/sesi audit, #98a) |
-| U-12 | 28 Des 2026 | Alat deploy gabungan versi Docker (`scripts/deploy/deploy-gabungan.sh`) | **Menunggu tinjauan sesi audit & CEO** |
+| U-8 | 28 Des 2026 | Deploy produksi 6 Jan 2027: gabungan PR #5 + PR #6 | **Dipilih CEO 28 Des 2026: opsi A (gabungan)** → **dicatat sesi audit sebagai #157; tanggal direvisi menjadi 5 Jan 2027 (#159)** |
+| U-9 | 28 Des 2026 | Cakupan UAT sebelum 6 Jan dan syarat paralel dua minggu (UAT.md §J) | **Disetujui CEO 28 Des 2026: opsi A** → **dicatat sesi audit sebagai #160** |
+| U-10 | 28 Des 2026 | Tenggat dan isi pengesahan akuntan & konsultan pajak pada deploy gabungan | **Disetujui CEO 28 Des 2026: opsi A** → **dicatat sesi audit sebagai #161 (#83 paling lambat 4 Jan 2027)** |
+| U-11 | 28 Des 2026 | Pemeriksa independen untuk pencocokan akrual Januari | **Disetujui CEO 28 Des 2026: opsi A** → **dicatat sesi audit sebagai #162** |
+| U-12 | 28 Des 2026 | Alat deploy gabungan versi Docker (`scripts/deploy/deploy-gabungan.sh`) | **Diterima audit dan dipilih CEO 28 Des 2026: `671550a` apa adanya** → **dicatat sesi audit sebagai #158** |
 
 ---
 
@@ -295,4 +295,4 @@ menyala; bila ada penghenti, jalurnya rollback penuh, bukan menyalakan PR #5 saj
 | **A (usulan)** | Sesi audit meninjau skrip dan menerima SHA-nya sebelum 6 Jan | Satu perintah per langkah, berhenti sendiri bila gagal |
 | B | Jalankan perintah §7.4 manual | Tidak ada versi Docker yang tertulis; risiko salah urut |
 
-**Jawaban CEO:** _(menunggu)_
+**Jawaban CEO:** opsi A, `671550a` apa adanya (28 Des 2026, disampaikan di sesi audit; #158). Saran S-1 dan S-2 tidak diterapkan.

@@ -1,6 +1,8 @@
 # UAT Inti sebelum Deploy 6 Januari 2027
 
-**Status:** usulan developer (U-9 di [USULAN-KEPUTUSAN.md](USULAN-KEPUTUSAN.md)), menunggu dicatat CEO/sesi audit (#98a).
+> **Tanggal deploy yang berlaku: 5 Januari 2027 (#159).** Nama berkas tidak diubah karena dirujuk keputusan #160.
+
+**Status:** disahkan CEO, keputusan #160 (usulan U-9 di [USULAN-KEPUTUSAN.md](USULAN-KEPUTUSAN.md)).
 **Isi:** 64 skenario pilihan dari [UAT.md](UAT.md) (41) dan [UAT-AKRUAL-JANUARI-2027.md](UAT-AKRUAL-JANUARI-2027.md) (23). Langkah dan hasil yang diharapkan
 **mengikuti lembar asal**; kolom di sini hanya ringkasan.
 **Kode yang diuji:** `07084f5` (PR #5 + PR #6 + PR #10) di staging.
@@ -115,7 +117,7 @@
 | H7 | Admin | http:// dialihkan ke https:// | ✔ | 28 Des 2026 | CEO |
 
 **Catatan Sesi 6 (28 Des 2026).** I1: smoke URL 20 lulus, 0 gagal. RC1: kode keluar 0, 0 galat invarian. I5: putaran harian otomatis yang sudah tercatat bersih
-(1 kali, 28 Des); pemantauan diteruskan sampai 5 Jan. I2 terpenuhi 31 Des (salinan ke Google Drive aktif; uji pemulihan FMS dari Drive lulus 31 Des).
+(1 kali, 28 Des); pemantauan diteruskan sampai deploy. I2 terpenuhi 31 Des (salinan ke Google Drive aktif; uji pemulihan FMS dari Drive lulus 31 Des).
 
 **Catatan penguji.** Sesi yang dijalankan CEO memakai akun Administrator (juga untuk peran Finance) dan akun Staf. Hasil dilaporkan CEO; Finance Manager dan
 Administrator memeriksa serta mengulang sebagian skenario sebelum mengisi Penutup.

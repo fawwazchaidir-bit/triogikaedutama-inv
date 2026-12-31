@@ -18,28 +18,40 @@ Semua uji di server dijalankan CEO dan dilaporkan ke sesi ini; sesi ini tidak pu
 | Uji pemulihan FMS dari Google Drive | Lulus (31 Des); database sementara dan berkas terbuka sudah dihapus | HASIL-STAGING-UAT, catatan 31 Des |
 | Alat deploy gabungan versi Docker | Ditulis, diuji di container dengan data contoh | [DEPLOY-GABUNGAN-6-JAN-2027.md](DEPLOY-GABUNGAN-6-JAN-2027.md) |
 
-## 2. Pilihan CEO pada periode ini
+## 2. Keputusan pada periode ini
 
-| Pilihan | Status pencatatan |
+Dicatat sesi audit di `BUSINESS-DECISIONS.md` branch `claude/wonderful-archimedes-hj018u` (belum di `main`).
+
+| Keputusan | Isi |
 |---|---|
-| U-8 deploy gabungan PR #5 + PR #6 pada 6 Jan (opsi A); U-9, U-10, U-11 opsi A | Menunggu nomor keputusan dari sesi audit (#98a) |
-| Staging tanpa pembatasan IP, dengan syarat password pintu | #156 (branch audit `claude/wonderful-archimedes-hj018u`) |
-| Backup luar server dikunci **satu** kunci, dipegang CEO; Alfina tidak memegang kunci | Tercatat di runbook backup §1; belum bernomor |
-| Drive bersama tersendiri untuk FMS-HRIS, terpisah dari backup mesin lain | Tercatat di runbook backup §2 |
+| **#159** | **Deploy produksi 5 Januari 2027**, bukan 6 Jan. Nama berkas panduan dan UAT inti masih "6-JAN"; yang berlaku tanggal 5 |
+| #157 (U-8) | Deploy gabungan PR #5 + PR #6, kode `07084f5` |
+| #158 (U-12) | Alat deploy diterima di SHA **`671550a`** apa adanya. Pelaksana memeriksa sendiri di langkah 5 (lihat §4) |
+| #160 (U-9) | UAT inti 64 skenario cukup sebelum deploy; sisanya sebelum tutup buku Januari |
+| #161 (U-10) | Pengesahan #83 paling lambat **4 Jan**; pengesahan lain dan konfirmasi non-PKP paling lambat 15 Jan |
+| #162 (U-11) | Akuntan luar memeriksa pencocokan Januari 2027, satu kali; tidak menahan deploy |
+| #156 | Staging tanpa pembatasan IP, dengan syarat password pintu |
+| #163 | Backup luar server dikunci satu kunci, dipegang CEO |
+
+Drive bersama tersendiri untuk FMS-HRIS (terpisah dari backup mesin lain) tercatat di runbook backup §2.
 
 ## 3. Masih terbuka
 
 | Penanggung jawab | Pekerjaan | Tenggat |
 |---|---|---|
-| Sesi audit | Tinjau `scripts/deploy/deploy-gabungan.sh` + panduannya (U-12), sebutkan SHA yang diterima. **Alat belum boleh dipakai di produksi sebelum itu** | 4 Jan |
-| Sesi audit | Nomor keputusan U-8 s.d. U-11; catat #83 sesudah pernyataan akuntan diterima | 5 Jan |
-| Alfina Nur Atika | Pernyataan tertulis #83 (gerbang 7); periksa bukti migrasi, backup, rekonsiliasi, rollback, lalu paraf | 5 Jan |
-| Elva Aditya | Ulangi B3, C16, R4, NK4, PB2, LP4, LP6 lalu paraf; lengkapi transaksi Desember di produksi sebelum tutup buku | 5 Jan |
-| CEO | Keputusan U-12; hubungi pemeriksa independen (U-11); GO / NO-GO | 5 Jan |
+| Alfina Nur Atika | Pernyataan tertulis #83 (gerbang 7) dengan teks §5 `INSTRUKSI-PENGESAHAN-83-P0-1.md` (branch audit), termasuk nomor jurnal uji dan pembaliknya; dikirim ke sesi audit untuk dicatat | **4 Jan** |
+| CEO | `db:reconcile` staging **sesudah** uji #83 harus bersih (kriteria lulus sesi audit; hasilnya belum dilaporkan) | 4 Jan |
+| Alfina Nur Atika | Periksa bukti migrasi, backup, rekonsiliasi, rollback, lalu paraf | 4 Jan |
+| Elva Aditya | Ulangi B3, C16, R4, NK4, PB2, LP4, LP6 lalu paraf; lengkapi transaksi Desember di produksi sebelum tutup buku | 4 Jan |
+| CEO | GO / NO-GO; tunjuk akuntan luar (#162, tidak menahan deploy) | 4 Jan |
+| CEO (pelaksana) | Deploy dengan alat `671550a` | **5 Jan** |
+| Sesudah deploy | Pengesahan #85, #89, #91, non-PKP (#110), #150 | 15 Jan |
 | Sesudah deploy | Uji pemulihan arsip HRIS; pemberitahuan otomatis bila backup gagal (runbook backup §8a) | — |
 
 ## 4. Jebakan yang sudah ditemukan
 
+- **Deploy langkah 5 (#158):** skrip hanya **menampilkan** `Tanggal mulai buku akrual | PKP: 2027-01-01|f`, tidak menghentikan bila berbeda, dan tetap menulis "LULUS". Bila nilainya bukan `2027-01-01` dan `f`, jangan jalankan langkah 6.
+- **Rollback dua kali (#158, S-2):** sebelum mengulang dari langkah 1, pastikan `/srv/fms-deploy` tidak lagi memuat berkas `lulus.*`.
 - **Dua server berbeda.** Staging berada di VPS yang juga dipakai staging Te-One; produksi FMS dan HRIS di VPS lain. Periksa server sebelum memberi perintah: `/opt/trilogika-invoice` ada = produksi, `/opt/fms-staging` ada = staging.
 - **Caddy staging milik Te-One.** Deploy ulang Te-One dapat menghapus blok staging FMS. Jangan jalankan runbook staging langkah 3 dan 7 apa adanya, dan jangan `docker system prune`.
 - **Buku akrual staging mulai 1 Okt 2026** (produksi: 1 Jan 2027), tetapi pembukuan kas staging mulai November. Untuk uji #83 dibuat akun bank `UJI #83` bersaldo Rp0 per 1 Sep 2026: **hanya di staging**, jangan dipakai transaksi lain, jangan ditiru di produksi.
@@ -51,7 +63,7 @@ Semua uji di server dijalankan CEO dan dilaporkan ke sesi ini; sesi ini tidak pu
 
 ## 5. Belum diuji
 
-- Urutan deploy dua tahap (35 → 51 → 55 migrasi) pada data produksi, dan tanggal sistem 6 Jan 2027. Di staging ke-55 migrasi diterapkan sekaligus.
+- Urutan deploy dua tahap (35 → 51 → 55 migrasi) pada data produksi, dan tanggal sistem Januari 2027. Di staging ke-55 migrasi diterapkan sekaligus.
 - Login/2FA dengan `DATA_ENCRYPTION_KEY` atas hasil pulihan dari Drive.
 - Pemulihan arsip HRIS.
 - Pencocokan angka Januari (bagian B, M, N lembar UAT akrual): menunggu data Januari 2027.
