@@ -51,6 +51,10 @@ Berkas itu berisi tiga baris: tanggal, `# public key: age1…`, dan `AGE-SECRET-
 2. Kirim ke Alfina **hanya baris `age1…`** (kunci publik — boleh lewat chat).
 3. Hapus berkas dari laptop setelah tersimpan (`del`/`rm`), kosongkan Recycle Bin.
 
+> **Pemasangan 31 Des 2026, pilihan CEO:** penerima hanya **satu kunci (CEO)**, tanpa kunci Alfina. Akibatnya: kunci itu satu-satunya pembuka salinan,
+> sehingga wajib tersimpan di minimal dua tempat terpisah (pengelola password + cetakan tersegel di brankas); uji pemulihan bulanan (§9) dijalankan
+> bersama CEO. Kunci kedua dapat ditambahkan kapan saja di `penerima-age.txt`, tetapi hanya berlaku untuk arsip yang dikirim sesudahnya.
+
 ## 2. Siapkan Google Drive (CEO / pengelola Google Workspace kantor)
 
 **Syarat:** akun Google **Workspace** kantor (Shared Drive tidak ada di Gmail pribadi — lihat catatan di akhir langkah ini).
