@@ -36,3 +36,9 @@ Belum diuji dengan data produksi dan tanggal sistem 6 Jan 2027. Syarat GO masih 
 
 - **#158:** alat dipakai di `671550a` apa adanya; S-1 dan S-2 tidak diterapkan. Pelaksana wajib membaca baris `Tanggal mulai buku akrual | PKP` di langkah 5 dan **tidak** lanjut ke langkah 6 bila nilainya bukan `2027-01-01 | f`. Bila rollback pernah dijalankan dua kali, periksa dulu bahwa `/srv/fms-deploy` tidak lagi memuat berkas `lulus.*` sebelum mengulang dari langkah 1.
 - **#159:** deploy dimajukan ke **5 Jan 2027**. Langkah `1-periksa` (hanya baca) boleh dijalankan sejak 4 Jan.
+
+## 6. Status gerbang per 31 Des 2026 (laporan CEO, `17eed40`)
+
+- Alat deploy tidak berubah dari `671550a` sampai `17eed40`; SHA yang diterima tetap **`671550a`** (#158).
+- **#83 terpenuhi:** pernyataan tertulis Alfina Nur Atika (disampaikan CEO 31 Des 2026) atas uji ulang skenario P0-1 di staging 30 Des. Dicatat pada baris #83 `BUSINESS-DECISIONS.md`.
+- UAT inti 64/64 terisi (#160). I2 (backup luar server) aktif; uji pemulihan FMS dari Drive lulus. Pemulihan HRIS serta login/2FA atas hasil pulihan belum diuji (tidak menahan deploy).
