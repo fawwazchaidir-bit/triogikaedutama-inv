@@ -66,6 +66,10 @@ Berkas itu berisi tiga baris: tanggal, `# public key: age1…`, dan `AGE-SECRET-
    berkas ke Sampah, sedangkan **menghapus permanen** dari Sampah dan mengubah keanggotaan hanya untuk *Pengelola*. Jadi bila kunci akun layanan
    bocor, berkas yang "dihapus" penyerang masih dapat dipulihkan dari Sampah oleh CEO/Alfina (Sampah Shared Drive dikosongkan otomatis setelah
    30 hari — CEO/Alfina memeriksa Sampah bila ada keanehan). Perilaku ini **dibuktikan** saat pemasangan (langkah 4, uji hapus permanen).
+   **Pemasangan 30–31 Des 2026 (CEO):** dibuat Drive bersama **tersendiri** untuk FMS dan HRIS, karena Drive bersama yang sudah ada memuat backup mesin lain
+   (keanggotaan berlaku untuk seluruh isi drive). Pembuatan kunci JSON ditolak kebijakan `iam.disableServiceAccountKeyCreation`; dibuka lewat pengecualian
+   sementara di project backup saja (*Override parent's policy*, Enforcement Off), lalu dikembalikan ke *Inherit parent's policy* dan peran
+   Organization Policy Administrator dicabut. Ulangi cara yang sama bila kunci perlu diganti (§11).
 4. Kapasitas: ±10 MB (FMS) + ±160 MB (HRIS) per hari × 30 hari ≈ **5 GB** dari kuota Workspace.
 
 *Tanpa Workspace (Gmail biasa):* buat akun Google khusus `backup.server.trilogika@gmail.com` (password & 2FA di pengelola rahasia CEO), folder
