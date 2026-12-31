@@ -43,8 +43,11 @@ di VPS produksi yang sama — VPS rusak/diretas = data dan semua backup hilang b
 Pasang `age`: Windows `winget install FiloSottile.age` · macOS `brew install age` · Ubuntu `sudo apt install age`. Lalu:
 
 ```bash
-age-keygen -o kunci-backup-ceo.txt          # Alfina: kunci-backup-admin.txt
+age-keygen -pq=false -o kunci-backup-ceo.txt          # Alfina: kunci-backup-admin.txt
 ```
+
+`-pq=false` **wajib** untuk age 1.4 ke atas: bawaannya membuat kunci pasca-kuantum (`age1pq1…`, ±1.959 karakter) yang **ditolak** age 1.1.1 di server
+Ubuntu 24.04. Kunci yang benar tepat 62 karakter dan tidak diawali `age1pq1`. (Pada age 1.2 ke bawah opsi ini tidak ada; hilangkan.)
 
 Berkas itu berisi tiga baris: tanggal, `# public key: age1…`, dan `AGE-SECRET-KEY-1…`.
 1. Simpan **seluruh isi berkas** di pengelola rahasia (catatan aman "Kunci backup server — age") dan cetak sekali untuk brankas.
