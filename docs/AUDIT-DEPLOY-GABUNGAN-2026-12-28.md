@@ -42,3 +42,8 @@ Belum diuji dengan data produksi dan tanggal sistem 6 Jan 2027. Syarat GO masih 
 - Alat deploy tidak berubah dari `671550a` sampai `17eed40`; SHA yang diterima tetap **`671550a`** (#158).
 - **#83 terpenuhi:** pernyataan tertulis Alfina Nur Atika (disampaikan CEO 31 Des 2026) atas uji ulang skenario P0-1 di staging 30 Des. Dicatat pada baris #83 `BUSINESS-DECISIONS.md`.
 - UAT inti 64/64 terisi (#160). I2 (backup luar server) aktif; uji pemulihan FMS dari Drive lulus. Pemulihan HRIS serta login/2FA atas hasil pulihan belum diuji (tidak menahan deploy).
+
+## 7. Deploy malam 31 Des 2026 (#164): konfirmasi CEO sebelum mulai
+
+- Pelaksana di server, penyalin arsip ke luar server, dan pemegang kunci backup: **CEO**.
+- Paraf UAT inti Elva Aditya dan Alfina Nur Atika: **sudah ada di lembar fisik**, dikonfirmasi manual oleh CEO; unggahan menyusul.
