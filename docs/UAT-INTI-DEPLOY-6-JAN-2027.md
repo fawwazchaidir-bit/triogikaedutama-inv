@@ -110,7 +110,7 @@
 | I1 | Admin | Smoke test URL staging lulus | ✔ | 28 Des 2026 | CEO |
 | I5 | Admin | Rekonsiliasi harian bersih selama UAT | ✔ | 28 Des 2026 | CEO |
 | RC1 | Admin | Rekonsiliasi sesudah transaksi UAT bersih | ✔ | 28 Des 2026 | CEO |
-| I2 | Admin | Backup PRODUKSI harian ada dan tersalin ke luar server | | | |
+| I2 | Admin | Backup PRODUKSI harian ada dan tersalin ke luar server | ✔ | 31 Des 2026 | CEO |
 | I3 | Admin | Latihan pemulihan (bukti 25 Des: B3 dan C2) | ✔ | 28 Des 2026 | CEO |
 | H7 | Admin | http:// dialihkan ke https:// | ✔ | 28 Des 2026 | CEO |
 
