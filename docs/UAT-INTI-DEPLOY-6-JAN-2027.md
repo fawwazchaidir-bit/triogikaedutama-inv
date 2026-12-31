@@ -115,7 +115,7 @@
 | H7 | Admin | http:// dialihkan ke https:// | ✔ | 28 Des 2026 | CEO |
 
 **Catatan Sesi 6 (28 Des 2026).** I1: smoke URL 20 lulus, 0 gagal. RC1: kode keluar 0, 0 galat invarian. I5: putaran harian otomatis yang sudah tercatat bersih
-(1 kali, 28 Des); pemantauan diteruskan sampai 5 Jan. I2 terpenuhi 31 Des (salinan ke Google Drive aktif; uji pemulihan dari Drive menyusul).
+(1 kali, 28 Des); pemantauan diteruskan sampai 5 Jan. I2 terpenuhi 31 Des (salinan ke Google Drive aktif; uji pemulihan FMS dari Drive lulus 31 Des).
 
 **Catatan penguji.** Sesi yang dijalankan CEO memakai akun Administrator (juga untuk peran Finance) dan akun Staf. Hasil dilaporkan CEO; Finance Manager dan
 Administrator memeriksa serta mengulang sebagian skenario sebelum mengisi Penutup.
