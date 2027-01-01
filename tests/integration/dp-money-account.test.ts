@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, withoutCreditNoteGate, type Fixtures } from "../helpers/db";
+import { refYear } from "../helpers/dates";
 import { createDraft, duplicateInvoice, getInvoice, issueInvoice, submitInvoice, updateDraft } from "@/server/services/invoices";
 import { listPayments, recordPayment, refundPayment, reversePayment } from "@/server/services/payments";
 import { createEntry } from "@/server/services/cash-entries";
@@ -20,7 +21,7 @@ import { AppError } from "@/server/errors";
  * dan "Catatan pembayaran (dicetak)". Dijaga di aplikasi DAN di basis data (SQL langsung pun ditolak).
  */
 const TODAY = todayIso("Asia/Jakarta");
-const YEAR = Number(TODAY.slice(0, 4));
+const YEAR = refYear(TODAY);
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const OPEN = `${YEAR}-01-01`;
 const D = (n: number) => addDays(TODAY, -n);

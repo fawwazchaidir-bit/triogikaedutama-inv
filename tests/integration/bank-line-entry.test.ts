@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, type Fixtures } from "../helpers/db";
+import { refYear } from "../helpers/dates";
 import { approveEntry, cancelPendingEntry, createEntry, rejectEntry, reverseEntry } from "@/server/services/cash-entries";
 import {
   createEntryForLine, createStatement, deleteStatement, finalizeStatement, getStatementWorkspace, matchLine, unmatchLine,
@@ -12,7 +13,7 @@ import { AppError } from "@/server/errors";
  * "Catat dari mutasi" ANTI-GANDA: entri diikat ke baris rekening koran (bankLineId), pembuatan + pencocokan atomik,
  * satu baris hanya boleh punya satu entri aktif, disetujui → otomatis dicocokkan, dan entri yatim ditandai sebagai masalah.
  */
-const YEAR = Number(todayIso("Asia/Jakarta").slice(0, 4));
+const YEAR = refYear(todayIso("Asia/Jakarta"));
 const err = async (p: Promise<unknown>) => (await p.then(() => null, (e: unknown) => e)) as AppError | null;
 let fx: Fixtures;
 beforeEach(async () => {

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, type Fixtures } from "../helpers/db";
+import { refYear } from "../helpers/dates";
 import type { Actor } from "@/server/actor";
 import {
   approveVendorBill, cancelVendorBill, countOverdueVendorBills, countPendingVendorBills, createVendor, createVendorBill, getVendorBill, getVendorBillByRequestKey,
@@ -401,9 +402,11 @@ describe("tautan pembayaran: aturan, cadangan sisa, balapan", () => {
 });
 
 describe("Koreksi rekonsiliasi bank (jam nyata: periode rekening koran tidak boleh di masa depan menurut database)", () => {
-  const TODAY = todayIso("Asia/Jakarta"), YEAR = TODAY.slice(0, 4);
+  // Dihitung SESUDAH jam nyata dipulihkan: di mode prestart (TEST_FAKE_TODAY) jam saat berkas dimuat masih digeser, berbeda dari "hari ini" aplikasi.
+  let TODAY: string, YEAR: number;
   beforeEach(async () => {
     vi.useRealTimers();
+    TODAY = todayIso("Asia/Jakarta"); YEAR = refYear(TODAY);
     await resetDb();
     fx = await seedFixtures({ finance: true, openingDate: `${YEAR}-01-01` });
     await setAccrualStart(`${YEAR}-01-01`);
@@ -413,7 +416,7 @@ describe("Koreksi rekonsiliasi bank (jam nyata: periode rekening koran tidak bol
     const b = await createVendorBill(fx.finance, {
       requestKey: randomUUID(), vendorId: await vendor(), billNumber: "JS-1", billDate: `${YEAR}-01-02`, description: "Jasa bank", lines: [{ accountId: c("6-1800"), amount: 900_000 }],
     }, { requireKey: true });
-    const dmy = `${TODAY.slice(8, 10)}/${TODAY.slice(5, 7)}/${YEAR}`;
+    const dmy = `${TODAY.slice(8, 10)}/${TODAY.slice(5, 7)}/${TODAY.slice(0, 4)}`;
     const csv = `Tanggal;Keterangan;Referensi;Debet;Kredit\n${dmy};BIAYA JASA;;900.000;\n${dmy};BIAYA LAIN;;100.000;\n`;
     const st = await createStatement(fx.finance, { cashAccountId: fx.bankAcctId, periodStart: `${YEAR}-01-01`, periodEnd: TODAY, openingBalance: 10_000_000, closingBalance: 9_000_000, label: "uji", csv: { text: csv } });
     const [l1, l2] = (await getStatementWorkspace(fx.finance, st.id)).lines.map((x) => x.id);

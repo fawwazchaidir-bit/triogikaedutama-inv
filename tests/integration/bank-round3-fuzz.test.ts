@@ -2,6 +2,8 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { todayIso } from "@/lib/format";
+import { endOfMonth, refYear } from "../helpers/dates";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment } from "@/server/services/payments";
 import { createEntry, createTransfer } from "@/server/services/cash-entries";
@@ -14,11 +16,11 @@ import { listCashAccounts } from "@/server/services/cash-accounts";
  * sebagian setoran digabung, ditambah biaya & bunga yang hanya ada di bank. Rekonsiliasi harus berujung selisih 0 tiap bulan, dengan
  * saldo buku cocok dengan SQL murni dan transaksi beredar cocok dengan model.
  */
-const YEAR = new Date().getUTCFullYear();
+const YEAR = refYear(todayIso("Asia/Jakarta"));
 const d = (m: number, day: number) => `${YEAR}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 const dayMs = 86_400_000;
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * dayMs).toISOString().slice(0, 10);
-const eom = (m: number) => new Date(Date.UTC(YEAR, m, 0)).toISOString().slice(0, 10);
+const eom = (m: number) => endOfMonth(YEAR, m);
 function rng(seed: number) {
   return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }

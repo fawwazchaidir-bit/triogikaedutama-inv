@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { refYear } from "../helpers/dates";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment } from "@/server/services/payments";
 import { createTransfer, getTransferByRequestKey, reverseEntry, reverseTransfer } from "@/server/services/cash-entries";
@@ -15,7 +16,7 @@ import { AppError } from "@/server/errors";
  * Pola sama dengan pembayaran invoice (lihat payment-idempotency.test.ts).
  */
 const TODAY = todayIso("Asia/Jakarta");
-const YEAR = Number(TODAY.slice(0, 4));
+const YEAR = refYear(TODAY);
 const D_A = `${YEAR}-01-01`; // = tanggal saldo awal akun (selalu sah)
 const D_B = TODAY;
 const err = async (p: Promise<unknown>) => (await p.then(() => null, (e: unknown) => e)) as AppError | null;

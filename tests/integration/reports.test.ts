@@ -42,7 +42,7 @@ describe("dashboard — definisi angka tidak tumpang tindih", () => {
     await pay(c.id, 14_000_000); // lunas
     const x = await mk(); // akan dibatalkan
     await cancelInvoice(fx.finance, x.id, { reason: "Salah input" });
-    await createDraft(fx.finance, demiChefInput(fx)); // draft
+    await createDraft(fx.finance, demiChefInput(fx, { invoiceDate: today })); // draft
 
     const d = await getDashboard(fx.finance, {});
     expect(d.issuedCount).toBe(3);
@@ -66,7 +66,7 @@ describe("dashboard — definisi angka tidak tumpang tindih", () => {
     await mk(); // 14 jt terbit
     const waiting = await createDraft(fx.staff, demiChefInput(fx, { invoiceDate: today, paymentTermDays: 0 }));
     await submitInvoice(fx.staff, waiting.id);
-    await createDraft(fx.staff, demiChefInput(fx)); // draft biasa
+    await createDraft(fx.staff, demiChefInput(fx, { invoiceDate: today })); // draft biasa
 
     const d = await getDashboard(fx.finance, {});
     expect(d).toMatchObject({ issuedCount: 1, invoicedAmount: 14_000_000, monthInvoiced: 14_000_000, yearInvoiced: 14_000_000, outstandingAmount: 14_000_000, pendingCount: 1, draftCount: 1 });

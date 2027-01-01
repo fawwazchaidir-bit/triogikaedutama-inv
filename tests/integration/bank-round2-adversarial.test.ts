@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
+import { refYear } from "../helpers/dates";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment, reversePayment } from "@/server/services/payments";
 import { approveEntry, createEntry, createTransfer, reverseTransfer } from "@/server/services/cash-entries";
@@ -17,7 +18,7 @@ import { AppError } from "@/server/errors";
  * REKONSILIASI BANK · PUTARAN 2 — ADVERSARIAL (SQL langsung, izin, balapan, kondisi tepi).
  */
 const today = todayIso("Asia/Jakarta");
-const YEAR = Number(today.slice(0, 4));
+const YEAR = refYear(today);
 const err = async (p: Promise<unknown>) => (await p.then(() => null, (e: unknown) => e)) as AppError | null;
 const sql = (q: string) => prisma.$executeRawUnsafe(q);
 let fx: Fixtures;

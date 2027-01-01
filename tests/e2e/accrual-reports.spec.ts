@@ -3,14 +3,14 @@ import { login, setAccrualStartDate } from "./helpers";
 
 /**
  * BUKU AKRUAL WP-04 — halaman Laporan Keuangan, Jurnal, dan Pajak dengan buku akrual aktif (accrualStartDate = 1 Januari tahun berjalan,
- * dinyalakan di beforeAll; bawaan E2E = null). Laporan basis akrual di layar = tabel API yang sama dengan ekspor (JSON/CSV).
+ * dinyalakan di beforeEach; bawaan E2E = null). Laporan basis akrual di layar = tabel API yang sama dengan ekspor (JSON/CSV).
  */
 test.describe.configure({ mode: "serial" });
 const wib = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
 const S = `${wib().slice(0, 4)}-01-01`;
 const ACCRUAL = "Laporan Keuangan — Basis Akrual (SAK EMKM). Belum dilengkapi Catatan atas Laporan Keuangan.";
-test.beforeAll(() => setAccrualStartDate(S));
 test.afterAll(() => setAccrualStartDate(null));
+test.beforeEach(() => setAccrualStartDate(S)); // satu test memundurkan S; yang lain selalu mulai dari S
 
 const N = (n: number) => new Intl.NumberFormat("id-ID").format(n);
 type Row = Record<string, string | number | null>;
@@ -92,6 +92,9 @@ test("laporan keuangan: bawaan basis akrual (≥ S), layar = API, pengalih ke ba
 });
 
 test("buku jurnal basis akrual; pajak: utang PPN menurut buku akrual; staf dapat melihat", async ({ page }) => {
+  // S = 1 Januari tahun LALU khusus test ini: invoice terbit dari seed bertanggal 2–75 hari lalu, jadi pada awal Januari semuanya masih sebelum
+  // S tahun berjalan dan jurnal "Invoice terbit" memang belum ada.
+  await setAccrualStartDate(`${Number(S.slice(0, 4)) - 1}-01-01`);
   await login(page, "staff");
   await page.goto("/journals");
   await page.getByTestId("basis-switch").getByRole("link", { name: "Akrual (resmi)" }).click();

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { refYear } from "../helpers/dates";
 import { approveEntry, createEntry, rejectEntry, reverseEntry } from "@/server/services/cash-entries";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment } from "@/server/services/payments";
@@ -18,7 +19,7 @@ import { AppError } from "@/server/errors";
  * peringatan transaksi serupa, trigger keunikan entri aktif per baris, entri hanya ke baris asal, pembalikan entri tercocok, dan Koreksi atomik.
  */
 const TODAY = todayIso("Asia/Jakarta");
-const YEAR = Number(TODAY.slice(0, 4));
+const YEAR = refYear(TODAY);
 const err = async (p: Promise<unknown>) => (await p.then(() => null, (e: unknown) => e)) as AppError | null;
 
 /** Koreksi dengan tampilan TERBARU (entri aktif saat ini): meniru pengguna yang baru memuat ulang halaman. */

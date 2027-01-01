@@ -227,9 +227,11 @@ describe("validasi, anti-ganda, eksklusif dengan tagihan", () => {
 });
 
 describe("Koreksi rekonsiliasi bank (jam nyata: periode rekening koran tidak boleh di masa depan menurut database)", () => {
-  const TODAY = todayIso("Asia/Jakarta"), YEAR = TODAY.slice(0, 4);
+  // Dihitung SESUDAH jam nyata dipulihkan: di mode prestart (TEST_FAKE_TODAY) jam saat berkas dimuat masih digeser, berbeda dari "hari ini" aplikasi.
+  let TODAY: string, YEAR: string;
   beforeEach(async () => {
     vi.useRealTimers();
+    TODAY = todayIso("Asia/Jakarta"); YEAR = TODAY.slice(0, 4);
     await resetDb();
     fx = await seedFixtures({ finance: true, openingDate: `${YEAR}-01-01` });
     await setAccrualStart(`${YEAR}-01-01`);
