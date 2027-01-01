@@ -813,7 +813,9 @@ describe("pencatatan pengecualian integrasi (D12)", () => {
     const all = await eventsOf(extIdOf(p));
     expect(all).toHaveLength(1);
     expect(all[0]).toMatchObject({ id: ev!.id, attempts: 2, lastRequestId: b.res.headers.get("x-request-id") });
-    expect(all[0]!.lastSeenAt.getTime()).toBeGreaterThanOrEqual(ev!.lastSeenAt.getTime());
+    // Mode prestart (TEST_FAKE_TODAY): jam aplikasi dipalsukan sedangkan DEFAULT now() di basis data tetap nyata, jadi lastSeenAt awal (basis data) dan
+    // yang diperbarui (aplikasi) berasal dari dua jam berbeda dan urutannya tidak bermakna. Di semua mode lain assertion ini berlaku penuh.
+    if (!process.env.TEST_FAKE_TODAY) expect(all[0]!.lastSeenAt.getTime()).toBeGreaterThanOrEqual(ev!.lastSeenAt.getTime());
     expect(all[0]!.firstSeenAt.getTime()).toBe(ev!.firstSeenAt.getTime());
   });
 
