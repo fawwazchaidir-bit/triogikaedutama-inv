@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, accrualAppliesTo, withoutCreditNoteGate, type Fixtures } from "../helpers/db";
+import { testYear } from "../helpers/dates";
 import { cancelInvoice, createDraft, issueInvoice } from "@/server/services/invoices";
 import { listPayments, recordPayment, refundPayment, reversePayment } from "@/server/services/payments";
 import { listCashAccounts } from "@/server/services/cash-accounts";
@@ -19,7 +20,7 @@ import { AppError } from "@/server/errors";
  * (2) REFUND KHUSUS PPh: bukti potong dibatalkan pelanggan tanpa uang keluar (amount 0, PPh negatif); tidak menyentuh kas/bank.
  */
 const TODAY = todayIso("Asia/Jakarta");
-const YEAR = Number(TODAY.slice(0, 4));
+const YEAR = testYear(TODAY);
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const OLD = addDays(TODAY, -10) < `${YEAR}-01-02` ? `${YEAR}-01-02` : addDays(TODAY, -10);
 const err = async (p: Promise<unknown>) => (await p.then(() => null, (e: unknown) => e)) as AppError | null;

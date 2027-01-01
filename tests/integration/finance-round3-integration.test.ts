@@ -230,7 +230,7 @@ describe("(a) fuzz berbasis model — tiga skenario acak berbeda", () => {
   it("periode dapat dirangkai: akhir bulan ke-n = awal bulan ke-(n+1); jumlah bulanan = total; potongan di batas hari inklusif", async () => {
     const m = await fuzz(31337, 60);
     const months: [string, string][] = [];
-    for (let y = 2025; y <= 2026; y++) for (let mo = 1; mo <= 12; mo++) {
+    for (let y = 2025; y <= Number(today.slice(0, 4)); y++) for (let mo = 1; mo <= 12; mo++) {
       const from = `${y}-${String(mo).padStart(2, "0")}-01`;
       const last = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
       if (from > today) break;
@@ -273,9 +273,11 @@ describe("(b) alur lintas peran dari awal sampai laporan", () => {
     // staff: boleh melihat pengeluarannya sendiri & laporan invoice, tidak boleh laporan keuangan/kas
     expect((await listEntries(fx.staff, {})).items[0]).toMatchObject({ status: "APPROVED", approvedByName: "Finance Uji" });
     // staf melihat angka yang SAMA dengan Finance (hanya-baca)
-    expect(await getIncomeStatement(fx.staff, {})).toEqual(await getIncomeStatement(fx.finance, {}));
+    const asFinance = await getIncomeStatement(fx.finance, { from: OPEN, to: today }); // periode eksplisit: bawaan = tahun berjalan, sedangkan data uji bertanggal April 2026 (tanpa ini perbandingan hampa sejak 2027)
+    expect(asFinance.revenue).toBe(9_000_000);
+    expect(await getIncomeStatement(fx.staff, { from: OPEN, to: today })).toEqual(asFinance);
     expect(await listCashAccounts(fx.staff)).toEqual(await listCashAccounts(fx.finance));
-    expect((await runReport(fx.staff, "payments", {})).totals?.amount).toBe(9_000_000);
+    expect((await runReport(fx.staff, "payments", { from: OPEN, to: today })).totals?.amount).toBe(9_000_000); // periode eksplisit: bawaan = tahun berjalan, sedangkan pembayaran uji bertanggal 2026
 
     // jejak audit lengkap & berurutan untuk seluruh perjalanan
     const actions = (await prisma.auditLog.findMany({ orderBy: { id: "asc" } })).map((l) => l.action).filter((a) => /invoice\.|payment\.|expense\./.test(a));

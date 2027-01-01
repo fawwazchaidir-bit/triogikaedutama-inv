@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, type Fixtures } from "../helpers/db";
+import { testYear } from "../helpers/dates";
 import type { Actor } from "@/server/actor";
 import { createEntryWithPrepaid, getPrepaidSchedule, setPrepaidSchedule } from "@/server/services/prepaid";
 import { accrualCrossChecks, loadAccrualGl } from "@/server/services/accrual-ledger";
@@ -227,22 +228,24 @@ describe("validasi, anti-ganda, eksklusif dengan tagihan", () => {
 });
 
 describe("Koreksi rekonsiliasi bank (jam nyata: periode rekening koran tidak boleh di masa depan menurut database)", () => {
-  const TODAY = todayIso("Asia/Jakarta"), YEAR = TODAY.slice(0, 4);
+  // TODAY/YEAR dihitung di beforeEach SESUDAH useRealTimers: bila suite dijalankan dengan jam palsu (TEST_FAKE_TODAY, mode prestart), aplikasi di blok ini memakai jam nyata
+  let TODAY = "", YEAR = "";
   beforeEach(async () => {
     vi.useRealTimers();
+    TODAY = todayIso("Asia/Jakarta"); YEAR = String(testYear(TODAY));
     await resetDb();
     fx = await seedFixtures({ finance: true, openingDate: `${YEAR}-01-01` });
     await setAccrualStart(`${YEAR}-01-01`);
   });
 
   it("entri dari mutasi bank dapat diberi jadwal (aksi baris); Koreksi kategori atas entri berjadwal ditolak", async () => {
-    const dmy = `${TODAY.slice(8, 10)}/${TODAY.slice(5, 7)}/${YEAR}`;
+    const dmy = `${TODAY.slice(8, 10)}/${TODAY.slice(5, 7)}/${TODAY.slice(0, 4)}`; // tahun HARI INI (YEAR bisa tahun lalu di awal tahun)
     const csv = `Tanggal;Keterangan;Referensi;Debet;Kredit\n${dmy};ASURANSI;;900.000;\n`;
     const st = await createStatement(fx.finance, { cashAccountId: fx.bankAcctId, periodStart: `${YEAR}-01-01`, periodEnd: TODAY, openingBalance: 10_000_000, closingBalance: 9_100_000, label: "uji", csv: { text: csv } });
     const [l1] = (await getStatementWorkspace(fx.finance, st.id)).lines.map((x) => x.id);
     await createEntryForLine(fx.finance, l1!, { counterAccountId: c("6-1900") });
     const entry = await prisma.cashEntry.findFirstOrThrow({ where: { bankLineId: l1 } });
-    const end = `${Number(YEAR) + 1}-${TODAY.slice(5, 7)}-01`;
+    const end = `${Number(TODAY.slice(0, 4)) + 1}-${TODAY.slice(5, 7)}-01`; // setahun dari HARI INI (YEAR bisa tahun lalu di awal tahun)
     await setPrepaidSchedule(fx.finance, entry.id, { coverageStart: TODAY, coverageEnd: end, expectedSeq: 0 });
     const e = await err(correctEntryForLine(fx.finance, l1!, { expectedEntryId: entry.id, counterAccountId: c("6-1600"), reason: "Salah kategori" }));
     expect(e?.extra).toMatchObject({ reason: "ENTRY_HAS_PREPAID" });
