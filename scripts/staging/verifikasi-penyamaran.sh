@@ -34,6 +34,8 @@ tail -1 "$LAP/hash-foto-sebelum.txt"
 [ "$RC_SEBELUM" = 0 ] || merah "! db:reconcile SEBELUM penyamaran sudah tidak bersih (kode $RC_SEBELUM) — itu temuan data produksi, bukan akibat penyamaran. Catat & laporkan."
 
 judul "2. Kumpulkan nilai pribadi asli (sementara, di memori)"
+# Audit log CompanySettings dikecualikan: alamat/telepon/email di sana milik LEMBAGA (tercetak di setiap invoice, sengaja tidak disamarkan),
+# bukan data pribadi. Nama penandatangan tetap diperiksa lewat company_settings dan companySnapshot.
 psql_db -At > "$RAHASIA" <<'SQL'
 SELECT DISTINCT v FROM (
   SELECT unnest(ARRAY[name, "contactName", phone, email, address, npwp]) AS v FROM customers
@@ -47,7 +49,7 @@ SELECT DISTINCT v FROM (
   UNION ALL SELECT "companySnapshot"->>'signerName' FROM invoices
   UNION ALL SELECT "vendorNameSnapshot" FROM vendor_bills
   UNION ALL SELECT e.value #>> '{}' FROM audit_logs a, jsonb_each(COALESCE(a.before, '{}'::jsonb) || COALESCE(a.after, '{}'::jsonb)) e
-   WHERE jsonb_typeof(e.value) = 'string' AND (e.key IN ('contactName','customerName','customerNameSnapshot','vendorName','vendorNameSnapshot','payee','phone','email','address')
+   WHERE jsonb_typeof(e.value) = 'string' AND a."entityType" <> 'CompanySettings' AND (e.key IN ('contactName','customerName','customerNameSnapshot','vendorName','vendorNameSnapshot','payee','phone','email','address')
          OR (e.key IN ('name','vendor') AND a."entityType" IN ('Customer','Vendor','VendorBill')))
 ) x WHERE v IS NOT NULL AND length(btrim(v)) >= 6 AND v !~ '^[0-9 .,/-]+$'
   AND v !~ '(Pelanggan|Pemasok|Kontak|Penerima|Pengguna|Penandatangan)-[0-9A-F]{8}$' AND v NOT LIKE '%@contoh.invalid' AND v NOT LIKE '%disamarkan%' AND v !~ '^0800-';

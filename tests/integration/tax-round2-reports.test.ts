@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
+import { testYear } from "../helpers/dates";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment, reversePayment } from "@/server/services/payments";
 import { createEntry } from "@/server/services/cash-entries";
@@ -18,7 +19,7 @@ import { AppError } from "@/server/errors";
  * PAJAK · PUTARAN 2 — LAPORAN & PERHITUNGAN (hitung-tangan). Sistem tidak punya tarif bawaan: profil pajak diisi pengguna.
  */
 const today = todayIso("Asia/Jakarta");
-const YEAR = Number(today.slice(0, 4));
+const YEAR = testYear(today, "05-01"); // tes ini memakai tanggal sampai 1 Mei
 const err = async (p: Promise<unknown>) => (await p.then(() => null, (e: unknown) => e)) as AppError | null;
 const sql = (q: string) => prisma.$executeRawUnsafe(q);
 let fx: Fixtures;
@@ -210,7 +211,7 @@ describe("estimasi PPh badan", () => {
     }
     expect((await err(saveTaxYearInput(fx.staff, { year: YEAR, fiscalCorrection: 0, lossCompensation: 0, facilityReduction: 0 })))?.code).toBe("FORBIDDEN");
     expect((await err(postCorporateTaxJournal(fx.staff, { year: YEAR })))?.code).toBe("FORBIDDEN");
-    expect((await err(getCorporateTax(fx.finance, { year: YEAR + 1 })))?.code).toBe("VALIDATION"); // belum dimulai
+    expect((await err(getCorporateTax(fx.finance, { year: Number(today.slice(0, 4)) + 1 })))?.code).toBe("VALIDATION"); // tahun depan dari HARI INI = belum dimulai (YEAR + 1 bisa tahun berjalan di awal tahun)
     // tanggal jurnal harus di dalam periode, dan buku yang sudah ditutup menolak
     expect((await err(postCorporateTaxJournal(fx.finance, { year: YEAR, date: `${YEAR - 1}-12-31` })))?.code).toBe("VALIDATION");
     const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);

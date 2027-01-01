@@ -1,13 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { login, setAccrualStartDate } from "./helpers";
+import { accrualStartForDemoData, login, setAccrualStartDate } from "./helpers";
 
 /**
  * Keputusan #94 (WP-11): dashboard — section "Ringkasan buku akrual" (Pendapatan diakui & Pendapatan diterima di muka) dan garis tren ketiga,
  * angka = Laporan Keuangan basis akrual. Section lama "Ringkasan keuangan" tetap tiga tile. Buku akrual belum aktif → tidak ada section.
  */
 test.describe.configure({ mode: "serial" });
-const wib = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
-const S = `${wib().slice(0, 4)}-01-01`;
+const S = accrualStartForDemoData(); // bukan "1 Januari tahun berjalan": data demo seed bertanggal relatif (lihat helpers)
 test.afterAll(() => setAccrualStartDate(null));
 const num = (s: string) => Number(s.replace(/[^\d-]/g, ""));
 

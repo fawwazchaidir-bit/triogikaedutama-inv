@@ -80,7 +80,8 @@ async function tableFingerprints() {
 }
 /** Semua laporan yang menyangkut uang/pajak/saldo, dalam rentang yang memuat 7 Nov dan hari ini. */
 async function reports() {
-  const q = { from: "2025-01-01", to: TODAY() };
+  // Rentang laporan maksimal 36 bulan: dari 2026-01-01 (memuat data uji 7-9 Nov 2026) dan berakhir hari ini, paling jauh 2028-12-31.
+  const q = { from: "2026-01-01", to: TODAY() < "2028-12-31" ? TODAY() : "2028-12-31" };
   return JSON.parse(JSON.stringify({
     cashFlow: await getCashFlow(fx.finance, q), income: await getIncomeStatement(fx.finance, q), trial: await getTrialBalance(fx.finance, q), balance: await getBalanceSheet(fx.finance, q),
     vat: await getVatSummary(fx.finance, q), pph: await getWithholdingRegister(fx.finance, q), warnings: await getFinanceWarnings(fx.finance),
