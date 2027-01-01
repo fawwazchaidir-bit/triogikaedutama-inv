@@ -1,5 +1,12 @@
 # UAT Inti sebelum Deploy 6 Januari 2027
 
+> **Pembaruan status, 1 Januari 2027** (menggantikan status di bawah; riwayat tidak ditulis ulang). Sumber: branch audit `claude/wonderful-archimedes-hj018u`.
+>
+> - **Deploy produksi buku akrual sudah dilaksanakan** malam 31 Des 2026 (#164, merevisi tanggal 5 Jan pada #159), kode `07084f5`, alat `671550a`. Enam langkah LULUS, 55 migrasi, saldo kas/bank identik sebelum dan sesudah, smoke 20 lulus / 0 gagal / 0 peringatan. Hasil: `AUDIT-DEPLOY-GABUNGAN-2026-12-28.md` §8. **Jangan menjalankan deploy ini lagi.**
+> - **#83 disahkan** Alfina Nur Atika 31 Des 2026 (baris #83 `BUSINESS-DECISIONS.md`); gerbang terpenuhi.
+> - **Paraf UAT inti** Elva Aditya dan Alfina Nur Atika ada di lembar fisik (dikonfirmasi CEO); unggahannya menyusul.
+> - Tindak lanjut sesudah deploy: lihat [SERAH-TERIMA-SESI-STAGING-2026-12-31.md](SERAH-TERIMA-SESI-STAGING-2026-12-31.md).
+
 > **Tanggal deploy yang berlaku: 5 Januari 2027 (#159).** Nama berkas tidak diubah karena dirujuk keputusan #160.
 
 **Status:** disahkan CEO, keputusan #160 (usulan U-9 di [USULAN-KEPUTUSAN.md](USULAN-KEPUTUSAN.md)).
