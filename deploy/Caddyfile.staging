@@ -1,0 +1,48 @@
+# Reverse proxy HTTPS untuk SERVER STAGING (keputusan #140c: "tidak dibuka ke publik").
+# Dua lapis: (1) hanya IP kantor/rumah tim yang diizinkan; (2) password bersama (basic auth) di depan halaman login FMS.
+#
+#   sudo cp deploy/Caddyfile.staging /etc/caddy/Caddyfile && sudo nano /etc/caddy/Caddyfile   # ganti domain, IP, hash password
+#   caddy hash-password --plaintext 'PASSWORD-PINTU-STAGING'                                      # salin hasilnya ke baris basic_auth
+#   sudo systemctl reload caddy
+#
+# Semua nilai di bawah CONTOH (IP dokumentasi 203.0.113.x / 198.51.100.x, hash palsu). Panduan: docs/RUNBOOK-STAGING-UAT.md langkah 8.
+fms-staging.trilogikaedutama.id {
+	encode zstd gzip
+
+	# (1) Allowlist IP: IP publik kantor + IP rumah anggota tim (cek di https://ifconfig.me dari jaringan masing-masing)
+	#     + IP publik server staging SENDIRI (192.0.2.50 di contoh) agar smoke test dari server dapat berjalan.
+	@luar_tim not remote_ip 203.0.113.10 198.51.100.0/24 192.0.2.50
+	respond @luar_tim "Staging FMS — akses ditolak" 403
+
+	# (2) Password pintu bersama (pengguna: tim) untuk semua kecuali server sendiri (smoke test tidak dapat mengisi password pintu).
+	#     Hash diganti hasil `caddy hash-password`.
+	@perlu_password not remote_ip 127.0.0.1 192.0.2.50
+	basic_auth @perlu_password {
+		tim $2a$14$GANTI.DENGAN.HASIL.caddy.hash-password.xxxxxxxxxxxxxxxxxxxxxxxxxxxx
+	}
+
+	# Mesin pencari tidak boleh mengindeks staging.
+	header X-Robots-Tag "noindex, nofollow"
+
+	request_body {
+		max_size 4MB
+	}
+
+	reverse_proxy 127.0.0.1:3000 {
+		# MENIMPA header klien: aplikasi mempercayai X-Forwarded-* karena TRUST_PROXY=true.
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Real-IP {remote_host}
+		transport http {
+			response_header_timeout 60s
+		}
+	}
+
+	log {
+		output file /var/log/caddy/fms-staging.log {
+			roll_size 20MiB
+			roll_keep 10
+		}
+	}
+}

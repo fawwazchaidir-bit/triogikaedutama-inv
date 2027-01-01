@@ -13,7 +13,11 @@ URL="${TARGET_URL%%\?*}"
 [ -f "$FILE" ] || { echo "Arsip tidak ditemukan: $FILE" >&2; exit 1; }
 
 if [ -f "$FILE.sha256" ]; then
-  (cd "$(dirname "$FILE")" && sha256sum -c "$(basename "$FILE").sha256") || { echo "Checksum arsip TIDAK cocok — dibatalkan." >&2; exit 1; }
+  # Bandingkan nilai hash saja: berkas .sha256 lama (sebelum U-6) mencatat jalur di dalam kontainer (/backups/…), yang baru nama berkas saja.
+  EXPECTED="$(awk '{print $1; exit}' "$FILE.sha256")"
+  ACTUAL="$(sha256sum "$FILE" | awk '{print $1}')"
+  [ -n "$EXPECTED" ] && [ "$EXPECTED" = "$ACTUAL" ] || { echo "Checksum arsip TIDAK cocok — dibatalkan." >&2; exit 1; }
+  echo "[restore] checksum cocok"
 fi
 
 EXISTING="$(psql "$URL" -Atc "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public'" 2>/dev/null || echo 0)"

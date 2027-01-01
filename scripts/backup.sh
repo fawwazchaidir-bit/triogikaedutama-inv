@@ -28,7 +28,9 @@ if [ "$TABLES" -lt 10 ]; then
   echo "[backup] GAGAL verifikasi: hanya $TABLES tabel data pada arsip" >&2
   rm -f "$OUT"; exit 1
 fi
-sha256sum "$OUT" > "$OUT.sha256"
+# Jalur RELATIF (nama berkas saja) agar dapat diverifikasi dari folder mana pun yang memuat arsip — termasuk dari host, di luar kontainer
+# (U-6: dulu jalur /backups/… di dalam kontainer membuat `sha256sum -c` dari host gagal).
+(cd "$BACKUP_DIR" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
 echo "[backup] OK — $(du -h "$OUT" | cut -f1), $TABLES tabel data, sha256 tersimpan."
 
 # Retensi
