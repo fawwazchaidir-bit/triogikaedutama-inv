@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { testYear } from "../helpers/dates";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment } from "@/server/services/payments";
 import { createEntry, createTransfer } from "@/server/services/cash-entries";
@@ -17,10 +18,12 @@ import { AppError } from "@/server/errors";
  * REKONSILIASI BANK · PUTARAN 1 — SKENARIO HITUNG-TANGAN (Januari + Februari).
  */
 const today = todayIso("Asia/Jakarta");
-const YEAR = Number(today.slice(0, 4));
+const YEAR = testYear(today, "02-28"); // tes ini memakai tanggal sampai 28 Februari
 const err = async (p: Promise<unknown>) => (await p.then(() => null, (e: unknown) => e)) as AppError | null;
 let fx: Fixtures;
 const c = (code: string) => fx.coa[code]!;
+/** Hari sesudah tanggal ISO (28 Feb + 1 hari = 29 Feb pada tahun kabisat, bukan selalu 1 Mar). */
+const addOneDay = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 const d = (m: number, day: number) => `${YEAR}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 beforeEach(async () => {
   await resetDb();
@@ -123,7 +126,7 @@ describe("Januari: dari impor CSV sampai difinalisasi", () => {
     expect((await getStatementWorkspace(fx.finance, jan.id)).statement.status).toBe("FINALIZED");
 
     const ov = (await getReconOverview(fx.finance)).find((x) => x.accountId === fx.bankAcctId)!;
-    expect(ov).toMatchObject({ lastFinalizedEnd: d(1, 31), lastClosing: 17_110_000, draftCount: 1, nextStart: d(3, 1), suggestedOpening: 17_860_000 });
+    expect(ov).toMatchObject({ lastFinalizedEnd: d(1, 31), lastClosing: 17_110_000, draftCount: 1, nextStart: addOneDay(d(2, 28)), suggestedOpening: 17_860_000 });
     expect((await listStatements(fx.finance, { cashAccountId: fx.bankAcctId })).map((s) => s.status)).toEqual(["DRAFT", "FINALIZED"]);
   });
 });

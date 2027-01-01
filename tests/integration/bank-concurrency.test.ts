@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { testYear } from "../helpers/dates";
 import { createEntry, createTransfer, reverseEntry, reverseTransfer } from "@/server/services/cash-entries";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment, reversePayment } from "@/server/services/payments";
@@ -15,7 +16,7 @@ import { AppError } from "@/server/errors";
  * Kini keduanya memakai kunci penasihat per item yang SAMA dan membaca keadaan terbaru setelah kunci.
  */
 const TODAY = todayIso("Asia/Jakarta");
-const YEAR = Number(TODAY.slice(0, 4));
+const YEAR = testYear(TODAY);
 let fx: Fixtures;
 beforeEach(async () => {
   await resetDb();

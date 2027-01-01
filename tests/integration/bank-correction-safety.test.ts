@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { transaction } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { testYear } from "../helpers/dates";
 import { createEntry, createEntryTx, createTransfer, parseEntryInput, reverseEntry, reverseEntryTx, reverseTransfer } from "@/server/services/cash-entries";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment, reversePayment } from "@/server/services/payments";
@@ -19,7 +20,7 @@ import { AppError } from "@/server/errors";
  * dan item yang sudah tercocok dengan bank tidak dibalik langsung (draft maupun final) — entri kas, pembayaran, dan transfer.
  */
 const TODAY = todayIso("Asia/Jakarta");
-const YEAR = Number(TODAY.slice(0, 4));
+const YEAR = testYear(TODAY);
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 /** Tanggal transaksi lama (< hari ini) agar perbedaan tanggal asli vs hari koreksi nyata; dijepit ke awal tahun. */
 const OLD = addDays(TODAY, -10) < `${YEAR}-01-02` ? `${YEAR}-01-02` : addDays(TODAY, -10);
