@@ -1,9 +1,17 @@
 name: CI
 
+# Hemat kuota CI (perintah CEO, 1 Jan 2027): pada branch PR, CI jalan SEKALI lewat `pull_request`; `push` hanya untuk `main` (sesudah merge).
+# Sebelumnya `push: branches: ["**"]` + `pull_request` membuat setiap push ke branch ber-PR menjalankan CI dua kali.
+# Konsekuensi yang disengaja: branch tanpa PR tidak memicu CI; PR yang berkonflik dengan basisnya tidak menjalankan CI (aturan GitHub untuk pull_request).
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
+
+# Run lama pada PR yang sama dibatalkan otomatis bila ada push baru; run `main` tidak pernah dibatalkan (tiap commit main tetap diuji penuh).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
