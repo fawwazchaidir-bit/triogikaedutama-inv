@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
+import { testYear } from "../helpers/dates";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment, reversePayment } from "@/server/services/payments";
 import { createEntry } from "@/server/services/cash-entries";
@@ -21,7 +22,7 @@ const outcome = (p: Promise<unknown>) => p.then(() => "OK" as const, (e: unknown
 let fx: Fixtures;
 beforeEach(async () => {
   await resetDb();
-  fx = await seedFixtures({ finance: true, openingDate: `${TODAY.slice(0, 4)}-01-01` });
+  fx = await seedFixtures({ finance: true, openingDate: `${testYear(TODAY)}-01-01` });
 });
 afterAll(async () => { await prisma.$disconnect(); });
 

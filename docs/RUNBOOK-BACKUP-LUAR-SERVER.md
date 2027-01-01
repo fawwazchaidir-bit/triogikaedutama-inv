@@ -43,13 +43,20 @@ di VPS produksi yang sama — VPS rusak/diretas = data dan semua backup hilang b
 Pasang `age`: Windows `winget install FiloSottile.age` · macOS `brew install age` · Ubuntu `sudo apt install age`. Lalu:
 
 ```bash
-age-keygen -o kunci-backup-ceo.txt          # Alfina: kunci-backup-admin.txt
+age-keygen -pq=false -o kunci-backup-ceo.txt          # Alfina: kunci-backup-admin.txt
 ```
+
+`-pq=false` **wajib** untuk age 1.4 ke atas: bawaannya membuat kunci pasca-kuantum (`age1pq1…`, ±1.959 karakter) yang **ditolak** age 1.1.1 di server
+Ubuntu 24.04. Kunci yang benar tepat 62 karakter dan tidak diawali `age1pq1`. (Pada age 1.2 ke bawah opsi ini tidak ada; hilangkan.)
 
 Berkas itu berisi tiga baris: tanggal, `# public key: age1…`, dan `AGE-SECRET-KEY-1…`.
 1. Simpan **seluruh isi berkas** di pengelola rahasia (catatan aman "Kunci backup server — age") dan cetak sekali untuk brankas.
 2. Kirim ke Alfina **hanya baris `age1…`** (kunci publik — boleh lewat chat).
 3. Hapus berkas dari laptop setelah tersimpan (`del`/`rm`), kosongkan Recycle Bin.
+
+> **Pemasangan 31 Des 2026, pilihan CEO:** penerima hanya **satu kunci (CEO)**, tanpa kunci Alfina. Akibatnya: kunci itu satu-satunya pembuka salinan,
+> sehingga wajib tersimpan di minimal dua tempat terpisah (pengelola password + cetakan tersegel di brankas); uji pemulihan bulanan (§9) dijalankan
+> bersama CEO. Kunci kedua dapat ditambahkan kapan saja di `penerima-age.txt`, tetapi hanya berlaku untuk arsip yang dikirim sesudahnya.
 
 ## 2. Siapkan Google Drive (CEO / pengelola Google Workspace kantor)
 
@@ -66,6 +73,10 @@ Berkas itu berisi tiga baris: tanggal, `# public key: age1…`, dan `AGE-SECRET-
    berkas ke Sampah, sedangkan **menghapus permanen** dari Sampah dan mengubah keanggotaan hanya untuk *Pengelola*. Jadi bila kunci akun layanan
    bocor, berkas yang "dihapus" penyerang masih dapat dipulihkan dari Sampah oleh CEO/Alfina (Sampah Shared Drive dikosongkan otomatis setelah
    30 hari — CEO/Alfina memeriksa Sampah bila ada keanehan). Perilaku ini **dibuktikan** saat pemasangan (langkah 4, uji hapus permanen).
+   **Pemasangan 30–31 Des 2026 (CEO):** dibuat Drive bersama **tersendiri** untuk FMS dan HRIS, karena Drive bersama yang sudah ada memuat backup mesin lain
+   (keanggotaan berlaku untuk seluruh isi drive). Pembuatan kunci JSON ditolak kebijakan `iam.disableServiceAccountKeyCreation`; dibuka lewat pengecualian
+   sementara di project backup saja (*Override parent's policy*, Enforcement Off), lalu dikembalikan ke *Inherit parent's policy* dan peran
+   Organization Policy Administrator dicabut. Ulangi cara yang sama bila kunci perlu diganti (§11).
 4. Kapasitas: ±10 MB (FMS) + ±160 MB (HRIS) per hari × 30 hari ≈ **5 GB** dari kuota Workspace.
 
 *Tanpa Workspace (Gmail biasa):* buat akun Google khusus `backup.server.trilogika@gmail.com` (password & 2FA di pengelola rahasia CEO), folder

@@ -2,6 +2,8 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { prisma } from "@/server/db";
 import { resetDb, seedFixtures, demiChefInput, type Fixtures } from "../helpers/db";
+import { testYear } from "../helpers/dates";
+import { todayIso } from "@/lib/format";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment } from "@/server/services/payments";
 import { createEntry, createTransfer } from "@/server/services/cash-entries";
@@ -14,7 +16,7 @@ import { listCashAccounts } from "@/server/services/cash-accounts";
  * sebagian setoran digabung, ditambah biaya & bunga yang hanya ada di bank. Rekonsiliasi harus berujung selisih 0 tiap bulan, dengan
  * saldo buku cocok dengan SQL murni dan transaksi beredar cocok dengan model.
  */
-const YEAR = new Date().getUTCFullYear();
+const YEAR = testYear(todayIso("Asia/Jakarta"), "03-31"); // tes ini memakai tanggal sampai akhir Maret
 const d = (m: number, day: number) => `${YEAR}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 const dayMs = 86_400_000;
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * dayMs).toISOString().slice(0, 10);
