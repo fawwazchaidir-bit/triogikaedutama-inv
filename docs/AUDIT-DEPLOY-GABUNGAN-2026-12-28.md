@@ -52,7 +52,7 @@ Belum diuji dengan data produksi dan tanggal sistem 6 Jan 2027. Syarat GO masih 
 
 | Langkah | Hasil |
 |---|---|
-| 1-periksa | LULUS. Rekonsiliasi kode lama bersih (51 invoice, 80 baris pembayaran). Saldo pembanding: BCA 5.067.386; BNI 6.320.263; Mandiri IDR 13.789.017 |
+| 1-periksa | LULUS. Rekonsiliasi kode lama bersih (51 invoice, 80 baris pembayaran). Saldo pembanding tiga rekening dicatat pelaksana (nominal tidak ditulis di repo) |
 | 2-bangun | LULUS. Image rilis dengan klien `pg_dump` 16.16 |
 | 3-backup | LULUS. Arsip `trilogika_20261231_140549.dump` terbukti dapat dipulihkan; disalin ke luar server (konfirmasi CEO) |
 | 4-tahap1 | LULUS. Migrasi PR #5; K-14, C-14, C-18 kosong |
