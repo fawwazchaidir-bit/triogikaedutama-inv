@@ -111,7 +111,8 @@ describe("retensi #120 dan tutup buku #123 untuk badan LMS", () => {
     expect((await postLms(p)).status).toBe(422);
     const ev = await prisma.integrationEvent.findFirstOrThrow({ where: { externalId: keyOf(p) } });
     await resolveIntegrationException(fx.finance, ev.id, { reason: "Dicatat manual dengan e-meterai" });
-    await prisma.$executeRaw`UPDATE integration_events SET "resolvedAt" = now() - interval '91 days' WHERE id = ${ev.id}::uuid`;
+    // Waktu tutup dari jam aplikasi (bukan now() basis data): mode prestart (TEST_FAKE_TODAY) memalsukan Date saja, dan batas retensi dihitung dari Date.
+    await prisma.$executeRaw`UPDATE integration_events SET "resolvedAt" = ${new Date(Date.now() - 91 * 86_400_000)} WHERE id = ${ev.id}::uuid`;
     const res = await runIntegrationRetention();
     expect(res).toMatchObject({ eventsObscured: 1 });
     const body = (await prisma.integrationEvent.findUniqueOrThrow({ where: { id: ev.id } })).requestBody as Record<string, Record<string, unknown>>;

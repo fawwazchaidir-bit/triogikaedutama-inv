@@ -135,7 +135,8 @@ describe("LMS-R2/R8: penolakan lapisan mesin atas kiriman sah", () => {
     await post(lmsSale({ buyer: { name: "Rahasia", email: "rahasia@contoh" } }));
     await machineCall(POST, lms, { path: LMS_PATH, rawBody: '{"buyer":{"email":"x@y.z"', idem: "lms-tx:88" });
     for (const row of await prisma.integrationEvent.findMany()) await resolveIntegrationException(fx.finance, row.id, { reason: "Dicatat manual" });
-    await prisma.$executeRaw`UPDATE integration_events SET "resolvedAt" = now() - interval '91 days'`;
+    // Waktu tutup dari jam aplikasi (bukan now() basis data): mode prestart (TEST_FAKE_TODAY) memalsukan Date saja, dan batas retensi dihitung dari Date.
+    await prisma.$executeRaw`UPDATE integration_events SET "resolvedAt" = ${new Date(Date.now() - 91 * 86_400_000)}`;
     expect((await runIntegrationRetention()).eventsObscured).toBe(2);
     const bodies = (await prisma.integrationEvent.findMany({ orderBy: { externalId: "asc" } })).map((r) => r.requestBody as Record<string, unknown>);
     const parsed = bodies.find((b) => b.buyer)!, raw = bodies.find((b) => b._rawText)!;
