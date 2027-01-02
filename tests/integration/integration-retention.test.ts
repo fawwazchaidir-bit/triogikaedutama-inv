@@ -445,9 +445,14 @@ describe("skrip db:integration-retention (proses nyata)", () => {
     } catch (x) { const y = x as { status?: number; stdout?: string; stderr?: string }; return { code: y.status ?? 99, text: `${y.stdout ?? ""}${y.stderr ?? ""}` }; }
   };
   const run = (...args: string[]) => exec({}, ...args);
-  /** Baris jauh dari batas (200 hari vs 1 hari) agar tahan terhadap selisih jam nyata proses anak. */
+  /**
+   * Baris jauh dari batas (200 hari vs 1 hari). Waktu acuan = JAM NYATA (now() basis data), bukan jam aplikasi: proses anak `npx tsx` selalu memakai
+   * jam nyata, sedangkan pada mode prestart (TEST_FAKE_TODAY) jam aplikasi tes digeser mundur dan selisihnya dengan jam nyata BERTAMBAH SATU HARI
+   * tiap hari (jam palsu tetap 2026-12-28). Memakai Date.now() membuat baris "1 hari" melewati batas 7 hari milik proses anak begitu selisih ≥ 6 hari.
+   */
   const farRows = async () => {
-    const t = (d: number) => new Date(Date.now() - d * DAY);
+    const realNow = (await prisma.$queryRaw<{ now: Date }[]>`SELECT now() AS now`)[0]!.now;
+    const t = (d: number) => new Date(realNow.getTime() - d * DAY);
     await mkEvent(71, { status: "RESOLVED", closedAt: t(200) });
     await mkEvent(72, { status: "RESOLVED", closedAt: t(1) });
     await mkEvent(73, { status: "OPEN", lastSeenAt: t(300) });
