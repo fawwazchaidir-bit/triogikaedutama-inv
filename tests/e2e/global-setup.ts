@@ -33,6 +33,19 @@ export default async function globalSetup() {
   } finally {
     await prisma.$disconnect();
   }
+  // Seed DASAR lebih dulu (admin pertama + pengaturan perusahaan), lalu buku akrual dimatikan SEBELUM data demo dibuat. Seed dasar mengisi
+  // accrualStartDate = 2027-01-01 (keputusan #68), sedangkan data demo seed-dev bertanggal RELATIF ke hari ini (invoice terbit sampai "hari ini − 2").
+  // Sampai 2 Jan 2027 semuanya < S; sejak 3 Jan 2027 ada invoice demo ≥ S yang wajib berperiode program, sehingga seed-dev gagal dan seluruh E2E
+  // tak dapat mulai ("Periode pelaksanaan program wajib diisi sebelum invoice diterbitkan"). Dengan S kosong data demo = riwayat kas, sama seperti
+  // sebelum 2027; S mode produksi (e2eAccrualStart) dipasang sesudah seed (di bawah). seed-dev memanggil seed dasar lagi: idempoten (baris sudah ada).
+  const base = execSync("npm run -s db:seed", { env: { ...env, ADMIN_EMAIL: "admin@trilogika.test", ADMIN_NAME: "Admin Demo", ADMIN_PASSWORD: E2E_PASSWORD }, stdio: "pipe", encoding: "utf8" });
+  if (!base.includes("Seed produksi selesai")) throw new Error(`Seed dasar gagal:\n${base}`);
+  const p1 = new PrismaClient({ datasources: { db: { url } } });
+  try {
+    await p1.companySettings.update({ where: { id: 1 }, data: { accrualStartDate: null } });
+  } finally {
+    await p1.$disconnect();
+  }
   const out = run("npm run -s db:seed:dev");
   if (!out.includes("Seed development selesai")) throw new Error(`Seed dev gagal:\n${out}`);
   // Seed dev mengisi accrualStartDate = 2027-01-01 (meniru produksi). Spesifikasi E2E lama membuat invoice/jurnal bertanggal HARI INI, sehingga
