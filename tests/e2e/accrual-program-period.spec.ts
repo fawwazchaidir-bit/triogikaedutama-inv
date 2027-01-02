@@ -66,7 +66,14 @@ test("staf mengisi periode → ajukan → Finance verifikasi & terbitkan → jad
   await expect(panel.getByRole("row").filter({ hasText: /^Total/ })).toContainText("Rp 4.000.000");
   await panel.getByRole("button", { name: "Lihat" }).first().click();
   const seg = fin.getByTestId("schedule-line-1");
-  await expect(seg).toContainText("31/01/2027 · Diakui (terjadwal)");
+  // Segmen Januari bertanggal 31/01/2027: "(terjadwal)" selama tanggalnya belum tiba, lalu "Diakui" tanpa label (done = tanggal ≤ hari ini, jam nyata Asia/Jakarta = UTC+7).
+  const todayJakarta = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+  if (todayJakarta >= "2027-01-31") {
+    await expect(seg).toContainText("31/01/2027 · Diakui");
+    await expect(seg).not.toContainText("(terjadwal)");
+  } else {
+    await expect(seg).toContainText("31/01/2027 · Diakui (terjadwal)");
+  }
   await expect(seg).toContainText("Rp 774.193");
   await expect(seg).toContainText("Rp 1.225.807");
 

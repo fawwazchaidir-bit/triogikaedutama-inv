@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login, setAccrualStartDate } from "./helpers";
+import { accrualStartForDemoData, login, setAccrualStartDate } from "./helpers";
 
 /**
  * BUKU AKRUAL WP-04 — halaman Laporan Keuangan, Jurnal, dan Pajak dengan buku akrual aktif (accrualStartDate = 1 Januari tahun berjalan,
@@ -7,7 +7,9 @@ import { login, setAccrualStartDate } from "./helpers";
  */
 test.describe.configure({ mode: "serial" });
 const wib = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
-const S = `${wib().slice(0, 4)}-01-01`;
+const S = accrualStartForDemoData(); // bukan "1 Januari tahun berjalan": data demo seed bertanggal relatif (lihat helpers)
+// Periode BAWAAN layar Laporan Keuangan = 1 Januari tahun berjalan s.d. hari ini (bukan S): perbandingan layar = API memakai periode itu.
+const YEAR_START = `${wib().slice(0, 4)}-01-01`;
 const ACCRUAL = "Laporan Keuangan — Basis Akrual (SAK EMKM). Belum dilengkapi Catatan atas Laporan Keuangan.";
 test.beforeAll(() => setAccrualStartDate(S));
 test.afterAll(() => setAccrualStartDate(null));
@@ -38,7 +40,7 @@ test("laporan keuangan: bawaan basis akrual (≥ S), layar = API, pengalih ke ba
   await expect(page.getByTestId("basis-banner")).toContainText(ACCRUAL);
   await expect(page.getByRole("heading", { name: "Laporan Laba Rugi (Basis Akrual)" })).toBeVisible();
   await expect(page.getByTestId("statement-disclaimer")).toHaveText(ACCRUAL);
-  await screenEqualsApi(page, await api(page, "income-statement", { from: S, to: today }));
+  await screenEqualsApi(page, await api(page, "income-statement", { from: YEAR_START, to: today }));
 
   // neraca + pemeriksaan silang
   await page.getByRole("link", { name: "Neraca", exact: true }).click();
@@ -52,7 +54,7 @@ test("laporan keuangan: bawaan basis akrual (≥ S), layar = API, pengalih ke ba
   await page.getByRole("link", { name: "Rekonsiliasi Laba Kas ↔ Akrual" }).click();
   await expect(page.getByRole("heading", { name: "Rekonsiliasi Laba Kas ↔ Akrual" })).toBeVisible();
   await expect(page.getByTestId("report-table")).toContainText("Selisih tidak terjelaskan (harus 0) ✓ cocok");
-  await screenEqualsApi(page, await api(page, "profit-bridge", { from: S, to: today }));
+  await screenEqualsApi(page, await api(page, "profit-bridge", { from: YEAR_START, to: today }));
   await page.getByRole("link", { name: "Pendapatan Diterima di Muka" }).click();
   await expect(page.getByRole("heading", { name: "Pendapatan Diterima di Muka (Basis Akrual)" })).toBeVisible();
   await expect(page.getByTestId("report-summary")).toContainText("Selisih (harus 0) ✓ cocok");
@@ -68,7 +70,9 @@ test("laporan keuangan: bawaan basis akrual (≥ S), layar = API, pengalih ke ba
   expect(csv).toContain(ACCRUAL);
 
   // pembanding tahun lalu → sebelum S: "tidak tersedia"
-  await page.goto(`/statements?type=income-statement&basis=accrual&from=${S}&to=${today}&compare=year`);
+  // (rentang seluruhnya di tahun S, berakhir paling jauh hari ini, supaya tahun sebelumnya utuh sebelum S)
+  const sYearEnd = `${S.slice(0, 4)}-12-31`;
+  await page.goto(`/statements?type=income-statement&basis=accrual&from=${S}&to=${today < sYearEnd ? today : sYearEnd}&compare=year`);
   await expect(page.getByTestId("compare-table")).toContainText("tidak tersedia");
 
   // pengalih ke basis kas: laporan manajemen internal; laporan khusus akrual tidak ditawarkan
