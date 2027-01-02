@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { legacyPayment, resetDb, seedFixtures, demiChefInput, makeProof, type Fixtures } from "../helpers/db";
+import { testYear } from "../helpers/dates";
 import { createDraft, issueInvoice } from "@/server/services/invoices";
 import { recordPayment, reversePayment } from "@/server/services/payments";
 import { createEntry } from "@/server/services/cash-entries";
@@ -16,7 +17,7 @@ import { AppError } from "@/server/errors";
  * PAJAK · PUTARAN 3 — BALAPAN & KESALAHAN PENCATATAN PAJAK.
  */
 const today = todayIso("Asia/Jakarta");
-const YEAR = Number(today.slice(0, 4));
+const YEAR = testYear(today, "02-28"); // tes ini memakai tanggal sampai 28 Februari
 const err = async (p: Promise<unknown>) => (await p.then(() => null, (e: unknown) => e)) as AppError | null;
 let fx: Fixtures;
 const c = (code: string) => fx.coa[code]!;

@@ -440,7 +440,9 @@ describe("proses ulang yang gagal: tetap OPEN, percobaan naik, pesan baru, galat
 
     const row = await prisma.integrationEvent.findUniqueOrThrow({ where: { id: ev.id } });
     expect(row).toMatchObject({ status: "OPEN", attempts: 2, reason: "BOOKS_CLOSED", message: e.message, lastRequestId: requestId, resolvedAt: null, resolvedById: null, resolution: null });
-    expect(row.lastSeenAt.getTime()).toBeGreaterThanOrEqual(ev.lastSeenAt.getTime());
+    // Mode prestart (TEST_FAKE_TODAY): jam aplikasi dipalsukan sedangkan DEFAULT now() di basis data tetap nyata, jadi lastSeenAt awal (basis data) dan
+    // yang diperbarui (aplikasi) berasal dari dua jam berbeda dan urutannya tidak bermakna. Di semua mode lain assertion ini berlaku penuh.
+    if (!process.env.TEST_FAKE_TODAY) expect(row.lastSeenAt.getTime()).toBeGreaterThanOrEqual(ev.lastSeenAt.getTime());
     expect(row.message).not.toBe(ev.message);
     expect(row.firstSeenAt.getTime()).toBe(ev.firstSeenAt.getTime());
     expect(await counts()).toEqual(before); // rollback total: tidak ada pelanggan/invoice/nomor/pembayaran

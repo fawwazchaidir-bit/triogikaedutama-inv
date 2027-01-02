@@ -276,9 +276,14 @@ akrual memeriksa data nyata (DEPLOYMENT §7.4 langkah 4a). **Jangan pernah di pr
 
 ```bash
 docker compose exec -T db psql -U trilogika -d trilogika_invoice -c "UPDATE company_settings SET \"accrualStartDate\" = date_trunc('month', current_date) - interval '2 month' WHERE id = 1 RETURNING \"accrualStartDate\";"
-docker compose run --rm --no-deps migrate npm run -s db:reconcile | tee reconcile-gerbang4-$(date +%F).txt | tail -6
+docker compose run --rm --no-deps migrate npm run -s accrual:backfill-credit-notes      # nota kredit untuk refund sejak tanggal mulai yang baru
+docker compose run --rm --no-deps migrate npm run -s db:reconcile 2>&1 | tee reconcile-gerbang4-$(date +%F).txt | tail -20
 docker run --rm --network host -e SMOKE_URL=https://fms-staging.trilogikaedutama.id fms-staging-migrate node scripts/smoke.mjs | tail -3
 ```
+
+**Mengapa backfill nota kredit:** migrasi hanya membuat nota kredit untuk refund bertanggal ≥ 1 Jan 2027. Setelah tanggal mulai dimundurkan, refund
+2026 ikut wajib bernota kredit; tanpa langkah ini `db:reconcile` berakhir `✘ … refund ≥ tanggal mulai buku akrual tanpa nota kredit` (terjadi di
+staging 25 Des 2026: 7 refund). Tidak berlaku di produksi karena tanggal mulainya tetap 1 Jan 2027. `2>&1` wajib: daftar masalah dicetak ke stderr.
 
 Lulus bila: `12. Buku akrual berjalan per …` tercetak dengan `0 diagnostik galat, 0 galat invarian`, diakhiri `✔ Rekonsiliasi bersih`, dan smoke
 `SMOKE TEST LULUS` (peringatan `!` dibaca, tidak menggagalkan). Baris `⚠ PERINGATAN` **tidak** menggagalkan (DEPLOYMENT §7.4 langkah 4) — salin ke catatan.

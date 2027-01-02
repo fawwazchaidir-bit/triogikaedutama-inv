@@ -102,3 +102,14 @@ export function withProgramPeriod<T extends { invoiceDate?: unknown; lines?: unk
  * menambahkan `basis=cash` lewat helper ini; mode biasa: URL tidak berubah.
  */
 export const cashBasisUrl = (url: string) => (e2eAccrualStart() ? `${url}${url.includes("?") ? "&" : "?"}basis=cash` : url);
+
+/**
+ * Tanggal mulai buku akrual (S) untuk spesifikasi E2E yang menyalakannya sendiri di atas data demo `db:seed:dev`.
+ * Seed bertanggal RELATIF ke hari ini (invoice sampai 75 hari, saldo awal akun 90 hari sebelum hari ini), sehingga S harus jatuh sebelum
+ * seluruh data demo: 1 Januari dari tahun (hari ini − 90 hari). Memakai "1 Januari tahun berjalan" membuat seluruh data demo pra-S pada awal
+ * tahun (jurnal "Invoice terbit" tidak ada → spek gagal sejak 1 Jan 2027); dari ±1 April hasilnya sama dengan tahun berjalan.
+ * Waktu bisnis Asia/Jakarta (UTC+7), sama dengan `wib()` di spesifikasi.
+ */
+export function accrualStartForDemoData(): string {
+  return `${new Date(Date.now() + 7 * 3_600_000 - 90 * 86_400_000).toISOString().slice(0, 4)}-01-01`;
+}
