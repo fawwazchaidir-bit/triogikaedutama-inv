@@ -10,6 +10,9 @@ import { writeAudit } from "../audit";
 import type { MachinePrincipal } from "../integration/machine-route";
 import { PAYMENT_WRITE_SCOPE, participantPaymentSchema, processParticipantPayment, scopeMissingError } from "./participant-payments";
 import { describeExceptionReason } from "@/lib/integration/exception-reasons";
+import { LMS_RAW_REASONS, describeLmsExceptionReason } from "@/lib/integration/lms-exception-reasons";
+import { LMS_SALES_SCOPE, lmsSaleSchema } from "@/lib/integration/lms-sales";
+import { lmsExternalId, processLmsSale } from "./lms-sales";
 import { isScope } from "@/lib/integration/scopes";
 import { requiredText, uuid } from "@/lib/validation/common";
 import type {
@@ -62,8 +65,22 @@ const rec = (v: unknown): Record<string, unknown> | null => (typeof v === "objec
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
+/** [LMS-F2] Baris dari penjualan checkout LMS (badan berformat kontrak LMS, `source = lms_checkout`). */
+const isLmsBody = (body: unknown): boolean => rec(body)?.source === "lms_checkout" || rec(body)?._lms === true;
+
 /** Ringkasan badan permintaan yang tersimpan — pembaca TOLERAN (baris lama/aneh tidak boleh merusak daftar) dan hanya mengambil field yang boleh tampil. */
 function summarizeBody(body: unknown) {
+  if (isLmsBody(body)) {
+    // Penjualan LMS: pembeli, judul item (digabung), nominal ditagih = lunas.
+    const b = rec(body)!;
+    const buyer = rec(b.buyer);
+    const titles = Array.isArray(b.items) ? b.items.map((i) => str(rec(i)?.title)).filter((t): t is string => !!t) : [];
+    const gross = num(b.gross_amount);
+    return {
+      participantName: str(buyer?.name), participantEmail: str(buyer?.email), programTitle: titles.length ? titles.join(" + ") : null,
+      totalBill: gross, kind: "lms", amount: gross, paidAt: str(b.paid_at),
+    };
+  }
   const reg = rec(rec(body)?.registration);
   const pay = rec(rec(body)?.payment);
   const participant = rec(reg?.participant);
@@ -74,9 +91,10 @@ function summarizeBody(body: unknown) {
 }
 
 function toDto(r: Row): IntegrationExceptionDto {
-  const info = describeExceptionReason(r.reason);
+  const lms = isLmsBody(r.requestBody);
+  const info = lms ? describeLmsExceptionReason(r.reason) : describeExceptionReason(r.reason);
   const clientRevoked = !r.client.isActive || r.client.revokedAt !== null;
-  const clientScopeMissing = !r.client.scopes.includes(PAYMENT_WRITE_SCOPE);
+  const clientScopeMissing = !r.client.scopes.includes(lms ? LMS_SALES_SCOPE : PAYMENT_WRITE_SCOPE);
   return {
     id: r.id, status: r.status, reason: r.reason, reasonLabel: info.label, cause: info.cause, fix: info.fix, fixableInFms: info.fixableInFms, message: r.message,
     orderId: r.orderId, externalId: r.externalId, clientId: r.clientId, clientName: r.client.name, clientRevoked, clientScopeMissing,
@@ -86,6 +104,8 @@ function toDto(r: Row): IntegrationExceptionDto {
     resolution: r.resolution === "PROCESSED" || r.resolution === "DISMISSED" ? r.resolution : null, resolutionNote: r.resolutionNote,
     invoiceId: r.invoiceId, invoiceNumber: r.invoice?.number ?? null,
     canReprocess: r.status === "OPEN" && !clientRevoked && !clientScopeMissing,
+    // [LMS-R2] penolakan badan mentah LMS tidak dapat diproses ulang (baris di atas dipertahankan apa adanya untuk mutan R7-C7a-dto)
+    ...(lms && LMS_RAW_REASONS.has(r.reason) ? { canReprocess: false } : {}),
   };
 }
 
@@ -106,6 +126,8 @@ async function idsMatching(q: string): Promise<string[]> {
         OR position(lower(${q}::text) in lower(coalesce("requestBody" #>> '{registration,participant,name}', ''))) > 0
         OR position(lower(${q}::text) in lower(coalesce("requestBody" #>> '{registration,participant,email}', ''))) > 0
         OR position(lower(${q}::text) in lower(coalesce("requestBody" #>> '{registration,program,title}', ''))) > 0
+        OR position(lower(${q}::text) in lower(coalesce("requestBody" #>> '{buyer,name}', ''))) > 0
+        OR position(lower(${q}::text) in lower(coalesce("requestBody" #>> '{buyer,email}', ''))) > 0
      LIMIT 5000`;
   return rows.map((r) => r.id);
 }
@@ -185,6 +207,7 @@ export async function reprocessIntegrationException(actor: Actor, idRaw: string,
   }
   // [R7-C7(a), audit P7-6] Hak kredensial diperiksa ulang SAAT Proses ulang: scope tulis yang sudah dicabut/dikurangi menolak lebih dulu, sebelum ada yang disentuh
   // (tanpa percobaan + 1, tanpa audit gagal, tanpa invoice/pembayaran). Akun penerima, go-live, akun penampung, dan buku diperiksa ulang oleh pemrosesan itu sendiri.
+  if (isLmsBody(ev.requestBody)) return reprocessLms(actor, ev, body.requestId ?? randomUUID());
   if (!ev.client.scopes.includes(PAYMENT_WRITE_SCOPE)) throw scopeMissingError(ev.client.name);
   const parsed = participantPaymentSchema.safeParse(ev.requestBody);
   if (!parsed.success || parsed.data.payment.externalId !== ev.externalId || parsed.data.registration.orderId !== ev.orderId) {
@@ -220,6 +243,45 @@ export async function reprocessIntegrationException(actor: Actor, idRaw: string,
   // Jalur balapan kunci unik menjawab di luar transaksi (tanpa kait): jejak tindakan manusia tetap ditulis.
   if (!audited) await auditHuman(prisma, result.status, result.data.invoice);
   return { exception: await loadDto(id), invoiceId: result.data.invoice.id, invoiceNumber: result.data.invoice.number, alreadyRecorded: result.status === 200 };
+}
+
+/**
+ * [LMS-F2, #136 L-6] Proses ulang penjualan checkout LMS: layanan yang SAMA dengan endpoint `lms-sales` (`processLmsSale`), atas nama kredensial pengirim, dengan badan
+ * tersimpan. Aturan sama dengan web: scope `lms-sales:write` diperiksa ulang, gagal → tetap OPEN (percobaan + 1), sukses → RESOLVED/PROCESSED atas nama manusia.
+ */
+async function reprocessLms(actor: Actor, ev: Prisma.IntegrationEventGetPayload<{ include: typeof include & { client: true } }>, reqId: string): Promise<IntegrationReprocessResultDto> {
+  if (LMS_RAW_REASONS.has(ev.reason)) {
+    throw new AppError("CONFLICT", "Pengecualian ini berasal dari kiriman LMS yang tidak lolos bentuk/kunci/ukuran, sehingga tidak dapat diproses ulang. Catat penjualan manual bila sah, lalu klik Tandai selesai beserta alasannya.", undefined, { reason: "NOT_REPROCESSABLE" });
+  }
+  if (!ev.client.scopes.includes(LMS_SALES_SCOPE)) {
+    throw new AppError("CONFLICT", `Kredensial integrasi "${ev.client.name}" sudah tidak memiliki izin (scope) ${LMS_SALES_SCOPE}, sehingga penjualan ini tidak dapat diproses ulang atas namanya. Administrator dapat mengembalikan izin itu di Pengaturan → Integrasi lalu Proses ulang; bila sudah ditangani di luar jalur otomatis, klik Tandai selesai beserta alasannya.`, undefined, { reason: "CLIENT_SCOPE_MISSING" });
+  }
+  const parsed = lmsSaleSchema.safeParse(ev.requestBody);
+  if (!parsed.success || lmsExternalId(parsed.data) !== ev.externalId || parsed.data.order_id !== ev.orderId) {
+    throw new AppError("VALIDATION", "Isi penjualan LMS yang tersimpan tidak lagi dapat dibaca atau tidak sesuai dengan catatannya, sehingga tidak dapat diproses ulang. Kirim ulang dari LMS, atau klik Tandai selesai beserta alasannya.", undefined, { reason: "STORED_PAYLOAD_INVALID" });
+  }
+  const principal: MachinePrincipal = {
+    clientId: ev.client.id, keyId: ev.client.keyId, name: ev.client.name, scopes: ev.client.scopes.filter(isScope), ip: actor.ip ?? null, userAgent: actor.userAgent ?? null, requestId: reqId,
+  };
+  let audited = false;
+  const auditHuman = async (tx: Tx | typeof prisma, status: 200 | 201, invoice: { id: string; number: string }) => {
+    audited = true;
+    await writeAudit(tx, actor, {
+      action: "integration.exception.reprocess", entityType: "IntegrationEvent", entityId: ev.id,
+      summary: `Pengecualian ${ev.externalId} (penjualan LMS, order ${ev.orderId}) diproses ulang oleh ${actor.name}: ${status === 201 ? `penjualan dicatat sebagai ${invoice.number}` : "penjualan ternyata sudah tercatat sebelumnya"}`,
+      before: { status: "OPEN", reason: ev.reason, attempts: ev.attempts },
+      after: { requestId: reqId, status: "RESOLVED", resolution: "PROCESSED", alreadyRecorded: status === 200, invoiceId: invoice.id, invoiceNumber: invoice.number, externalId: ev.externalId, orderId: ev.orderId, clientId: ev.clientId },
+    });
+  };
+  let result: Awaited<ReturnType<typeof processLmsSale>>;
+  try {
+    result = await processLmsSale(prisma, parsed.data, { principal, via: "reprocess", resolvedById: actor.userId, afterSuccess: (tx, r) => auditHuman(tx, r.status, r.data.invoice) });
+  } catch (e) {
+    if (e instanceof AppError) await noteFailedAttempt(ev, e, actor, reqId);
+    throw e;
+  }
+  if (!audited) await auditHuman(prisma, result.status, result.data.invoice);
+  return { exception: await loadDto(ev.id), invoiceId: result.data.invoice.id, invoiceNumber: result.data.invoice.number, alreadyRecorded: result.status === 200 };
 }
 
 // ───────────────────────────── Tandai selesai ─────────────────────────────

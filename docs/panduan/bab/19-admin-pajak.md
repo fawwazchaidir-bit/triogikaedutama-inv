@@ -27,8 +27,8 @@ Lembaga **non-PKP** umumnya tidak memiliki konfigurasi pajak: semua baris invoic
 
 Di menu **Pajak**, tombol **Ubah profil pajak** (hanya Administrator) membuka dialog *Profil pajak*:
 
-- **Perusahaan adalah Pengusaha Kena Pajak (PKP)** — menentukan apakah PPN dihitung.
 - **Rezim PPh badan** — *Tidak dihitung*, *Tarif umum (tahunan)*, atau *PPh final (peredaran bruto bulanan)*; untuk dua yang terakhir isi **Tarif (%)** sesuai ketentuan.
+- **Status PKP tidak lagi diubah di sini** (keputusan #137/#149). Dialog hanya menampilkan status saat ini dan merujuk ke **saklar status PKP** ({{ref:19.3}}).
 
 {{fig:tax-profile-admin}}
 
@@ -36,10 +36,23 @@ Selama profil belum diaktifkan, halaman Pajak tidak menghitung estimasi PPh bada
 
 > Angka pada halaman Pajak adalah **estimasi manajemen** dari pembukuan basis kas, **bukan SPT**.
 
-> **Pengaman integrasi website (keputusan CEO #110).** Invoice dari website diterbitkan **tanpa PPN** karena lembaga non-PKP. Karena itu kotak **PKP** harus **tidak tercentang**: bila tercentang, setiap pesanan website **baru** ditolak dengan alasan *Perusahaan berstatus PKP* (`TAX_PROFILE_MISMATCH`) dan masuk **Pengecualian integrasi** (Bab {{ref:29}}), tanpa membuat invoice. Bila centang itu keliru, hilangkan lalu minta Finance menekan **Proses ulang**. Bila lembaga memang sudah PKP, **jangan** menghilangkan centang hanya untuk meloloskan pesanan: integrasi belum mendukung PPN dan butuh keputusan baru.
+## 19.3 Saklar status PKP (satu-satunya sumber status PKP)
+
+Status PKP lembaga dicatat di **Pajak → Penjualan & PKP → Saklar status PKP** (hanya Administrator), **beserta tanggal berlaku dan alasannya**. Riwayatnya tidak dapat diubah atau dihapus; koreksi dicatat sebagai perubahan baru. Sistem **tidak pernah** mengubah status PKP otomatis, termasuk saat omzet mendekati batas Rp4,8 M (indikator omzet hanya informasi, #129).
+
+Status PKP pada suatu tanggal = perubahan terakhir yang tanggal berlakunya ≤ tanggal itu. Semua bagian FMS membaca saklar ini (#137):
+
+- **Profil pajak** dan kartu *Status PKP* di halaman Pajak — status hari ini.
+- **Rekap PPN keluaran** — status PKP **per bulan**, menurut tanggal akhir bulan itu.
+- **Pesanan website dan checkout LMS** — selama PKP berlaku pada **tanggal bayar** (#138), pesanan baru tidak diterbitkan dan masuk **Pengecualian integrasi** (`TAX_PROFILE_MISMATCH`, Bab {{ref:29}}), karena invoice integrasi diterbitkan tanpa PPN (#110).
+
+**Garis dasar.** Saat pembaruan ini dipasang, FMS mencatat satu baris awal otomatis dari profil pajak lama: status PKP lama, berlaku sejak saldo awal akun kas/bank paling awal (atau 1 Januari 2026), atas nama Administrator pertama. Periksa baris itu di riwayat saklar. Bila keliru, catat koreksi dengan tanggal berlaku yang tepat.
+
+> **Pengaman integrasi (keputusan CEO #110).** Lembaga non-PKP: saklar harus **Bukan PKP**. Bila pesanan website/LMS tertahan `TAX_PROFILE_MISMATCH` karena status PKP dicatat keliru, catat koreksi **Bukan PKP** lewat saklar (tanggal berlaku ≤ tanggal bayar pesanan), lalu minta Finance menekan **Proses ulang**. Bila lembaga memang sudah PKP, **jangan** mengubah saklar hanya untuk meloloskan pesanan: integrasi belum mendukung PPN dan butuh keputusan baru.
 
 ## Tips & Kesalahan Umum
 
 - Konsultasikan tarif, rezim, dan DPP dengan konsultan pajak **sebelum** mengaktifkannya.
 - Jangan mengedit konfigurasi yang sudah dipakai invoice terbit untuk "memperbaiki" invoice lama; invoice terbit dibekukan.
 - Ubah profil pajak di awal tahun buku, bukan di tengah periode yang sudah ditutup.
+- Catat perubahan status PKP **segera setelah surat pengukuhan diterima**, dengan tanggal berlaku sesuai surat. Mencatatnya mundur tidak mengubah invoice yang sudah terbit; halaman Penjualan & PKP menghitung invoice integrasi tanpa PPN yang terbit sejak tanggal berlaku agar ditinjau bersama akuntan.

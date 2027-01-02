@@ -95,7 +95,7 @@ Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Adm
 | 2 | Tambah pengguna dan tetapkan peran (least privilege) | Administrator | {{ref:16}} |
 | 3 | Isi identitas lembaga, logo, cap, tanda tangan, rekening bank, format nomor | Administrator | {{ref:17}} |
 | 4 | Siapkan bagan akun, akun kas/bank, dan **saldo awal** | Administrator | {{ref:18}} |
-| 5 | Atur profil pajak (PKP, rezim, tarif) | Administrator | {{ref:19}} |
+| 5 | Atur profil pajak (rezim, tarif) dan periksa saklar status PKP | Administrator | {{ref:19}} |
 | 6 | (Bila ada) siapkan penerimaan pembayaran peserta dari website — akun "Midtrans (dalam penyelesaian)", penomoran terkonfirmasi, logo/cap/tanda tangan tersimpan — lalu buat kredensial integrasi, akun penerima, dan tanggal go-live | Administrator | {{ref:20.6}} |
 | 7 | Siklus bulanan: invoice → pembayaran → pengeluaran → rekonsiliasi → laporan → tutup buku | Staf Administrasi Keuangan + Finance Manager | {{ref:22}} |
 | 8 | Pantau audit log, "Foto berubah!", "KAS TIDAK COCOK", dan keamanan akun | Administrator | {{ref:21}} |

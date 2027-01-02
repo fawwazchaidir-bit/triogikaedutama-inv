@@ -97,7 +97,8 @@ export interface IntegrationReadinessItem {
  */
 export async function getIntegrationReadiness(actor: Actor, clients: ApiClientDto[]): Promise<Record<string, IntegrationReadinessItem[]>> {
   assertCan(actor, "integration:manage");
-  const targets = clients.filter((c) => c.isActive && c.scopes.includes("participant-payments:write"));
+  // [LMS-F1] Kredensial checkout LMS (`lms-sales:write`) memakai syarat penerimaan yang sama (akun penampung #108/#130, go-live, penomoran, buku).
+  const targets = clients.filter((c) => c.isActive && (c.scopes.includes("participant-payments:write") || c.scopes.includes("lms-sales:write")));
   if (targets.length === 0) return {};
   const accountIds = [...new Set(targets.map((c) => c.receivingCashAccountId).filter((v): v is string => !!v))];
   const [accounts, settings, lockedThrough, clearing] = await Promise.all([

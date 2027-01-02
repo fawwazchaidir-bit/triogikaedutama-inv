@@ -24,6 +24,7 @@ import { createDraftTx, issueInvoiceTx } from "./invoices";
 import { peekNextInvoiceNumber } from "./numbering";
 import { closeOpenExceptionsTx, recordIntegrationException } from "./integration-events";
 import { createSettlementMatchTx } from "./integration-settlement";
+import { isPkpForIntegration } from "./pkp-status";
 import { derivePaymentStatus } from "@/lib/finance/calculate";
 import { isValidIsoDate } from "@/lib/finance/due-date";
 import { formatRupiah } from "@/lib/finance/money";
@@ -219,7 +220,7 @@ const conflict = (reason: string, message: string, extra: Record<string, unknown
 const invalid = (reason: string, message: string, fieldErrors?: Record<string, string>, extra: Record<string, unknown> = {}) =>
   new AppError("VALIDATION", message, fieldErrors, { reason, ...extra });
 const rp = (n: number) => formatRupiah(n, "PLAIN");
-const numberCollision = (number?: string) =>
+export const numberCollision = (number?: string) =>
   conflict(
     "INVOICE_NUMBER_COLLISION",
     `Nomor invoice berikutnya${number ? ` (${number})` : ""} sudah dipakai invoice lain, sehingga invoice pesanan ini tidak dapat diterbitkan. Administrator perlu menaikkan nomor berikutnya atau mengubah format penomoran di Pengaturan → Penomoran, lalu Finance klik Proses ulang.`,
@@ -296,7 +297,7 @@ function translateTriggerMessage(msg: string): AppError | null {
 }
 
 /** Pelanggaran kunci unik (P2002) beserta model & kolom/indeks yang bentrok (Prisma: `meta.modelName`; `meta.target` = daftar kolom atau nama indeks). */
-function uniqueViolationOf(e: unknown): { model: string | null; target: string } | null {
+export function uniqueViolationOf(e: unknown): { model: string | null; target: string } | null {
   if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== "P2002") return null;
   const t = e.meta?.target;
   return { model: typeof e.meta?.modelName === "string" ? e.meta.modelName : null, target: Array.isArray(t) ? t.map(String).join(",") : typeof t === "string" ? t : "" };
@@ -349,6 +350,8 @@ export function invoiceLineDescription(title: string, name: string, start: strin
 }
 
 // ───────────────────────────── Pelanggan & produk (D4, D5) ─────────────────────────────
+// [LMS-F2] numberCollision, uniqueViolationOf, assertNonPkp, precheckAccount, dan mapIssueError diekspor (tanpa perubahan perilaku) agar penerima penjualan LMS
+// (`lms-sales.ts`) memakai pra-cek mesin yang SAMA (#133: mesin PR #7 di belakang endpoint lms-sales).
 
 const advisoryLock = (tx: Tx, key: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
 
@@ -592,21 +595,31 @@ export function assertFraudAccepted(m: { transactionStatus: "settlement" | "capt
 
 /**
  * Invoice dari web diterbitkan TANPA PPN (baris tanpa pajak, produk `WEB-<id>` tanpa konfigurasi pajak) karena lembaga non-PKP (keputusan CEO #110). Bila
- * pengaturan perusahaan berstatus PKP (`company_settings.isPkp = true`), invoice tanpa PPN akan salah pajak dan jurnal PPN buku akrual hilang — maka pesanan
+ * lembaga berstatus PKP pada tanggal invoice — [#137] menurut saklar PKP (`pkpStatusAt`; dulu `company_settings.isPkp`) — invoice tanpa PPN akan salah pajak dan jurnal PPN buku akrual hilang — maka pesanan
  * BARU tidak diterbitkan: `422 TAX_PROFILE_MISMATCH`, masuk kotak Pengecualian, dapat diproses ulang setelah profil pajak dikoreksi (`fixableInFms`).
  * Pra-cek MURNI: hanya membaca `company_settings`; dipanggil pada event pertama per pesanan (invoice belum ada) SEBELUM pelanggan/produk dibuat dan sebelum
  * nomor invoice dicek/dialokasikan, jadi penolakan ini tidak meninggalkan apa pun (tidak ada invoice, pelanggan, produk `WEB-<id>`, nomor terpakai, pembayaran).
  * Event berikutnya untuk pesanan yang invoicenya SUDAH terbit tidak diperiksa (tidak ada invoice baru; uang yang diterima tetap harus dicatat), dan jalur
  * invoice manual tidak disentuh.
  */
-async function assertNonPkp(tx: Tx): Promise<void> {
-  const s = await tx.companySettings.findUnique({ where: { id: 1 }, select: { isPkp: true } });
-  if (!s?.isPkp) return;
+export async function assertNonPkp(tx: Tx, invoiceDate: string): Promise<void> {
+  // [LMS-F7, #129(c)] Selain profil pajak, saklar status PKP manual (tanggal berlaku ≤ tanggal invoice) juga menahan pesanan: gagal-aman, salah satu cukup.
+  // [PKP-2, #137] Saklar saja (garis dasar tersirat = profil pajak lama selama riwayat saklar masih kosong).
+  const { pkp, source } = await isPkpForIntegration(tx, invoiceDate);
+  if (!pkp) return;
+  if (source === "switch") throw pkpSwitchMismatch(invoiceDate);
   throw invalid(
     "TAX_PROFILE_MISMATCH",
-    "Pengaturan perusahaan menandai lembaga sebagai PKP (Pengusaha Kena Pajak), padahal invoice dari web diterbitkan tanpa PPN (keputusan #110: lembaga non-PKP). Pesanan ini tidak diterbitkan agar tidak ada invoice tanpa PPN pada perusahaan PKP; tidak ada yang dibuat di FMS. Administrator memeriksa Pajak → Ubah profil pajak: bila lembaga memang bukan PKP, koreksi lalu Finance klik Proses ulang; bila sudah PKP, integrasi belum mendukung PPN dan perlu keputusan baru.",
+    "Pengaturan perusahaan menandai lembaga sebagai PKP (Pengusaha Kena Pajak), padahal invoice dari web diterbitkan tanpa PPN (keputusan #110: lembaga non-PKP). Pesanan ini tidak diterbitkan agar tidak ada invoice tanpa PPN pada perusahaan PKP; tidak ada yang dibuat di FMS. Saklar status PKP belum punya garis dasar, sehingga status diambil dari profil pajak lama (#137). Administrator memeriksa saklar status PKP di Pajak → Penjualan & PKP (bukan lagi Pajak → Ubah profil pajak, #149): bila lembaga memang bukan PKP, catat “Bukan PKP” lewat saklar lalu Finance klik Proses ulang; bila sudah PKP, integrasi belum mendukung PPN dan perlu keputusan baru.",
   );
 }
+
+/** [LMS-F7, #129(c)] Penolakan karena saklar status PKP (bukan profil pajak) aktif pada tanggal invoice. Alasan yang sama (`TAX_PROFILE_MISMATCH`), pesan menyebut saklarnya. */
+export const pkpSwitchMismatch = (invoiceDate: string): AppError =>
+  invalid(
+    "TAX_PROFILE_MISMATCH",
+    `Saklar status PKP (Pajak → Penjualan & PKP) menandai lembaga sebagai PKP sejak tanggal berlaku ≤ ${invoiceDate}, padahal invoice integrasi diterbitkan tanpa PPN (keputusan #110, #129). Pesanan ini tidak diterbitkan; tidak ada yang dibuat di FMS. Bila status PKP dicatat keliru, Administrator mencatat koreksinya lalu Finance klik Proses ulang; bila lembaga memang sudah PKP, integrasi belum mendukung PPN — tangani manual lalu Tandai selesai.`,
+  );
 
 // ───────────────────────────── Pemrosesan ─────────────────────────────
 
@@ -785,7 +798,7 @@ async function processInTx(tx: Tx, input: ParticipantPaymentInput, ctx: ProcessC
     programPeriod = periodSourceOf(inv.items[0]);
   } else {
     // [v1.2, #110] Event pertama pesanan ini akan MENERBITKAN invoice tanpa PPN: tolak lebih dulu bila profil pajak perusahaan PKP (pra-cek murni, sebelum ada yang dibuat).
-    await assertNonPkp(tx);
+    await assertNonPkp(tx, date);
     // Event pertama pesanan ini: nominal diperiksa terhadap totalBill SEBELUM ada yang dibuat.
     assertKindFits(kind, pay.amount, { total: reg.pricing.totalBill, paid: 0, balance: reg.pricing.totalBill });
     // Periode program (v1.1): pra-cek MURNI (hanya membaca accrualStartDate dan bendera produk), setelah jenis/nominal dan SEBELUM nomor invoice dicek/dialokasikan.
@@ -861,7 +874,7 @@ export function resolveWebInvoiceTerm(
 }
 
 /** Akun penerima (ada, aktif, akun penampung #108), go-live, waktu, penomoran, buku, saldo awal — urutan D9 (dedupe sudah dilakukan lebih dulu). */
-async function precheckAccount(
+export async function precheckAccount(
   tx: Tx, client: ApiClient, t: { paidDate: string; paidAt: Date; now: Date; date: string },
 ): Promise<{ id: string; name: string }> {
   if (!client.receivingCashAccountId) {
@@ -999,7 +1012,7 @@ function mapDraftError(e: unknown): unknown {
  * Sabuk pengaman di sekitar `issueInvoiceTx`: kekurangan periode yang lolos pra-cek (mis. bendera produk berubah di sela proses) datang sebagai VALIDATION/CONFLICT
  * tanpa reason dari `assertProgramPeriods` — dijawab `PROGRAM_PERIOD_REQUIRED` (masuk Pengecualian), bukan 422 bisu. Galat lain (ber-reason, buku ditutup, dst.) tidak diubah.
  */
-function mapIssueError(e: unknown): unknown {
+export function mapIssueError(e: unknown): unknown {
   if (!(e instanceof AppError) || (e.code !== "VALIDATION" && e.code !== "CONFLICT") || e.extra?.reason) return e;
   const keys = Object.keys(e.fieldErrors ?? {});
   if (keys.some((k) => PERIOD_FIELD.test(k)) || /Periode pelaksanaan program/.test(e.message)) return periodRequiredError(e.message);

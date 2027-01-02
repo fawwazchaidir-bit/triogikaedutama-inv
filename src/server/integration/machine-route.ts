@@ -46,6 +46,12 @@ export interface MachineRouteOptions {
   scope?: IntegrationScope;
   /** Wajib Idempotency-Key untuk metode penulis (bawaan benar). Matikan hanya untuk endpoint yang memang murni-baca. */
   idempotent?: boolean;
+  /**
+   * [LMS-R2, audit PR #15 T15-2] Kait OPSIONAL untuk `IDEMPOTENCY_KEY_REUSED` — penolakan sesudah SELURUH pemeriksaan autentikasi (tanda tangan, jam, IP, batas laju,
+   * nonce dikonsumsi, scope). Dipakai endpoint `lms-sales` untuk mencatat penolakan ke kotak Pengecualian. [LMS-R8, T15-12] 413 TIDAK diberi kait: penolakan itu terjadi
+   * sebelum autentikasi lengkap, sehingga dapat diulang tanpa batas; kiriman LMS normal jauh di bawah 1 MB. Tanpa kait: perilaku persis seperti sebelumnya.
+   */
+  onRejected?: (r: { principal: MachinePrincipal; code: "IDEMPOTENCY_KEY_REUSED"; message: string; rawBody: string; idempotencyKey: string }) => Promise<void>;
 }
 
 const MAX_BODY_BYTES = 1_000_000;
@@ -203,7 +209,10 @@ async function process<P>(
     if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
     const prev = await prisma.apiIdempotency.findUnique({ where: { clientId_key: { clientId: client.id, key: idemKey } } });
     if (!prev) throw new MachineError(409, "IDEMPOTENCY_IN_PROGRESS", "Permintaan dengan kunci yang sama sedang diproses. Coba lagi sebentar.", undefined, { "Retry-After": "2" });
-    if (prev.requestHash !== requestHash) throw new MachineError(422, "IDEMPOTENCY_KEY_REUSED", "Idempotency-Key ini sudah dipakai untuk permintaan yang isinya berbeda.");
+    if (prev.requestHash !== requestHash) {
+      await opts.onRejected?.({ principal, code: "IDEMPOTENCY_KEY_REUSED", message: "Idempotency-Key ini sudah dipakai untuk permintaan yang isinya berbeda.", rawBody, idempotencyKey: idemKey }).catch(() => undefined);
+      throw new MachineError(422, "IDEMPOTENCY_KEY_REUSED", "Idempotency-Key ini sudah dipakai untuk permintaan yang isinya berbeda.");
+    }
     if (prev.state === "DONE" && prev.responseBody !== null) return jsonResponse(prev.responseStatus ?? 200, prev.responseBody, requestId, { "Idempotent-Replay": "true" });
     // [R7-E7, #120] DONE tetapi jawabannya NULL = jawaban tersimpan sudah dibersihkan pekerja retensi (> 7 hari; jawaban asli selalu objek, tidak pernah NULL). Kunci
     // diperlakukan KEDALUWARSA, persis seperti baris yang dihapus `pruneIntegrationLogs`: diambil alih atomik (isi permintaan sudah dicek sama lewat `requestHash` di atas) lalu

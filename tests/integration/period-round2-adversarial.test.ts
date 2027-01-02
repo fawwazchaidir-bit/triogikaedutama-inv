@@ -267,7 +267,7 @@ describe("pemeriksaan wajib & peringatan yang hanya bisa dipicu lewat jalur tida
 describe("interaksi dengan modul lain", () => {
   it("PPh badan final bulanan: peringatan sampai jurnal estimasi dibukukan; setelah bulan ditutup jurnal tidak bisa lagi bertanggal bulan itu", async () => {
     await januaryBooks();
-    await updateTaxProfile(fx.admin, { isPkp: false, regime: "FINAL", rateBps: 50 }); // tarif contoh uji, bukan anjuran
+    await updateTaxProfile(fx.admin, { regime: "FINAL", rateBps: 50 }); // [PKP-4, #149] tanpa isPkp; // tarif contoh uji, bukan anjuran
     const before = await getPeriodChecklist(fx.finance, { year: 2026, month: 1 });
     expect(before.checks.find((x) => x.id === "pph-badan")).toMatchObject({ severity: "SOFT", ok: false });
     expect((await err(closePeriod(fx.finance, { year: 2026, month: 1, acknowledge: ["bank-recon"], note: "Tanpa pengakuan PPh" })))?.message).toMatch(/Estimasi PPh badan/);

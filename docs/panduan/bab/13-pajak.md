@@ -61,7 +61,7 @@ Bila ternyata setoran yang sama, tutup dialog. Bila memang terpisah, pilih **Tet
 
 ## 13.6 Profil pajak (Administrator)
 
-Rezim pajak, status PKP, dan tarif diatur oleh **Administrator** pada Pengaturan → Pajak. Hubungi Administrator bila angka estimasi tampak tidak sesuai profil lembaga.
+Rezim dan tarif PPh badan diatur oleh **Administrator** lewat **Ubah profil pajak**. **Status PKP** diatur Administrator lewat **saklar status PKP** di tab **Penjualan & PKP** (bertanggal berlaku, #137) — bukan lagi lewat profil pajak. Kolom *Status PKP* di rekap PPN mengikuti saklar pada akhir tiap bulan. Hubungi Administrator bila angka estimasi tampak tidak sesuai profil lembaga.
 
 ## Tips
 

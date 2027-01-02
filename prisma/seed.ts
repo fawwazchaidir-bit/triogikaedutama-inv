@@ -99,6 +99,10 @@ export async function seedBase() {
     console.log("• Pengaturan perusahaan sudah ada — tidak diubah.");
   }
 
+  // [PKP-1, #137] Garis dasar saklar PKP dari profil pajak (idempoten; migrasi tidak dapat membuatnya sebelum Administrator pertama ada).
+  const [pkp] = await prisma.$queryRaw<{ n: number }[]>`SELECT pkp_seed_baseline() AS n`;
+  if (Number(pkp?.n ?? 0) > 0) console.log("• Garis dasar saklar status PKP dibuat dari profil pajak.");
+
   if ((await prisma.bankAccount.count()) === 0) {
     await prisma.bankAccount.create({
       data: { label: "MANDIRI-IDR", accountNumber: "137-00-2072139-1", accountName: "Trilogika Edutama", isDefault: true },

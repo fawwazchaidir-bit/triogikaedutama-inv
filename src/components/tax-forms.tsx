@@ -36,11 +36,10 @@ function useAction(done: string) {
   return { busy, error, fe, message, run, reset: () => { setError(null); setFe({}); } };
 }
 
-/** Profil pajak (Admin): status PKP, rezim PPh badan, tarif (basis poin). Tarif TIDAK diisi sistem. */
+/** Profil pajak (Admin): rezim PPh badan dan tarif (basis poin). Tarif TIDAK diisi sistem. [PKP-4, #137] Status PKP hanya lewat saklar status PKP. */
 export function TaxProfileButton({ profile }: { profile: { isPkp: boolean; regime: "NONE" | "GENERAL" | "FINAL"; rateBps: number | null } }) {
   const [open, setOpen] = useState(false);
   const a = useAction("Profil pajak disimpan.");
-  const [isPkp, setPkp] = useState(profile.isPkp);
   const [regime, setRegime] = useState(profile.regime);
   const [rate, setRate] = useState(profile.rateBps === null ? "" : String(profile.rateBps / 100));
   const bps = rate.trim() === "" ? null : Math.round(Number(rate.replace(",", ".")) * 100);
@@ -49,10 +48,10 @@ export function TaxProfileButton({ profile }: { profile: { isPkp: boolean; regim
       <Button size="sm" onClick={() => setOpen(true)}>Ubah profil pajak</Button>
       {open && (
         <Dialog open onClose={() => !a.busy && setOpen(false)} title="Profil pajak" description="Sistem tidak mengasumsikan tarif. Isi sesuai arahan konsultan pajak; hasil hanya estimasi."
-          footer={<><Button onClick={() => setOpen(false)} disabled={a.busy}>Batal</Button><Button variant="primary" loading={a.busy} onClick={async () => { if (await a.run(() => api("/api/finance/taxes/profile", { method: "PUT", body: { isPkp, regime, rateBps: regime === "NONE" && bps === null ? null : bps } }))) setOpen(false); }}>Simpan</Button></>}>
+          footer={<><Button onClick={() => setOpen(false)} disabled={a.busy}>Batal</Button><Button variant="primary" loading={a.busy} onClick={async () => { if (await a.run(() => api("/api/finance/taxes/profile", { method: "PUT", body: { regime, rateBps: regime === "NONE" && bps === null ? null : bps } }))) setOpen(false); }}>Simpan</Button></>}>
           <div className="space-y-4">
             {a.error && <Notice tone="danger">{a.error}</Notice>}
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={isPkp} onChange={(e) => setPkp(e.target.checked)} /> Perusahaan adalah Pengusaha Kena Pajak (PKP)</label>
+            <p className="text-sm" data-testid="pkp-via-switch">Status PKP diatur lewat saklar PKP (riwayat di tab Penjualan &amp; PKP). Saat ini: <strong>{profile.isPkp ? "PKP" : "Bukan PKP"}</strong>.</p>
             <SelectField label="Rezim PPh badan" value={regime} onChange={(e) => setRegime(e.target.value as typeof regime)} error={a.fe.regime}
               hint={regime === "GENERAL" ? "Tarif atas penghasilan kena pajak tahunan (laba + koreksi fiskal − kompensasi rugi)" : regime === "FINAL" ? "Tarif atas peredaran bruto bulanan (di luar PPN)" : "Estimasi PPh badan tidak dihitung"}>
               <option value="NONE">Tidak dihitung</option><option value="GENERAL">Tarif umum (tahunan)</option><option value="FINAL">PPh final (peredaran bruto bulanan)</option>

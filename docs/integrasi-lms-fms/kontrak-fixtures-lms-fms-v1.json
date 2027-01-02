@@ -1,0 +1,724 @@
+{
+  "versi_kontrak": "LMS-FMS v1 (final)",
+  "dibuat": "2026-12-22",
+  "cara_pakai": "Fixture bersama untuk LMS dan FMS. LMS: pembangun payload harus menghasilkan body identik untuk keadaan yang disebut; FMS tiruan di LMS menjawab sesuai 'harapan'. FMS: setiap kasus menjadi satu test integrasi; nilai selain kode HTTP dan reason bersifat semantik, developer FMS menyesuaikan nama field respons. Zona waktu semua tanggal: WIB (+07:00).",
+  "endpoint": "POST /api/integration/v1/lms-sales",
+  "scope": "lms-sales:write",
+  "cases": [
+    {
+      "id": "C01",
+      "judul": "Satu kursus, pembeli individu, QRIS",
+      "prasyarat": [
+        "Produk EL-PTOT-L4 ada di master produk FMS",
+        "Periode Jan 2027 terbuka"
+      ],
+      "idempotency_key": "lms-tx:4567",
+      "request": {
+        "event": "sale.paid",
+        "source": "lms_checkout",
+        "lms_transaction_id": 4567,
+        "order_id": "ORD-4567-A",
+        "midtrans_transaction_id": "mid-4567",
+        "paid_at": "2027-01-12T14:03:22+07:00",
+        "payment_method": "qris",
+        "gross_amount": 299000,
+        "voucher_code": null,
+        "buyer": {
+          "name": "Budi Santoso",
+          "email": "budi@contoh.id"
+        },
+        "company": null,
+        "items": [
+          {
+            "product_code": "EL-PTOT-L4",
+            "lms_course_id": 123,
+            "title": "E-Learning Professional Trainer ToT Level 4",
+            "list_price": 299000,
+            "discount": 0,
+            "net_amount": 299000,
+            "access_start": "2027-01-12T14:03:22+07:00",
+            "access_end": "2028-01-12T14:03:22+07:00"
+          }
+        ]
+      },
+      "harapan": {
+        "http": 201,
+        "nomor_kwitansi_pola": "KW-LMS-2027-NNNNNN",
+        "total": 299000,
+        "ppn": 0,
+        "baris": [
+          {
+            "produk": "EL-PTOT-L4",
+            "jumlah": 299000,
+            "programStart": "2027-01-12",
+            "programEnd": "2028-01-11",
+            "hari_inklusif": 365
+          }
+        ],
+        "pembayaran": {
+          "masuk_ke": "akun kliring Saldo Midtrans",
+          "tanggal": "2027-01-12",
+          "metode": "qris"
+        },
+        "pelanggan": {
+          "dicocokkan_dengan": "email",
+          "email": "budi@contoh.id"
+        }
+      }
+    },
+    {
+      "id": "C02",
+      "judul": "Bundle 3 kursus tanpa promo: sisa pembulatan ke item pertama",
+      "prasyarat": [
+        "Tiga produk EL- ada"
+      ],
+      "idempotency_key": "lms-tx:4570",
+      "request": {
+        "event": "sale.paid",
+        "source": "lms_checkout",
+        "lms_transaction_id": 4570,
+        "order_id": "ORD-4570-A",
+        "midtrans_transaction_id": "mid-4570",
+        "paid_at": "2027-01-13T09:00:00+07:00",
+        "payment_method": "bank_transfer",
+        "gross_amount": 100000,
+        "voucher_code": null,
+        "buyer": {
+          "name": "Budi Santoso",
+          "email": "budi@contoh.id"
+        },
+        "company": null,
+        "items": [
+          {
+            "product_code": "EL-A-L1",
+            "lms_course_id": 201,
+            "title": "Kursus A",
+            "list_price": 33334,
+            "discount": 0,
+            "net_amount": 33334,
+            "access_start": "2027-01-13T09:00:00+07:00",
+            "access_end": "2028-01-13T09:00:00+07:00"
+          },
+          {
+            "product_code": "EL-B-L1",
+            "lms_course_id": 202,
+            "title": "Kursus B",
+            "list_price": 33333,
+            "discount": 0,
+            "net_amount": 33333,
+            "access_start": "2027-01-13T09:00:00+07:00",
+            "access_end": "2028-01-13T09:00:00+07:00"
+          },
+          {
+            "product_code": "EL-C-L1",
+            "lms_course_id": 203,
+            "title": "Kursus C",
+            "list_price": 33333,
+            "discount": 0,
+            "net_amount": 33333,
+            "access_start": "2027-01-13T09:00:00+07:00",
+            "access_end": "2028-01-13T09:00:00+07:00"
+          }
+        ]
+      },
+      "harapan": {
+        "http": 201,
+        "total": 100000,
+        "jumlah_baris": 3,
+        "jumlah_net_amount_sama_dengan_gross": true
+      },
+      "catatan": "Aturan A3: round(100000/3)=33333 tiap item, sisa +1 ke item pertama."
+    },
+    {
+      "id": "C03",
+      "judul": "Bundle 3 kursus dengan promo: sisa negatif pada harga, positif pada diskon",
+      "prasyarat": [
+        "Tiga produk EL- ada"
+      ],
+      "idempotency_key": "lms-tx:4571",
+      "request": {
+        "event": "sale.paid",
+        "source": "lms_checkout",
+        "lms_transaction_id": 4571,
+        "order_id": "ORD-4571-A",
+        "midtrans_transaction_id": "mid-4571",
+        "paid_at": "2027-01-13T10:00:00+07:00",
+        "payment_method": "qris",
+        "gross_amount": 199999,
+        "voucher_code": "PROMO100K",
+        "buyer": {
+          "name": "Budi Santoso",
+          "email": "budi@contoh.id"
+        },
+        "company": null,
+        "items": [
+          {
+            "product_code": "EL-A-L1",
+            "lms_course_id": 201,
+            "title": "Kursus A",
+            "list_price": 99999,
+            "discount": 33334,
+            "net_amount": 66665,
+            "access_start": "2027-01-13T10:00:00+07:00",
+            "access_end": "2028-01-13T10:00:00+07:00"
+          },
+          {
+            "product_code": "EL-B-L1",
+            "lms_course_id": 202,
+            "title": "Kursus B",
+            "list_price": 100000,
+            "discount": 33333,
+            "net_amount": 66667,
+            "access_start": "2027-01-13T10:00:00+07:00",
+            "access_end": "2028-01-13T10:00:00+07:00"
+          },
+          {
+            "product_code": "EL-C-L1",
+            "lms_course_id": 203,
+            "title": "Kursus C",
+            "list_price": 100000,
+            "discount": 33333,
+            "net_amount": 66667,
+            "access_start": "2027-01-13T10:00:00+07:00",
+            "access_end": "2028-01-13T10:00:00+07:00"
+          }
+        ]
+      },
+      "harapan": {
+        "http": 201,
+        "total": 199999,
+        "jumlah_net_amount_sama_dengan_gross": true
+      },
+      "catatan": "list_total = gross 199999 + diskon 100000 = 299999. list per item: round(299999/3)=100000, sisa -1 ke item pertama (99999). Diskon per item: round(100000/3)=33333, sisa +1 ke item pertama (33334)."
+    },
+    {
+      "id": "C04",
+      "judul": "Pembeli perusahaan dengan NPWP",
+      "prasyarat": [
+        "Produk ada"
+      ],
+      "idempotency_key": "lms-tx:4580",
+      "request": {
+        "event": "sale.paid",
+        "source": "lms_checkout",
+        "lms_transaction_id": 4580,
+        "order_id": "ORD-4580-A",
+        "midtrans_transaction_id": "mid-4580",
+        "paid_at": "2027-01-14T11:30:00+07:00",
+        "payment_method": "bank_transfer",
+        "gross_amount": 299000,
+        "voucher_code": null,
+        "buyer": {
+          "name": "Siti Rahma",
+          "email": "siti@ptcontoh.id"
+        },
+        "company": {
+          "is_company_paid": true,
+          "name": "PT Contoh Maju",
+          "npwp": "01.234.567.8-901.000"
+        },
+        "items": [
+          {
+            "product_code": "EL-PTOT-L4",
+            "lms_course_id": 123,
+            "title": "E-Learning Professional Trainer ToT Level 4",
+            "list_price": 299000,
+            "discount": 0,
+            "net_amount": 299000,
+            "access_start": "2027-01-14T11:30:00+07:00",
+            "access_end": "2028-01-14T11:30:00+07:00"
+          }
+        ]
+      },
+      "harapan": {
+        "http": 201,
+        "pelanggan": {
+          "dicocokkan_dengan": "npwp",
+          "npwp": "01.234.567.8-901.000",
+          "nama": "PT Contoh Maju"
+        },
+        "faktur_pajak": false
+      }
+    },
+    {
+      "id": "C05",
+      "judul": "Perpanjangan saat akses lama masih berlaku (periode mulai di tanggal habis lama)",
+      "prasyarat": [
+        "Akses lama habis 2027-12-20T10:00:00+07:00"
+      ],
+      "idempotency_key": "lms-tx:5100",
+      "request": {
+        "event": "sale.paid",
+        "source": "lms_checkout",
+        "lms_transaction_id": 5100,
+        "order_id": "ORD-5100-A",
+        "midtrans_transaction_id": "mid-5100",
+        "paid_at": "2027-12-05T08:00:00+07:00",
+        "payment_method": "qris",
+        "gross_amount": 299000,
+        "voucher_code": null,
+        "buyer": {
+          "name": "Budi Santoso",
+          "email": "budi@contoh.id"
+        },
+        "company": null,
+        "items": [
+          {
+            "product_code": "EL-PTOT-L4",
+            "lms_course_id": 123,
+            "title": "E-Learning Professional Trainer ToT Level 4",
+            "list_price": 299000,
+            "discount": 0,
+            "net_amount": 299000,
+            "access_start": "2027-12-20T10:00:00+07:00",
+            "access_end": "2028-12-19T10:00:00+07:00"
+          }
+        ]
+      },
+      "harapan": {
+        "http": 201,
+        "baris": [
+          {
+            "programStart": "2027-12-20",
+            "programEnd": "2028-12-18",
+            "hari_inklusif": 365
+          }
+        ],
+        "pembayaran": {
+          "tanggal": "2027-12-05"
+        }
+      },
+      "catatan": "Tahun kabisat 2028: 2027-12-20 + 365 hari = 2028-12-19. Pengakuan dimulai di masa depan terhadap tanggal bayar."
+    },
+    {
+      "id": "C06",
+      "judul": "Perpanjangan setelah akses habis (periode mulai saat akses diberikan, masa kosong tidak diakui)",
+      "prasyarat": [
+        "Akses lama habis 2027-12-20T10:00:00+07:00"
+      ],
+      "idempotency_key": "lms-tx:5200",
+      "request": {
+        "event": "sale.paid",
+        "source": "lms_checkout",
+        "lms_transaction_id": 5200,
+        "order_id": "ORD-5200-A",
+        "midtrans_transaction_id": "mid-5200",
+        "paid_at": "2028-01-10T09:00:00+07:00",
+        "payment_method": "qris",
+        "gross_amount": 299000,
+        "voucher_code": null,
+        "buyer": {
+          "name": "Budi Santoso",
+          "email": "budi@contoh.id"
+        },
+        "company": null,
+        "items": [
+          {
+            "product_code": "EL-PTOT-L4",
+            "lms_course_id": 123,
+            "title": "E-Learning Professional Trainer ToT Level 4",
+            "list_price": 299000,
+            "discount": 0,
+            "net_amount": 299000,
+            "access_start": "2028-01-10T09:00:00+07:00",
+            "access_end": "2029-01-09T09:00:00+07:00"
+          }
+        ]
+      },
+      "harapan": {
+        "http": 201,
+        "baris": [
+          {
+            "programStart": "2028-01-10",
+            "programEnd": "2029-01-08",
+            "hari_inklusif": 365
+          }
+        ]
+      }
+    },
+    {
+      "id": "C07",
+      "judul": "Kirim ulang identik (kunci dan isi sama)",
+      "prasyarat": [
+        "C01 sudah diterima"
+      ],
+      "idempotency_key": "lms-tx:4567",
+      "request": "ULANGI request C01 persis sama (nonce dan tanda tangan baru)",
+      "harapan": {
+        "http": 201,
+        "header": "Idempotent-Replay: true",
+        "kwitansi_baru": false,
+        "nomor_kwitansi": "sama dengan C01"
+      }
+    },
+    {
+      "id": "C08",
+      "judul": "Kirim ulang manual dengan akhiran :r1 dan isi sama",
+      "prasyarat": [
+        "C01 sudah diterima"
+      ],
+      "idempotency_key": "lms-tx:4567:r1",
+      "request": "request C01 dengan kunci lms-tx:4567:r1",
+      "harapan": {
+        "http": 200,
+        "nomor_kwitansi": "sama dengan C01",
+        "kwitansi_baru": false
+      }
+    },
+    {
+      "id": "C09",
+      "judul": "Kunci :r1 tetapi isi berbeda untuk lms_transaction_id yang sudah punya kwitansi",
+      "prasyarat": [
+        "C01 sudah diterima"
+      ],
+      "idempotency_key": "lms-tx:4567:r2",
+      "request": "request C01 dengan gross_amount dan net_amount diubah menjadi 199000",
+      "harapan": {
+        "http": 409,
+        "reason": "LMS_TRANSACTION_CONFLICT",
+        "bukan_500": true
+      }
+    },
+    {
+      "id": "C10",
+      "judul": "Awalan kunci tidak cocok dengan lms_transaction_id",
+      "prasyarat": [],
+      "idempotency_key": "lms-tx:9999",
+      "request": "request C01 (lms_transaction_id 4567) dengan header lms-tx:9999",
+      "harapan": {
+        "http": 400,
+        "reason": "IDEMPOTENCY_KEY_INVALID"
+      }
+    },
+    {
+      "id": "C11",
+      "judul": "Kode produk tidak dikenal",
+      "prasyarat": [
+        "EL-TIDAK-ADA tidak ada di master produk"
+      ],
+      "idempotency_key": "lms-tx:6001",
+      "request": {
+        "event": "sale.paid",
+        "source": "lms_checkout",
+        "lms_transaction_id": 6001,
+        "order_id": "ORD-6001-A",
+        "midtrans_transaction_id": "mid-6001",
+        "paid_at": "2027-01-15T10:00:00+07:00",
+        "payment_method": "qris",
+        "gross_amount": 299000,
+        "voucher_code": null,
+        "buyer": {
+          "name": "Budi Santoso",
+          "email": "budi@contoh.id"
+        },
+        "company": null,
+        "items": [
+          {
+            "product_code": "EL-TIDAK-ADA",
+            "lms_course_id": 900,
+            "title": "Kursus tak dikenal",
+            "list_price": 299000,
+            "discount": 0,
+            "net_amount": 299000,
+            "access_start": "2027-01-15T10:00:00+07:00",
+            "access_end": "2028-01-15T10:00:00+07:00"
+          }
+        ]
+      },
+      "harapan": {
+        "http": 422,
+        "reason": "PRODUCT_CODE_UNKNOWN",
+        "kwitansi_dibuat": false
+      }
+    },
+    {
+      "id": "C12",
+      "judul": "Jumlah net_amount tidak sama dengan gross_amount",
+      "prasyarat": [],
+      "idempotency_key": "lms-tx:6002",
+      "request": {
+        "event": "sale.paid",
+        "source": "lms_checkout",
+        "lms_transaction_id": 6002,
+        "order_id": "ORD-6002-A",
+        "midtrans_transaction_id": "mid-6002",
+        "paid_at": "2027-01-15T10:05:00+07:00",
+        "payment_method": "qris",
+        "gross_amount": 299000,
+        "voucher_code": null,
+        "buyer": {
+          "name": "Budi Santoso",
+          "email": "budi@contoh.id"
+        },
+        "company": null,
+        "items": [
+          {
+            "product_code": "EL-PTOT-L4",
+            "lms_course_id": 123,
+            "title": "E-Learning Professional Trainer ToT Level 4",
+            "list_price": 299000,
+            "discount": 0,
+            "net_amount": 298999,
+            "access_start": "2027-01-15T10:05:00+07:00",
+            "access_end": "2028-01-15T10:05:00+07:00"
+          }
+        ]
+      },
+      "harapan": {
+        "http": 422,
+        "reason": "AMOUNT_MISMATCH"
+      }
+    },
+    {
+      "id": "C13",
+      "judul": "Periode akses tidak sah: berakhir sebelum mulai",
+      "prasyarat": [],
+      "idempotency_key": "lms-tx:6003",
+      "request": {
+        "event": "sale.paid",
+        "source": "lms_checkout",
+        "lms_transaction_id": 6003,
+        "order_id": "ORD-6003-A",
+        "midtrans_transaction_id": "mid-6003",
+        "paid_at": "2027-01-15T10:10:00+07:00",
+        "payment_method": "qris",
+        "gross_amount": 299000,
+        "voucher_code": null,
+        "buyer": {
+          "name": "Budi Santoso",
+          "email": "budi@contoh.id"
+        },
+        "company": null,
+        "items": [
+          {
+            "product_code": "EL-PTOT-L4",
+            "lms_course_id": 123,
+            "title": "E-Learning Professional Trainer ToT Level 4",
+            "list_price": 299000,
+            "discount": 0,
+            "net_amount": 299000,
+            "access_start": "2027-01-15T10:10:00+07:00",
+            "access_end": "2027-01-14T10:10:00+07:00"
+          }
+        ]
+      },
+      "harapan": {
+        "http": 422,
+        "reason": "ACCESS_PERIOD_INVALID"
+      }
+    },
+    {
+      "id": "C14",
+      "judul": "Periode akses lebih dari 366 hari kalender inklusif",
+      "prasyarat": [],
+      "idempotency_key": "lms-tx:6004",
+      "request": {
+        "event": "sale.paid",
+        "source": "lms_checkout",
+        "lms_transaction_id": 6004,
+        "order_id": "ORD-6004-A",
+        "midtrans_transaction_id": "mid-6004",
+        "paid_at": "2027-01-15T10:15:00+07:00",
+        "payment_method": "qris",
+        "gross_amount": 299000,
+        "voucher_code": null,
+        "buyer": {
+          "name": "Budi Santoso",
+          "email": "budi@contoh.id"
+        },
+        "company": null,
+        "items": [
+          {
+            "product_code": "EL-PTOT-L4",
+            "lms_course_id": 123,
+            "title": "E-Learning Professional Trainer ToT Level 4",
+            "list_price": 299000,
+            "discount": 0,
+            "net_amount": 299000,
+            "access_start": "2027-01-15T10:15:00+07:00",
+            "access_end": "2028-01-17T10:15:00+07:00"
+          }
+        ]
+      },
+      "harapan": {
+        "http": 422,
+        "reason": "ACCESS_PERIOD_INVALID"
+      },
+      "catatan": "access_end 2028-01-17 berarti programEnd 2028-01-16: 367 hari inklusif."
+    },
+    {
+      "id": "C15",
+      "judul": "Dibayar sebelum 1 Jan 2027 00.00 WIB",
+      "prasyarat": [],
+      "idempotency_key": "lms-tx:6005",
+      "request": {
+        "event": "sale.paid",
+        "source": "lms_checkout",
+        "lms_transaction_id": 6005,
+        "order_id": "ORD-6005-A",
+        "midtrans_transaction_id": "mid-6005",
+        "paid_at": "2026-12-31T23:59:59+07:00",
+        "payment_method": "qris",
+        "gross_amount": 299000,
+        "voucher_code": null,
+        "buyer": {
+          "name": "Budi Santoso",
+          "email": "budi@contoh.id"
+        },
+        "company": null,
+        "items": [
+          {
+            "product_code": "EL-PTOT-L4",
+            "lms_course_id": 123,
+            "title": "E-Learning Professional Trainer ToT Level 4",
+            "list_price": 299000,
+            "discount": 0,
+            "net_amount": 299000,
+            "access_start": "2026-12-31T23:59:59+07:00",
+            "access_end": "2027-12-31T23:59:59+07:00"
+          }
+        ]
+      },
+      "harapan": {
+        "http": 422,
+        "reason": "BEFORE_START_DATE"
+      }
+    },
+    {
+      "id": "C16",
+      "judul": "Bulan sudah ditutup",
+      "prasyarat": [
+        "Periode Januari 2027 ditutup di FMS"
+      ],
+      "idempotency_key": "lms-tx:6006",
+      "request": {
+        "event": "sale.paid",
+        "source": "lms_checkout",
+        "lms_transaction_id": 6006,
+        "order_id": "ORD-6006-A",
+        "midtrans_transaction_id": "mid-6006",
+        "paid_at": "2027-01-20T10:00:00+07:00",
+        "payment_method": "qris",
+        "gross_amount": 299000,
+        "voucher_code": null,
+        "buyer": {
+          "name": "Budi Santoso",
+          "email": "budi@contoh.id"
+        },
+        "company": null,
+        "items": [
+          {
+            "product_code": "EL-PTOT-L4",
+            "lms_course_id": 123,
+            "title": "E-Learning Professional Trainer ToT Level 4",
+            "list_price": 299000,
+            "discount": 0,
+            "net_amount": 299000,
+            "access_start": "2027-01-20T10:00:00+07:00",
+            "access_end": "2028-01-20T10:00:00+07:00"
+          }
+        ]
+      },
+      "harapan": {
+        "http": 422,
+        "reason": "PERIOD_CLOSED",
+        "kwitansi_dibuat": false
+      }
+    },
+    {
+      "id": "C17",
+      "judul": "Pesanan di atas Rp 5.000.000 tetap diterima dan ditandai perlu e-meterai",
+      "prasyarat": [
+        "Dua produk ada"
+      ],
+      "idempotency_key": "lms-tx:6007",
+      "request": {
+        "event": "sale.paid",
+        "source": "lms_checkout",
+        "lms_transaction_id": 6007,
+        "order_id": "ORD-6007-A",
+        "midtrans_transaction_id": "mid-6007",
+        "paid_at": "2027-01-21T10:00:00+07:00",
+        "payment_method": "bank_transfer",
+        "gross_amount": 5000001,
+        "voucher_code": null,
+        "buyer": {
+          "name": "Budi Santoso",
+          "email": "budi@contoh.id"
+        },
+        "company": {
+          "is_company_paid": true,
+          "name": "PT Contoh Maju",
+          "npwp": "01.234.567.8-901.000"
+        },
+        "items": [
+          {
+            "product_code": "EL-A-L1",
+            "lms_course_id": 201,
+            "title": "Kursus A",
+            "list_price": 2500001,
+            "discount": 0,
+            "net_amount": 2500001,
+            "access_start": "2027-01-21T10:00:00+07:00",
+            "access_end": "2028-01-21T10:00:00+07:00"
+          },
+          {
+            "product_code": "EL-B-L1",
+            "lms_course_id": 202,
+            "title": "Kursus B",
+            "list_price": 2500000,
+            "discount": 0,
+            "net_amount": 2500000,
+            "access_start": "2027-01-21T10:00:00+07:00",
+            "access_end": "2028-01-21T10:00:00+07:00"
+          }
+        ]
+      },
+      "harapan": {
+        "http": 201,
+        "daftar_pengecualian_fms": "kwitansi muncul sebagai 'perlu e-meterai'",
+        "ditolak": false
+      },
+      "catatan": "Keputusan C1: FMS tidak menolak; LMS sudah menandai OVER_LIMIT sehingga baris ini hanya terkirim setelah dilepas admin."
+    },
+    {
+      "id": "C18",
+      "judul": "payment_method tidak dikenal tidak ditolak",
+      "prasyarat": [],
+      "idempotency_key": "lms-tx:6008",
+      "request": {
+        "event": "sale.paid",
+        "source": "lms_checkout",
+        "lms_transaction_id": 6008,
+        "order_id": "ORD-6008-A",
+        "midtrans_transaction_id": "mid-6008",
+        "paid_at": "2027-01-21T10:30:00+07:00",
+        "payment_method": "pembayaran_baru_xyz",
+        "gross_amount": 299000,
+        "voucher_code": null,
+        "buyer": {
+          "name": "Budi Santoso",
+          "email": "budi@contoh.id"
+        },
+        "company": null,
+        "items": [
+          {
+            "product_code": "EL-PTOT-L4",
+            "lms_course_id": 123,
+            "title": "E-Learning Professional Trainer ToT Level 4",
+            "list_price": 299000,
+            "discount": 0,
+            "net_amount": 299000,
+            "access_start": "2027-01-21T10:30:00+07:00",
+            "access_end": "2028-01-21T10:30:00+07:00"
+          }
+        ]
+      },
+      "harapan": {
+        "http": 201,
+        "metode_disimpan": "pembayaran_baru_xyz",
+        "daftar_pengecualian_fms": "muncul sebagai 'metode tidak dikenal'"
+      }
+    }
+  ]
+}

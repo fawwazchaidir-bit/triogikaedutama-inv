@@ -10,6 +10,7 @@ import { optionalText, requiredText, rupiah, uuid } from "@/lib/validation/commo
 import { DEFAULT_DESCRIPTION_TEMPLATE, findUnknownPlaceholders, renderDescription } from "@/lib/finance/description-template";
 import type { Paged, ProductDto } from "@/lib/types";
 import { RESERVED_CODE_MESSAGE, WEB_CODE_LOCKED_MESSAGE, isReservedProductCode, isWebOriginProductCode } from "@/lib/integration/web-product";
+import { EL_CODE_LOCKED_MESSAGE, EL_RESERVED_MESSAGE, isElProductCode } from "@/lib/integration/el-product";
 
 export function renderProductDescription(p: Pick<Product, "name" | "code" | "category" | "fieldOfTraining" | "schemeName" | "unit" | "descriptionTemplate">): string {
   return renderDescription(p.descriptionTemplate, {
@@ -58,6 +59,24 @@ function assertCodeNotReserved(code: string, before: { code: string } | null) {
   if (before && isWebOriginProductCode(before.code)) throw Errors.validation(WEB_CODE_LOCKED_MESSAGE, { code: WEB_CODE_LOCKED_MESSAGE });
 }
 
+/**
+ * [LMS-F3, #131/#133] Produk e-learning `EL-…` dibuat Finance (bukan integrasi) dan dicadangkan: membuat, mengganti kode menjadi `EL-…`, atau mengubah produk `EL-`
+ * hanya untuk pemegang `integration:exceptions` (Administrator, Finance Manager). Pemeriksaan izin tanpa membaca database (jawaban sama ada/tidaknya produk).
+ */
+function assertElAllowed(actor: Actor, code: string, before: { code: string } | null) {
+  if ((isElProductCode(code) || (before && isElProductCode(before.code))) && !actorCan(actor, "integration:exceptions")) {
+    throw Errors.forbidden(EL_RESERVED_MESSAGE);
+  }
+}
+
+/** Kode produk `EL-` yang sudah dipakai baris invoice tidak dapat diganti (penjualan LMS memetakan kursus ↔ produk lewat kode). */
+async function assertElCodeUnlocked(tx: Prisma.TransactionClient, code: string, before: { id: string; code: string }) {
+  if (code === before.code || !isElProductCode(before.code)) return;
+  if (await tx.invoiceItem.findFirst({ where: { productId: before.id }, select: { id: true } })) {
+    throw Errors.validation(EL_CODE_LOCKED_MESSAGE, { code: EL_CODE_LOCKED_MESSAGE });
+  }
+}
+
 async function validateRefs(tx: Prisma.TransactionClient, input: z.infer<typeof productSchema>) {
   const unknown = findUnknownPlaceholders(input.descriptionTemplate);
   if (unknown.length) {
@@ -75,6 +94,7 @@ export async function createProduct(actor: Actor, raw: unknown): Promise<Product
   assertCan(actor, "product:manage");
   const input = parseInput(productSchema, raw);
   assertCodeNotReserved(input.code, null);
+  assertElAllowed(actor, input.code, null);
   return transaction(async (tx) => {
     await validateRefs(tx, input);
     if (await tx.product.findUnique({ where: { code: input.code } })) {
@@ -95,6 +115,8 @@ export async function updateProduct(actor: Actor, id: string, raw: unknown): Pro
     const before = await tx.product.findUnique({ where: { id } });
     if (!before) throw Errors.notFound("Produk");
     assertCodeNotReserved(input.code, before);
+    assertElAllowed(actor, input.code, before);
+    await assertElCodeUnlocked(tx, input.code, before);
     await validateRefs(tx, input);
     assertRecognitionChange(actor, before.revenueRecognition, input.revenueRecognition);
     if (input.code !== before.code && (await tx.product.findUnique({ where: { code: input.code } }))) {

@@ -126,7 +126,9 @@ async function computeChecks(db: Client, year: number, month: number): Promise<{
   // Tanggal = tanggal bayar (WIB) dari payload tersimpan, cadangan: tanggal pertama terlihat. Tanpa pengecualian OPEN (integrasi tidak dipakai) = lolos.
   const tz = env().APP_TIMEZONE;
   const openExceptions = (await db.integrationEvent.findMany({ where: { status: "OPEN" }, select: { requestBody: true, firstSeenAt: true } })).filter((e) => {
-    const paidAt = (e.requestBody as { payment?: { paidAt?: unknown } } | null)?.payment?.paidAt;
+    // [LMS-F2] Badan penjualan LMS (format kontrak LMS) membawa `paid_at` di akar.
+    const body = e.requestBody as { payment?: { paidAt?: unknown }; paid_at?: unknown } | null;
+    const paidAt = body?.payment?.paidAt ?? body?.paid_at;
     const t = typeof paidAt === "string" ? Date.parse(paidAt) : Number.NaN;
     return todayIso(tz, Number.isNaN(t) ? e.firstSeenAt : new Date(t)) <= end;
   }).length;
