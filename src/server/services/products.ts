@@ -9,6 +9,7 @@ import { diffFields, writeAudit } from "../audit";
 import { optionalText, requiredText, rupiah, uuid } from "@/lib/validation/common";
 import { DEFAULT_DESCRIPTION_TEMPLATE, findUnknownPlaceholders, renderDescription } from "@/lib/finance/description-template";
 import type { Paged, ProductDto } from "@/lib/types";
+import { RESERVED_CODE_MESSAGE, WEB_CODE_LOCKED_MESSAGE, isReservedProductCode, isWebOriginProductCode } from "@/lib/integration/web-product";
 
 export function renderProductDescription(p: Pick<Product, "name" | "code" | "category" | "fieldOfTraining" | "schemeName" | "unit" | "descriptionTemplate">): string {
   return renderDescription(p.descriptionTemplate, {
@@ -20,6 +21,7 @@ export const toProductDto = (p: Product): ProductDto => ({
   id: p.id, code: p.code, name: p.name, category: p.category, fieldOfTraining: p.fieldOfTraining, schemeName: p.schemeName,
   descriptionTemplate: p.descriptionTemplate, description: renderProductDescription(p), unit: p.unit,
   defaultPrice: Number(p.defaultPrice), taxConfigId: p.taxConfigId, revenueRecognition: p.revenueRecognition, isActive: p.isActive,
+  systemManaged: isWebOriginProductCode(p.code),
 });
 
 export const productSchema = z.object({
@@ -44,6 +46,18 @@ function assertRecognitionChange(actor: Actor, from: "PROGRAM" | "AT_ISSUE", to:
   }
 }
 
+/**
+ * [R7-C7(b), audit P7-6] Awalan `WEB-` dicadangkan untuk produk yang dibuat integrasi web utama (`participant-payments.ts`, tanpa lewat layanan ini). Manusia tidak dapat
+ * MEMBUAT produk berawalan itu, tidak dapat MENGGANTI kode produk menjadi berawalan itu, dan tidak dapat mengganti kode produk asal web (`WEB-<angka>`; itu identitasnya).
+ * Mengubah atribut lain produk web tetap boleh sesuai izin (mis. "diakui saat terbit", WI-1/#115). Pemeriksaan pertama, tanpa membaca database: jawabannya sama
+ * ada atau tidaknya produk dengan kode itu.
+ */
+function assertCodeNotReserved(code: string, before: { code: string } | null) {
+  if (before && code === before.code) return; // kode tidak berubah: aman (produk web asli, atau produk lama berawalan WEB- yang bukan buatan integrasi)
+  if (isReservedProductCode(code)) throw Errors.validation(RESERVED_CODE_MESSAGE, { code: RESERVED_CODE_MESSAGE });
+  if (before && isWebOriginProductCode(before.code)) throw Errors.validation(WEB_CODE_LOCKED_MESSAGE, { code: WEB_CODE_LOCKED_MESSAGE });
+}
+
 async function validateRefs(tx: Prisma.TransactionClient, input: z.infer<typeof productSchema>) {
   const unknown = findUnknownPlaceholders(input.descriptionTemplate);
   if (unknown.length) {
@@ -60,6 +74,7 @@ async function validateRefs(tx: Prisma.TransactionClient, input: z.infer<typeof 
 export async function createProduct(actor: Actor, raw: unknown): Promise<ProductDto> {
   assertCan(actor, "product:manage");
   const input = parseInput(productSchema, raw);
+  assertCodeNotReserved(input.code, null);
   return transaction(async (tx) => {
     await validateRefs(tx, input);
     if (await tx.product.findUnique({ where: { code: input.code } })) {
@@ -79,6 +94,7 @@ export async function updateProduct(actor: Actor, id: string, raw: unknown): Pro
   return transaction(async (tx) => {
     const before = await tx.product.findUnique({ where: { id } });
     if (!before) throw Errors.notFound("Produk");
+    assertCodeNotReserved(input.code, before);
     await validateRefs(tx, input);
     assertRecognitionChange(actor, before.revenueRecognition, input.revenueRecognition);
     if (input.code !== before.code && (await tx.product.findUnique({ where: { code: input.code } }))) {

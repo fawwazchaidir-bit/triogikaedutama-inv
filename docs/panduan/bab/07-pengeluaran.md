@@ -28,6 +28,8 @@ Hanya entri berstatus **Berlaku** yang masuk saldo, buku kas, dan laporan.
 3. Lampirkan bukti. **Wajib** bila nominal di atas Rp 1.000.000.
 4. **Simpan**.
 
+**Dibayar dari akun Midtrans?** Akun "Midtrans (dalam penyelesaian)" adalah akun penampung payment gateway: pengeluaran manual dari akun itu hanya boleh berkategori **6-1800 Administrasi & Biaya Bank** (selisih pencairan yang **kurang**, keputusan CEO #109 dan #145). Kategori lain ditolak saat **Simpan**, dengan pesan merah di bawah *Kategori* dan *Dibayar dari*; pilih rekening bank atau kas yang sebenarnya membayar.
+
 <!--role:FINANCE-->
 Pengeluaran yang dicatat Finance Manager **langsung berlaku**; pengeluaran yang dicatat Staf Administrasi Keuangan berstatus *Menunggu persetujuan* sampai Anda menyetujuinya (bagian berikut).
 <!--/role-->

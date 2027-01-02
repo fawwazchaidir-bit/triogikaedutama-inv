@@ -183,8 +183,8 @@ export async function resetUserTwoFactor(actor: Actor, userId: string): Promise<
   assertCan(actor, "user:manage");
   if (userId === actor.userId) throw Errors.validation("Gunakan kode pemulihan untuk akun Anda sendiri; reset hanya untuk akun lain.");
   await transaction(async (tx) => {
-    const u = await tx.user.findUnique({ where: { id: userId }, select: { email: true, twoFactorEnabled: true } });
-    if (!u) throw Errors.notFound("Pengguna");
+    const u = await tx.user.findUnique({ where: { id: userId }, select: { email: true, twoFactorEnabled: true, isSystem: true } });
+    if (!u || u.isSystem) throw Errors.notFound("Pengguna");
     if (!u.twoFactorEnabled) throw Errors.conflict("Akun ini tidak memakai autentikasi dua langkah.");
     await tx.user.update({ where: { id: userId }, data: { twoFactorEnabled: false, twoFactorSecretEnc: null, twoFactorEnabledAt: null, twoFactorLastStep: null } });
     await tx.twoFactorRecoveryCode.deleteMany({ where: { userId } });

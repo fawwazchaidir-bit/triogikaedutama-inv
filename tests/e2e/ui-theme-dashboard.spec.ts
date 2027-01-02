@@ -38,7 +38,7 @@ test.describe("tema terang/gelap", () => {
     test(`tema ${t}: teks tetap terbaca di semua halaman utama (kontras ≥ 3:1 terhadap latar efektifnya, alfa dikomposit)`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: t });
       await login(page, "finance");
-      for (const path of ["/dashboard", "/invoices", "/payments", "/statements", "/settings", "/search?q=bima"]) {
+      for (const path of ["/dashboard", "/invoices", "/payments", "/statements", "/settings", "/search?q=bima", "/integration-settlement"]) { // R7-C2: halaman Pencocokan settlement (Finance Manager memegang izinnya)
         await page.goto(path);
         await page.evaluate((v) => document.documentElement.setAttribute("data-theme", v), t);
         await page.waitForTimeout(250); // transisi warna 120 ms
@@ -316,7 +316,9 @@ test.describe("tampilan ponsel", () => {
     await expect(page.getByRole("navigation", { name: "Menu utama" })).toHaveCount(0); // sidebar tersembunyi di ponsel
     await page.getByRole("button", { name: "Buka menu" }).click();
     const drawer = page.getByRole("dialog", { name: "Menu" });
-    await expect(drawer.getByRole("link")).toHaveCount(14);
+    await expect(drawer.getByRole("link")).toHaveCount(16); // 14 menu lama + "Pengecualian integrasi" (izin integration:exceptions) + "Pencocokan settlement" (izin integration:settlement): Finance Manager & Administrator
+    await expect(drawer.getByRole("link", { name: "Pengecualian integrasi" })).toBeVisible();
+    await expect(drawer.getByRole("link", { name: "Pencocokan settlement" })).toBeVisible();
     await drawer.getByRole("link", { name: "Pembayaran" }).click();
     await expect(page).toHaveURL(/\/payments/);
     await expect(drawer).toHaveCount(0);

@@ -14,6 +14,7 @@ import type { CustomerDto, CustomerSummaryDto, Paged } from "@/lib/types";
 export const toCustomerDto = (c: Customer): CustomerDto => ({
   id: c.id, name: c.name, contactName: c.contactName, contactTitle: c.contactTitle, address: c.address, city: c.city,
   phone: c.phone, email: c.email, npwp: c.npwp, internalNote: c.internalNote, isActive: c.isActive, createdAt: c.createdAt.toISOString(),
+  source: c.externalSource ? "web" : "manual",
 });
 
 export const customerSchema = z.object({
@@ -37,9 +38,16 @@ const identity = (name: string, city: string | null | undefined) => ({
 
 /**
  * Pencegahan duplikasi (kombinasi identitas):
- *  1. nama ternormalisasi + kota yang sama → DITOLAK keras (juga dijaga unique index di DB);
- *  2. nama sama di kota berbeda/kosong, NPWP sama, atau email sama → ditolak kecuali `confirmDistinct`.
+ *  1. nama ternormalisasi + kota yang sama pada pelanggan MANUAL → DITOLAK keras (juga dijaga indeks unik parsial di DB, `customers_identity_manual_key`).
+ *     Pelanggan asal web (`externalSource` terisi) tidak ikut aturan keras ini: dua peserta bernama sama dengan email berbeda adalah dua orang berbeda;
+ *  2. nama sama di kota berbeda/kosong, NPWP sama, atau email sama (termasuk dengan pelanggan asal web) → ditolak kecuali `confirmDistinct`.
  */
+async function findHardDuplicate(
+  tx: Prisma.TransactionClient, key: { normalizedName: string; cityKey: string }, excludeId?: string,
+) {
+  return tx.customer.findFirst({ where: { ...key, externalSource: null, ...(excludeId ? { id: { not: excludeId } } : {}) } });
+}
+
 async function findPossibleDuplicates(
   tx: Prisma.TransactionClient, c: { name: string; city: string | null; npwp: string | null; email: string | null }, excludeId?: string,
 ) {
@@ -47,7 +55,12 @@ async function findPossibleDuplicates(
   const or: Prisma.CustomerWhereInput[] = [{ normalizedName }];
   if (c.npwp) or.push({ npwp: c.npwp });
   if (c.email) or.push({ email: c.email });
-  return tx.customer.findMany({ where: { OR: or, ...(excludeId ? { id: { not: excludeId } } : {}) }, take: 5 });
+  // Pelanggan manual lebih dulu: banyak peserta web bernama sama tidak boleh mendorong pelanggan manual keluar dari batas tampilan.
+  return tx.customer.findMany({
+    where: { OR: or, ...(excludeId ? { id: { not: excludeId } } : {}) },
+    orderBy: [{ externalSource: { sort: "asc", nulls: "first" } }, { name: "asc" }],
+    take: 5,
+  });
 }
 
 export async function createCustomer(actor: Actor, raw: unknown): Promise<CustomerDto> {
@@ -56,13 +69,13 @@ export async function createCustomer(actor: Actor, raw: unknown): Promise<Custom
   const id = identity(input.name, input.city);
 
   return transaction(async (tx) => {
-    const dups = await findPossibleDuplicates(tx, input);
-    const exact = dups.find((d) => d.cityKey === id.cityKey && d.normalizedName === id.normalizedName);
+    const exact = await findHardDuplicate(tx, id);
     if (exact) {
       throw Errors.conflict(`Pelanggan "${exact.name}" sudah ada${exact.isActive ? "" : " (diarsipkan — aktifkan kembali)"}.`, {
         duplicates: [{ id: exact.id, name: exact.name, city: exact.city, isActive: exact.isActive }],
       });
     }
+    const dups = await findPossibleDuplicates(tx, input);
     if (dups.length && !confirmDistinct) {
       throw Errors.conflict("Ada pelanggan dengan identitas mirip. Periksa daftar berikut sebelum menyimpan.", {
         duplicates: dups.map((d) => ({ id: d.id, name: d.name, city: d.city, isActive: d.isActive })),
@@ -83,9 +96,10 @@ export async function updateCustomer(actor: Actor, idParam: string, raw: unknown
   return transaction(async (tx) => {
     const before = await tx.customer.findUnique({ where: { id: idParam } });
     if (!before) throw Errors.notFound("Pelanggan");
-    const dups = await findPossibleDuplicates(tx, input, idParam);
-    const exact = dups.find((d) => d.cityKey === key.cityKey && d.normalizedName === key.normalizedName);
+    // Aturan keras nama+kota hanya untuk pelanggan manual: baris asal web tidak dibatasi indeks unik itu, jadi tidak diperiksa keras (hanya peringatan lunak).
+    const exact = before.externalSource === null ? await findHardDuplicate(tx, key, idParam) : null;
     if (exact) throw Errors.conflict(`Pelanggan "${exact.name}" sudah ada dengan identitas yang sama.`, { duplicates: [{ id: exact.id, name: exact.name, city: exact.city, isActive: exact.isActive }] });
+    const dups = await findPossibleDuplicates(tx, input, idParam);
     if (dups.length && !confirmDistinct) {
       throw Errors.conflict("Ada pelanggan dengan identitas mirip. Periksa daftar berikut sebelum menyimpan.", {
         duplicates: dups.map((d) => ({ id: d.id, name: d.name, city: d.city, isActive: d.isActive })), needsConfirmation: true,
@@ -116,7 +130,9 @@ export async function setCustomerActive(actor: Actor, id: string, isActive: bool
   });
 }
 
-export interface CustomerListQuery { q?: string; status?: "active" | "archived" | "all"; page?: number; pageSize?: number }
+/** Asal pelanggan: `manual` (dibuat staf; bawaan), `web` (peserta dari web utama), `all`. */
+export type CustomerSource = "manual" | "web" | "all";
+export interface CustomerListQuery { q?: string; status?: "active" | "archived" | "all"; source?: CustomerSource; page?: number; pageSize?: number }
 
 function pageOf(q: { page?: number; pageSize?: number }) {
   const pageSize = Math.min(Math.max(q.pageSize ?? 20, 1), 100);
@@ -145,8 +161,10 @@ export async function listCustomers(actor: Actor, query: CustomerListQuery = {})
   assertCan(actor, "customer:view");
   const { page, pageSize, skip } = pageOf(query);
   const q = query.q?.trim();
+  const source = query.source ?? "manual";
   const where: Prisma.CustomerWhereInput = {
     ...(query.status === "archived" ? { isActive: false } : query.status === "all" ? {} : { isActive: true }),
+    ...(source === "manual" ? { externalSource: null } : source === "web" ? { externalSource: { not: null } } : {}),
     ...(q ? { OR: [
       { name: { contains: q, mode: "insensitive" } },
       { contactName: { contains: q, mode: "insensitive" } },
@@ -169,12 +187,12 @@ export async function listCustomers(actor: Actor, query: CustomerListQuery = {})
   };
 }
 
-/** Autocomplete untuk form invoice: pelanggan aktif, cocok sebagian nama. */
+/** Autocomplete untuk form invoice: pelanggan MANUAL yang aktif, cocok sebagian nama. Peserta asal web tidak ditawarkan (invoice mereka dibuat otomatis oleh integrasi). */
 export async function searchCustomers(actor: Actor, q: string, limit = 8): Promise<CustomerDto[]> {
   assertCan(actor, "customer:view");
   const term = q.trim();
   const rows = await prisma.customer.findMany({
-    where: { isActive: true, ...(term ? { OR: [{ name: { contains: term, mode: "insensitive" } }, { contactName: { contains: term, mode: "insensitive" } }] } : {}) },
+    where: { isActive: true, externalSource: null, ...(term ? { OR: [{ name: { contains: term, mode: "insensitive" } }, { contactName: { contains: term, mode: "insensitive" } }] } : {}) },
     orderBy: { name: "asc" },
     take: Math.min(limit, 20),
   });

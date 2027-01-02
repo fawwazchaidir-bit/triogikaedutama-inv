@@ -7,6 +7,7 @@ import { countUnreviewedReversals } from "./reversal-review";
 import { countSubmittedCreditNotes, creditedSum, notCreditSettled } from "./credit-notes";
 import { countOverdueVendorBills, countPendingVendorBills } from "./vendor-bills";
 import { monthLabel, programBellMonth, programsEnding } from "./program-bell";
+import { countSettlementAttention } from "./integration-settlement";
 import { todayIso } from "@/lib/format";
 import { formatRupiah } from "@/lib/finance/money";
 import type { NotificationItem } from "@/lib/notifications";
@@ -87,6 +88,26 @@ export async function getNotifications(actor: Actor): Promise<NotificationItem[]
         id: "program-ending", label: `program berakhir ${monthLabel(m.from)}: pastikan terlaksana sesuai jadwal sebelum tutup buku`, count: p.count,
         detail: formatRupiah(p.dpp, "PLAIN"), href: `/invoices?programEndFrom=${m.from}&programEndTo=${m.to}`, tone: "blue",
       } : null;
+    });
+  }
+  if (actorCan(actor, "integration:exceptions")) {
+    add(async () => {
+      const n = await prisma.integrationEvent.count({ where: { status: "OPEN" } }); // indeks (status, createdAt)
+      return n ? { id: "integration-exceptions", label: "pengecualian integrasi menunggu penanganan", count: n, href: "/integration-exceptions?status=OPEN", tone: "red" } : null;
+    });
+  }
+  // R7-C2 (keputusan #113, #117): pencocokan harian settlement Midtrans. Penerimanya ditentukan IZIN (Administrator = pelaksana, Finance Manager = cadangan), bukan nama orang;
+  // pengguna sistem integrasi tidak pernah masuk (tidak dapat masuk ke aplikasi). Dua butir dari SATU hitungan; butir bernilai 0 tidak tampil (hilang saat bersih).
+  // R7-E8 (#121): hanya yang BELUM ditinjau (catatan tinjauan Finance yang masih berlaku menutup butirnya; dibuka kembali otomatis bila impor mengubah alasan) — hitungan yang sama dengan ringkasan harian.
+  if (actorCan(actor, "integration:settlement")) {
+    const attention = countSettlementAttention();
+    add(async () => {
+      const a = await attention;
+      return a.staleUnmatched ? { id: "settlement-unmatched", label: `pembayaran web belum dicocokkan lebih dari ${a.staleDays} hari`, count: a.staleUnmatched, href: "/integration-settlement?tab=BELUM_DICOCOKKAN&stale=1", tone: "amber" } : null;
+    });
+    add(async () => {
+      const a = await attention;
+      return a.mismatch ? { id: "settlement-mismatch", label: "selisih settlement belum ditinjau", count: a.mismatch, href: "/integration-settlement?tab=SELISIH", tone: "red" } : null;
     });
   }
   return (await Promise.all(tasks)).filter((x): x is NotificationItem => x !== null);

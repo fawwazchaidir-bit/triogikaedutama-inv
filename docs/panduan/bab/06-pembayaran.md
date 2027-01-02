@@ -24,6 +24,8 @@ Setelah dicatat, status pembayaran berubah otomatis dan uang masuk ke buku kas a
 
 **Aturan tanggal dan saldo awal:** tanggal uang diterima boleh lebih awal dari tanggal invoice, tetapi **tidak boleh sebelum saldo awal rekening** (ditolak; pilih rekening/tanggal yang benar). Bila tanggalnya **sama dengan tanggal saldo awal**, centang konfirmasi bahwa saldo awal belum memuat transaksi hari itu — supaya tidak terhitung dua kali.
 
+**Akun Midtrans ("Midtrans (dalam penyelesaian)") hanya untuk pelunasan invoice asal website.** Akun ini adalah akun penampung payment gateway (keputusan CEO #108): uang peserta website masuk ke sana lewat sistem dan keluar lewat Transfer ke bank. Karena itu pembayaran yang Anda catat **manual** ke akun ini hanya boleh untuk **invoice asal website** (mis. pelunasan peserta yang belum otomatis). Pada invoice yang dibuat di sistem ini, memilih akun Midtrans di *Diterima di* membuat **Simpan** ditolak dengan pesan merah di bawah kolom itu: *"…" adalah akun penampung payment gateway: hanya invoice asal website yang boleh dicatat pembayarannya ke sini (keputusan CEO #145). Pilih rekening bank tempat uang benar-benar masuk.* Pilih rekening bank atau kas tempat uang itu benar-benar masuk. Hal yang sama berlaku bagi **DP** yang dibukukan saat invoice diajukan atau diterbitkan (ganti akun penerima DP pada draft lewat **Edit draft**). Selisih pencairan Midtrans bukan pembayaran invoice: dicatat sebagai entri kas (Bab {{ref:8.3}}). **Refund** (dicatat Finance Manager) yang dibayar **keluar** dari akun Midtrans juga hanya boleh untuk invoice asal website, mis. refund peserta web yang dipotong Midtrans; refund invoice yang dibuat di sistem ini dari akun Midtrans ditolak saat **Simpan** (keputusan CEO #155, melengkapi #145), jadi bayarkan dari akun asal pembayaran atau rekening yang benar-benar mengeluarkan uang.
+
 {{fig:pay-recorded}}
 
 ### Bukti pembayaran: Lihat atau Unduh
@@ -113,7 +115,7 @@ Langkah: buka invoice → tabel **Pembayaran** → **Refund** pada pembayarannya
 {{fig:pay-refund-dialog}}
 
 1. **Jenis refund**: *penuh* (seluruh sisa pembayaran itu; nominal terkunci), *sebagian* (isi nominal; boleh berulang sampai habis), atau *batalkan PPh dipotong saja* (lihat bagian berikutnya).
-2. **Tanggal refund**, **metode**, **dibayar dari** (**wajib dipilih** — rekening yang benar-benar mengeluarkan uang; saran: rekening pembayaran asal, tetapi tidak harus sama; refund PPh saja tidak memerlukan akun), **referensi transfer refund** (membantu pencocokan), dan **alasan** (wajib).
+2. **Tanggal refund**, **metode**, **dibayar dari** (**wajib dipilih** — rekening yang benar-benar mengeluarkan uang; saran: rekening pembayaran asal, tetapi tidak harus sama; **akun Midtrans hanya untuk refund invoice asal website** — lihat aturan di bawah; refund PPh saja tidak memerlukan akun), **referensi transfer refund** (membantu pencocokan), dan **alasan** (wajib).
 3. **PPh dipotong yang ikut dibatalkan** (bila pembayaran asal dipotong PPh): isi bila bukti potong ikut batal, misalnya program dibatalkan penuh.
 4. **Program dibatalkan — batalkan invoice sekaligus** (hanya muncul bila setelah refund tidak ada pembayaran tersisa): refund dan pembatalan invoice terjadi dalam **satu langkah**; bila salah satunya gagal, tidak ada yang tersimpan. Opsional membuat draft pengganti.
 
@@ -122,6 +124,7 @@ Langkah: buka invoice → tabel **Pembayaran** → **Refund** pada pembayarannya
 Aturan penting:
 
 - Refund tidak boleh melebihi pembayaran asal (kumulatif), tidak boleh bertanggal di masa depan atau sebelum tanggal pembayaran, dan buku pada tanggal itu harus terbuka.
+- **Dibayar dari akun Midtrans?** Akun "Midtrans (dalam penyelesaian)" adalah akun penampung payment gateway (keputusan CEO #108). Refund yang dibayar keluar dari akun ini hanya boleh untuk **invoice asal website** — mis. refund peserta web yang dipotong Midtrans. Pada invoice yang dibuat di sistem ini, memilih akun Midtrans di *Dibayar dari* membuat **Simpan** ditolak dengan pesan merah di bawah kolom itu: *"…" adalah akun penampung payment gateway: refund invoice yang dibuat di sistem ini tidak boleh dibayar dari sini (keputusan CEO #155, melengkapi #145). Pilih akun asal pembayaran ("…") atau rekening lain yang benar-benar mengeluarkan uang.* (bila akun asal pembayaran tidak diketahui atau sama dengan akun Midtrans, pesan hanya meminta rekening kas/bank yang benar-benar mengeluarkan uang.) Ganti *Dibayar dari* dengan akun asal pembayaran atau rekening kas/bank lain yang benar-benar mengeluarkan uang; sebelum itu tidak ada refund yang tersimpan. Aturan ini hanya mengenai uang yang keluar dari akun Midtrans: **Batalkan PPh dipotong saja** (tanpa uang keluar), **Batalkan refund**, dan pembalikan pembayaran tidak dibatasi. Pembayaran invoice yang dibuat di sistem ini yang sudah telanjur tercatat di akun Midtrans tidak diubah; refund atas pembayaran itu tetap dibayar dari rekening bank atau kas lain.
 - Selama ada refund yang masih berlaku, pembayaran asal **tidak dapat dibalikkan**; pembayaran yang **sudah dibalikkan tidak dapat di-refund**.
 - Perlindungan ganda sama dengan pembayaran: klik dua kali atau kirim ulang tidak mencatat dua kali, dan refund serupa (nominal dan referensi sama) ditahan sampai Anda memberi alasan.
 - Di Rekonsiliasi, baris uang keluar yang belum cocok menampilkan petunjuk agar refund pelanggan tidak dicatat sebagai pengeluaran biasa (Bab {{ref:10}}).
@@ -207,4 +210,5 @@ Bila memang dua penerimaan yang berbeda, klik **Tetap catat sebagai pembayaran t
 <!--/role-->
 <!--role:FINANCE-->
 - Uang dikembalikan ke pelanggan? Gunakan **Refund** pada pembayaran itu (bagian {{ref:6.7}}), bukan pengeluaran biasa. Refund keliru? **Batalkan refund** lalu catat ulang.
+- Jangan memilih akun Midtrans di *Dibayar dari* untuk refund invoice yang dibuat di sistem ini: ditolak (keputusan CEO #155). Pilih akun asal pembayaran atau rekening yang benar-benar mengeluarkan uang; akun Midtrans hanya untuk refund invoice asal website.
 <!--/role-->

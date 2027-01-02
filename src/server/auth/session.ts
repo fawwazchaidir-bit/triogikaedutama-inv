@@ -55,7 +55,7 @@ export async function validateSession(token: string | undefined | null): Promise
   const now = Date.now();
   if (session.expiresAt.getTime() <= now) return null;
   if (now - session.lastSeenAt.getTime() > env().SESSION_IDLE_HOURS * 3_600_000) return null;
-  if (!session.user.isActive) return null;
+  if (!session.user.isActive || session.user.isSystem) return null; // pengguna sistem tidak pernah punya sesi yang sah
 
   // Sliding idle window; tulis paling sering 1×/menit agar tidak membebani DB.
   if (now - session.lastSeenAt.getTime() > 60_000) {

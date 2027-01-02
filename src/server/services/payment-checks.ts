@@ -13,14 +13,19 @@ import { lockBankItems } from "./bank-match-guard";
 import { getBooksLock, shareLockFreeze } from "./books-lock";
 import { shareLockCashAccount } from "./cash-accounts";
 import { loadStmtData } from "./finance-data";
+import { clearingPaymentHold } from "./integration-clearing-accounts";
+import { loadSettlementStates } from "./integration-settlement";
+import { loadReviewHistories } from "./integration-settlement-review";
+import { CLEARING_PAYMENT_NOT_WEB } from "@/lib/integration/clearing-fence";
+import { SETTLEMENT_REASONS } from "@/lib/integration/settlement-match";
 import { accountBalance } from "@/lib/accounting/statements";
 import { formatRupiah } from "@/lib/finance/money";
-import { formatDateLong, todayIso } from "@/lib/format";
+import { formatDateLong, formatDateTime, todayIso } from "@/lib/format";
 import { env } from "../env";
 import { requiredText, uuid } from "@/lib/validation/common";
 import { TEST_DATA_RESOLVES, deriveTestDataState, evaluateTestDataEligibility } from "@/lib/accounting/test-data-review";
 import type {
-  AllocationHold, AllocationPreview, AllocationWarning, InvoiceDpCheckDto, PaymentCheckCategory, PaymentCheckFlag, PaymentCheckItemDto, PaymentCheckKindValue, PaymentCheckSummary,
+  AllocationHold, AllocationPreview, AllocationWarning, InvoiceDpCheckDto, PaymentCheckCategory, PaymentCheckFlag, PaymentCheckItemDto, PaymentCheckKindValue, PaymentCheckSettlementDto, PaymentCheckSummary,
 } from "@/lib/finance-types";
 
 /**
@@ -34,6 +39,8 @@ import type {
  *  • Satu-satunya perubahan pada baris pembayaran: ISI-SEKALI akun (NULL → akun) pada PAYMENT dan pembaliknya, bersama baris jejak append-only (alasan + cuplikan bukti).
  *    Pembayaran yang sudah berakun TIDAK dipindah-pindah: dikonfirmasi dengan bukti, atau dikoreksi lewat pembalikan + pencatatan ulang seperti biasa.
  *  • Pratinjau dampak → pemeriksaan ULANG saat menyimpan (token pratinjau): rekening tujuan, periode tertutup, rekonsiliasi final, dan bukti dibaca ulang di dalam transaksi.
+ *  • AKUN PENAMPUNG payment gateway (#108; R7-G3, keputusan CEO #145 (b)): pengaitan pembayaran invoice LOKAL ke akun penampung ditahan ("CLEARING_ACCOUNT_PAYMENT_NOT_WEB") — pembayaran manual hanya untuk invoice asal
+ *    website. Penahan dibaca ulang di transaksi simpan SESUDAH `shareLockCashAccount` (penetapan yang sedang berjalan ditunggu lalu terlihat).
  *  • DP bukan "uang masuk baru" dan TIDAK otomatis dibalik/dicatat ulang. DP bertanggal sebelum saldo awal akun "PERLU PEMERIKSAAN": rekening penerima dan apakah nilainya benar-benar
  *    sudah masuk saldo awal harus dibuktikan; "sudah termasuk saldo awal" hanya dinyatakan setelah Finance mengonfirmasinya (jejak CONFIRM_IN_OPENING).
  */
@@ -43,7 +50,9 @@ const dayDiff = (a: string, b: string) => Math.abs((Date.parse(`${a}T00:00:00Z`)
 const R = (n: number) => formatRupiah(n, "PLAIN");
 
 export interface PaymentCheckFilters {
-  category?: PaymentCheckCategory; paymentId?: string; invoice?: string; accountId?: string; q?: string; proof?: "NONE";
+  category?: PaymentCheckCategory; paymentId?: string; invoice?: string; accountId?: string; q?: string;
+  /** NONE = rekening belum terbukti (non-web); SETTLEMENT = pembayaran web yang BELUM terbukti oleh laporan settlement (belum dicocokkan atau selisih). */
+  proof?: "NONE" | "SETTLEMENT";
 }
 
 const checkInclude = {
@@ -82,9 +91,14 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
       where: { amount: { in: amounts }, statement: { status: { in: ["DRAFT", "FINALIZED"] } } },
       select: { txDate: true, amount: true, description: true, matches: { select: { amount: true } }, statement: { select: { cashAccountId: true, cashAccount: { select: { name: true } } } } },
     }),
-    db.payment.findMany({ where: { invoiceId: { in: [...new Set(pays.map((p) => p.invoiceId))] }, entryType: "PAYMENT", cashAccountId: { not: null } }, select: { invoiceId: true, cashAccountId: true, cashAccount: { select: { name: true } } } }),
+    // Pembayaran asal integrasi (gerbang pembayaran) tidak dihitung sebagai "akun berbeda": DP via Midtrans lalu pelunasan manual ke bank lain adalah alur yang wajar, bukan petunjuk salah rekening.
+    db.payment.findMany({ where: { invoiceId: { in: [...new Set(pays.map((p) => p.invoiceId))] }, entryType: "PAYMENT", cashAccountId: { not: null }, externalSource: null }, select: { invoiceId: true, cashAccountId: true, cashAccount: { select: { name: true } } } }),
   ]);
   const matchBy = new Map(matches.map((m) => [m.sourceId, m.statement]));
+  // [R7-C2, #113] Pencocokan settlement Midtrans untuk pembayaran asal web. Baris yang belum ada = belum dicocokkan.
+  const settleStates = await loadSettlementStates(db, pays.filter((p) => p.externalSource).map((p) => p.id));
+  // [R7-E8, #121] Catatan tinjauan Finance atas selisih/belum dicocokkan: hanya DITAMPILKAN di sini (tidak mengubah bendera, bukti rekening, maupun hitungan "perlu perhatian").
+  const settleReviews = await loadReviewHistories(db, new Map([...settleStates].map(([id, st]) => [id, { status: st.status, reasonCode: st.reasonCode, batchId: st.batchId }])));
 
   const out: PaymentCheckItemDto[] = [];
   for (const p of pays) {
@@ -155,10 +169,33 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
       notes.push(`Ada penerimaan lain bernominal sama (±7 hari): ${similarEntries.map((e) => `${e.date} ${e.accountName} “${e.description}”`).join("; ")} — mungkin uang yang sama dicatat dua kali.`);
       if (!has("CONFIRM_NOT_DUPLICATE")) open.push("DUPLICATE");
     }
+    // 6. [R7-C2, keputusan #113] pembayaran asal web: terbukti HANYA setelah dicocokkan dengan laporan settlement Midtrans.
+    //    Belum dicocokkan = PERINGATAN (belum terbukti; bukan galat dan tidak menahan tutup buku — jalur tutup buku tidak memakai mesin ini); SELISIH = temuan yang harus ditinjau.
+    //    Tidak menyentuh pembayaran non-web dan tidak mengubah angka buku mana pun.
+    let settlement: PaymentCheckSettlementDto | null = null;
+    if (p.externalSource) {
+      const st = settleStates.get(p.id);
+      const status = st?.status ?? "BELUM_DICOCOKKAN";
+      settlement = {
+        status, reasonCode: st?.reasonCode ?? null, reasonLabel: st?.reasonCode ? SETTLEMENT_REASONS[st.reasonCode].label : null, reasonDetail: st?.reasonDetail ?? null,
+        matchedAt: st?.matchedAt ?? null, settlementDate: st?.settlementDate ?? null,
+        review: settleReviews.get(p.id)?.find((r) => r.current) ?? null, reviews: settleReviews.get(p.id) ?? [],
+      };
+      if (status === "BELUM_DICOCOKKAN") {
+        flags.push("SETTLEMENT_PENDING");
+        notes.push("Pembayaran web ini BELUM TERBUKTI: belum muncul di laporan settlement Midtrans (keputusan #113). Impor laporan settlement dari dashboard Midtrans; peringatan ini tidak menahan tutup buku.");
+      } else if (status === "SELISIH") {
+        flags.push("SETTLEMENT_MISMATCH");
+        notes.push(`SELISIH dengan laporan settlement Midtrans${st?.reasonCode ? ` — ${SETTLEMENT_REASONS[st.reasonCode].label}` : ""}: ${st?.reasonDetail ?? "periksa berkas impor"}. ${st?.reasonCode ? SETTLEMENT_REASONS[st.reasonCode].hint : ""}`.trim());
+      }
+      if (settlement.review) notes.push(`Catatan tinjauan settlement (${settlement.review.reviewedByName}, ${formatDateTime(settlement.review.reviewedAt)}): “${settlement.review.reason}”. Selisih/belum dicocokkan ini tetap tercatat dan dilihat; catatan hanya menutup lonceng dan ringkasan harian.`);
+    }
     // 2. akun mungkin salah
-    let proof: "BANK_MATCHED" | "CONFIRMED" | "NONE" | "N/A" = "N/A";
+    let proof: PaymentCheckItemDto["accountProof"] = "N/A";
     if (acct) {
-      proof = ms ? "BANK_MATCHED" : has("CONFIRM_ACCOUNT", acct.id) ? "CONFIRMED" : "NONE";
+      // Pembayaran asal integrasi: akun penerimanya (akun penampung #108) terbukti bila Midtrans sendiri menyatakannya di laporan settlement (COCOK) — bukan hanya kiriman website.
+      // Belum dicocokkan / selisih = belum terbukti (nilai tersendiri; bukan "NONE" agar tidak memicu petunjuk salah-rekening yang berlaku untuk pembayaran manual).
+      proof = settlement ? (settlement.status === "COCOK" ? "EXTERNAL" : settlement.status === "SELISIH" ? "EXTERNAL_MISMATCH" : "EXTERNAL_PENDING") : ms ? "BANK_MATCHED" : has("CONFIRM_ACCOUNT", acct.id) ? "CONFIRMED" : "NONE";
       if (proof === "NONE") {
         const red: string[] = [];
         const m = p.method.trim().toLowerCase();
@@ -171,6 +208,7 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
       }
     }
     if (f.proof === "NONE" && proof !== "NONE") continue;
+    if (f.proof === "SETTLEMENT" && !(settlement && settlement.status !== "COCOK")) continue;
 
     // penandaan "data uji — sudah diperiksa": syarat dibaca ulang dari data SAAT INI; keputusan lama yang syaratnya berubah TIDAK diam-diam dianggap selesai
     const rv = p.reversal;
@@ -211,7 +249,8 @@ export async function loadPaymentChecks(db: Client, f: PaymentCheckFilters = {})
         reversal: rv ? { id: rv.id, date: dateToIso(rv.paymentDate), amount: Number(rv.amount), withholding: Number(rv.withholdingAmount), vat: Number(rv.vatAmount), hasAccount: rv.cashAccountId !== null } : null,
         decisions, current: tdCurrent,
       },
-      needsAttention: open.length > 0 || tdState === "STALE",
+      settlement,
+      needsAttention: open.length > 0 || tdState === "STALE" || settlement?.status === "SELISIH",
     });
   }
   return out;
@@ -229,9 +268,11 @@ export function summarizeChecks(items: PaymentCheckItemDto[]): PaymentCheckSumma
     for (const c of Object.keys(CATEGORY_FLAGS) as PaymentCheckCategory[]) if (CATEGORY_FLAGS[c].some((f) => it.flags.includes(f))) flaggedByCategory[c]++;
   }
   const td = (st: string) => items.filter((i) => i.testData.state === st).length;
+  const sd = (st: string) => items.filter((i) => i.settlement?.status === st).length;
   return {
     total: items.length, openByCategory, flaggedByCategory, open: items.filter((i) => i.needsAttention).length,
     testData: { reviewed: td("REVIEWED"), stale: td("STALE"), reopened: td("REOPENED"), eligibleUnreviewed: items.filter((i) => i.testData.eligibility.eligible && (i.testData.state === "NONE" || i.testData.state === "REOPENED")).length },
+    settlement: { pending: sd("BELUM_DICOCOKKAN"), mismatch: sd("SELISIH"), matched: sd("COCOK") },
   };
 }
 
@@ -241,7 +282,7 @@ export async function listPaymentChecks(actor: Actor, raw: unknown = {}): Promis
     category: z.enum(["NO_ACCOUNT", "ACCOUNT", "OPENING", "REVERSAL_REFUND", "DUPLICATE"]).optional(), open: z.coerce.boolean().optional(),
     /** Tampilan "Sudah ditinjau": penandaan data uji yang berlaku (atau tidak berlaku lagi karena syaratnya berubah). */
     reviewed: z.union([z.boolean(), z.enum(["1", "true"]).transform(() => true)]).optional(), invoice: z.string().trim().max(80).optional(),
-    accountId: uuid.optional(), q: z.string().trim().max(80).optional(), proof: z.enum(["NONE"]).optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(30),
+    accountId: uuid.optional(), q: z.string().trim().max(80).optional(), proof: z.enum(["NONE", "SETTLEMENT"]).optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(30),
   }), raw ?? {});
   const all = await loadPaymentChecks(prisma, { invoice: q.invoice || undefined, accountId: q.accountId, q: q.q || undefined, proof: q.proof });
   const summary = summarizeChecks(all);
@@ -262,7 +303,7 @@ interface Row { id: string; type: "PAYMENT" | "REVERSAL"; date: string; amount: 
 export async function buildAllocationPreview(db: Client, paymentId: string, accountId: string): Promise<AllocationPreview> {
   const p = await db.payment.findUnique({
     where: { id: paymentId },
-    include: { invoice: { select: { number: true } }, reversal: { select: { id: true, paymentDate: true, amount: true, cashAccountId: true } }, refunds: { select: { entryType: true, amount: true, cashAccountId: true, cashAccount: { select: { name: true } }, reversal: { select: { id: true } } } } },
+    include: { invoice: { select: { number: true, externalSource: true } }, reversal: { select: { id: true, paymentDate: true, amount: true, cashAccountId: true } }, refunds: { select: { entryType: true, amount: true, cashAccountId: true, cashAccount: { select: { name: true } }, reversal: { select: { id: true } } } } },
   });
   if (!p || p.entryType !== "PAYMENT") throw Errors.notFound("Pembayaran");
   const acct = await db.cashAccount.findUnique({ where: { id: accountId } });
@@ -280,6 +321,10 @@ export async function buildAllocationPreview(db: Client, paymentId: string, acco
     else rows.push({ id: p.reversal.id, type: "REVERSAL", date: dateToIso(p.reversal.paymentDate), amount: Number(p.reversal.amount) });
   }
   if (!acct.isActive) holds.push({ code: "ACCOUNT_INACTIVE", message: `Akun ${acct.name} tidak aktif.` });
+  // R7-G3 (keputusan CEO #145 (b)): akun PENAMPUNG payment gateway (#108) hanya menerima pembayaran invoice asal website; pengaitan pembayaran invoice LOKAL ke akun itu = pembayaran manual yang mencampur saldo
+  // Midtrans, jadi DITAHAN (tanpa jalur timpa). Dibaca ulang di transaksi simpan SESUDAH `shareLockCashAccount` (allocatePayment) — penetapan yang sedang berjalan ditunggu lalu terlihat.
+  const clearingHold = await clearingPaymentHold(db, { cashAccountId: acct.id, invoice: { id: p.invoiceId, number: p.invoice.number, externalSource: p.invoice.externalSource }, channel: "ALLOCATION" });
+  if (clearingHold) holds.push({ code: CLEARING_PAYMENT_NOT_WEB, message: clearingHold.message });
   for (const r of rows) if (r.date < opening) holds.push({ code: "BEFORE_OPENING", message: `${r.type === "PAYMENT" ? "Pembayaran" : "Pembalikan"} bertanggal ${formatDateLong(r.date)} mendahului saldo awal akun ${acct.name} (${formatDateLong(opening)}). DITAHAN (tidak ada jalur timpa): buku kas akun ini hanya menghitung mutasi sejak saldo awalnya, sehingga pembayaran ini akan hilang dari saldo dan laporan akun itu — padahal belum terbukti uangnya sudah masuk saldo awal. Tentukan dari rekening koran rekening mana yang benar-benar menerima; perbaikan saldo awal hanya lewat jalur resmi bila terbukti keliru, dan tinjau dampaknya terhadap akun penampung, pendapatan, PPN, dan PPh bersama akuntan.` });
   const minDate = rows.map((r) => r.date).sort()[0]!;
   const lock = await getBooksLock(db);

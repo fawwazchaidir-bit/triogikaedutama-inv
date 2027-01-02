@@ -19,6 +19,7 @@ import {
   __setPushSenderForTests, drainOutbox, enqueueOverdueDigest, getNotificationSettings, pruneOutbox, pushConfig, queueNotification,
   removePushSubscription, savePushSubscription, sendTestNotification, setNotificationPreference, type PushSender,
 } from "@/server/services/push";
+import { createApiClient } from "@/server/services/integration-clients";
 import { AppError } from "@/server/errors";
 
 let fx: Fixtures;
@@ -97,6 +98,18 @@ describe("penerima ditentukan IZIN + pilihan pengguna + ada perangkat", () => {
     expect(await recipients("invoice.submitted")).toEqual([fx.admin.userId]);
   });
 
+  it("pengguna sistem integrasi (peran FINANCE, aktif, punya perangkat) tidak pernah menjadi penerima", async () => {
+    const { client } = await createApiClient(fx.admin, { name: "Web utama", scopes: ["participant-payments:write"] });
+    const sysId = (await prisma.apiClient.findUniqueOrThrow({ where: { id: client.id } })).systemUserId!;
+    await device(sysId); await device(fx.admin.userId); await device(fx.finance.userId);
+    await submitted();
+    expect(await recipients("invoice.submitted")).toEqual(ids(fx.admin, fx.finance)); // tanpa pengguna sistem
+    // kontrol: tanpa penanda sistem, pengguna yang sama menerima → tesnya peka terhadap filter
+    await prisma.user.update({ where: { id: sysId }, data: { isSystem: false } });
+    await submitted();
+    expect(await recipients("invoice.submitted")).toContain(sysId);
+  });
+
   it("dikembalikan → pembuat draft (bukan pelaku); diterbitkan → pembuat; Finance menerbitkan draft miliknya sendiri → tidak ada notifikasi", async () => {
     for (const a of [fx.admin, fx.finance, fx.staff, fx.staff2]) await device(a.userId);
     const id = await submitted();
@@ -168,6 +181,51 @@ describe("penerima ditentukan IZIN + pilihan pengguna + ada perangkat", () => {
 
     for (let i = 0; i < 12; i++) await beginLogin({ email: "tidak.ada@test.local", password: TEST_PASSWORD }, meta).catch(() => null);
     expect(await rows({ category: "security.lockout" })).toHaveLength(1);
+  });
+});
+
+describe("kategori pengecualian integrasi (integration.exception)", () => {
+  const exception = (dedupeKey: string) => ({ category: "integration.exception" as const, title: "Pengecualian integrasi baru", body: "Buku periode sudah ditutup — pesanan 9b1f2c1e", url: "/integration-exceptions?status=OPEN", tag: "integration-exceptions", dedupeKey });
+
+  it("penerima = Administrator + Finance Manager saja (izin integration:exceptions): bukan Staf, bukan pengguna sistem integrasi", async () => {
+    const { client } = await createApiClient(fx.admin, { name: "Web utama", scopes: ["participant-payments:write"] });
+    const sysId = (await prisma.apiClient.findUniqueOrThrow({ where: { id: client.id } })).systemUserId!;
+    for (const id of [fx.admin.userId, fx.finance.userId, fx.staff.userId, fx.staff2.userId, sysId]) await device(id);
+    expect(await queueNotification(prisma, exception("integration.exception:e1:1"))).toBe(2);
+    expect(await recipients("integration.exception")).toEqual(ids(fx.admin, fx.finance));
+    const n = (await rows({ category: "integration.exception" }))[0]!;
+    expect(n).toMatchObject({ title: "Pengecualian integrasi baru", url: "/integration-exceptions?status=OPEN", tag: "integration-exceptions" });
+    expect(`${n.title} ${n.body}`).not.toMatch(/Rp|Budi|@/); // tanpa nama, email, atau nominal
+  });
+
+  it("kunci dedupe per percobaan: pengiriman ulang kunci yang sama tidak ganda; percobaan berikutnya (kunci baru) tetap diantrekan", async () => {
+    await device(fx.finance.userId);
+    expect(await queueNotification(prisma, exception("integration.exception:e1:1"))).toBe(1);
+    expect(await queueNotification(prisma, exception("integration.exception:e1:1"))).toBe(0);
+    expect(await queueNotification(prisma, exception("integration.exception:e1:2"))).toBe(1);
+    expect(await rows({ category: "integration.exception" })).toHaveLength(2);
+  });
+
+  it("pilihan kategori: tampil di pengaturan Finance & Administrator, tidak untuk Staf (set → 403); mematikannya menghentikan antrean untuk pengguna itu saja", async () => {
+    for (const a of [fx.finance, fx.admin]) {
+      const c = (await getNotificationSettings(a)).categories.find((x) => x.id === "integration.exception");
+      expect(c).toMatchObject({ label: "Pengecualian integrasi baru", enabled: true });
+    }
+    expect((await getNotificationSettings(fx.staff)).categories.map((c) => c.id)).not.toContain("integration.exception");
+    expect((await err(setNotificationPreference(fx.staff, { category: "integration.exception", enabled: false }))).status).toBe(403);
+
+    await device(fx.admin.userId); await device(fx.finance.userId);
+    await setNotificationPreference(fx.finance, { category: "integration.exception", enabled: false });
+    await queueNotification(prisma, exception("integration.exception:e2:1"));
+    expect(await recipients("integration.exception")).toEqual([fx.admin.userId]);
+  });
+
+  it("terkirim ke perangkat lewat pengirim latar belakang dengan tautan ke daftar OPEN", async () => {
+    await device(fx.finance.userId);
+    await queueNotification(prisma, exception("integration.exception:e3:1"));
+    expect(await drainOutbox()).toMatchObject({ claimed: 1, sent: 1 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.payload).toMatchObject({ t: "Pengecualian integrasi baru", u: "/integration-exceptions?status=OPEN", g: "integration-exceptions" });
   });
 });
 

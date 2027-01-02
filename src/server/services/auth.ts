@@ -81,7 +81,8 @@ export async function beginLogin(input: { email: string; password: string }, met
     });
   }
 
-  const user = await prisma.user.findUnique({ where: { email } });
+  // Pengguna sistem (kredensial integrasi) tidak pernah dapat masuk dan diperlakukan seperti email tak dikenal: tanpa jejak "login gagal" untuk akun itu.
+  const user = await prisma.user.findFirst({ where: { email, isSystem: false } });
   // Selalu jalankan verifikasi (hash dummy bila user tidak ada) agar waktu respons seragam.
   const ok = await verifyPassword(input.password, user?.passwordHash ?? (await dummyHash()));
 
@@ -128,7 +129,7 @@ const EXPIRED = "Sesi verifikasi berakhir. Silakan masuk ulang.";
 /** Langkah 2: tantangan + kode TOTP / kode pemulihan → sesi. Sekali pakai, ≤ 5 percobaan per tantangan, plus batas per pengguna. */
 export async function verifyLoginChallenge(input: { challenge: string; code: string }, meta: RequestMeta): Promise<SessionLogin> {
   const ch = await prisma.loginChallenge.findUnique({ where: { tokenHash: sha256(input.challenge) }, include: { user: true } });
-  if (!ch || ch.consumedAt || ch.expiresAt.getTime() <= Date.now() || ch.attempts >= CHALLENGE_MAX_ATTEMPTS || !ch.user.isActive || !ch.user.twoFactorEnabled) {
+  if (!ch || ch.consumedAt || ch.expiresAt.getTime() <= Date.now() || ch.attempts >= CHALLENGE_MAX_ATTEMPTS || !ch.user.isActive || ch.user.isSystem || !ch.user.twoFactorEnabled) {
     throw Errors.unauthenticated(EXPIRED);
   }
   await assertTwoFactorNotBlocked(ch.userId);

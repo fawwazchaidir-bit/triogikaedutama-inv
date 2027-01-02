@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
 export const metadata: Metadata = { title: "Pelanggan" };
 export const dynamic = "force-dynamic";
 
-const schema = z.object({ q: z.string().max(100).optional(), status: z.enum(["active", "archived", "all"]).optional(), page: z.coerce.number().int().min(1).optional() });
+const schema = z.object({ q: z.string().max(100).optional(), status: z.enum(["active", "archived", "all"]).optional(), source: z.enum(["manual", "web", "all"]).optional(), page: z.coerce.number().int().min(1).optional() });
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requirePagePermission("customer:view");
@@ -28,9 +28,12 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         <FilterField label="Status">
           <select name="status" defaultValue={f.status ?? "active"} className={filterInput}><option value="active">Aktif</option><option value="archived">Diarsipkan</option><option value="all">Semua</option></select>
         </FilterField>
+        <FilterField label="Sumber">
+          <select name="source" defaultValue={f.source ?? "manual"} className={filterInput} data-testid="customer-source"><option value="manual">Manual</option><option value="web">Web utama</option><option value="all">Semua</option></select>
+        </FilterField>
       </FilterBar>
       <Card>
-        <CustomersManager items={list.items} emptyHint={f.q ? "Tidak ada pelanggan yang cocok dengan pencarian." : undefined}
+        <CustomersManager items={list.items} emptyHint={f.q ? "Tidak ada pelanggan yang cocok dengan pencarian." : f.source === "web" ? "Belum ada peserta dari web utama." : undefined}
           can={{ create: can(user.role, "customer:create"), update: can(user.role, "customer:update"), archive: can(user.role, "customer:archive") }} />
         <Pagination page={list.page} pageCount={list.pageCount} total={list.total} hrefFor={(p) => `/customers${buildQuery({ ...f, page: p })}`} />
       </Card>

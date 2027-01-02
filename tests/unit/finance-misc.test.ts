@@ -169,7 +169,7 @@ describe("matriks hak akses (least privilege)", () => {
       expect(can("STAFF", p), p).toBe(true);
     }
   });
-  it("beda Staf Administrasi Keuangan dengan Finance Manager: hanya approval/koreksi/finalisasi/jurnal/tutup buku/entri kas non-penerimaan/dashboard; staf menambah pengajuan invoice & melihat pengeluaran sendiri", () => {
+  it("beda Staf Administrasi Keuangan dengan Finance Manager: hanya approval/koreksi/finalisasi/jurnal/tutup buku/entri kas non-penerimaan/dashboard/pengecualian integrasi; staf menambah pengajuan invoice & melihat pengeluaran sendiri", () => {
     const f = ROLE_PERMISSIONS.FINANCE, st = ROLE_PERMISSIONS.STAFF;
     expect([...f].filter((p) => !st.has(p)).sort()).toEqual([
       "accrual:open", // buku akrual WP-09: wizard & kunci saldo awal akrual
@@ -177,7 +177,9 @@ describe("matriks hak akses (least privilege)", () => {
       "bill:approve", // buku akrual WP-07 (docs/RENCANA-AKRUAL.md §7): setujui/tolak/batalkan tagihan pemasok (maker ≠ checker)
       "books:lock", "cash:record",
       "creditnote:approve", // buku akrual WP-05 (docs/RENCANA-AKRUAL.md §7): setujui & terbitkan / kembalikan / batalkan nota kredit
-      "dashboard:view", "expense:approve", "expense:void", "invoice:approve", "invoice:cancel", "journal:record", "payment:reverse",
+      "dashboard:view", "expense:approve", "expense:void", "integration:exceptions",
+      "integration:settlement", // R7-C2 (#113): impor laporan settlement Midtrans — Administrator (pelaksana) & Finance Manager (cadangan, #117); bukan Staf
+      "invoice:approve", "invoice:cancel", "journal:record", "payment:reverse",
       "revenue:reschedule", // buku akrual WP-03 (docs/RENCANA-AKRUAL.md §7): ubah jadwal program & bendera produk "diakui saat terbit"
     ]);
     expect([...st].filter((p) => !f.has(p)).sort()).toEqual(["expense:view_own", "invoice:submit"]);
@@ -200,8 +202,8 @@ describe("matriks hak akses (least privilege)", () => {
   });
   it("menu sidebar sesuai peran (staf: seperti Finance Manager tanpa Dashboard — halaman keuangan hanya-baca)", () => {
     const labels = (r: "ADMIN" | "FINANCE" | "STAFF") => visibleNav(r).map((i) => i.label);
-    expect(labels("ADMIN")).toEqual(["Dashboard", "Invoice", "Pembayaran", "Pelanggan", "Produk & Layanan", "Pengeluaran", "Kas & Bank", "Jurnal", "Rekonsiliasi", "Laporan", "Laporan Keuangan", "Pajak", "Tutup Buku", "Audit Log", "Pengaturan"]);
-    expect(labels("FINANCE")).toEqual(["Dashboard", "Invoice", "Pembayaran", "Pelanggan", "Produk & Layanan", "Pengeluaran", "Kas & Bank", "Jurnal", "Rekonsiliasi", "Laporan", "Laporan Keuangan", "Pajak", "Tutup Buku", "Pengaturan"]);
+    expect(labels("ADMIN")).toEqual(["Dashboard", "Invoice", "Pembayaran", "Pelanggan", "Produk & Layanan", "Pengeluaran", "Kas & Bank", "Jurnal", "Rekonsiliasi", "Laporan", "Laporan Keuangan", "Pajak", "Tutup Buku", "Pengecualian integrasi", "Pencocokan settlement", "Audit Log", "Pengaturan"]);
+    expect(labels("FINANCE")).toEqual(["Dashboard", "Invoice", "Pembayaran", "Pelanggan", "Produk & Layanan", "Pengeluaran", "Kas & Bank", "Jurnal", "Rekonsiliasi", "Laporan", "Laporan Keuangan", "Pajak", "Tutup Buku", "Pengecualian integrasi", "Pencocokan settlement", "Pengaturan"]);
     expect(labels("STAFF")).toEqual(["Invoice", "Pembayaran", "Pelanggan", "Produk & Layanan", "Pengeluaran", "Kas & Bank", "Jurnal", "Rekonsiliasi", "Laporan", "Laporan Keuangan", "Pajak", "Tutup Buku", "Pengaturan"]);
   });
   it("tanpa role = tanpa izin", () => {

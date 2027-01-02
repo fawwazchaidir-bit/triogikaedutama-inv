@@ -14,6 +14,7 @@ import { api, ApiClientError, errorMessage } from "@/lib/api-client";
 import { DEFAULT_DESCRIPTION_TEMPLATE, findUnknownPlaceholders, renderDescription } from "@/lib/finance/description-template";
 import { formatRupiah } from "@/lib/finance/money";
 import type { ProductDto, RevenueRecognitionValue, TaxConfigDto } from "@/lib/types";
+import { WEB_CODE_LOCKED_MESSAGE } from "@/lib/integration/web-product";
 
 type Form = { code: string; name: string; category: string; fieldOfTraining: string; schemeName: string; descriptionTemplate: string; unit: string; defaultPrice: number | null; taxConfigId: string; isActive: boolean; revenueRecognition: RevenueRecognitionValue };
 const blank: Form = { code: "", name: "", category: "", fieldOfTraining: "", schemeName: "", descriptionTemplate: DEFAULT_DESCRIPTION_TEMPLATE, unit: "Pax", defaultPrice: null, taxConfigId: "", isActive: true, revenueRecognition: "PROGRAM" };
@@ -23,7 +24,7 @@ const UNITS = ["Pax", "Orang", "Paket", "Hari", "Unit", "Sesi", "Jam"];
 export function ProductsManager({ items, taxes, canManage, canRecognition }: { items: ProductDto[]; taxes: TaxConfigDto[]; canManage: boolean; canRecognition: boolean }) {
   const router = useRouter();
   const toast = useToast();
-  const [editing, setEditing] = useState<null | { id: string | null; form: Form }>(null);
+  const [editing, setEditing] = useState<null | { id: string | null; form: Form; codeLocked: boolean }>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fe, setFe] = useState<Record<string, string>>({});
@@ -49,7 +50,7 @@ export function ProductsManager({ items, taxes, canManage, canRecognition }: { i
 
   return (
     <>
-      {canManage && <div className="flex justify-end p-4 pb-0"><Button variant="primary" onClick={() => { setError(null); setFe({}); setEditing({ id: null, form: blank }); }}><Plus className="size-4" />Tambah produk</Button></div>}
+      {canManage && <div className="flex justify-end p-4 pb-0"><Button variant="primary" onClick={() => { setError(null); setFe({}); setEditing({ id: null, form: blank, codeLocked: false }); }}><Plus className="size-4" />Tambah produk</Button></div>}
       {items.length === 0 ? <EmptyState title="Belum ada produk" description="Tambahkan produk/layanan agar deskripsi dan harga terisi otomatis di invoice." /> : (
       <TableWrap>
         <Table>
@@ -61,8 +62,8 @@ export function ProductsManager({ items, taxes, canManage, canRecognition }: { i
                 <Td><span className="font-medium">{p.name}</span>{p.category && <span className="block text-xs text-muted">{p.category}</span>}</Td>
                 <Td>{[p.fieldOfTraining, p.schemeName].filter(Boolean).join(" · ") || "—"}</Td>
                 <Td>{p.unit}</Td><Td align="right">{formatRupiah(p.defaultPrice, "PLAIN")}</Td><Td>{taxName(p.taxConfigId)}</Td>
-                <Td>{p.isActive ? <Badge tone="green">Aktif</Badge> : <Badge>Diarsipkan</Badge>}{p.revenueRecognition === "AT_ISSUE" && <Badge tone="blue" className="ml-1">Diakui saat terbit</Badge>}</Td>
-                {canManage && <Td align="right"><Button size="sm" onClick={() => { setError(null); setFe({}); setEditing({ id: p.id, form: fromDto(p) }); }}>Edit</Button></Td>}
+                <Td>{p.isActive ? <Badge tone="green">Aktif</Badge> : <Badge>Diarsipkan</Badge>}{p.revenueRecognition === "AT_ISSUE" && <Badge tone="blue" className="ml-1">Diakui saat terbit</Badge>}{p.systemManaged && <span title={WEB_CODE_LOCKED_MESSAGE}><Badge tone="blue" className="ml-1">Dari web utama</Badge></span>}</Td>
+                {canManage && <Td align="right"><Button size="sm" onClick={() => { setError(null); setFe({}); setEditing({ id: p.id, form: fromDto(p), codeLocked: p.systemManaged }); }}>Edit</Button></Td>}
               </tr>
             ))}
           </tbody>
@@ -76,7 +77,8 @@ export function ProductsManager({ items, taxes, canManage, canRecognition }: { i
         {f && (
           <div className="grid gap-4 sm:grid-cols-2">
             {error && <div className="sm:col-span-2"><Notice tone="danger">{error}</Notice></div>}
-            <TextField label="Kode produk" required value={f.code} onChange={(e) => set({ code: e.target.value.toUpperCase() })} error={fe.code} hint="Unik, mis. DEMI-CHEF" />
+            <TextField label="Kode produk" required value={f.code} onChange={(e) => set({ code: e.target.value.toUpperCase() })} error={fe.code} disabled={editing?.codeLocked}
+              hint={editing?.codeLocked ? "Dibuat otomatis oleh integrasi web utama: kode tidak dapat diubah (atribut lain tetap dapat diubah)." : "Unik, mis. DEMI-CHEF. Awalan WEB- dicadangkan untuk produk otomatis dari web utama."} />
             <TextField label="Nama produk / layanan" required value={f.name} onChange={(e) => set({ name: e.target.value })} error={fe.name} />
             <TextField label="Kategori layanan" value={f.category} onChange={(e) => set({ category: e.target.value })} error={fe.category} />
             <TextField label="Bidang pelatihan" value={f.fieldOfTraining} onChange={(e) => set({ fieldOfTraining: e.target.value })} error={fe.fieldOfTraining} />

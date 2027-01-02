@@ -21,9 +21,19 @@ Katalog yang dipilih saat membuat invoice. Memilih produk mengisi **satuan, harg
 
 Produk langsung tersedia di pilihan baris saat membuat invoice. Penambahan dan perubahan produk **tercatat di audit log** atas nama pembuatnya.
 
+> **Awalan kode `WEB-` dicadangkan.** Kode berawalan `WEB-` (mis. `WEB-17`) hanya dibuat otomatis oleh integrasi website — satu produk per program yang dijual online. Anda **tidak dapat** menambah produk berawalan itu atau mengganti kode produk lain menjadi berawalan itu; sistem menolaknya dengan pesan "Awalan kode WEB- dicadangkan …". Pilih awalan lain untuk produk buatan sendiri.
+
 ## Mengubah atau menonaktifkan produk
 
-Klik **Edit** pada baris produk. Anda dapat mengubah harga, deskripsi, pajak, dan status aktif. **Perubahan harga tidak mengubah invoice yang sudah dibuat**: invoice menyimpan salinan (snapshot) barisnya sendiri. Produk yang tidak dipakai lagi sebaiknya dinonaktifkan (muncul di filter *Diarsipkan*), bukan dihapus.
+Klik **Edit** pada baris produk. Anda dapat mengubah harga, deskripsi, pajak, dan status aktif.
+
+**Produk dari web utama** (kode `WEB-<angka>`, bertanda **Dari web utama**) dibuat otomatis oleh integrasi website. Kodenya **terkunci** dan tidak dapat diganti — kode itulah yang mengaitkan program website dengan produk ini. Atribut lain tetap dapat diubah sesuai wewenang Anda. Nama dan harga produk web juga ikut diperbarui otomatis bila website mengubahnya.
+
+<!--role:FINANCE,ADMIN-->
+Bagi Administrator dan Finance Manager, atribut yang terpenting pada produk web adalah **Pengakuan pendapatan** — mis. menandai program belajar mandiri sebagai "diakui saat terbit" (langkahnya di Bab {{ref:29.4}}). Kode produk tetap terkunci saat Anda melakukannya.
+<!--/role-->
+
+**Perubahan harga tidak mengubah invoice yang sudah dibuat**: invoice menyimpan salinan (snapshot) barisnya sendiri. Produk yang tidak dipakai lagi sebaiknya dinonaktifkan (muncul di filter *Diarsipkan*), bukan dihapus.
 
 <!--role:FINANCE-->
 ## Tampilan Finance Manager

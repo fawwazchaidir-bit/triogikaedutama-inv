@@ -1,7 +1,7 @@
 import "server-only";
 import { renderToBuffer } from "@react-pdf/renderer";
 import type { Actor } from "../actor";
-import { loadInvoiceDocument, type InvoiceDocument } from "./document-data";
+import { loadInvoiceDocument, loadInvoiceDocumentSystem, type InvoiceDocument } from "./document-data";
 import { InvoicePdf } from "./InvoicePdf";
 import { ReportPdf } from "./ReportPdf";
 import { CreditNotePdf } from "./CreditNotePdf";
@@ -12,6 +12,16 @@ import { formatDateTime } from "@/lib/format";
 
 export async function renderInvoicePdf(actor: Actor, invoiceId: string): Promise<{ buffer: Buffer; doc: InvoiceDocument }> {
   const doc = await loadInvoiceDocument(actor, invoiceId);
+  const buffer = await renderToBuffer(<InvoicePdf data={doc.data} />);
+  return { buffer, doc };
+}
+
+/**
+ * PDF invoice untuk jalur SISTEM (integrasi mesin-ke-mesin) — TANPA Actor: pemanggil sudah memastikan kredensial mesin terautentikasi dan ber-scope.
+ * Dokumen identik dengan yang dilihat pengguna manusia (judul INVOICE/KWITANSI, watermark, ledger terkini saat dibuat).
+ */
+export async function renderInvoicePdfSystem(invoiceId: string): Promise<{ buffer: Buffer; doc: InvoiceDocument }> {
+  const doc = await loadInvoiceDocumentSystem(invoiceId);
   const buffer = await renderToBuffer(<InvoicePdf data={doc.data} />);
   return { buffer, doc };
 }

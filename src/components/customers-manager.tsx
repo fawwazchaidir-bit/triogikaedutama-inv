@@ -81,7 +81,7 @@ export function CustomersManager({ items, can, emptyHint }: { items: CustomerSum
           <tbody>
             {items.map((c) => (
               <tr key={c.id} className="hover:bg-canvas/60">
-                <Td><Link href={`/customers/${c.id}`} className="font-semibold hover:text-brand-700 hover:underline">{c.name}</Link><span className="block text-xs text-muted">{[c.city, c.npwp && `NPWP ${c.npwp}`].filter(Boolean).join(" · ")}</span></Td>
+                <Td><Link href={`/customers/${c.id}`} className="font-semibold hover:text-brand-700 hover:underline">{c.name}</Link>{c.source === "web" && <span className="ml-2 align-middle" data-testid="customer-web-badge"><Badge tone="blue">Web</Badge></span>}<span className="block text-xs text-muted">{[c.city, c.npwp && `NPWP ${c.npwp}`].filter(Boolean).join(" · ")}</span></Td>
                 <Td>{c.contactName ?? "—"}<span className="block text-xs text-muted">{[c.phone, c.email].filter(Boolean).join(" · ")}</span></Td>
                 <Td align="right">{c.invoiceCount}</Td>
                 <Td align="right">{formatRupiah(c.invoicedAmount, "PLAIN")}</Td>

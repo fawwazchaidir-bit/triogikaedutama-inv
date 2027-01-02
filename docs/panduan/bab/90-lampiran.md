@@ -84,6 +84,7 @@ Contoh satu siklus lengkap. **SAK** = Staf Administrasi Keuangan, **Anda** = Fin
 | Pembayaran lama tanpa akun / rekening diragukan | Anda **kaitkan/konfirmasi** dengan bukti — Bab {{ref:8.8}} |
 | Rekonsiliasi final tapi ada koreksi | Anda **buka kembali** (periode terakhir) |
 | Bulan sudah ditutup | Anda **buka kembali** periode terakhir, atau koreksi bertanggal hari ini |
+| Pembayaran peserta dari website ditolak (butir di lonceng: *pengecualian integrasi*) | Perbaiki penyebabnya lalu **Proses ulang**, atau **Tandai selesai** beserta alasan — Bab {{ref:29}} |
 <!--/role-->
 <!--role:ADMIN-->
 Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Administrator **menyiapkan dan menjaga** fondasinya. Ringkasnya:
@@ -95,7 +96,7 @@ Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Adm
 | 3 | Isi identitas lembaga, logo, cap, tanda tangan, rekening bank, format nomor | Administrator | {{ref:17}} |
 | 4 | Siapkan bagan akun, akun kas/bank, dan **saldo awal** | Administrator | {{ref:18}} |
 | 5 | Atur profil pajak (PKP, rezim, tarif) | Administrator | {{ref:19}} |
-| 6 | (Bila ada) buat kredensial integrasi untuk website/Portal | Administrator | {{ref:20}} |
+| 6 | (Bila ada) siapkan penerimaan pembayaran peserta dari website — akun "Midtrans (dalam penyelesaian)", penomoran terkonfirmasi, logo/cap/tanda tangan tersimpan — lalu buat kredensial integrasi, akun penerima, dan tanggal go-live | Administrator | {{ref:20.6}} |
 | 7 | Siklus bulanan: invoice → pembayaran → pengeluaran → rekonsiliasi → laporan → tutup buku | Staf Administrasi Keuangan + Finance Manager | {{ref:22}} |
 | 8 | Pantau audit log, "Foto berubah!", "KAS TIDAK COCOK", dan keamanan akun | Administrator | {{ref:21}} |
 
@@ -109,6 +110,7 @@ Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Adm
 | Salah saldo awal / akun kas baru | Pengaturan → Keuangan (sebelum ada transaksi atau pada periode yang belum ditutup) |
 | Format nomor invoice perlu diubah | Pengaturan → Penomoran invoice |
 | Kredensial integrasi bocor | Pengaturan → Integrasi → **Cabut** / rotasi rahasia |
+| Pembayaran peserta dari website ditolak (akun penerima, go-live, penomoran, atau saldo awal akun belum benar) | Perbaiki di Pengaturan → Integrasi / Penomoran / Keuangan, lalu **Proses ulang** di Pengecualian integrasi (Bab {{ref:29}}) |
 | "Foto berubah!" atau "KAS TIDAK COCOK" | Periksa Audit Log segera; jangan menutup buku sebelum jelas |
 <!--/role-->
 
@@ -126,7 +128,7 @@ Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Adm
 <!--role:FINANCE-->
 | Kapan | Kegiatan |
 |---|---|
-| **Harian** | Lonceng, pop-up notifikasi desktop & Dashboard. Verifikasi/terbitkan atau kembalikan invoice. Setujui/tolak pengeluaran & penerimaan lain. |
+| **Harian** | Lonceng, pop-up notifikasi desktop & Dashboard. Verifikasi/terbitkan atau kembalikan invoice. Setujui/tolak pengeluaran & penerimaan lain. Tangani **Pengecualian integrasi** bila ada (pembayaran peserta dari website yang ditolak). |
 | **Mingguan** | Tinjau piutang & jatuh tempo; evaluasi arus kas; cek pengajuan yang tertunda; tinjau *Pembalikan perlu klasifikasi* dan *Pemeriksaan pembayaran* bila ada. |
 | **Bulanan** | Finalisasi rekonsiliasi. Jurnal penyesuaian. Setoran pajak. Periksa Laba Rugi, Arus Kas, Neraca (arus kas = neraca). **Tutup buku**. |
 | **Tahunan** | Masukan tahun PPh badan bersama akuntan; cetak laporan tahunan (PDF/Excel). |
@@ -137,7 +139,7 @@ Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Adm
 | **Harian** | Tangani permintaan reset password/2FA. Periksa lonceng, pop-up *Akun terkunci*, dan peringatan sistem ("Foto berubah!", "KAS TIDAK COCOK"). |
 | **Mingguan** | Tinjau Audit Log: login gagal berulang, perubahan peran, reset 2FA, perubahan pengaturan. Pastikan tidak ada akun yang tidak seharusnya aktif. |
 | **Bulanan** | Pastikan bulan yang sudah selesai ditutup Finance Manager. Tinjau daftar pengguna (peran masih sesuai, akun mantan karyawan nonaktif). Uji bahwa cadangan basis data dapat dipulihkan (lihat runbook staging/produksi). |
-| **Berkala** | Putar rahasia integrasi sesuai kebijakan. Pastikan ada minimal **dua** Administrator dan semua Administrator & Finance Manager memakai 2FA dengan kode pemulihan tersimpan. Tinjau profil pajak bila ada perubahan regulasi. |
+| **Berkala** | Putar rahasia integrasi sesuai kebijakan; pastikan checklist kesiapan penerimaan pembayaran peserta (Pengaturan → Integrasi) tetap hijau. Pastikan ada minimal **dua** Administrator dan semua Administrator & Finance Manager memakai 2FA dengan kode pemulihan tersimpan. Tinjau profil pajak bila ada perubahan regulasi. |
 <!--/role-->
 
 ---
@@ -187,11 +189,12 @@ Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Adm
 | Pengaturan: lihat | ✔ | ✔ | ✔ |
 | Pengaturan: ubah (perusahaan, rekening, penomoran, pajak), bagan akun, akun kas & saldo awal | ✘ | ✘ | ✔ |
 | Pengguna (tambah, peran, reset password/2FA, nonaktifkan) | ✘ | ✘ | ✔ |
-| Integrasi (kredensial mesin-ke-mesin) | ✘ | ✘ | ✔ |
+| Integrasi (kredensial mesin-ke-mesin; akun penerima & go-live) | ✘ | ✘ | ✔ |
+| Pengecualian integrasi: lihat, **Proses ulang**, **Tandai selesai** | ✘ | ✔ | ✔ |
 | Audit log | ✘ | ✘ | ✔ |
 | 2FA | sukarela | **wajib** | **wajib** |
 | Notifikasi desktop: aktifkan di perangkat sendiri, pilih jenis | ✔ | ✔ | ✔ |
-| Jenis notifikasi yang tersedia | dikembalikan/terbit, disetujui/ditolak, jatuh tempo | invoice menunggu verifikasi, pengeluaran menunggu persetujuan, jatuh tempo | semua jenis + akun terkunci |
+| Jenis notifikasi yang tersedia | dikembalikan/terbit, disetujui/ditolak, jatuh tempo | invoice menunggu verifikasi, pengeluaran menunggu persetujuan, pengecualian integrasi, jatuh tempo | semua jenis + akun terkunci |
 | Mengaktifkan fitur di server (kunci VAPID) | ✘ | ✘ | ✔ (di server) |
 
 > Sumber kebenaran: matriks ini mengikuti `src/lib/permissions.ts`. Bila ada perbedaan antara panduan dan layar, layar (pengaturan terbaru) yang benar; laporkan agar panduan diperbarui.
@@ -217,6 +220,11 @@ Siklus operasional dilakukan Staf Administrasi Keuangan dan Finance Manager; Adm
 | Pembayaran ditolak: melebihi sisa | Nominal > sisa tagihan | Isi sesuai sisa yang tertera |
 | “Pembayaran serupa sudah tercatat” | Ada pembayaran aktif yang mirip pada invoice yang sama | Periksa lewat **Lihat pembayaran sebelumnya**; bila sama, batalkan; bila memang terpisah, pilih “Tetap catat…” dan isi alasan |
 | “ID permintaan ini sudah dipakai untuk pembayaran lain” | Isian diubah setelah pengiriman yang terputus (mungkin sudah tersimpan) | Periksa daftar pembayaran invoice; bila belum ada, tutup dialog dan catat ulang dari awal |
+| “Akun penampung "…": hanya kategori 4-2100 (uang masuk) atau 6-1800 (uang keluar) untuk selisih pencairan (keputusan CEO #145). Pilih kategori itu, atau pilih akun kas/bank lain.” (di bawah *Kategori*; di bawah *Dibayar dari* / *Akun kas/bank* tampil pesan pendamping: “"…" adalah akun penampung payment gateway: entri manual hanya untuk selisih pencairan (4-2100 masuk / 6-1800 keluar; keputusan CEO #145). Pilih akun kas/bank lain, atau catat uang antar-rekening lewat Transfer.”) | Entri kas (pengeluaran, penerimaan, setoran pajak, pembayaran tagihan pemasok, atau entri dari mutasi bank) dicatat pada akun Midtrans ("Midtrans (dalam penyelesaian)", akun penampung payment gateway) dengan kategori selain 4-2100 (masuk) atau 6-1800 (keluar) | Pilih kategori selisih pencairan (4-2100 uang masuk; 6-1800 uang keluar), atau pilih rekening bank/kas yang sebenarnya menerima atau membayar. Uang antar-rekening dicatat lewat **Transfer**, bukan entri kas. Salah catat: minta Finance Manager membalikkan entri itu, lalu catat ulang pada kategori yang benar (Koreksi kategori pada akun ini ditolak) |
+| “Pada akun penampung 6-1800 hanya untuk uang keluar (keputusan CEO #145).” (di bawah *Arah*; 4-2100 hanya untuk uang masuk) | Kategori selisih pencairan dipilih dengan arah terbalik pada akun Midtrans | Samakan arah: 4-2100 = masuk (selisih lebih), 6-1800 = keluar (selisih kurang) |
+| “"…" adalah akun penampung payment gateway: hanya invoice asal website yang boleh dicatat pembayarannya ke sini (keputusan CEO #145). Pilih rekening bank tempat uang benar-benar masuk.” (di bawah *Diterima di*) | Pembayaran manual pada invoice yang dibuat di sistem ini dicatat ke akun Midtrans; akun itu hanya untuk invoice asal website | Pilih rekening bank atau kas tempat uang benar-benar masuk. Pelunasan manual peserta **website** pada invoice pesanannya tetap boleh ke akun Midtrans |
+| “"…" adalah akun penampung payment gateway: refund invoice yang dibuat di sistem ini tidak boleh dibayar dari sini (keputusan CEO #155, melengkapi #145). Pilih akun asal pembayaran ("…") atau rekening lain yang benar-benar mengeluarkan uang.” (di bawah *Dibayar dari* pada dialog Refund; bila akun asal pembayaran tidak diketahui, kalimat terakhirnya: “Pilih rekening kas/bank yang benar-benar mengeluarkan uang.”) | Refund invoice yang dibuat di sistem ini dibayar keluar dari akun Midtrans; refund dari akun itu hanya untuk invoice asal website (mis. refund peserta web yang dipotong Midtrans) | Ganti *Dibayar dari* dengan akun asal pembayaran atau rekening bank/kas lain yang benar-benar mengeluarkan uang, lalu **Simpan** lagi; tidak ada refund yang tersimpan sebelumnya. Refund invoice **website** dari akun Midtrans tetap boleh; refund **PPh saja**, Batalkan refund, dan pembalikan pembayaran tidak terkena |
+| “Akun "…" adalah akun penampung payment gateway (keputusan CEO #108): Down Payment (DP) yang dibukukan saat invoice diterbitkan hanya boleh pada invoice asal website … Ganti akun penerima DP pada draft invoice: staf lewat Edit draft; bila invoice sedang diajukan, Finance Manager memakai Kembalikan ke staff agar staf menggantinya.” (di dalam dialog **Ajukan untuk verifikasi** atau **Setujui & terbitkan invoice**, atau toast saat menyimpan dan mengajukan; tanpa pesan di bawah kolom DP) | *Diterima di* pada DP draft invoice adalah akun Midtrans, padahal invoicenya dibuat di sistem ini | Staf: **Edit draft**, ganti akun penerima DP ke rekening bank tempat uang benar-benar masuk, lalu ajukan lagi. Finance Manager: **Kembalikan ke staff** agar staf menggantinya. Invoice tetap draft dan nomornya belum terpakai |
 | Tombol **Aktifkan notifikasi desktop** nonaktif | Izin notifikasi diblokir di peramban, peramban tidak mendukung, alamat bukan HTTPS, atau fitur belum aktif di server | Ikon gembok → Pengaturan situs → Notifikasi → Izinkan, muat ulang; pakai Chrome/Edge/Firefox/Safari terbaru lewat HTTPS; bila halaman menyebut “belum diaktifkan di server”, minta Administrator |
 | “Layanan push peramban ini tidak dikenali” | Peramban memakai layanan push yang tidak didukung | Pakai Chrome, Edge, Firefox, atau Safari |
 | “Layanan push belum menerima kiriman” (uji kirim) | Layanan push peramban sedang tidak dapat dihubungi dari server | Tunggu; server mencoba ulang otomatis. Bila tetap tidak muncul, matikan lalu aktifkan ulang di perangkat ini |
@@ -279,11 +287,47 @@ Khusus Finance Manager (pemeriksaan pembayaran lama dan pembalikan):
 
 | Pesan / gejala | Penyebab | Solusi |
 |---|---|---|
-| “Pengaitan ditahan: …” (Alokasikan) | Akun tujuan saldo awalnya sesudah tanggal pembayaran, periode sudah ditutup, rekonsiliasi FINAL memuat tanggal itu, akun nonaktif, atau sudah berakun | Tidak ada tombol timpa. Selesaikan lewat jalur resmi (buka kembali periode/rekonsiliasi, atau pilih akun tujuan lain), lalu ulangi |
+| “Pengaitan ditahan: …” (Alokasikan) | Akun tujuan saldo awalnya sesudah tanggal pembayaran, periode sudah ditutup, rekonsiliasi FINAL memuat tanggal itu, akun nonaktif, sudah berakun, atau — untuk pembayaran invoice yang dibuat di sistem ini — akun tujuan adalah akun penampung payment gateway (keputusan CEO #145; penahan `CLEARING_ACCOUNT_PAYMENT_NOT_WEB`) | Tidak ada tombol timpa. Selesaikan lewat jalur resmi (buka kembali periode/rekonsiliasi, atau pilih akun tujuan lain), lalu ulangi |
 | “Keadaan berubah sejak pratinjau …” | Bukti berubah (mis. rekening koran baru diimpor) atau rekan sudah mengaitkan | Muat ulang pratinjau, periksa lagi, lalu simpan |
 | “Butir ini sudah dikonfirmasi.” / “… tidak berlaku” | Konfirmasi yang sama sudah ada, atau jenisnya tidak cocok dengan keadaan pembayaran | Tidak ada tindakan; pilih jenis konfirmasi yang sesuai |
 | “Pembalikan ini tidak perlu diklasifikasikan …” | Pembayaran asalnya tidak mendahului saldo awal (buku menghitung keduanya), atau pembaliknya sendiri sebelum saldo awal | Tidak ada tindakan; bila angka harian menyimpang, bandingkan per tanggal dengan mutasi bank (alat diagnosa) |
 | “Perubahan dikunci: buku sudah ditutup / rekonsiliasi FINAL memuat tanggal pembalik” | Mengubah klasifikasi pada periode yang sudah dibekukan | Buka kembali periode atau rekonsiliasi lewat jalur resminya, lalu ulangi |
+<!--/role-->
+<!--role:FINANCE,ADMIN-->
+
+Khusus pembayaran peserta dari website (menu **Pengecualian integrasi**, Bab {{ref:29}}):
+
+| Pesan / gejala | Penyebab | Solusi |
+|---|---|---|
+| “Belum berhasil (BOOKS_CLOSED): Buku sudah ditutup sampai …” | Tanggal bayar peserta jatuh pada periode yang sudah ditutup | Buka kembali periode terakhir di Tutup Buku, klik **Proses ulang**, lalu tutup lagi; atau tangani manual dan **Tandai selesai** |
+| “… (NUMBERING_NOT_CONFIRMED): Nomor awal invoice belum dikonfirmasi …” | Administrator belum mengonfirmasi penomoran | Administrator: Pengaturan → Penomoran invoice; lalu **Proses ulang** |
+| “… (INVOICE_NUMBER_COLLISION): Nomor invoice berikutnya (…) sudah dipakai invoice lain …” | Nomor berikutnya menurut pengaturan penomoran sama dengan nomor invoice yang sudah ada (mis. penghitung mulai lagi dari 1 di pergantian tahun/bulan pada format tanpa tahun/bulan) | Administrator: Pengaturan → Penomoran invoice, naikkan nomor berikutnya atau ubah format; lalu **Proses ulang** |
+| “… (ACCOUNT_NOT_CONFIGURED): Akun penerima pembayaran … belum diatur / tidak aktif” | Kredensial belum punya akun penerima atau go-live, atau akunnya nonaktif | Administrator: Pengaturan → Integrasi (**Ubah**); lalu **Proses ulang** |
+| “… (ACCOUNT_NOT_CONFIGURED): Akun "…" bukan akun penampung payment gateway …” | Akun penerima kredensial adalah rekening bank/kas biasa; pembayaran website wajib masuk akun penampung (keputusan CEO #108) | Administrator: Pengaturan → Integrasi → *Akun penampung payment gateway* → **Tetapkan akun penampung** (hanya bila akunnya memang akun Midtrans dalam penyelesaian), atau pilih akun penampung di kredensial (**Ubah**); lalu **Proses ulang** |
+| “Akun "…" memakai akun bagan 1-1200 … yang juga dipakai akun kas/bank lain: … Saldo akun penampung akan bercampur …” (saat **Tetapkan akun penampung**, `409`) | Akun Midtrans dipetakan ke akun bagan yang sama dengan rekening bank/kas lain (aktif atau nonaktif); saldonya akan bercampur di buku besar dan neraca (keputusan CEO #108) | Administrator: buat **akun bagan aset lancar baru** (Pengaturan → Keuangan → Bagan akun; mis. `1-1210`, tanpa centang "Dapat dipilih pada pencatatan kas manual"), buat akun kas/bank baru yang memakainya (saldo awal 0), lalu tetapkan akun baru itu |
+| “Dipakai akun penampung payment gateway "…": saldo akan bercampur (keputusan CEO #108). Buat akun bagan aset lancar BARU lalu pilih akun itu.” (di bawah pilihan **Akun bagan akun**, saat **Simpan** akun kas/bank baru, `422`) | Akun bagan yang dipilih untuk akun kas/bank baru sudah dipakai akun penampung payment gateway (aktif atau nonaktif); saldonya akan bercampur di buku besar dan neraca (keputusan CEO #108) | Administrator: tambahkan **akun bagan aset lancar baru** (Pengaturan → Keuangan → Bagan akun; tanpa centang "Dapat dipilih pada pencatatan kas manual"), lalu pilih akun bagan itu untuk akun kas/bank yang baru |
+| “… (ACCOUNT_OPENING_DATE): Tanggal pembayaran … sama dengan atau sebelum saldo awal akun penerima …” | Saldo awal akun penerima bertanggal sama atau lebih akhir dari tanggal bayar | Administrator memeriksa tanggal saldo awal akun; koreksi bila keliru, lalu **Proses ulang** |
+| “… (OVERPAYMENT): Pembayaran … melebihi sisa tagihan [setelah nota kredit] …” | Nominal melebihi sisa invoice setelah nota kredit (mis. pembayaran ganda) | Refund atau penyesuaian manual; lalu **Tandai selesai** beserta alasan |
+| “… (PROGRAM_PERIOD_REQUIRED): Invoice bertanggal … wajib berperiode pelaksanaan program …” | Era buku akrual: pesanan tanpa jadwal yang dapat dipakai (kosong, satu tanggal, atau > 366 hari) dan produk belum "diakui saat terbit" | Website memperbaiki jadwal dan mengirim ulang; atau Administrator/Finance Manager menandai produk `WEB-<id>` "Bukan program — diakui saat invoice terbit" (Produk → Pengakuan pendapatan), lalu **Proses ulang** (Bab {{ref:29}}) |
+| “… (PROGRAM_PERIOD_INVALID): Jadwal program terbalik …” | Tanggal selesai sebelum tanggal mulai | Website memperbaiki jadwal dan mengirim ulang; atau **Tandai selesai** beserta alasan |
+| “… (SETTLED_BY_CREDIT_NOTE): Sisa tagihan invoice ini sudah habis oleh nota kredit …” | Nota kredit terbit menghabiskan sisa yang dapat dibayar | Finance Manager membatalkan nota kredit yang keliru lalu **Proses ulang**; bila benar, refund uang peserta lalu **Tandai selesai** |
+| “… (FRAUD_NOT_ACCEPTED): Status transaksi capture dengan fraudStatus … tidak dicatat” | Pembayaran kartu berstatus *capture* tetapi fraud status dari Midtrans bukan *accept* (atau tidak dikirim); uang belum pasti diterima (keputusan CEO #113) | Jangan dicatat manual dulu. Periksa di dasbor Midtrans; bila sudah disetujui, minta website mengirim ulang dengan status terbaru (barisnya menutup sendiri); bila ditolak/batal, **Tandai selesai** beserta alasan. **Proses ulang** tidak membantu |
+| “… (TAX_PROFILE_MISMATCH): Pengaturan perusahaan menandai lembaga sebagai PKP …” | Profil pajak perusahaan tercentang PKP, sedangkan invoice website diterbitkan tanpa PPN (keputusan CEO #110) | Administrator: Pajak → Ubah profil pajak; bila lembaga memang bukan PKP, hilangkan centang lalu **Proses ulang**. Bila sudah PKP: jangan ubah profil; tangani manual, **Tandai selesai**, dan minta keputusan baru |
+| “Kredensial integrasi … sudah dicabut, sehingga pembayaran ini tidak dapat diproses ulang …” | Kredensial pengirim sudah dicabut | **Tandai selesai** beserta alasan (catat manual dulu bila uang perlu dibukukan) |
+| “Pengecualian ini sudah diproses / ditandai selesai …” | Rekan lain sudah menanganinya | Muat ulang daftar; tidak ada tindakan |
+| “Pembayaran ini ternyata sudah tercatat sebelumnya; pengecualian ditutup” | Website sempat mengirim ulang dan berhasil | Tidak ada tindakan; pembayaran tidak dicatat dua kali |
+| “Isi permintaan yang tersimpan tidak lagi dapat dibaca …” | Data tersimpan tidak sesuai bentuk yang berlaku | Minta website mengirim ulang pembayaran itu, atau **Tandai selesai** beserta alasan |
+| “Belum dapat ditutup: Tidak ada pengecualian integrasi menunggu penanganan bertanggal ≤ akhir bulan (N pengecualian integrasi OPEN …)” | Masih ada pengecualian terbuka bertanggal bayar sampai akhir bulan yang ditutup (butir wajib, keputusan #123); tidak dapat diakui | Buka **Pengecualian integrasi**: **Proses ulang**, atau **Tandai selesai** beserta alasan; lalu tutup buku lagi |
+| “Akui peringatan berikut sebelum menutup: Tidak ada pembayaran web SELISIH atau belum dicocokkan > 2 hari yang belum ditinjau …” | Ada pembayaran web selisih / belum dicocokkan lebih dari 2 hari bertanggal bayar sampai akhir bulan yang belum diberi catatan tinjauan | Buka **Pencocokan settlement**, telusuri lalu beri **catatan tinjauan** (atau impor laporan terbaru); baru akui bila memang wajar |
+<!--/role-->
+
+<!--role:ADMIN-->
+
+Khusus Administrator (akun penampung payment gateway):
+
+| Pesan / gejala | Penyebab | Solusi |
+|---|---|---|
+| “Akun penampung payment gateway: saldo awal tidak dapat diubah (keputusan CEO #145). Kembalikan ke Rp …; nama, catatan, dan status aktif tetap boleh diubah.” (di bawah *Saldo awal*; untuk tanggal: “… tanggal saldo awal tidak dapat diubah … Kembalikan ke …”, di bawah *Tanggal saldo awal*) | Dialog *Edit akun kas/bank* menyimpan saldo awal atau tanggal saldo awal yang berbeda dari yang tersimpan pada akun Midtrans yang sudah ditetapkan sebagai akun penampung | Kembalikan isian ke nilai yang tertera; nama, catatan, default, dan status aktif tetap dapat disimpan. Bila saldo awal memang keliru: **Cabut penanda** lebih dulu (Pengaturan → Integrasi; ditolak selama kredensial aktif memakai akun itu; akun yang sudah berjejak tidak dapat ditetapkan ulang), putuskan bersama Finance Manager dan akuntan (Bab {{ref:18.2}}) |
 <!--/role-->
 
 ## FAQ
@@ -318,6 +362,14 @@ Khusus Finance Manager (pemeriksaan pembayaran lama dan pembalikan):
 **Mengapa pop-up notifikasi desktop tidak muncul?** Periksa berurutan: (1) halaman *Notifikasi desktop* menyatakan perangkat **Aktif**; (2) izin notifikasi situs di peramban = Izinkan; (3) mode "Jangan ganggu"/Fokus di Windows atau macOS tidak menyembunyikannya; (4) peramban masih berjalan; (5) klik **Kirim notifikasi uji**. Pop-up hanya pengingat — daftar pekerjaan yang pasti tetap ada di lonceng.
 
 **Apakah isi pop-up memuat nominal atau alasan?** Tidak. Isinya sengaja singkat (nama pelanggan/pengaju) karena lewat layanan push peramban; rincian dibuka di aplikasi setelah masuk.
+
+<!--role:FINANCE,ADMIN-->
+**Pembayaran peserta dari website tidak muncul sebagai invoice. Mengapa?** Buka menu **Pengecualian integrasi** (atau butir merah di lonceng): bila FMS menolak pembayaran itu, alasan dan cara memperbaikinya tertulis di sana (Bab {{ref:29}}). Bila tidak ada di sana, kemungkinannya pembayaran dikirim sebelum tanggal go-live (memang tidak dibuatkan invoice), website belum mengirimnya, atau kiriman salah bentuk — periksa Audit Log (aksi `integration.participant-payment.rejected`) dan tanyakan ke tim website.
+<!--/role-->
+
+<!--role:FINANCE,ADMIN-->
+**Peserta sudah membayar bulan ini, mengapa pendapatan laporan resmi bulan itu 0?** Laporan resmi memakai basis **akrual**: uang peserta masuk akun Midtrans dan mengurangi piutang, tetapi **pendapatan baru diakui saat program berjalan** (atau saat terbit bagi produk "diakui saat terbit"). Laporan manajemen basis kas menampilkan pendapatan saat uang diterima, sehingga **laba kas dan laba akrual berbeda** pada bulan yang sama. Total jangka panjangnya sama; ini bukan pembayaran yang hilang (Bab {{ref:29}}).
+<!--/role-->
 
 **Apakah gambar di panduan sama persis dengan layar saya?** Tata letak sama; data pada gambar adalah data contoh, dan menu/tombol mengikuti peran Anda.
 
@@ -358,3 +410,11 @@ Khusus Finance Manager (pemeriksaan pembayaran lama dan pembalikan):
 | **Audit log** | Catatan seluruh aksi penting (siapa, kapan, apa) |
 | **Notifikasi desktop** | Pop-up di layar komputer (Web Push) saat ada pekerjaan menunggu; diaktifkan sendiri per perangkat, opsional |
 | **Perangkat terdaftar** | Peramban di satu komputer yang diizinkan menerima notifikasi desktop; dapat dihapus kapan saja |
+<!--role:FINANCE,ADMIN-->
+| **Pengecualian integrasi** | Pembayaran peserta dari website yang ditolak aturan pembukuan (mis. buku ditutup) dan menunggu ditangani Finance Manager atau Administrator; datanya tersimpan penuh |
+| **Proses ulang** | Menjalankan kembali pemrosesan sebuah pengecualian (invoice terbit dan pembayaran dicatat) setelah penyebabnya diperbaiki |
+| **Tandai selesai** | Keputusan bahwa sebuah pengecualian ditangani di luar jalur otomatis; alasan wajib; tidak membukukan apa pun |
+| **Akun penerima pembayaran** | Akun kas/bank FMS tempat pembayaran peserta dari website dicatat (mis. "Midtrans (dalam penyelesaian)"); diatur per kredensial integrasi |
+| **Go-live** | Tanggal mulai integrasi: pembayaran peserta sebelum tanggal ini tidak dibuatkan invoice |
+| **Pengguna sistem** | Pengguna tanpa login milik satu kredensial integrasi (`Integrasi: <nama>`); pelaku invoice dan pembayaran otomatis |
+<!--/role-->

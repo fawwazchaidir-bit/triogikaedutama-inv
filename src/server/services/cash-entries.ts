@@ -10,6 +10,7 @@ import { actorCan, assertCan, type Actor } from "../actor";
 import { writeAudit } from "../audit";
 import { dateToIso, isoToDate } from "../json";
 import { shareLockCashAccount } from "./cash-accounts";
+import { assertClearingEntryAllowed } from "./integration-clearing-accounts";
 import { findSimilarReceipts, lockReceiptDup } from "./receipt-dup";
 import { CASH_AMOUNT_MAX, PROOF_REQUIRED_ABOVE } from "@/lib/accounting/limits";
 import { cashEntryCounterBlock } from "@/lib/accounting/accrual/accounts";
@@ -32,6 +33,8 @@ import { queueNotification } from "./push";
  *    koreksi = baris REVERSAL bertanggal hari pembalikan (histori & periode lampau tetap utuh).
  *  • Tanggal entri ≥ tanggal saldo awal akun dan tidak boleh di masa depan.
  *  • Saldo negatif TIDAK diblokir (pencatatan bisa terlambat) tetapi ditandai sebagai peringatan di halaman Kas & Bank.
+ *  • AKUN PENAMPUNG payment gateway (#108; R7-G3, keputusan CEO #145): entri kas manual pada akun itu HANYA 4-2100 (masuk) atau 6-1800 (keluar) — `assertClearingEntryAllowed` di `createEntryTx`, sesudah
+ *    kunci akun FOR SHARE. Transfer (`createTransfer`/`reverseTransfer`) dan pembalikan entri (`reverseEntryTx`) tidak dipagari.
  */
 
 const emptyToNull = (v: unknown) => (v === "" ? null : v ?? null);
@@ -260,8 +263,13 @@ export async function createEntryTx(tx: Tx, actor: Actor, input: EntryInput, ext
     if (input.direction === "OUT" && input.amount > PROOF_REQUIRED_ABOVE && !input.proofFileId) {
       throw Errors.validation(`Pengeluaran di atas ${rp(PROOF_REQUIRED_ABOVE)} wajib melampirkan bukti transaksi.`, { proofFileId: `Bukti wajib untuk pengeluaran di atas ${rp(PROOF_REQUIRED_ABOVE)}` });
     }
+    // R7-G3 (keputusan CEO #145 (a)): pada akun PENAMPUNG payment gateway (#108) entri kas manual hanya 4-2100 (masuk) atau 6-1800 (keluar) — selisih pencairan (#109). Satu-satunya pembuat entri ENTRY, jadi
+    // entri manual, entri dari mutasi bank, tagihan pemasok, setoran pajak, prabayar, dan pengganti Koreksi ikut dipagari; pembalikan (`reverseEntryTx`) tidak. URUTAN KUNCI: pagar (baris ketiga di bawah)
+    // HARUS sesudah `shareLockCashAccount` (FOR SHARE; penetapan memegang baris itu FOR UPDATE) agar penanda dibaca setelah penetapan yang sedang berjalan selesai (READ COMMITTED) — jangan dipindah ke atas
+    // kunci. Sebelum cek aktif: penampung nonaktif tetap dipagari. Hanya membaca tabel penanda (tanpa kunci baru).
     await shareLockCashAccount(tx, input.cashAccountId);
     const acct = await tx.cashAccount.findUniqueOrThrow({ where: { id: input.cashAccountId } });
+    await assertClearingEntryAllowed(tx, { cashAccountId: acct.id, direction: input.direction, counter });
     if (!acct.isActive) throw Errors.validation("Akun kas/bank tidak aktif.", { cashAccountId: "Pilih akun aktif" });
     if (input.entryDate < dateToIso(acct.openingDate)) {
       throw Errors.validation(`Tanggal mendahului saldo awal akun (${dateToIso(acct.openingDate)}).`, { entryDate: `Minimal ${dateToIso(acct.openingDate)}` });

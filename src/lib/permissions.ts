@@ -10,6 +10,11 @@
  *             satu-satunya yang membatalkan invoice terbit & membalikkan pembayaran, plus pembayaran, laporan, unduh PDF.
  *   Keuangan (basis kas): Administrator mengelola bagan akun/akun kas/saldo awal; Finance Manager mencatat, menyetujui, membalikkan,
  *             memfinalisasi rekonsiliasi bank, dan menutup buku.
+ *   Integrasi web utama: kredensial mesin-ke-mesin (buat/rotasi/cabut, akun penerima, go-live) hanya Administrator (`integration:manage`);
+ *             kotak masuk PENGECUALIAN (pembayaran peserta yang ditolak aturan pembukuan — lihat, proses ulang, abaikan dengan alasan)
+ *             ditangani Finance Manager dan Administrator (`integration:exceptions`); Staf tidak melihat menu, halaman, maupun API-nya.
+ *             Pencocokan settlement Midtrans harian (impor laporan CSV Midtrans; keputusan #113) = `integration:settlement`: Administrator (Alfina Nur Atika, pelaksana)
+ *             dan Finance Manager (Elva Aditya, cadangan, #117); Staf tidak.
  *   STAFF   — Staf Administrasi Keuangan (nilai enum tetap STAFF): menginput data invoice secara lengkap (termasuk harga/diskon/pajak) lalu
  *             MENGAJUKAN untuk diverifikasi; mencatat pembayaran; mencatat PENGELUARAN dan PENERIMAAN LAIN (keduanya menunggu persetujuan
  *             Finance Manager) serta TRANSFER antar akun; mengimpor rekening koran dan mencocokkannya (draft); dan MELIHAT seluruh laporan
@@ -69,6 +74,8 @@ export const PERMISSIONS = [
   "bill:approve",          // buku akrual WP-07: setujui/tolak/batalkan tagihan pemasok, arsipkan pemasok (Administrator, Finance Manager; maker ≠ checker)
   "accrual:open",          // buku akrual WP-09: siapkan (impor), kunci, dan buka kembali saldo awal akrual (Administrator, Finance Manager; Staf hanya melihat)
   "integration:manage",    // kredensial integrasi mesin-ke-mesin (website, Portal): buat, rotasi, cabut — hanya Administrator
+  "integration:exceptions",// kotak masuk pengecualian integrasi (pembayaran peserta dari web utama yang ditolak aturan pembukuan): lihat, proses ulang, tandai selesai — Finance Manager & Administrator
+  "integration:settlement",// pencocokan settlement Midtrans (#113): impor laporan CSV, lihat status pembayaran web belum dicocokkan/cocok/selisih — Administrator (pelaksana) & Finance Manager (cadangan, #117)
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -87,6 +94,7 @@ export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     "report:view",
     "settings:view",
     "finance:view", "cash:record", "cash:receipt", "cash:transfer", "expense:record", "expense:approve", "expense:void", "journal:record", "books:lock", "bank:reconcile", "bank:finalize",
+    "integration:exceptions", "integration:settlement",
     "revenue:reschedule",
     "creditnote:submit", "creditnote:approve",
     "bill:record", "bill:approve",
@@ -138,6 +146,8 @@ export const NAV_ITEMS = [
   { href: "/statements", label: "Laporan Keuangan", anyOf: ["finance:view"] },
   { href: "/taxes", label: "Pajak", anyOf: ["finance:view"] },
   { href: "/closing", label: "Tutup Buku", anyOf: ["finance:view"] },
+  { href: "/integration-exceptions", label: "Pengecualian integrasi", anyOf: ["integration:exceptions"] },
+  { href: "/integration-settlement", label: "Pencocokan settlement", anyOf: ["integration:settlement"] },
   { href: "/audit-log", label: "Audit Log", anyOf: ["audit:view"] },
   { href: "/settings", label: "Pengaturan", anyOf: ["settings:view"] },
 ] as const satisfies readonly { href: string; label: string; anyOf: readonly Permission[] }[];

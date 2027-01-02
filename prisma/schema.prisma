@@ -161,6 +161,9 @@ model User {
   passwordHash       String
   role               Role
   isActive           Boolean   @default(true)
+  /// Pengguna SISTEM (satu per kredensial integrasi; email `api:<keyId>`, passwordHash `!`): tidak pernah dapat masuk, tidak tampil di daftar Pengguna,
+  /// dan tidak dapat diubah/direset lewat UI. Hanya menjadi pelaku (createdBy/recordedBy/audit) atas pekerjaan integrasi.
+  isSystem           Boolean   @default(false)
   mustChangePassword Boolean   @default(false)
   lastLoginAt        DateTime?
 
@@ -222,6 +225,12 @@ model User {
   accrualPeriodSnapshotsCreated    AccountingPeriodAccrualSnapshot[] @relation("AccrualSnapshotCreatedBy")
   accrualPeriodSnapshotsSuperseded AccountingPeriodAccrualSnapshot[] @relation("AccrualSnapshotSupersededBy")
   auditLogs                        AuditLog[]
+  /// Kredensial integrasi yang memakai pengguna ini sebagai pelaku (null untuk pengguna biasa).
+  apiClient                        ApiClient?                        @relation("ApiClientSystemUser")
+  eventsResolved                   IntegrationEvent[]                @relation("IntegrationEventResolvedBy")
+  clearingAccountsDesignated       IntegrationClearingAccount[]      @relation("ClearingAccountDesignatedBy")
+  settlementBatchesImported        IntegrationSettlementBatch[]      @relation("SettlementBatchImportedBy")
+  settlementReviewsMade            IntegrationSettlementReview[]     @relation("SettlementReviewedBy")
 
   @@map("users")
 }
@@ -262,7 +271,9 @@ model Customer {
   name           String
   /// Nama ternormalisasi (huruf kecil, tanpa badan usaha/tanda baca) untuk pencegahan duplikasi.
   normalizedName String
-  /// Kota ternormalisasi; '' bila kosong. Bersama normalizedName membentuk identitas unik.
+  /// Kota ternormalisasi; '' bila kosong. Bersama normalizedName membentuk identitas unik HANYA untuk pelanggan manual:
+  /// indeks unik PARSIAL `customers_identity_manual_key` ON (normalizedName, cityKey) WHERE externalSource IS NULL dibuat di SQL migrasi
+  /// (Prisma tidak dapat menyatakan indeks parsial, jadi sengaja tidak ada `@@unique` di sini). Pelanggan asal web (externalSource terisi) tidak ikut aturan itu.
   cityKey        String    @default("")
   contactName    String?
   contactTitle   String?
@@ -274,6 +285,10 @@ model Customer {
   internalNote   String?
   isActive       Boolean   @default(true)
   archivedAt     DateTime?
+  /// Asal data eksternal ("web-utama") dan kunci pelanggan di sana (email huruf kecil). NULL/NULL = pelanggan manual. Keduanya terisi atau keduanya NULL
+  /// (CHECK `customers_external_pair`); setelah terisi tidak boleh berubah (trigger `customers_external_immutable`).
+  externalSource String?
+  externalRef    String?
   createdById    String    @db.Uuid
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
@@ -281,7 +296,7 @@ model Customer {
   createdBy User      @relation("CustomerCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   invoices  Invoice[]
 
-  @@unique([normalizedName, cityKey])
+  @@unique([externalSource, externalRef])
   @@index([name])
   @@index([isActive])
   @@map("customers")
@@ -705,6 +720,11 @@ model Invoice {
   /// Optimistic concurrency untuk DRAFT: dua editor tidak saling menimpa diam-diam.
   version     Int      @default(1)
 
+  /// Asal eksternal ("web-utama") dan kunci pendaftaran di sana (orderId): satu pendaftaran = satu invoice. NULL/NULL = invoice biasa.
+  /// Keduanya terisi atau keduanya NULL (CHECK `invoices_external_pair`); setelah terisi tidak boleh berubah (trigger `invoices_external_immutable`).
+  externalSource String?
+  externalRef    String?
+
   customer       Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
   bankAccount    BankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
   dpCashAccount  CashAccount? @relation("InvoiceDpAccount", fields: [dpCashAccountId], references: [id], onDelete: Restrict)
@@ -719,10 +739,12 @@ model Invoice {
   duplicatedFrom Invoice?     @relation("InvoiceDuplicate", fields: [duplicatedFromId], references: [id], onDelete: Restrict)
   duplicates     Invoice[]    @relation("InvoiceDuplicate")
 
-  items       InvoiceItem[]
-  payments    Payment[]
-  creditNotes CreditNote[]
+  items             InvoiceItem[]
+  payments          Payment[]
+  creditNotes       CreditNote[]
+  integrationEvents IntegrationEvent[]
 
+  @@unique([externalSource, externalRef])
   @@index([status, invoiceDate])
   @@index([customerId])
   @@index([dueDate])
@@ -920,6 +942,12 @@ model Payment {
   requestHash             String?
   /// Alasan pengguna bila pembayaran dicatat setelah peringatan "pembayaran serupa" dikonfirmasi.
   duplicateOverrideReason String?
+  /// Asal eksternal ("web-utama") dan kunci alami pembayaran di sana (externalId, mis. `midtrans:<uuid>`): satu pembayaran terverifikasi = paling banyak satu baris.
+  /// Keduanya terisi atau keduanya NULL (CHECK `payments_external_pair`). Baris ledger tidak pernah diubah, jadi kolom ini otomatis tidak berubah (trigger append-only).
+  externalSource          String?
+  externalRef             String?
+  /// Data pendamping dari sumber eksternal: {paidAt, serviceFee, grossAmount, kind, method, source, midtrans{orderId, transactionId, transactionStatus, fraudStatus?}}. Hanya informasi/rekonsiliasi.
+  externalMeta            Json?
 
   cashAccount               CashAccount?            @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
   invoice                   Invoice                 @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
@@ -940,7 +968,12 @@ model Payment {
   creditNote                CreditNote?             @relation("CreditNoteRefund")
   /// Nota kredit yang dibatalkan otomatis oleh REFUND_REVERSAL ini.
   creditNoteCancelled       CreditNote?             @relation("CreditNoteCancelPayment")
+  /// Status pencocokan settlement Midtrans bila pembayaran ini asal web (R7-C2, keputusan #113); null untuk pembayaran biasa. Tidak ada kolom di tabel `payments`.
+  settlementMatch           IntegrationSettlementMatch?
+  /// Catatan tinjauan settlement atas pembayaran web ini (R7-E8, #121); tabel integrasi baru, tidak ada kolom di tabel `payments`.
+  settlementReviews         IntegrationSettlementReview[]
 
+  @@unique([externalSource, externalRef])
   @@index([invoiceId])
   @@index([refundsPaymentId])
   @@index([paymentDate])
@@ -997,6 +1030,10 @@ model CashAccount {
   bankMatches   BankMatch[]
   dpInvoices    Invoice[]             @relation("InvoiceDpAccount")
   paymentChecks PaymentAccountCheck[] @relation("PaymentCheckAccount")
+  /// Kredensial integrasi yang menerima pembayarannya di akun ini (mis. "Midtrans (dalam penyelesaian)").
+  apiClients    ApiClient[]           @relation("ApiClientReceivingAccount")
+  /// Penanda "akun penampung payment gateway" (keputusan CEO #108) — disimpan di tabel integrasi, bukan kolom di tabel ini.
+  clearingMark  IntegrationClearingAccount?
 
   @@map("cash_accounts")
 }
@@ -1388,8 +1425,21 @@ model ApiClient {
   lastUsedAt         DateTime?
   lastUsedIp         String?
 
-  nonces      ApiNonce[]
-  idempotency ApiIdempotency[]
+  /// Pengguna sistem (non-login) yang menjadi pelaku pekerjaan kredensial ini; dibuat bersama kredensial (atau malas untuk kredensial lama).
+  systemUserId           String?   @unique @db.Uuid
+  /// Akun kas/bank tempat pembayaran dari integrasi ini dicatat (mis. "Midtrans (dalam penyelesaian)"). Wajib terisi agar pembayaran peserta dapat diproses.
+  receivingCashAccountId String?   @db.Uuid
+  /// Pembayaran sebelum tanggal ini (00:00 WIB) tidak dibuatkan invoice. Tanggal saldo awal akun penerima harus lebih awal dari tanggal ini.
+  goLiveDate             DateTime? @db.Date
+  /// Termin pembayaran (hari kalender, 0–365; CHECK di DB) untuk invoice yang dibuat otomatis oleh kredensial ini. NULL = ikut bawaan Pengaturan perusahaan
+  /// (`defaultPaymentTermDays` + `defaultDueDateBasis`) saat invoice dibuat. Mencegah invoice DP web langsung "terlambat" (audit P7-5).
+  invoiceTermDays        Int?
+
+  systemUser           User?              @relation("ApiClientSystemUser", fields: [systemUserId], references: [id], onDelete: Restrict)
+  receivingCashAccount CashAccount?       @relation("ApiClientReceivingAccount", fields: [receivingCashAccountId], references: [id], onDelete: Restrict)
+  nonces               ApiNonce[]
+  idempotency          ApiIdempotency[]
+  events               IntegrationEvent[]
 
   @@map("api_clients")
 }
@@ -1425,6 +1475,234 @@ model ApiIdempotency {
   @@unique([clientId, key])
   @@index([createdAt])
   @@map("api_idempotency")
+}
+
+enum IntegrationEventStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+/// Kotak masuk pengecualian integrasi: satu baris per (kredensial, externalId) untuk pembayaran yang DITOLAK secara bisnis (periode ditutup, harga tak cocok, dst.).
+/// Ditulis di luar transaksi yang di-rollback. `requestBody` menyimpan PAYLOAD LENGKAP agar Finance dapat menekan "Proses ulang". Sukses di kemudian hari
+/// untuk externalId yang sama menutup baris OPEN → RESOLVED. Bukan ledger: baris boleh diperbarui (attempts, status).
+model IntegrationEvent {
+  id             String                 @id @default(uuid()) @db.Uuid
+  clientId       String                 @db.Uuid
+  /// Kunci alami pembayaran dari web (payment.externalId).
+  externalId     String
+  /// Kunci pendaftaran dari web (registration.orderId) — untuk tampilan & pencarian.
+  orderId        String
+  status         IntegrationEventStatus @default(OPEN)
+  /// Kode mesin alasan penolakan terakhir (mis. BOOKS_CLOSED, PRICE_MISMATCH).
+  reason         String
+  /// Pesan penolakan terakhir (Indonesia).
+  message        String
+  /// Badan permintaan lengkap (JSON) dari percobaan terakhir.
+  requestBody    Json
+  /// X-Request-Id percobaan terakhir (untuk penelusuran log).
+  lastRequestId  String?
+  /// Jumlah percobaan yang ditolak (dimulai 1).
+  attempts       Int                    @default(1)
+  firstSeenAt    DateTime               @default(now())
+  lastSeenAt     DateTime               @default(now())
+  resolvedAt     DateTime?
+  resolvedById   String?                @db.Uuid
+  /// Cara penutupan: PROCESSED (berhasil diproses — kiriman ulang web atau "Proses ulang") atau DISMISSED (diabaikan Finance dengan alasan).
+  resolution     String?
+  resolutionNote String?
+  /// Invoice yang sudah ada untuk pendaftaran ini (bila penolakan terjadi setelah invoice terbit, mis. OVERPAYMENT pada event kedua).
+  invoiceId      String?                @db.Uuid
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  client     ApiClient @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  resolvedBy User?     @relation("IntegrationEventResolvedBy", fields: [resolvedById], references: [id], onDelete: Restrict)
+  invoice    Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([clientId, externalId])
+  @@index([status, createdAt])
+  @@index([orderId])
+  @@map("integration_events")
+}
+
+/// Akun kas/bank yang oleh Administrator DITETAPKAN sebagai AKUN PENAMPUNG payment gateway (mis. "Midtrans (dalam penyelesaian)", keputusan CEO #108).
+/// Hanya akun bertanda ini yang boleh menjadi akun penerima kredensial integrasi (disimpan, diperiksa saat kredensial diubah, dan diperiksa lagi saat
+/// pembayaran diproses). Penanda sengaja berada di tabel integrasi ini — bukan kolom pada `cash_accounts` — agar tabel kas lama tidak disentuh (RENCANA §2).
+/// Satu akun paling banyak satu baris (kunci utama = akunnya). Penanda tidak dapat dicabut selama kredensial AKTIF masih memakai akunnya (dijaga layanan).
+model IntegrationClearingAccount {
+  cashAccountId  String   @id @db.Uuid
+  designatedById String   @db.Uuid
+  designatedAt   DateTime @default(now())
+
+  cashAccount  CashAccount @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
+  designatedBy User        @relation("ClearingAccountDesignatedBy", fields: [designatedById], references: [id], onDelete: Restrict)
+
+  @@map("integration_clearing_accounts")
+}
+
+// ───────────────────────────── Pencocokan settlement Midtrans (R7-C2, keputusan #113) ─────────────────────────────
+// Pembayaran web "belum dicocokkan" sampai FMS melihatnya di laporan settlement Midtrans (CSV dari dashboard Midtrans). Seluruhnya di tabel INTEGRASI baru:
+// tabel kas lama (payments, invoices, cash_accounts, ...) tidak diubah dan buku kas/akrual tidak bergeser — pencocokan hanya bukti, bukan pembukuan.
+
+enum SettlementMatchStatus {
+  /// Belum ada baris laporan settlement yang membuktikan pembayaran ini (status awal saat pembayaran web dicatat).
+  BELUM_DICOCOKKAN
+  /// Laporan settlement memuat transaksi ini dengan nominal sama dan status settlement/capture-accept.
+  COCOK
+  /// Laporan memuat transaksi ini tetapi berbeda (nominal, status refund/chargeback/expire/…, id transaksi) — temuan yang harus ditinjau Finance.
+  SELISIH
+}
+
+enum SettlementRowOutcome {
+  /// Baris cocok dengan pembayaran web (baru terbukti oleh impor ini).
+  COCOK
+  /// Baris memuat transaksi yang dikenal tetapi berbeda dari yang dicatat FMS.
+  SELISIH
+  /// Pembayaran sudah COCOK sebelumnya dan baris ini menguatkannya; tidak ada perubahan.
+  SUDAH_COCOK
+  /// order id tidak ada di pembayaran web mana pun (informasi, bukan galat: mis. pesanan manual/lain, atau pembayaran web belum sampai ke FMS).
+  TAK_DIKENAL
+  /// Baris kembar (isi sama) di berkas yang sama; hanya yang pertama dihitung.
+  DUPLIKAT
+  /// order id cocok lebih dari satu pembayaran web dan id transaksi tidak membedakannya; tidak dicocokkan.
+  AMBIGU
+}
+
+/// Satu baris per pembayaran asal web (pembayaran `payments` dengan externalSource = web-utama). Dibuat DI TRANSAKSI YANG SAMA dengan pembayarannya (status awal
+/// BELUM_DICOCOKKAN); impor CSV settlement memperbaruinya. Baris yang belum ada (pembayaran lama) dianggap BELUM_DICOCOKKAN dan dibuat oleh `backfill`/impor.
+model IntegrationSettlementMatch {
+  id                    String                @id @default(uuid()) @db.Uuid
+  paymentId             String                @unique @db.Uuid
+  /// payment.externalId dari web (kunci alami pembayaran; biasanya `midtrans:<order_id>`).
+  externalId            String
+  /// `midtrans.orderId` yang dikirim web = kolom order id di laporan settlement Midtrans.
+  midtransOrderId       String
+  /// `midtrans.transactionId` yang dikirim web.
+  midtransTransactionId String
+  /// Nominal yang DICHARGE Midtrans (`grossAmount` = nominal program + biaya layanan): pembanding dengan gross_amount di laporan. Rupiah bulat.
+  expectedAmount        BigInt
+  /// Waktu bayar menurut web (`paidAt`): dasar umur "belum dicocokkan > 2 hari".
+  paidAt                DateTime?
+  status                SettlementMatchStatus @default(BELUM_DICOCOKKAN)
+  /// Waktu status COCOK ditetapkan.
+  matchedAt             DateTime?
+  /// Berkas impor yang menetapkan status terakhir (COCOK/SELISIH); null selama BELUM_DICOCOKKAN.
+  batchId               String?               @db.Uuid
+  /// SELISIH: kode alasan terstruktur (lihat src/lib/integration/settlement-match.ts) dan keterangan bahasa Indonesia.
+  reasonCode            String?
+  reasonDetail          String?
+  /// Nominal dan tanggal settlement pada baris laporan yang menetapkan status (informasi).
+  reportAmount          BigInt?
+  settlementDate        DateTime?             @db.Date
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  payment Payment                      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  batch   IntegrationSettlementBatch?  @relation("SettlementMatchBatch", fields: [batchId], references: [id], onDelete: Restrict)
+  rows    IntegrationSettlementRow[]
+
+  @@index([status, paidAt])
+  @@index([midtransOrderId])
+  @@index([midtransTransactionId])
+  @@map("integration_settlement_matches")
+}
+
+/// Satu impor CSV laporan settlement Midtrans. `fileSha256` unik: berkas yang sama tidak diproses dua kali (idempoten).
+model IntegrationSettlementBatch {
+  id                  String   @id @default(uuid()) @db.Uuid
+  fileName            String
+  /// SHA-256 isi (BOM dibuang, akhir baris dinormalkan ke LF) — heksa 64 karakter huruf kecil.
+  fileSha256          String   @unique
+  /// Baris data yang terbaca sah (bukan baris judul, bukan baris galat).
+  rowCount            Int
+  /// Baris yang ditolak parser (kolom wajib kosong/angka rusak); rinciannya ada di `errors`.
+  errorCount          Int
+  /// Pembayaran yang BARU menjadi COCOK karena impor ini.
+  matchedCount        Int
+  /// Pembayaran yang berstatus SELISIH setelah impor ini (baru atau tetap).
+  mismatchCount       Int
+  /// Pembayaran yang statusnya BERUBAH dari keputusan sebelumnya (COCOK→SELISIH atau SELISIH→COCOK); tiap perubahan juga masuk audit log.
+  changedCount        Int
+  /// Baris: order id tak dikenal, sudah cocok sebelumnya, kembar, ambigu.
+  unknownCount        Int
+  alreadyMatchedCount Int
+  duplicateCount      Int
+  ambiguousCount      Int
+  /// Pemetaan kolom yang terdeteksi (nama kolom di berkas → peran) dan galat/peringatan per baris (dipangkas 200).
+  mapping             Json
+  errors              Json
+  importedById        String   @db.Uuid
+  importedAt          DateTime @default(now())
+
+  importedBy User                         @relation("SettlementBatchImportedBy", fields: [importedById], references: [id], onDelete: Restrict)
+  rows       IntegrationSettlementRow[]
+  matches    IntegrationSettlementMatch[] @relation("SettlementMatchBatch")
+  reviews    IntegrationSettlementReview[] @relation("SettlementReviewBatch")
+
+  @@index([importedAt])
+  @@map("integration_settlement_batches")
+}
+
+/// Baris laporan yang sah di sebuah impor beserta hasil pencocokannya (jejak bukti; tidak pernah diubah). Teks bebas dari berkas disimpan dalam bentuk aman-tampil
+/// (karakter kontrol dibuang, diawali tanda petik bila dimulai = + - @ agar tidak menjadi rumus saat dibuka di spreadsheet).
+model IntegrationSettlementRow {
+  id                    String               @id @default(uuid()) @db.Uuid
+  batchId               String               @db.Uuid
+  /// Nomor baris pada berkas (1 = baris judul).
+  rowNo                 Int
+  midtransOrderId       String
+  midtransTransactionId String?
+  /// Nominal bruto pada laporan (Rupiah bulat, bertanda).
+  grossAmount           BigInt
+  statusText            String?
+  paymentType           String?
+  fraudStatusText       String?
+  settlementDate        DateTime?            @db.Date
+  outcome               SettlementRowOutcome
+  /// Pembayaran web yang dirujuk (null untuk TAK_DIKENAL/AMBIGU).
+  matchId               String?              @db.Uuid
+  detail                String?
+
+  batch IntegrationSettlementBatch  @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  match IntegrationSettlementMatch? @relation(fields: [matchId], references: [id], onDelete: Restrict)
+
+  @@unique([batchId, rowNo])
+  @@index([midtransOrderId])
+  @@index([matchId])
+  @@map("integration_settlement_rows")
+}
+
+/// Status satu-satunya catatan tinjauan. "Dibuka kembali" TIDAK ditulis: dihitung dari keadaan pencocokan sekarang (lihat `settlement-review.ts`).
+enum SettlementReviewStatus {
+  REVIEWED
+}
+
+/// CATATAN TINJAUAN settlement (R7-E8; keputusan CEO #121): Finance Manager / Administrator (izin `integration:settlement`) menyatakan pembayaran web yang SELISIH atau
+/// BELUM_DICOCOKKAN sudah ditinjau (alasan >= 5 karakter, pelaku manusia, waktu). APPEND-ONLY (trigger menolak UPDATE/DELETE); keadaan sekarang = `seq` terbesar per pembayaran
+/// (seq 1, 2, 3 … per pembayaran, gapless, dijaga trigger). Catatan TIDAK mengubah status pencocokan, pembayaran, invoice, atau buku — hanya menutup lonceng/ringkasan/butir tutup buku.
+/// Berlaku selama keadaan pencocokan masih SAMA dengan yang ditinjau (`reasonAtReview` = kode alasan selisih atau BELUM_DICOCOKKAN, dan `batchIdAtReview` = berkas impor yang
+/// menetapkan keadaan itu); impor berikutnya yang mengubah alasan atau membalik keputusan membuatnya otomatis "belum ditinjau" lagi — tanpa UPDATE (dihitung).
+model IntegrationSettlementReview {
+  id              String                 @id @default(uuid()) @db.Uuid
+  paymentId       String                 @db.Uuid
+  seq             Int
+  status          SettlementReviewStatus @default(REVIEWED)
+  /// Catatan peninjau (>= 5 karakter, dijaga CHECK).
+  reason          String
+  /// Keadaan pencocokan yang ditinjau: `BELUM_DICOCOKKAN` atau kode alasan selisih (REFUND_CHARGEBACK, NOMINAL_BERBEDA, …).
+  reasonAtReview  String
+  /// Berkas impor yang menetapkan keadaan SELISIH itu (null untuk BELUM_DICOCOKKAN): membedakan "selisih yang sama muncul lagi sesudah sempat cocok".
+  batchIdAtReview String?                @db.Uuid
+  reviewedById    String                 @db.Uuid
+  createdAt       DateTime               @default(now())
+
+  payment    Payment                     @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  batch      IntegrationSettlementBatch? @relation("SettlementReviewBatch", fields: [batchIdAtReview], references: [id], onDelete: Restrict)
+  reviewedBy User                        @relation("SettlementReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+
+  @@unique([paymentId, seq])
+  @@map("integration_settlement_reviews")
 }
 
 // ───────────────────────────── Autentikasi dua langkah ─────────────────────────────
